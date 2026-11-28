@@ -1,6 +1,6 @@
 # tp-b8：应用设置持久化（2026-11-28）
 
-> 分支 `tp/b8`（自 main `0b8bc6a`）。Windows 全部验收；`platform.rs` 的外壳接入点为 Linux 代码，随 Linux 批次在 t14p 编译验证。
+> 分支 `tp/b8`（自 main `0b8bc6a`）。Windows 全部验收；`platform.rs` 外壳接入点已在 e495 真机过 Linux 门（见四态）。
 
 ## 结论
 
@@ -56,7 +56,7 @@
 
 ## 四态
 
-- ✅ 实测通过：上表全部命令（Windows）。
-- ⚠️ 只编译或没测：`platform.rs` 两处接入点为 Linux 代码，Windows 不编译——随 Linux 批次在 t14p 跑 `cargo clippy -p kanesumi-harness --all-targets` 验证（届时回填）。
+- ✅ 实测通过：上表全部命令（Windows）；Linux 真机（e495 / Debian 13 · rustc 1.95.0，2026-11-28）——`cargo test -p kanesumi-platform`（14+18+7 全绿）、`cargo clippy -p kanesumi-harness --all-targets` rc=0（platform.rs 两处接入点编译验证达成）、`cargo test -p kanesumi-harness --lib` 250 全绿（含 tree_host 20 条与 settings 接线）、gallery 42 全绿（演示改动）。
+- ⚠️ 只编译或没测：无残留。
 - ❌ 没做：外部进程修改 settings.toml 的监听（任务书明列为缺口）。
-- 🚫 已知不做：serde/toml 依赖（任务书明令）；窗口级失焦路由（见上）。
+- 🚫 已知不做：serde/toml 依赖（任务书明令）；窗口级失焦路由（见上，随 tp-a3 窗口状态 API 补）。

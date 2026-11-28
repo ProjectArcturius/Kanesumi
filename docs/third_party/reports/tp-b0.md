@@ -14,7 +14,16 @@
 | `CARGO_TARGET_DIR=D:/kanesumi-target cargo test -p kanesumi-harness --lib tree_host` | 0 | `20 passed; 0 failed` |
 | `CARGO_TARGET_DIR=D:/kanesumi-target cargo test -p kanesumi-element --test api_surface` | 0 | `public_api_surface_matches_snapshot ... ok`（快照已重新生成，含 kanesumi-platform 分节） |
 
-另有 `cargo clippy -p kanesumi-platform -p kanesumi-harness`（Windows）：两 crate 新代码零告警；harness 既有告警全部位于本分支未触碰文件（renderer_policy / errors / key_repeat / 弃用 App 的旧测试）。任务书要求的 Linux clippy（`-p kanesumi-platform -p kanesumi-harness --all-targets`）在 t14p 上补跑后回填本报告（见「四态」）。
+另有 `cargo clippy -p kanesumi-platform -p kanesumi-harness`（Windows）：两 crate 新代码零告警；harness 既有告警全部位于本分支未触碰文件（renderer_policy / errors / key_repeat / 弃用 App 的旧测试）。任务书要求的 Linux clippy 已在 e495 真机补跑，见下节。
+
+## Linux 真机验收补记（2026-11-28，e495 / Debian 13 · rustc 1.95.0）
+
+| 命令 | 退出码 | 汇总 |
+|---|---|---|
+| `cargo test -p kanesumi-platform` | 0 | 14 单测 + 18 icons（b4）+ 7 settings_store（b8）全绿 |
+| `cargo clippy -p kanesumi-platform --all-targets` | 0 | 零错误；既有告警为 Linux 下 `UnsupportedBackend` 等非 Linux 兜底项的死代码提示（预期：Linux 编不到兜底） |
+
+另发现并修复：`linux_backend.rs` 缺 `use crate::PlatformError;`（Linux 独有文件，Windows 门编不到）→ 修复提交 `9decef2`。这正是「platform.rs 只在 Linux 编译」类任务必须过 Linux 门的原因，后续 a2/a3/a6/b1/b3 同此约束。
 
 ## 改了哪些文件
 
@@ -45,7 +54,7 @@
 
 ## 四态
 
-- ✅ 实测通过：三验收命令（上表）、Windows 上非 Linux 分支实测 `Unavailable { reason: "unsupported platform" }`、克隆保活与最后句柄有界退出。
-- ⚠️ 只编译或没测：`LinuxBackend` 的 zbus 真连接路径（Linux 上才编，本会话 Linux 书补测 clippy；真连总线的行为归后续各服务书在 Linux 验）。
+- ✅ 实测通过：三验收命令（上表）、Windows 上非 Linux 分支实测 `Unavailable { reason: "unsupported platform" }`、克隆保活与最后句柄有界退出；Linux 真机（e495）全量测试 + clippy 见「Linux 真机验收补记」。
+- ⚠️ 只编译或没测：`LinuxBackend` 的 zbus 真连接路径（Linux 编译与 clippy 已过；真连总线的行为归后续各服务书在 Linux 验）。
 - ❌ 没做：无。
 - 🚫 已知不做：订阅型事件（设置变化）的具体服务与变体——归 tp-a4 / tp-b4~b8，骨架只保证同队列同顺序。

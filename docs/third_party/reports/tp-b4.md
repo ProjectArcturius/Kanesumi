@@ -59,9 +59,22 @@
 6. **夹具**：`tests/fixtures/home/` 三层主题（zeta→beta→alpha + hicolor）+ 平铺兜底 + kdeglobals，PNG 为 1×1 占位、SVG 为真实可光栅文本。
 7. **控件落点**（任务书 §3 要求写明）：读现状后选 `MetroIconButton`——它已有 `with_svg(path)` 的「路径 → 光栅化位图」构造，`with_theme_icon` 是同构的「名字 → 查找 → 同一条光栅化路径」，一个构造器落地、不动渲染路径。`MetroIconSlot` 是 Copy 几何控件（调用方给已光栅化位图），不适合挂查找。
 
+## Linux 真机路径表补记（2026-11-28，e495）
+
+临时探针（`examples/icon_probe.rs`，跑完即删）三主题 × `folder` / `text-x-generic` / `document-save` × 16/32/48pt × 1/2x：
+
+| 主题 | 结果 |
+|---|---|
+| 缺省链（→ hicolor） | 全部 MISS——本机 hicolor 的 `16x16/places` 只有 evolution 残留图标，无 folder / text-x-generic；无文件可查即 `None`，符合规范语义 |
+| `KANESUMI_ICON_THEME=Adwaita` | `folder` 16@1x 命中 `16x16/places/folder.png`（nominal 16）；更大尺寸与 @2x 落 `scalable/places/folder.svg`（nominal 128）——本机 Adwaita 只有 16x16 / scalable / symbolic 三档（Debian 包裁剪），降级路径正确。`text-x-generic` 同构。`document-save` 全 MISS：该主题只有 `document-save-symbolic`（`find_ex(prefer_symbolic)` 可命中，全彩版不存在） |
+| `KANESUMI_ICON_THEME=Ether` | `folder` / `text-x-generic` 全部命中 `scalable/*.svg`（nominal 32）——用户自有主题经规范查找解析成功；`document-save` MISS（主题未收录） |
+
+- Breeze 未装（KDE 不在本机），如实记录。
+- ❌ 残留：② KDE portal 是否暴露图标主题键的核对——归 tp-a4 在 Linux 实机做。
+
 ## 四态
 
-- ✅ 实测通过：Windows 夹具全链（上表 24 条测试）、api_surface 闸门、clippy 无新增。
+- ✅ 实测通过：Windows 夹具全链（上表 24 条测试）、api_surface 闸门、clippy 无新增；Linux 真机（e495）18 条 icons 测试全绿 + 三主题真机路径表（上节）。
 - ⚠️ 只编译或没测：无。
-- ❌ 没做（Linux 批次回填）：① 真机（Adwaita/Breeze）查 `folder` / `text-x-generic` / `document-save` × 16/32/48 × 1/2 的路径表；② KDE portal 是否暴露图标主题键的核对。
+- ❌ 没做：KDE portal 是否暴露图标主题键的核对（归 tp-a4 实机做）。
 - 🚫 已知不做：inotify 监听（主题切换走 `set_theme` + `clear_cache`，任务书明定）。
