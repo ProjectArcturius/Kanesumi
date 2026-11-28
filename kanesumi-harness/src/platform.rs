@@ -274,6 +274,7 @@ use kanesumi_canvas::set_surface_scale;
 /// 另外在 `$XDG_RUNTIME_DIR` 留一份便于会话内即时查看（无持久性要求）。
 pub(crate) mod layers;
 pub(crate) mod backdrop;
+pub(crate) mod chrome;
 mod popups;
 pub(crate) mod font_mmap;
 
@@ -852,6 +853,11 @@ pub(crate) struct Shell {
 
     surface: wl_surface::WlSurface,
     window: Option<Window>,
+    /// 客户端自绘外框（tp-a2）。存在≠启用：xdg-decoration configure 为 Client 才真启用，
+    /// 见 `platform::chrome`；合成器无 subcompositor 时启用失败并写一次诊断（架构 §5）。
+    chrome: Option<chrome::ChromeHost>,
+    /// 内容最小尺寸（AppConfig 原始值；启用外框后 set_min_size 加回外框占用，任务书 §4）。
+    min_content_size: (u32, u32),
     layer_surface: Option<LayerSurface>,
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -1347,6 +1353,13 @@ impl Shell {
         let seat_state = SeatState::new(globals, qh);
 
         let cfg = app.config();
+        // 先取走的字面量：cfg 借的是 app（可变引用的宿主），后面 app 还要以可变身份
+        // 进 Shell 字段与注册回调，cfg 的借用不能跨过去。
+        let chrome_title = cfg.title.to_string();
+        let min_content = (
+            cfg.min_width.round().max(1.0) as u32,
+            cfg.min_height.round().max(1.0) as u32,
+        );
         let surface = compositor_state.create_surface(qh);
         let width = cfg.width;
         let height = cfg.height;
@@ -1698,6 +1711,8 @@ impl Shell {
             pending_damage: None,
             click_tracker: crate::app::ClickTracker::default(),
             ctx_menu: crate::context_menu::ContextMenuState::new(),
+            chrome: Some(chrome::ChromeHost::new(chrome_title, 1.0)),
+            min_content_size: min_content,
             text_input_manager,
             text_input: None,
             ime_enabled: false,
@@ -2742,6 +2757,11 @@ impl Shell {
         if self.cpu.is_some() && damage.is_some_and(|d| d.size.width <= 0.0 || d.size.height <= 0.0) {
             return;
         }
+        // tp-a2：外框子表面随父表面提交原子生效（set_sync），故在父表面 commit 前同步；
+        // 布局未变且不脏时 chrome_sync 内部零工作。
+        if self.chrome.as_ref().is_some_and(|h| h.enabled()) {
+            self.chrome_sync(qh);
+        }
         self.request_next_frame(qh);
         self.request_presentation_feedback(0, &self.surface.clone(), qh);
         let mut raster_ms = 0.0f32;
@@ -3616,22 +3636,15 @@ impl WindowHandler for Shell {
     fn configure(
         &mut self,
         _conn: &Connection,
-        _qh: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
         _window: &Window,
         configure: WindowConfigure,
         _serial: u32,
     ) {
         crate::timeline::note_once("configure_enter");
-        let w = configure
-            .new_size
-            .0
-            .map(|v| v.get() as f32)
-            .unwrap_or(self.width);
-        let h = configure
-            .new_size
-            .1
-            .map(|v| v.get() as f32)
-            .unwrap_or(self.height);
+        // tp-a2 外框接线：decoration 模式双向切 + 状态写回 + 几何换算在 chrome_on_configure；
+        // 返回值 = 主表面应使用的内容尺寸（服务端装饰路径 = configure 尺寸，现状不变）。
+        let (w, h) = self.chrome_on_configure(&configure, qh);
         self.apply_size(w, h);
         // 首 configure：延迟创建渲染器（surface 已配置；此前 wgpu 会 SURFACE_LOST）。
         if self.renderer.is_none() && self.cpu.is_none() {
@@ -3976,6 +3989,10 @@ impl PointerHandler for Shell {
                 for ev in evs {
                     self.emit_popup_input(key, ev);
                 }
+                continue;
+            }
+            // 自绘外框子表面（tp-a2）：事件换算框架空间后交 ClientChrome 状态机。
+            if self.chrome.as_ref().is_some_and(|h| h.enabled()) && self.chrome_dispatch_pointer(&event) {
                 continue;
             }
             // 按指针所在表面路由：主表面 / 浮层。
