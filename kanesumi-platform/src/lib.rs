@@ -37,6 +37,11 @@ pub enum PlatformEvent {
         id: RequestId,
         payload: String,
     },
+    /// 应用设置存档在本进程内被修改（`SettingsStore::set_*` / `remove`）。
+    /// 仅进程内尽力通知，不含值——应用经 `SettingsStore::get_*` 取值。
+    SettingStored {
+        key: String,
+    },
     /// 请求失败。失败语义见架构 §5：`Unavailable` 是正常退化路径，应用据此降级。
     RequestFailed {
         id: RequestId,
@@ -94,6 +99,8 @@ const UNSUPPORTED_REASON: &str = "unsupported platform";
 mod linux_backend;
 
 pub mod icons;
+pub mod settings_store;
+pub mod toml_lite;
 
 /// 生产后端工厂：Linux 用 zbus 懒连接后端，其余平台用 [`UnsupportedBackend`]。
 fn default_backend() -> Box<dyn Backend> {
@@ -176,6 +183,9 @@ impl Platform {
                 let _ = done_tx.send(());
             })
             .expect("起 kanesumi-platform 服务线程");
+        // 平台内的事件汇注册（last-wins）：SettingsStore 等无句柄来源的变化经它进队列。
+        // 与请求-事件同一队列、同一 poll（架构 §4：订阅型数据按到达顺序）。
+        crate::settings_store::event_sink().lock().expect("event sink").replace(shared.clone());
         Self { shared, tx, done: Arc::new(Mutex::new(done_rx)), _not_send: PhantomData }
     }
 

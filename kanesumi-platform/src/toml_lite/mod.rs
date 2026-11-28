@@ -1,16 +1,20 @@
-//! toml_lite.rs —— 项目文件用的 TOML **子集**读取器。
+//! toml_lite —— TOML **子集**读写器（真源在 kanesumi-platform，tp-b8 上移）。
 //!
-//! 存在理由：`kanesumi package` 只读一个项目文件（`Kanesumi.toml`），字段固定十几项。
-//! 为这点需求拉 `toml` + `serde` 进来，会让工具链在离线 / 无 vendor 的机器上装不上；
-//! 而本文件是纯标准库的九十来行，跟着 CLI 一起编译，任何机器都能跑。
+//! 存在理由：`kanesumi package` 只读一个项目文件（`Kanesumi.toml`），字段固定十几项；
+//! settings_store 要「读进来什么、写回去什么」。为这点需求拉 `toml` + `serde` 进来，
+//! 会让工具链在离线 / 无 vendor 的机器上装不上；而本模块是纯标准库，任何机器都能跑。
 //!
 //! 支持的语法（够用且明确报错，不做「差不多解析」）：
 //! - 注释：`#` 到行尾（字符串内的 `#` 不切）。
 //! - 分节：`[identity]`、`[role]`、`[entry]`… 单层表名。
-//! - 键值：`key = value`，`key` 允许 `a.b` 这种点号（本工具用不到，但允许）。
+//! - 键值：`key = value`，`key` 允许 `a.b` 这种点号。
 //! - 值：双引号字符串（支持 `\"` 与 `\\`）、整数、浮点、布尔、单行字符串数组 `["a", "b"]`。
 //!
-//! 不支持：多行字符串、内联表、日期、数组换行。遇到就报错，不猜。
+//! 不支持：多行字符串、内联表（原样当字符串存）、日期、数组换行。遇到就报错，不猜。
+//! 读侧 [`parse`] 严格报错（cli 项目文件）；写侧 [`write::StoreDoc`] 行保留、宽容
+//!（settings_store 用：注释与不认识的行原样回写）。
+
+pub mod write;
 
 use std::collections::BTreeMap;
 
@@ -38,6 +42,29 @@ impl Value {
         }
     }
 
+    /// 取整数；类型不符返回 `None`。
+    pub fn as_int(&self) -> Option<i64> {
+        match self {
+            Self::Int(i) => Some(*i),
+            _ => None,
+        }
+    }
+
+    /// 取浮点；类型不符返回 `None`。
+    pub fn as_float(&self) -> Option<f64> {
+        match self {
+            Self::Float(f) => Some(*f),
+            _ => None,
+        }
+    }
+
+    /// 取布尔；类型不符返回 `None`。
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Self::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
 
     /// 取字符串数组；类型不符返回 `None`。
     pub fn as_list(&self) -> Option<&[String]> {
@@ -134,7 +161,7 @@ pub fn parse(text: &str) -> Result<Doc, String> {
 }
 
 /// 切掉行内注释：`#` 之后丢弃，但字符串内部的 `#` 保留。
-fn strip_comment(line: &str) -> &str {
+pub(crate) fn strip_comment(line: &str) -> &str {
     let bytes = line.as_bytes();
     let mut in_str = false;
     let mut escaped = false;
@@ -157,8 +184,8 @@ fn strip_comment(line: &str) -> &str {
     line
 }
 
-/// 解析一个值。
-fn parse_value(s: &str) -> Result<Value, String> {
+/// 解析一个值（写侧 [`write::StoreDoc`] 也用它宽容归类）。
+pub(crate) fn parse_value(s: &str) -> Result<Value, String> {
     if s.is_empty() {
         return Err("值为空".into());
     }

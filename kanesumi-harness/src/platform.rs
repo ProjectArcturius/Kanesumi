@@ -401,7 +401,11 @@ pub fn run(app: &mut dyn App) -> ! {
         },
     ));
     match result {
-        Ok(Ok(())) => std::process::exit(0),
+        Ok(Ok(())) => {
+            // tp-b8 接入点：外壳正常收尾 → 应用设置统一落盘（原子写；失败只记诊断不阻断退出）。
+            kanesumi_platform::settings_store::sync_all();
+            std::process::exit(0)
+        }
         Ok(Err(e)) => {
             eprintln!("kanesumi-harness 异常退出: {e}");
             write_diag("ether-harness-crash.log", &format!("异常退出: {e}\n"));
@@ -3166,6 +3170,9 @@ impl Shell {
     fn notify_focus_changed(&mut self, focused: bool) {
         if !focused {
             self.ctx_menu.close();
+            // tp-b8 接入点：失焦即落盘应用设置（原子写，幂等；TreeHost 侧也有一份，
+            // 供不经外壳 run() 的宿主使用；sync_all 幂等，重复无害）。
+            kanesumi_platform::settings_store::sync_all();
         }
         let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.app.focus_changed(focused);

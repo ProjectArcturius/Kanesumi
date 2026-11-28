@@ -1350,6 +1350,7 @@ name = "kanesumi-cli"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "kanesumi-platform",
 ]
 
 [[package]]
@@ -1389,6 +1390,7 @@ dependencies = [
  "kanesumi-controls",
  "kanesumi-core",
  "kanesumi-harness",
+ "kanesumi-platform",
  "kanesumi-structure",
  "log",
  "resvg",

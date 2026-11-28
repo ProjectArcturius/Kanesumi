@@ -1293,6 +1293,8 @@ impl<A: TreeApp> App for TreeHost<A> {
                 f.tree.dismiss_popups();
             }
             self.drain_actions();
+            // tp-b8 接入点：失焦即落盘应用设置（写入是原子的，幂等便宜）。
+            kanesumi_platform::settings_store::sync_all();
         }
     }
 
@@ -1324,7 +1326,12 @@ impl<A: TreeApp> App for TreeHost<A> {
     }
 
     fn should_close(&self) -> bool {
-        self.app.should_close()
+        let closing = self.app.should_close();
+        if closing {
+            // tp-b8 接入点：外壳确认退出前最后一次落盘应用设置（与 Drop 的兜底重复无害）。
+            kanesumi_platform::settings_store::sync_all();
+        }
+        closing
     }
 
     fn handle_input(&mut self, event: InputEvent) {

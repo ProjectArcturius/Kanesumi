@@ -730,6 +730,11 @@ set_address + 点击路由（`on_menu_command`）。独立 crate `kanesumi-appme
    （`Unavailable` / `Cancelled` / `Failed`）；非 Linux 平台一切 D-Bus 服务立刻
    `Unavailable { reason: "unsupported platform" }`。应用据此降级 UI，不 panic、不弹错窗。
 
+另有两块不走上请求-事件队列的同步服务：`icons::IconLookup`（freedesktop 图标主题查找，
+参 `docs/third_party/reports/tp-b4.md`）与 `settings_store::SettingsStore`（应用自己的
+设置持久化，QSettings 级：`section.key`、默认值由调用处给、只写用户改过的键、原子落盘；
+外壳在退出与失焦时统一 `sync_all`，参 `docs/third_party/reports/tp-b8.md`）。
+
 ---
 
 ## 六、新增一个控件

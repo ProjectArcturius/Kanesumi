@@ -199,6 +199,11 @@ pub struct GalleryApp {
     theme: MetroTheme,
     engine: TextEngine,
     config: AppConfig,
+    /// 应用设置存档（tp-b8 演示：记住窗口宽高与主题选择）。`None` = 打开失败，降级为
+    /// 不持久化（diagnostic 已由 platform 侧写一次）。
+    settings: Option<kanesumi_platform::settings_store::SettingsStore>,
+    /// 已持久化的视口尺寸（变化才写，避免每帧 set）。
+    persisted_size: Option<Size>,
     /// 当前视口尺寸（render 每帧以实际 `size` 更新）。布局矩形一律以此为根约束，
     /// 不再读固定 `config.width/height` —— resize 后内容/命中/弹层自动跟随
     /// （参 canvas/layout.rs「布局 = 约束的函数」）。
@@ -316,7 +321,23 @@ impl GalleryApp {
 
     /// 直接注入 TextEngine（外壳已加载同源字体）。
     pub fn with_engine(engine: TextEngine) -> Self {
-        let theme = MetroTheme::ether_dark();
+        // tp-b8 演示：记住窗口宽高与主题选择。打开失败 → 不持久化（降级不致命）。
+        let settings = match kanesumi_platform::settings_store::SettingsStore::open("org.ether.gallery") {
+            Ok(s) => Some(s),
+            Err(e) => {
+                log::warn!("kanesumi-gallery：设置存档打开失败，降级为不持久化：{e}");
+                None
+            }
+        };
+        let persisted = settings.as_ref();
+        let (w, h) = (
+            (persisted.map_or(960.0, |s| s.get_f64("window.width", 960.0)).max(320.0)) as f32,
+            (persisted.map_or(600.0, |s| s.get_f64("window.height", 600.0)).max(240.0)) as f32,
+        );
+        let theme = match persisted.map(|s| s.get_string("appearance.theme", "dark")).unwrap_or_default().as_str() {
+            "light" => MetroTheme::ether_light(),
+            _ => MetroTheme::ether_dark(),
+        };
         // 首启页 = Controls（含所有控件示范）。
         let initial_page = GalleryPage::Controls;
         // 页导航（UWP NavigationView Top）—— 4 页与 pages::page_tree 对齐。
@@ -331,14 +352,16 @@ impl GalleryApp {
         Self {
             theme,
             engine,
+            settings,
+            persisted_size: None,
             config: AppConfig::new(
                 "org.ether.gallery",
                 "Kanesumi Gallery",
                 EtherRole::Browser,
-                960.0,
-                600.0,
+                w,
+                h,
             ),
-            viewport: Size::new(960.0, 600.0),
+            viewport: Size::new(w, h),
             page: initial_page,
             nav,
             button: MetroButton::new("Standard"),
@@ -920,6 +943,8 @@ impl GalleryApp {
             Decl::text(format!("声明式区域 · 计数 {} · {ctx}", self.decl_count)),
             Decl::spacer(1.0),
             Decl::button("点我 +1", DeclAction::Custom(9001)),
+            // tp-b8 演示：切换深浅主题，选择写入应用设置存档。
+            Decl::button("切换深浅主题", DeclAction::Custom(9002)),
         ])
     }
 
@@ -1256,6 +1281,15 @@ impl GalleryApp {
         if let Some(hit) = self.decl_hits.iter().find(|h| h.rect.contains(p)) {
             if hit.action == kanesumi_controls::DeclAction::Custom(9001) {
                 self.decl_count += 1;
+            }
+            // tp-b8 演示：切换深浅主题并记住选择。
+            if hit.action == kanesumi_controls::DeclAction::Custom(9002) {
+                let name = if self.theme == MetroTheme::ether_light() { "dark" } else { "light" };
+                self.theme = if name == "light" { MetroTheme::ether_light() } else { MetroTheme::ether_dark() };
+                if let Some(s) = &self.settings {
+                    s.set_string("appearance.theme", name);
+                }
+                self.dirty = true;
             }
             self.pressed = None;
             return;
@@ -2214,6 +2248,14 @@ impl App for GalleryApp {
     fn render(&mut self, engine: &TextEngine, size: Size) -> Scene {
         // 以当前视口为布局根约束（resize 后这里最先更新，命中/弹层随之同步）。
         self.viewport = size;
+        // tp-b8 演示：视口变化才写（外壳在退出 / 失焦时统一 sync_all）。
+        if self.persisted_size != Some(size)
+            && let Some(s) = &self.settings
+        {
+            s.set_f64("window.width", size.width as f64);
+            s.set_f64("window.height", size.height as f64);
+            self.persisted_size = Some(size);
+        }
         let mut scene = Scene::default();
         let colors = &self.theme.colors;
 

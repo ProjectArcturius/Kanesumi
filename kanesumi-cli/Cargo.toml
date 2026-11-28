@@ -14,3 +14,5 @@ path = "src/main.rs"
 # 只为一件事：control.tar.gz 与 data.tar.gz 的 gzip 压缩。
 # 依赖树里已有（resvg 的 PNG 用同一份 miniz_oxide），不引入新的传递依赖。
 flate2 = "1"
+# toml_lite 解析器真源（tp-b8 上移；项目文件与应用设置共用同一份）。
+kanesumi-platform = { path = "../kanesumi-platform" }

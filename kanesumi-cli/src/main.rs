@@ -15,7 +15,9 @@
 
 mod deb;
 mod project;
-mod toml_lite;
+// toml_lite 解析器已上移 kanesumi-platform（tp-b8：settings_store 复用同一份），此处
+// 只留转发壳，`crate::toml_lite` 的既有引用零改动。
+use kanesumi_platform::toml_lite as toml_lite;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
