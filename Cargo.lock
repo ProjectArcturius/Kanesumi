@@ -1407,6 +1407,7 @@ dependencies = [
  "kanesumi-controls",
  "kanesumi-core",
  "kanesumi-element",
+ "kanesumi-platform",
  "kanesumi-render",
  "kanesumi-structure",
  "libc",
@@ -1434,6 +1435,14 @@ dependencies = [
  "fluent-syntax",
  "log",
  "unic-langid",
+]
+
+[[package]]
+name = "kanesumi-platform"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "zbus",
 ]
 
 [[package]]

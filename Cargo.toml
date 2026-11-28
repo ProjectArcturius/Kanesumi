@@ -9,6 +9,7 @@ members = [
     "kanesumi-a11y",
     "kanesumi-structure",
     "kanesumi-controls",
+    "kanesumi-platform",
     "kanesumi-harness",
     "kanesumi-appmenu",
     "kanesumi-gallery",

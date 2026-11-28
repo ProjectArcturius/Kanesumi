@@ -1900,6 +1900,15 @@ pub struct WallGroup {
 pub struct WallTile {
 pub trait ItemFactory: 'static {
 
+## kanesumi-platform
+pub enum PlatformError {
+pub enum PlatformEvent {
+pub fn new(waker: Arc<dyn Fn() + Send + Sync>) -> Self {
+pub fn ping(&self, payload: impl Into<String>) -> RequestId {
+pub fn poll_events(&self) -> Vec<PlatformEvent> {
+pub struct Platform {
+pub struct RequestId(pub u64);
+
 ## kanesumi-harness
 pub const fn enabled(&self) -> bool {
 pub const fn new(
@@ -2121,6 +2130,7 @@ pub fn set_content(&mut self, id: LayerId, scene: Scene) {
 pub fn set_hook(hook: Hook) {
 pub fn set_log_path_for_test(path: Option<PathBuf>) {
 pub fn set_period(&mut self, period: Duration) {
+pub fn set_platform(&mut self, platform: kanesumi_platform::Platform) {
 pub fn set_refresh_period(&mut self, period_ms: f32) {
 pub fn set_strict_for_test(on: Option<bool>) {
 pub fn set_text_tuning(&mut self, tuning: TextRenderTuning) {

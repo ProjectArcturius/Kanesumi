@@ -645,7 +645,8 @@ kanesumi-core        （无依赖）tokens/主题/MetroText/指示/几何原语
     ├── kanesumi-canvas    dep: core —— Scene 命令 + TextEngine + Icon + Measure/Arrange
     ├── kanesumi-structure dep: core+canvas —— Navigation 状态机 + 壳布局 + Grid/TileWall
     ├── kanesumi-controls  dep: core+canvas+anim —— 35 控件 + decl DSL + retained
-    ├── kanesumi-harness   dep: 全部 —— App trait + 角色解析 + Linux Wayland+wgpu 外壳
+    ├── kanesumi-platform  （独立）平台服务层：设置/portal/图标/通知/生命周期的请求-事件层
+    ├── kanesumi-harness   dep: 全部（platform 亦依赖之）—— TreeApp/App trait + 角色解析 + Linux Wayland+wgpu 外壳
     ├── kanesumi-appmenu   （Linux-gated）全局应用菜单：dbusmenu 服务 + kwin appmenu 绑定
     ├── kanesumi-gallery   —— 控件 Gallery 应用（daily driver / 测试载体）
     └── kanesumi-calculator —— 首个狗粮应用（键盘输入层验证）
@@ -712,6 +713,22 @@ set_address + 点击路由（`on_menu_command`）。独立 crate `kanesumi-appme
 `floating_layers()` 声明独立 layer-shell 表面（固定宽度浮层/右键菜单）：
 `floating_visible/render_floating/floating_input/floating_height`。右键菜单状态机
 封装在 `ContextMenuState`（`docs/CONTEXT_MENU_SPEC.md`）。
+
+### 5.7 平台服务（kanesumi-platform）：请求、事件、不可用
+
+与窗口无关的平台服务（设置来源、portal、图标主题、通知、应用生命周期、应用设置持久化）
+独立成 crate `kanesumi-platform`（分层与规矩参 `docs/third_party/ARCHITECTURE.md` §1/§4/§5；
+`kanesumi-harness::platform` 重导出）。应用侧规矩三条：
+
+1. **请求-事件**：发请求得 `RequestId`，结果以 `PlatformEvent` 回来。`TreeHost` 每轮
+   `update` 开头 `poll_events()` 并按到达顺序交给 `TreeApp::on_platform_event`；
+   订阅型数据（主题变化、减少动效）走同一队列，应用不轮询。
+2. **拿句柄**：外壳建好 `Platform`（waker = `wake::request`）后经 `TreeHost::set_platform`
+   推给 App（`TreeApp::set_platform`，与 `set_appmenu_handle` 同款推送模式）——
+   App 把句柄存进自己的字段，在回调里发请求。
+3. **不可用是正常结果**：失败一律 `PlatformEvent::RequestFailed { error }`
+   （`Unavailable` / `Cancelled` / `Failed`）；非 Linux 平台一切 D-Bus 服务立刻
+   `Unavailable { reason: "unsupported platform" }`。应用据此降级 UI，不 panic、不弹错窗。
 
 ---
 

@@ -37,6 +37,10 @@ pub mod tree_host;
 pub mod testing;
 pub mod wake;
 
+// 平台服务层重导出：实现 TreeApp 的应用经此拿 Platform / PlatformEvent，
+// 不必把 kanesumi-platform 再列进自己的依赖。
+pub use kanesumi_platform;
+
 #[cfg(target_os = "linux")]
 pub mod canvas_v2;
 pub use kanesumi_render::cpu_raster;

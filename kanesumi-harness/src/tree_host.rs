@@ -82,6 +82,13 @@ pub trait TreeApp {
 
     fn set_appmenu_handle(&mut self, _handle: AppMenuHandle) {}
 
+    /// 安装平台服务句柄（外壳推送，沿用 [`Self::set_appmenu_handle`] 模式）：App 存下后
+    /// 经它发请求；结果与订阅事件经 [`Self::on_platform_event`] 回来，App 不自己 poll。
+    fn set_platform(&mut self, _platform: kanesumi_platform::Platform) {}
+
+    /// 平台服务事件（请求结果 / 订阅推送）：外壳每轮 poll 后按到达顺序交付。
+    fn on_platform_event(&mut self, _tree: &mut Tree, _event: kanesumi_platform::PlatformEvent) {}
+
     /// 合成图层（G3-b）：外壳每帧取走图层命令。参 `crate::layers`。
     fn take_layer_commands(&mut self) -> Vec<crate::layers::LayerCommand> {
         Vec::new()
@@ -446,6 +453,9 @@ pub struct TreeHost<A: TreeApp> {
     /// 进程，不接读屏的客户端不该为此付代价（同 KANESUMI_NO_SCROLLER 的思路）。
     #[cfg(all(feature = "a11y", target_os = "linux"))]
     a11y_bridge: Option<kanesumi_a11y::atspi::AtspiBridge>,
+    /// 平台服务句柄（外壳经 [`Self::set_platform`] 安装）。`None` = 未接平台服务，
+    /// 一切照旧；接了则每轮 `update` 开头 poll 事件交给 `TreeApp::on_platform_event`。
+    platform: Option<kanesumi_platform::Platform>,
 }
 
 /// 树图层的外壳 id 从高位段分配，避免与 App 自建图层（`TreeApp::take_layer_commands`）冲突。
@@ -497,7 +507,16 @@ impl<A: TreeApp> TreeHost<A> {
             a11y_slot: None,
             #[cfg(all(feature = "a11y", target_os = "linux"))]
             a11y_bridge: None,
+            platform: None,
         }
+    }
+
+    /// 安装平台服务句柄：外壳在 UI 线程建好 `Platform`（waker 传 `wake::request`）后调用。
+    /// TreeHost 留一份每轮 poll；另一份经 `TreeApp::set_platform` 交给 App 发请求。
+    /// 形态沿用 `set_appmenu_handle` 的推送模式（App 存下后自行封装取句柄的助手）。
+    pub fn set_platform(&mut self, platform: kanesumi_platform::Platform) {
+        self.app.set_platform(platform.clone());
+        self.platform = Some(platform);
     }
 
     /// 取走各棵树的图层操作，翻译成外壳图层命令（G3-c）。参 kanesumi-element layer.rs。
@@ -1114,6 +1133,16 @@ impl<A: TreeApp> App for TreeHost<A> {
 
     fn update(&mut self, dt: f64) {
         crate::timeline::note_once("app_update_start");
+        // 平台服务事件（请求结果 / 订阅推送）：每轮 tick 前取走，按到达顺序交给 App。
+        // App 发新请求走 set_platform 存下的句柄；这里只负责交付。
+        let platform_events = self
+            .platform
+            .as_ref()
+            .map(|p| p.poll_events())
+            .unwrap_or_default();
+        for event in platform_events {
+            self.app.on_platform_event(&mut self.tree, event);
+        }
         // 定时器（含工具提示计时）按真实经过时间推进，取走累计份额；挂起恢复的
         // 大步长在这里是期望行为（一次结算），不会重复触发。
         let timers = std::mem::take(&mut self.timer_dt);
@@ -1424,6 +1453,9 @@ impl<A: TreeApp> App for TreeHost<A> {
     fn set_appmenu_handle(&mut self, handle: AppMenuHandle) {
         self.app.set_appmenu_handle(handle);
     }
+
+    // 平台服务不走 App trait：安装经固有的 `TreeHost::set_platform`（外壳持具体类型），
+    // 事件交付在 `update` 开头 poll 后调 `TreeApp::on_platform_event`。
 
     fn on_decode_ready(&mut self, keys: &[kanesumi_canvas::decode::DecodeKey]) {
         self.tree.on_decode_ready(keys);

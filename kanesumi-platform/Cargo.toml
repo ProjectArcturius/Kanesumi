@@ -1,0 +1,16 @@
+[package]
+name = "kanesumi-platform"
+description = "Kanesumi（矩隅）· 平台服务层：设置来源 / portal / 图标 / 通知 / 应用生命周期的统一请求-事件层（与窗口无关，参 docs/third_party/ARCHITECTURE.md §1/§4/§5）"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+authors = ["Project Arcturius"]
+
+[dependencies]
+log = "0.4"
+
+# zbus 只挂 Linux 目标：非 Linux 平台编得过、所有 D-Bus 服务直接回 Unavailable
+#（架构 §5 失败语义）。与 kanesumi-appmenu 同版本同特性（工作区统一 5.x 全缺省，
+# blocking 连接经其缺省 blocking-api 特性提供）。
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"

@@ -13,6 +13,9 @@ kanesumi-render = { path = "../kanesumi-render" }
 kanesumi-anim = { path = "../kanesumi-anim" }
 kanesumi-structure = { path = "../kanesumi-structure" }
 kanesumi-controls = { path = "../kanesumi-controls" }
+# 平台服务层（设置 / portal / 图标 / 通知 / 生命周期）：harness 依赖它（主题、图标要在
+# 出首帧前就绪），它不依赖 harness。参 docs/third_party/ARCHITECTURE.md §1。
+kanesumi-platform = { path = "../kanesumi-platform" }
 kanesumi-element = { path = "../kanesumi-element" }
 # 全局应用菜单独立 crate（dbusmenu 服务 + Wayland 绑定 + Registrar），此处重导出。
 kanesumi-appmenu = { path = "../kanesumi-appmenu" }
