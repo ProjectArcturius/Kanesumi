@@ -88,6 +88,8 @@ pub(crate) struct ChromeLayout {
     pub close: Rect,
     /// 窗口几何（交给 `xdg_surface.set_window_geometry`）：标题栏 + 内容 + 边线，不含缩放热区。
     pub geometry: Rect,
+    /// 标题可用右界（最左可见按钮左缘 − 右留白；无可见按钮时为几何右缘 − 右留白）。
+    pub title_right: f32,
     /// 含缩放热区的外接矩形（子表面要覆盖到这里）。
     pub extent: Rect,
     /// 边线粗（逻辑 pt，已按倍率对齐到整物理像素）。
@@ -142,7 +144,7 @@ impl ClientChrome {
         if self.fullscreen {
             let r = Rect::new(0.0, 0.0, w, h);
             let z = Rect::new(0.0, 0.0, 0.0, 0.0);
-            return ChromeLayout { titlebar: z, minimize: z, maximize: z, close: z, geometry: r, extent: r, border: 0.0, margin: 0.0 };
+            return ChromeLayout { titlebar: z, minimize: z, maximize: z, close: z, geometry: r, extent: r, title_right: 0.0, border: 0.0, margin: 0.0 };
         }
         // 边线至少 1 物理像素：与合成器 `border_thickness` 同一取整（参 MetroSsdChrome）。
         let (border_px, _) = MetroSsdChrome::new().border_thickness(self.scale as f64);
@@ -154,13 +156,34 @@ impl ClientChrome {
         let bw = self.metrics.btn_w;
         let bh = self.metrics.btn_h;
         let geometry = Rect::new(-border, -tb, w + 2.0 * border, tb + h + border);
+        // 极窄窗口（内容宽 < 3 个按钮）：整排放不下 → 从最左开始丢（minimize → maximize →
+        // close），右对齐、不越出窗口几何；Win10 窄窗口同语义（只剩关闭键）。全放不下时一个
+        // 都不画（窗口仍可经标题栏右键窗口菜单 / Alt+F4 关闭）。丢弃的按钮记零矩形。
+        let left = geometry.origin.x;
+        let mut close = Rect::new(right - bw, -tb, bw, bh);
+        let mut maximize = Rect::new(right - 2.0 * bw, -tb, bw, bh);
+        let mut minimize = Rect::new(right - 3.0 * bw, -tb, bw, bh);
+        if minimize.origin.x < left {
+            minimize = Rect::new(0.0, 0.0, 0.0, 0.0);
+        }
+        if maximize.origin.x < left {
+            maximize = Rect::new(0.0, 0.0, 0.0, 0.0);
+        }
+        if close.origin.x < left {
+            close = Rect::new(0.0, 0.0, 0.0, 0.0);
+        }
+        let title_right = [minimize, maximize, close]
+            .iter()
+            .find(|r| r.size.width > 0.0)
+            .map_or(geometry.right() - self.metrics.right_pad, |r| r.origin.x - self.metrics.right_pad);
         ChromeLayout {
             titlebar,
-            close: Rect::new(right - bw, -tb, bw, bh),
-            maximize: Rect::new(right - 2.0 * bw, -tb, bw, bh),
-            minimize: Rect::new(right - 3.0 * bw, -tb, bw, bh),
+            close,
+            maximize,
+            minimize,
             extent: Rect::new(geometry.origin.x - margin, geometry.origin.y - margin, geometry.size.width + 2.0 * margin, geometry.size.height + 2.0 * margin),
             geometry,
+            title_right,
             border,
             margin,
         }
@@ -319,6 +342,9 @@ impl ClientChrome {
         let fg = if self.activated { c.on_surface } else { chrome.over(bar, c.on_surface, INACTIVE_ALPHA) };
         scene.fill_rect(bar, l.titlebar);
         for (rect, btn) in [(l.minimize, ChromeButton::Minimize), (l.maximize, ChromeButton::Maximize), (l.close, ChromeButton::Close)] {
+            if rect.size.width <= 0.0 || rect.size.height <= 0.0 {
+                continue; // 极窄窗口被丢弃的按钮（零矩形）。
+            }
             let pressed = self.pressed == Some(btn);
             let hovered = self.hover == Some(ChromeHit::Button(btn));
             let close_hot = btn == ChromeButton::Close && (pressed || hovered);
@@ -339,10 +365,9 @@ impl ClientChrome {
             self.paint_symbol(scene, btn, rect, ink);
         }
         let title_x = l.titlebar.origin.x + self.metrics.title_pad_left;
-        let title_right = l.minimize.origin.x - self.metrics.right_pad;
-        if !self.title.is_empty() && title_right > title_x {
+        if !self.title.is_empty() && l.title_right > title_x {
             let style = TextStyle::new(TITLE_SIZE, self.metrics.titlebar_h, FontWeight::Normal).with_v_align(TextVAlign::Center);
-            let rect = Rect::new(title_x, l.titlebar.origin.y, title_right - title_x, l.titlebar.size.height);
+            let rect = Rect::new(title_x, l.titlebar.origin.y, l.title_right - title_x, l.titlebar.size.height);
             scene.label(self.title.clone(), rect, fg, style, TextAlign::Left);
         }
         let g = l.geometry;
@@ -371,27 +396,32 @@ impl ClientChrome {
         // 32 格坐标 → 框架空间（÷2 再平移）。SVG 笔画以路径为中线，故外缘 = 路径 ± t/2。
         let gx = |g: f32| x0 + g / 2.0;
         let gy = |g: f32| y0 + g / 2.0;
-        let hline = |scene: &mut Scene, g0: f32, g1: f32, g: f32| {
-            let x = snap(gx(g0) - t / 2.0);
-            scene.fill_rect(ink, Rect::new(x, snap(gy(g) - t / 2.0), snap(gx(g1) + t / 2.0) - x, t));
+        // SVG 全部 `stroke-linecap="butt"`（window-*.svg 实测）：开放路径两端不外延；闭合路径
+        // 按 `stroke-linejoin="miter"` 在角部补满（外缘 = 路径 ± t/2）。`e0`/`e1` 标记该端
+        // 是否为连接角（闭合路径或折线的转角 → true，自由端 → false）。端点对齐整物理像素。
+        let hline = |scene: &mut Scene, g0: f32, g1: f32, g: f32, e0: bool, e1: bool| {
+            let x = snap(gx(g0) - if e0 { t / 2.0 } else { 0.0 });
+            let r = snap(gx(g1) + if e1 { t / 2.0 } else { 0.0 });
+            scene.fill_rect(ink, Rect::new(x, snap(gy(g) - t / 2.0), r - x, t));
         };
-        let vline = |scene: &mut Scene, g: f32, g0: f32, g1: f32| {
-            let y = snap(gy(g0) - t / 2.0);
-            scene.fill_rect(ink, Rect::new(snap(gx(g) - t / 2.0), y, t, snap(gy(g1) + t / 2.0) - y));
+        let vline = |scene: &mut Scene, g: f32, g0: f32, g1: f32, e0: bool, e1: bool| {
+            let y = snap(gy(g0) - if e0 { t / 2.0 } else { 0.0 });
+            let b = snap(gy(g1) + if e1 { t / 2.0 } else { 0.0 });
+            scene.fill_rect(ink, Rect::new(snap(gx(g) - t / 2.0), y, t, b - y));
         };
         let square = |scene: &mut Scene, x0g: f32, y0g: f32, x1g: f32, y1g: f32| {
-            hline(scene, x0g, x1g, y0g);
-            hline(scene, x0g, x1g, y1g);
-            vline(scene, x0g, y0g, y1g);
-            vline(scene, x1g, y0g, y1g);
+            hline(scene, x0g, x1g, y0g, true, true);
+            hline(scene, x0g, x1g, y1g, true, true);
+            vline(scene, x0g, y0g, y1g, true, true);
+            vline(scene, x1g, y0g, y1g, true, true);
         };
         let at = |x: f32, y: f32| Point::new(gx(x), gy(y));
         match btn {
-            ChromeButton::Minimize => hline(scene, 9.0, 23.0, 16.0),
+            ChromeButton::Minimize => hline(scene, 9.0, 23.0, 16.0, false, false),
             ChromeButton::Maximize if self.maximized => {
-                // window-restore.svg：后框只画上沿与右沿，前框完整。
-                hline(scene, 11.0, 25.0, 7.0);
-                vline(scene, 25.0, 7.0, 19.0);
+                // window-restore.svg：后框 `M11,7 H25 V19`（转角连一处、两端 butt），前框闭合。
+                hline(scene, 11.0, 25.0, 7.0, false, true);
+                vline(scene, 25.0, 7.0, 19.0, true, false);
                 square(scene, 7.0, 11.0, 21.0, 25.0);
             }
             ChromeButton::Maximize => square(scene, 9.0, 9.0, 23.0, 23.0),
@@ -577,5 +607,190 @@ mod tests {
         assert_eq!(content, "文档 — 编辑器");
         assert!(!wrap);
         assert!(rect.right() <= c.layout().minimize.origin.x);
+    }
+
+    #[test]
+    fn border_snaps_to_whole_physical_pixel_at_quarter_scales() {
+        let mut c = chrome();
+        c.scale = 1.25;
+        // 1 pt × 1.25 = 1.25 px → round 1 px（max(1)）；1.75 → round 2 px。落整物理像素。
+        assert!((c.layout().border * 1.25 - 1.0).abs() < 1e-5);
+        c.scale = 1.75;
+        assert!((c.layout().border * 1.75 - 2.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn empty_title_draws_no_text() {
+        let c = ClientChrome::new("", 800.0, 600.0, 1.0);
+        let mut scene = Scene::default();
+        c.paint(&MetroTheme::ether_light(), &mut scene);
+        assert!(
+            scene.commands.iter().all(|cmd| !matches!(cmd, SceneCommand::Text { .. })),
+            "空标题不得发 Text 命令"
+        );
+    }
+
+    #[test]
+    fn narrow_window_drops_buttons_that_do_not_fit() {
+        // 内容宽 100 < 3×44：minimize 放不下丢弃，maximize / close 保留且不越出几何。
+        let c = ClientChrome::new("窄", 100.0, 80.0, 1.0);
+        let l = c.layout();
+        assert_eq!(l.minimize, Rect::new(0.0, 0.0, 0.0, 0.0), "放不下 → 丢弃（零矩形）");
+        assert_eq!(l.maximize, Rect::new(13.0, -28.0, 44.0, 28.0));
+        assert_eq!(l.close, Rect::new(57.0, -28.0, 44.0, 28.0));
+        assert_eq!(c.hit(Point::new(78.0, -14.0)), Some(ChromeHit::Button(ChromeButton::Close)));
+        assert_eq!(c.hit(Point::new(0.0, -14.0)), Some(ChromeHit::Caption), "丢弃区归标题栏");
+        // 内容宽 40 < 1×44：三个全丢。
+        let tiny = ClientChrome::new("极窄", 40.0, 40.0, 1.0);
+        let lt = tiny.layout();
+        assert_eq!(
+            (lt.close.size.width, lt.maximize.size.width, lt.minimize.size.width),
+            (0.0, 0.0, 0.0)
+        );
+        // 画不 panic，且一切填充都落在几何内（含丢弃按钮零矩形不产生填充）。
+        let mut scene = Scene::default();
+        c.paint(&MetroTheme::ether_light(), &mut scene);
+        tiny.paint(&MetroTheme::ether_light(), &mut scene);
+        let g = l.geometry;
+        for (r, _) in fills(&scene) {
+            assert!(
+                r.origin.x >= g.origin.x - 1e-4 && r.right() <= g.right() + 1e-4
+                    && r.origin.y >= g.origin.y - 1e-4 && r.bottom() <= g.bottom() + 1e-4,
+                "越界：{r:?} 在 {g:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn pointer_leave_then_repress_does_not_keep_stale_press() {
+        let theme = MetroTheme::ether_light();
+        let mut c = chrome();
+        let close = Point::new(780.0, -14.0);
+        let max = Point::new(735.0, -14.0);
+        c.pointer_down(close, L, 0);
+        assert!(c.pointer_leave());
+        // 离开后外观无按下态：关闭键没有红底（close_hot 需 hover/pressed）。
+        let mut scene = Scene::default();
+        c.paint(&theme, &mut scene);
+        let close_r = c.layout().close;
+        assert!(!fills(&scene).contains(&(close_r, theme.status.error_fill.with_alpha(1.0))));
+        // 旧按下不残留：离开后按别处按钮、在同处松开 → 只执行新按下。
+        c.pointer_down(max, L, 10);
+        assert_eq!(c.pointer_up(max, L).0, Some(ChromeRequest::ToggleMaximize));
+        // 新一轮 close 按下/松开照常工作。
+        assert_eq!(c.pointer_down(close, L, 20), (None, true));
+        assert_eq!(c.pointer_up(close, L).0, Some(ChromeRequest::Close));
+    }
+
+    // ── 快照（#[ignore]，显式跑）：CpuRenderer 真光栅出 PNG，供调度者亲自看图。 ────────
+
+    fn snapshot_engine() -> Option<kanesumi_canvas::text::TextEngine> {
+        // 与 context_menu.rs 测试同序：环境变量优先，Windows 雅黑 / Linux DejaVu 兜底。
+        if let Ok(p) = std::env::var("KANESUMI_TEST_FONT") {
+            return kanesumi_canvas::text::TextEngine::load(p).ok();
+        }
+        for p in [
+            "C:/Windows/Fonts/msyh.ttc",
+            "C:/Windows/Fonts/segoeui.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        ] {
+            if let Ok(e) = kanesumi_canvas::text::TextEngine::load(p) {
+                return Some(e);
+            }
+        }
+        None
+    }
+
+    /// 快照输出目录（持久路径，不用系统临时目录）：环境变量 → CARGO_TARGET_DIR → target。
+    fn snapshot_dir() -> std::path::PathBuf {
+        if let Ok(d) = std::env::var("KANESUMI_CHROME_SNAPSHOT_DIR") {
+            return std::path::PathBuf::from(d);
+        }
+        std::env::var_os("CARGO_TARGET_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from("target"))
+            .join("chrome-snapshots")
+    }
+
+    /// 外框画在「框架空间」（原点 = 内容左上，标题栏在负 y）；快照画布原点取外框 extent
+    /// 左上，这里把命令平移进画布空间。外框只发 FillRect / Text / Triangle，其余变体一并
+    /// 覆盖以防后续绘制用到。
+    fn offset_cmd(cmd: SceneCommand, dx: f32, dy: f32) -> SceneCommand {
+        let t = |r: Rect| Rect::new(r.origin.x + dx, r.origin.y + dy, r.size.width, r.size.height);
+        let p = |q: Point| Point::new(q.x + dx, q.y + dy);
+        match cmd {
+            SceneCommand::FillRect { color, rect, corner_radius } => {
+                SceneCommand::FillRect { color, rect: t(rect), corner_radius }
+            }
+            SceneCommand::StrokeRect { color, rect, thickness, corner_radius } => {
+                SceneCommand::StrokeRect { color, rect: t(rect), thickness, corner_radius }
+            }
+            SceneCommand::Text { content, rect, color, style, align, wrap, max_lines, overflow } => {
+                SceneCommand::Text { content, rect: t(rect), color, style, align, wrap, max_lines, overflow }
+            }
+            SceneCommand::Arc { center, radius, thickness, color, start_deg, end_deg } => {
+                SceneCommand::Arc { center: p(center), radius, thickness, color, start_deg, end_deg }
+            }
+            SceneCommand::PushClip { rect } => SceneCommand::PushClip { rect: t(rect) },
+            SceneCommand::PopClip => SceneCommand::PopClip,
+            SceneCommand::Image { rgba, width, height, rect, tint, opacity } => {
+                SceneCommand::Image { rgba, width, height, rect: t(rect), tint, opacity }
+            }
+            SceneCommand::Triangle { p0, p1, p2, color } => {
+                SceneCommand::Triangle { p0: p(p0), p1: p(p1), p2: p(p2), color }
+            }
+            // 枚举 `#[non_exhaustive]`：新增无几何命令原样透传。
+            other => other,
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn chrome_snapshots() {
+        let engine = snapshot_engine().expect("快照需要字体引擎（KANESUMI_TEST_FONT 或系统字体）");
+        let dir = snapshot_dir();
+        std::fs::create_dir_all(&dir).expect("建快照目录失败");
+        let light = MetroTheme::ether_light();
+        let dark = MetroTheme::ether_dark();
+        let mut written = 0usize;
+        for (tn, theme) in [("light", &light), ("dark", &dark)] {
+            for (an, act) in [("active", true), ("inactive", false)] {
+                for state in ["normal", "close_hover", "maximized"] {
+                    for scale in [1.0f32, 2.0] {
+                        let mut c = ClientChrome::new("文档 — 编辑器", 800.0, 600.0, scale);
+                        c.activated = act;
+                        match state {
+                            "maximized" => c.maximized = true,
+                            "close_hover" => {
+                                let cr = c.layout().close;
+                                c.pointer_motion(Point::new(cr.origin.x + 10.0, -14.0));
+                            }
+                            _ => {}
+                        }
+                        let mut scene = Scene::default();
+                        c.paint(theme, &mut scene);
+                        let ext = c.layout().extent;
+                        let mut canvas = Scene::default();
+                        for cmd in scene.commands {
+                            canvas.commands.push(offset_cmd(cmd, -ext.origin.x, -ext.origin.y));
+                        }
+                        let mut cpu = crate::cpu_raster::CpuRenderer::new(ext.size.width, ext.size.height, scale);
+                        let rgba = cpu.render(&engine, &canvas, None).to_vec();
+                        let (w, h) = cpu.physical_size();
+                        let pixmap = resvg::tiny_skia::Pixmap::from_vec(
+                            rgba,
+                            resvg::tiny_skia::IntSize::from_wh(w, h).expect("尺寸为零"),
+                        )
+                        .expect("像素缓冲尺寸不符");
+                        let out = dir.join(format!("{tn}-{an}-{state}-{}x.png", scale as u32));
+                        pixmap.save_png(&out).expect("写 PNG 失败");
+                        written += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(written, 24, "浅深 × 激活 × 三态 × 两倍率 = 24 张");
+        println!("chrome 快照 {} 张 → {}", written, dir.display());
     }
 }
