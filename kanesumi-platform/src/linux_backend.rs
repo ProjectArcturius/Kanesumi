@@ -5,6 +5,8 @@
 // zbus 阻塞调用缺省 25 s 超时（架构 §5 口径）；带交互的 portal 请求的超时与取消
 // 语义在各自任务书里定。
 
+use crate::PlatformError;
+
 /// Linux 生产后端。只在平台服务线程上运行（单线程，无内部锁）。
 pub(super) struct LinuxBackend {
     conn: Option<zbus::blocking::Connection>,
