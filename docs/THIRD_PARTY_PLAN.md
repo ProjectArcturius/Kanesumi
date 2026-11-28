@@ -75,6 +75,6 @@ Kanesumi 的对应形态：`kanesumi-abi`（C ABI）只暴露**内置控件的�
 
 ## Ⅴ 待用户确认
 
-1. 本任务卡（P0~P3 的范围、验收、止损）是否照此开工；P0 先行。
-2. Ⅳ 末尾那条「句柄 + 属性 + 事件可表达」是否立为接口新规。
-3. crate 发布到 crates.io 还是自有源（影响命名与 P3 工作量）。
+1. ~~是否开工~~ —— 2026-11-28 用户批准，P0 先行。
+2. ~~Ⅳ 末尾那条是否立为接口新规~~ —— 2026-11-28 用户批准，已写入 `API_STABILITY.md`。
+3. ~~发布渠道~~ —— 2026-11-28 用户定为 crates.io；同日查询现有 13 个 crate 名与 `kanesumi-platform` / `kanesumi-abi` / `kanesumi-runtime` / `sokuou` 均未被占用（API 404，`serde` 对照 200）。
