@@ -1672,6 +1672,7 @@ pub fn with_svg(
 pub fn with_svg(mut self, path: impl AsRef<std::path::Path>, target: u32) -> Self {
 pub fn with_text(mut self, text: impl Into<String>) -> Self {
 pub fn with_text(text: impl Into<String>) -> Self {
+pub fn with_theme_icon(
 pub fn with_tile_height(mut self, h: f32) -> Self {
 pub fn with_tiles(mut self, tiles: Vec<TileWallTile>) -> Self {
 pub fn with_week_start(mut self, start: u8) -> Self {
@@ -1901,11 +1902,19 @@ pub struct WallTile {
 pub trait ItemFactory: 'static {
 
 ## kanesumi-platform
+pub enum IconKind {
 pub enum PlatformError {
 pub enum PlatformEvent {
+pub fn clear_cache() {
+pub fn find(name: &str, size_pt: f32, scale: f32) -> Option<IconFile> {
+pub fn find_ex(name: &str, size_pt: f32, scale: f32, prefer_symbolic: bool) -> Option<IconFile> {
 pub fn new(waker: Arc<dyn Fn() + Send + Sync>) -> Self {
 pub fn ping(&self, payload: impl Into<String>) -> RequestId {
 pub fn poll_events(&self) -> Vec<PlatformEvent> {
+pub fn set_theme(name: Option<String>) {
+pub fn theme() -> String {
+pub struct IconFile {
+pub struct IconLookup;
 pub struct Platform {
 pub struct RequestId(pub u64);
 

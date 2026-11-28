@@ -1361,6 +1361,7 @@ dependencies = [
  "kanesumi-core",
  "kanesumi-element",
  "kanesumi-i18n",
+ "kanesumi-platform",
  "kanesumi-render",
 ]
 

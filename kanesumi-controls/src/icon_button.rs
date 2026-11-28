@@ -79,6 +79,29 @@ impl MetroIconButton {
         })
     }
 
+    /// 按主题图标名构建（图标名来源，tp-b4）：`kanesumi-platform::icons` 解析 freedesktop
+    /// 主题（含继承与回退链），再走与 [`Self::with_svg`] 同一条光栅化路径。
+    /// `size_pt` 为图标标称尺寸（逻辑 pt），`scale` 为目标倍率；查不到返回 `None`，
+    /// 调用方按不可用降级（框架不为图标名造占位位图）。
+    pub fn with_theme_icon(
+        name: impl AsRef<str>,
+        size_pt: f32,
+        scale: f32,
+        label: impl Into<String>,
+    ) -> Option<Self> {
+        let file = kanesumi_platform::icons::IconLookup::find(name.as_ref(), size_pt, scale)?;
+        // rasterize_image 按 PNG / JPEG / SVG 分派（kind_from_extension），与查找结果同口径。
+        let icon = kanesumi_canvas::rasterize_image(&file.path, Some((size_pt.max(1.0) as u32, size_pt.max(1.0) as u32)))?;
+        Some(Self {
+            icon: String::new(),
+            icon_bitmap: Some(icon),
+            icon_tint: None,
+            label: label.into(),
+            size: IconButtonSize::Normal,
+            state: ControlState::Normal,
+        })
+    }
+
     /// 设尺寸档（链式）。
     pub fn with_size(mut self, size: IconButtonSize) -> Self {
         self.size = size;

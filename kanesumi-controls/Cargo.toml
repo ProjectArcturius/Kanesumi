@@ -12,6 +12,8 @@ kanesumi-canvas = { path = "../kanesumi-canvas" }
 kanesumi-anim = { path = "../kanesumi-anim" }
 kanesumi-element = { path = "../kanesumi-element" }
 kanesumi-i18n = { path = "../kanesumi-i18n" }
+# 图标名来源（tp-b4）：MetroIconButton::with_theme_icon 走 freedesktop 主题查找。
+kanesumi-platform = { path = "../kanesumi-platform" }
 
 # 离屏像素门（tests/textbox_vcenter.rs）用 CanvasV2/GpuContext 光栅真实像素。
 [dev-dependencies]

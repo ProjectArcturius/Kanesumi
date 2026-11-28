@@ -1,0 +1,8 @@
+[Icon Theme]
+Name=Beta
+Inherits=alpha
+Directories=24x24/apps
+
+[24x24/apps]
+Size=24
+Type=Fixed

@@ -93,6 +93,8 @@ const UNSUPPORTED_REASON: &str = "unsupported platform";
 #[cfg(target_os = "linux")]
 mod linux_backend;
 
+pub mod icons;
+
 /// 生产后端工厂：Linux 用 zbus 懒连接后端，其余平台用 [`UnsupportedBackend`]。
 fn default_backend() -> Box<dyn Backend> {
     #[cfg(target_os = "linux")]
