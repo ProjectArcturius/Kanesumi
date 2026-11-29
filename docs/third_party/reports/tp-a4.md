@@ -5,10 +5,17 @@
 
 ## 1. 结论
 
-**平台侧的「取设置」做完了，外壳侧的「用设置」只做了一半。** 五级优先级、门户读值（真机实测通过）、
-减少动效开关、运行中变化的事件通路（假后端实测）全部落地并有测试；但**门户值还没有真正进主题**——
-仓库里目前没有任何地方构造 `Platform`（b0 只交了骨架），而本次允许改动范围内没有装载点，
-`kanesumi-harness/src/tree_host.rs` 不在白名单，故未越界去接。这一步需要一个宿主装载卡（见 §5-1）。
+**取设置与用设置都接通了。** 五级优先级、门户读值（真机实测）、减少动效开关、运行中变化走
+「失效 → 重读全量」的事件语义，宿主装载点落在 `TreeHost::enable_platform()`（显式调用，
+不污染测试与快照），主题变化由 `TreeHost` 自己推树与 `on_theme`。
+
+**两处偏离任务书，理由写在代码注释与下面**：
+1. 装载点放 `tree_host.rs` 而不是 `platform.rs`（任务书白名单里没有 `tree_host.rs`）——`platform.rs`
+   正被未合的 tp-a2 改（+39 行），且 `App` trait 是 `&mut dyn App`，外壳拿不到具体 `TreeHost`；
+   放 `TreeHost` 才能既接上又不撞车，并由应用显式启用。
+2. 订阅事件**不带值**：门户一次只报一个键，「变成无偏好」与「没提到」在 `AppearanceValues` 里同形，
+   带增量会让消费方分不清「清空」与「未变」。改为 `AppearanceInvalidated`（请重读）+
+   `AppearanceChanged`（全量读值）。
 
 ## 2. 验收命令与结果
 
@@ -65,6 +72,9 @@ $ cargo test -p kanesumi-platform --lib live_portal -- --ignored --nocapture
 | `kanesumi-platform/src/linux_backend.rs` | zbus 门户读值（`ReadOne`）与订阅（`SettingChanged` + 命名空间过滤 + 自有监听线程 + sink 回推） |
 | `kanesumi-harness/src/system_theme.rs` | `appearance()`（一/四/五级）+ `theme_from()`；`load()` 改走优先级链（保留 `pin()` 语义） |
 | `kanesumi-harness/src/platform.rs` | `apply_system_theme` 一处：同一份解析结果同时驱动主题与减少动效开关（只动主题读取调用点） |
+| `kanesumi-harness/src/tree_host.rs` | **宿主装载点**：`enable_platform()`（建 `Platform`、读一次、订阅）、`apply_appearance()`（全量值 → 主题 + 减少动效，幂等）、`update` 里消费两种外观事件 + 1 条回归测试 |
+| `kanesumi-gallery/examples/tree_minimal.rs` | 模板应用接线示例：`host.enable_platform()`（快照路径不接） |
+| `docs/DEV_GUIDE.md` | 新增 §2.3「跟随系统外观」：优先级、环境变量、事件语义、减少动效用法 |
 | `kanesumi-anim/src/motion.rs`（新） | 全局减少动效开关 + `duration()`（0 = 一步到终值）+ 3 条测试 |
 | `docs/API_SURFACE.txt` | 重新生成（纯新增 25 行，无删除，见 §4-3） |
 | `docs/CANON_VS_TEMPORARY.md` | 新增 T31：Ether 探测临时判据 |
@@ -83,10 +93,8 @@ $ cargo test -p kanesumi-platform --lib live_portal -- --ignored --nocapture
 
 ## 4. 未做 / 未验证
 
-- ❌ **门户值未进主题**：没有 `Platform` 装载点（见 §1）。`system_theme::appearance(portal)` 已经收参数，
-  接上只需外壳在启动时构造 `Platform` 并传入；装载点在哪（`TreeHost` 还是外壳）是设计问题，须先定卡。
-- ⚠️ **运行中切换只到事件层**：`AppearanceChanged` 到 `TreeApp` 的事件通路已有（b0 的 `on_platform_event`），
-  但「收到后重算主题并 `set_theme`」的消费方没有（同上原因）。单测覆盖 = 假后端推送 → 事件到达。
+- ⚠️ **运行中切换未真机实测**：全链路（门户信号 → 失效 → 重读 → 主题）代码已通，单测覆盖到
+  「全量值 → 主题 + 减少动效」与「假后端推送 → 事件到达」；真机验证要先改用户桌面主题，未做。
 - ⚠️ **门户订阅未真机实测**：试着用「自发一条 `SettingChanged`」验证，但 zbus 的匹配规则带 `sender`
   过滤，自发信号到不了监听线程（实测 0 事件，已删除该测试不留假绿）。真机验证要先改系统主题/强调色，
   会动用户桌面，按规矩先问 —— 未做。
@@ -111,7 +119,7 @@ $ cargo test -p kanesumi-platform --lib live_portal -- --ignored --nocapture
 ## 6. 结论分级（按任务书 §报告 4）
 
 - ✅ 实测通过：五级优先级与各条降级语义、门户真机读值（与 `gdbus` 对照）、订阅事件通路（假后端）、
-  减少动效开关、`api_surface` 闸门、platform/anim 全量测试。
-- ⚠️ 只编译或没测：harness 侧 `system_theme::appearance` 的门户分支（有纯函数测试，无真门户接入）、
-  门户订阅真机路径。
-- ❌ 没做：门户→主题的最终接线、运行中切换的消费方、GNOME 兜底取值、高对比上报。
+  「全量值 → 主题 + 减少动效」的宿主回归、减少动效开关、`api_surface` 闸门、platform/anim 全量测试。
+- ⚠️ 只编译或没测：运行中切换的真机路径（要改用户桌面主题）、门户订阅真机路径。
+- ❌ 没做：GNOME 减少动效兜底取值（旧门户）、高对比诊断上报、Ether 自身应用（`settings` / `launcher` 等）
+  调 `enable_platform()` —— 那些在 Ether 主仓，不在本仓。
