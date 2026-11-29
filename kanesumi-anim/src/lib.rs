@@ -6,6 +6,7 @@
 pub mod animation;
 pub mod easings;
 pub mod inertia;
+pub mod motion;
 pub mod presets;
 
 pub use animation::Animation;

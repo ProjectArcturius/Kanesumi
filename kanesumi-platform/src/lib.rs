@@ -47,6 +47,16 @@ pub enum PlatformEvent {
         id: RequestId,
         error: PlatformError,
     },
+    /// 订阅已建立（`Platform::watch_appearance` 的回执）；此后变化经
+    /// [`PlatformEvent::AppearanceChanged`] 到来。
+    WatchStarted {
+        id: RequestId,
+    },
+    /// 门户外观设置变化（`org.freedesktop.portal.Settings.SettingChanged`，tp-a4）。
+    /// 只带**变了的项**（其余字段为 `None`），消费方按「后到的只填空、不覆盖」合并。
+    AppearanceChanged {
+        values: crate::settings::AppearanceValues,
+    },
 }
 
 /// 平台服务失败语义（架构 §5）。可扩展枚举，从第一天 `#[non_exhaustive]`。
@@ -82,7 +92,26 @@ impl std::fmt::Display for PlatformError {
 pub(crate) trait Backend: Send {
     /// 示例服务，不承诺保留：回声。
     fn ping(&mut self, payload: String) -> Result<String, PlatformError>;
+
+    /// 读门户外观设置（tp-a4）。读不到（旧门户 / 无总线）→ `Unavailable`，调用方落下一级。
+    /// 单项缺失是正常情况：回值里那一项为 `None`，不是失败。
+    fn read_appearance(&mut self) -> Result<crate::settings::AppearanceValues, PlatformError> {
+        Err(PlatformError::unavailable("appearance settings not supported on this platform"))
+    }
+
+    /// 订阅外观变化（tp-a4）：后端在每次门户 `SettingChanged` 后调一次 `sink`。
+    /// 返回 `Ok` 表示订阅已建立（此后可能长期无事件）；失败语义同 `read_appearance`。
+    fn watch_appearance(&mut self, sink: AppearanceSink) -> Result<(), PlatformError> {
+        let _ = sink;
+        Err(PlatformError::unavailable("appearance settings not supported on this platform"))
+    }
 }
+
+/// 外观变化回调：服务线程（或后端自己的监听线程）拿到新值后调用。
+///
+/// `FnMut + Send`：后端可能在自有线程里持有它（Linux 后端的门户信号监听线程即如此）。
+pub(crate) type AppearanceSink = Box<dyn FnMut(crate::settings::AppearanceValues) + Send>;
+
 
 /// 非 Linux 平台的兜底后端：一切 D-Bus 服务立刻不可用（编得过、行为确定）。
 struct UnsupportedBackend;
@@ -99,6 +128,7 @@ const UNSUPPORTED_REASON: &str = "unsupported platform";
 mod linux_backend;
 
 pub mod icons;
+pub mod settings;
 pub mod settings_store;
 pub mod toml_lite;
 
@@ -122,6 +152,10 @@ enum Msg {
 
 enum RequestKind {
     Ping(String),
+    /// 读一次外观设置（tp-a4）。
+    ReadAppearance,
+    /// 订阅外观变化（tp-a4）。
+    WatchAppearance,
 }
 
 /// UI 线程与服务线程共享的出事件队列。
@@ -174,6 +208,27 @@ impl Platform {
                             Ok(reply) => PlatformEvent::Pong { id, payload: reply },
                             Err(error) => PlatformEvent::RequestFailed { id, error },
                         },
+                        RequestKind::ReadAppearance => match backend.read_appearance() {
+                            // 读到的值直接进队列（AppearanceChanged 语义是「变了」，这里用
+                            // SettingStored 之外的专用变体会更贴切，但事件类型由订阅与读共用
+                            // 一条队列：首次读也当作一次「外观值到达」处理，消费方合并即可。
+                            Ok(values) => PlatformEvent::AppearanceChanged { values },
+                            Err(error) => PlatformEvent::RequestFailed { id, error },
+                        },
+                        RequestKind::WatchAppearance => {
+                            let shared = shared_thread.clone();
+                            let waker = waker.clone();
+                            let sink: AppearanceSink = Box::new(move |values| {
+                                if let Ok(mut q) = shared.queue.lock() {
+                                    q.push_back(PlatformEvent::AppearanceChanged { values });
+                                }
+                                waker();
+                            });
+                            match backend.watch_appearance(sink) {
+                                Ok(()) => PlatformEvent::WatchStarted { id },
+                                Err(error) => PlatformEvent::RequestFailed { id, error },
+                            }
+                        }
                     };
                     if let Ok(mut q) = shared_thread.queue.lock() {
                         q.push_back(event);
@@ -210,6 +265,22 @@ impl Platform {
                 error: PlatformError::unavailable("platform service thread exited"),
             });
         }
+    }
+
+    /// 读一次外观设置（tp-a4）：结果经 [`PlatformEvent::AppearanceChanged`] 回来。
+    /// 读不到时是 [`PlatformEvent::RequestFailed`]，调用方落下一级（架构 §5）。
+    pub fn read_appearance(&self) -> RequestId {
+        let id = self.next_id();
+        self.send(id, RequestKind::ReadAppearance);
+        id
+    }
+
+    /// 订阅外观变化（tp-a4）：订阅建立回 [`PlatformEvent::WatchStarted`]，此后每次门户
+    /// `SettingChanged` 经 [`PlatformEvent::AppearanceChanged`] 送来只含变动项的值。
+    pub fn watch_appearance(&self) -> RequestId {
+        let id = self.next_id();
+        self.send(id, RequestKind::WatchAppearance);
+        id
     }
 
     /// 示例服务，不承诺保留：回声请求，结果经 [`PlatformEvent::Pong`] 回来，只为测通路。
@@ -342,6 +413,153 @@ mod tests {
                 assert_eq!(reason, UNSUPPORTED_REASON);
             }
             other => panic!("意外事件 {other:?}"),
+        }
+    }
+
+    // ── 门户外观设置（tp-a4）：请求-事件与订阅通路 ──
+
+    use crate::settings::{AppearanceValues, ColorSchemePreference};
+
+    /// 外观假后端：`read` 返回给定值或失败；`watch` 把 sink 交给用例，由用例模拟门户推送。
+    struct AppearanceBackend {
+        read: Result<AppearanceValues, PlatformError>,
+        watch: Result<(), PlatformError>,
+        sink: Arc<Mutex<Option<AppearanceSink>>>,
+    }
+
+    impl Backend for AppearanceBackend {
+        fn ping(&mut self, payload: String) -> Result<String, PlatformError> {
+            Ok(payload)
+        }
+        fn read_appearance(&mut self) -> Result<AppearanceValues, PlatformError> {
+            self.read.clone()
+        }
+        fn watch_appearance(&mut self, sink: AppearanceSink) -> Result<(), PlatformError> {
+            *self.sink.lock().unwrap() = Some(sink);
+            self.watch.clone()
+        }
+    }
+
+    fn dark_values() -> AppearanceValues {
+        AppearanceValues {
+            color_scheme: Some(ColorSchemePreference::Dark),
+            ..AppearanceValues::NONE
+        }
+    }
+
+    fn appearance_platform(
+        read: Result<AppearanceValues, PlatformError>,
+        watch: Result<(), PlatformError>,
+    ) -> (Platform, Arc<AtomicUsize>, Arc<Mutex<Option<AppearanceSink>>>) {
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let sink = Arc::new(Mutex::new(None));
+        let keep = sink.clone();
+        let waker = {
+            let n = wakes.clone();
+            Arc::new(move || {
+                n.fetch_add(1, Ordering::Relaxed);
+            }) as Arc<dyn Fn() + Send + Sync>
+        };
+        let backend = AppearanceBackend { read, watch, sink };
+        let p = Platform::with_backend_factory(waker, Box::new(move || Box::new(backend)));
+        (p, wakes, keep)
+    }
+
+    /// 读到值 → 以 `AppearanceChanged` 事件回来（读与订阅共用一条事件队列）。
+    #[test]
+    fn appearance_read_reports_values() {
+        let (p, wakes, _) = appearance_platform(Ok(dark_values()), Ok(()));
+        p.read_appearance();
+        let evs = wait_events(&p, 1);
+        match &evs[0] {
+            PlatformEvent::AppearanceChanged { values } => {
+                assert_eq!(values.color_scheme, Some(ColorSchemePreference::Dark));
+            }
+            other => panic!("意外事件 {other:?}"),
+        }
+        assert_eq!(wakes.load(Ordering::Relaxed), 1, "读出结果唤醒一次");
+    }
+
+    /// 门户不可用 → `RequestFailed { Unavailable }`（正常退化，不 panic、不阻塞）。
+    #[test]
+    fn appearance_read_unavailable_is_a_failure_event() {
+        let (p, _, _) = appearance_platform(
+            Err(PlatformError::unavailable("no portal")),
+            Err(PlatformError::unavailable("no portal")),
+        );
+        p.read_appearance();
+        let evs = wait_events(&p, 1);
+        match &evs[0] {
+            PlatformEvent::RequestFailed { error: PlatformError::Unavailable { .. }, .. } => {}
+            other => panic!("意外事件 {other:?}"),
+        }
+    }
+
+    /// 订阅建立后，门户推一次改动 → 一条只含变动项的 `AppearanceChanged`，并唤醒主循环。
+    #[test]
+    fn appearance_watch_delivers_runtime_changes() {
+        let (p, wakes, sink) = appearance_platform(Ok(AppearanceValues::NONE), Ok(()));
+        p.watch_appearance();
+        let evs = wait_events(&p, 1);
+        assert!(matches!(evs[0], PlatformEvent::WatchStarted { .. }), "{:?}", evs[0]);
+        // 模拟门户 `SettingChanged`：只带变色项，其余为 None（消费方合并）。
+        {
+            let mut guard = sink.lock().unwrap();
+            let push = guard.as_mut().expect("假后端应已收到 sink");
+            push(AppearanceValues {
+                reduced_motion: Some(true),
+                ..AppearanceValues::NONE
+            });
+        }
+        let evs = wait_events(&p, 1);
+        match &evs[0] {
+            PlatformEvent::AppearanceChanged { values } => {
+                assert_eq!(values.reduced_motion, Some(true));
+                assert_eq!(values.color_scheme, None, "只带变动项");
+            }
+            other => panic!("意外事件 {other:?}"),
+        }
+        assert_eq!(wakes.load(Ordering::Relaxed), 2, "订阅回执与推送各唤醒一次");
+    }
+
+    /// 订阅失败同样走失败事件，不假装在跟随系统。
+    #[test]
+    fn appearance_watch_failure_is_reported() {
+        let (p, _, _) = appearance_platform(
+            Ok(AppearanceValues::NONE),
+            Err(PlatformError::unavailable("old portal")),
+        );
+        p.watch_appearance();
+        let evs = wait_events(&p, 1);
+        assert!(
+            matches!(evs[0], PlatformEvent::RequestFailed { .. }),
+            "订阅失败必须上报：{:?}",
+            evs[0]
+        );
+    }
+
+    /// 真机冒烟：连本机会话总线读一次门户外观设置（默认 `#[ignore]`，无门户的环境不跑）。
+    ///
+    /// 证据形态：`cargo test -p kanesumi-platform --lib live_portal -- --ignored --nocapture`，
+    /// 输出与 `gdbus call … Settings.ReadOne` 对照（参 docs/third_party/reports/tp-a4.md）。
+    #[test]
+    #[ignore = "需要真会话总线与 xdg-desktop-portal"]
+    fn live_portal_appearance_reads() {
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let waker = {
+            let n = wakes.clone();
+            Arc::new(move || {
+                n.fetch_add(1, Ordering::Relaxed);
+            }) as Arc<dyn Fn() + Send + Sync>
+        };
+        let p = Platform::new(waker);
+        p.read_appearance();
+        let evs = wait_events(&p, 1);
+        match &evs[0] {
+            PlatformEvent::AppearanceChanged { values } => {
+                println!("真机门户外观取值：{values:?}");
+            }
+            other => panic!("真机门户读取失败：{other:?}"),
         }
     }
 

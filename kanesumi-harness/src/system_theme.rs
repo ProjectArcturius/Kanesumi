@@ -15,7 +15,10 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::SystemTime;
 
-use kanesumi_core::{Accent, ColorScheme, MetroTheme};
+use kanesumi_core::{Accent, Color, ColorScheme, MetroTheme};
+use kanesumi_platform::settings::{
+    AccentColor, Appearance, AppearanceInputs, AppearanceValues, ColorSchemePreference,
+};
 
 // ── 进程级固定主题（测试夹具）──
 //
@@ -123,16 +126,90 @@ pub fn parse_backdrop(raw: &str) -> Backdrop {
     b
 }
 
+/// 外观设置解析（tp-a4）：把一至四级读值合成 [`Appearance`]，再翻成 `MetroTheme`。
+///
+/// 为什么放在 harness 而不在 platform：Ether 配置（`theme.toml`）与「是否在 Ether 上」是
+/// Ether 侧的知识，platform 不反向依赖 harness（架构 §1）。platform 只做纯策略（优先级与
+/// 逐项来源），这里的活是**取数**。
+///
+/// 门户值与 Ether 配置同形（[`AppearanceValues`]）。`portal` 传 `None` = 门户不可用或不适用，
+/// 此时落到 Ether / 默认。
+pub fn appearance(portal: Option<kanesumi_platform::settings::AppearanceValues>) -> Appearance {
+    let overrides = kanesumi_platform::settings::env::overrides();
+    let ether = ether_appearance();
+    Appearance::resolve(&AppearanceInputs {
+        overrides,
+        app: AppearanceValues::NONE,
+        portal,
+        ether,
+    })
+}
+
+/// Ether 配置这一级：只在 `theme.toml` 存在时读（本阶段临时判据，tp-a6 换成能力探测后收回，
+/// 已登记 `CANON_VS_TEMPORARY`）。
+fn ether_appearance() -> Option<AppearanceValues> {
+    let raw = std::fs::read_to_string(config_path()).ok()?;
+    Some(appearance_from_theme_text(&raw))
+}
+
+/// `theme.toml` → 外观读值。解析口径与 [`parse`] 同源：非法值视为「没意见」，不猜。
+fn appearance_from_theme_text(raw: &str) -> AppearanceValues {
+    let mut values = AppearanceValues::NONE;
+    for line in raw.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let (k, v) = (k.trim(), v.trim().trim_matches('"'));
+        match k {
+            "scheme" => {
+                values.color_scheme = match v.to_ascii_lowercase().as_str() {
+                    "dark" => Some(ColorSchemePreference::Dark),
+                    "light" => Some(ColorSchemePreference::Light),
+                    _ => None,
+                }
+            }
+            "accent" => {
+                // 与 `parse()` 同口径：6 位十六进制才认，非法值不猜（这里落成「没意见」，
+                // 而 `parse()` 是回退默认色 —— 两处语义不同是刻意的：优先级链上「没意见」
+                // 要能让下一级接管，不能假装 Ether 给了一个颜色）。
+                let hex = v.trim().trim_start_matches('#');
+                if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())
+                    && let Ok(n) = u32::from_str_radix(hex, 16)
+                {
+                    let ch = |shift: u32| (((n >> shift) & 0xFF) as f64) / 255.0;
+                    values.accent = AccentColor::from_srgb(ch(16), ch(8), ch(0));
+                }
+            }
+            _ => {}
+        }
+    }
+    values
+}
+
+/// 解析结果 → `MetroTheme`：配色缺省浅色、强调色缺省默认（与 [`parse`] 的缺省一致）。
+pub fn theme_from(appearance: &Appearance) -> MetroTheme {
+    let scheme = match appearance.color_scheme.value {
+        Some(ColorSchemePreference::Dark) => ColorScheme::Dark,
+        Some(ColorSchemePreference::Light) => ColorScheme::Light,
+        None => ColorScheme::Light,
+    };
+    let accent = appearance.accent.value.map_or_else(Accent::default, |c| {
+        Accent::from_base(Color::rgb(c.r, c.g, c.b))
+    });
+    MetroTheme::for_scheme(scheme, accent)
+}
+
 /// 读取系统主题。固定期间（[`pin`]）直接返回固定值：不读盘、不看 `ETHER_THEME_CONFIG`，
 /// 也不受 `theme.toml` 变更影响 —— 夹具要的是可复现，不是跟随宿主。
 pub fn load() -> MetroTheme {
     if let Some(theme) = pinned() {
         return theme;
     }
-    match std::fs::read_to_string(config_path()) {
-        Ok(raw) => parse(&raw),
-        Err(_) => MetroTheme::light(Accent::default()),
-    }
+    // 走优先级链（tp-a4）：一级覆盖由环境变量给，四级是 `theme.toml`，五级是默认。
+    // 三级（门户）需要 Platform 宿主，本仓库目前还没有装载点 —— 见报告。
+    theme_from(&appearance(None))
 }
 
 /// 解析主题文本（容错，未知键忽略）。
@@ -194,6 +271,47 @@ mod tests {
             load_wallpaper_from(&Backdrop::default()).is_none(),
             "无壁纸 → None"
         );
+    }
+
+    // ── 优先级链（tp-a4）──
+
+    /// 解析结果翻成 `MetroTheme`：深色 + 强调色两项都到位。
+    #[test]
+    fn theme_from_maps_resolved_values() {
+        let appearance = Appearance::resolve(&AppearanceInputs {
+            portal: Some(AppearanceValues {
+                color_scheme: Some(ColorSchemePreference::Dark),
+                accent: AccentColor::from_srgb(0.0, 0.54, 0.48),
+                ..AppearanceValues::NONE
+            }),
+            ..AppearanceInputs::default()
+        });
+        let theme = theme_from(&appearance);
+        assert_eq!(theme.scheme, ColorScheme::Dark);
+        assert_eq!(theme.accent.base, Color::rgb(0.0, 0.54, 0.48), "强调色按门户通道原值进主题");
+    }
+
+    /// 五级都没给 → 默认浅色 + 默认强调色（与旧 `load()` 的缺省一致，行为不漂移）。
+    #[test]
+    fn theme_from_defaults_when_nothing_resolved() {
+        let theme = theme_from(&Appearance::resolve(&AppearanceInputs::default()));
+        assert_eq!(theme.scheme, ColorScheme::Light);
+        assert_eq!(theme.colors.primary, Accent::default().base);
+    }
+
+    /// Ether 级（`theme.toml`）解析：只认 6 位十六进制与 known scheme。
+    #[test]
+    fn ether_level_reads_scheme_and_accent() {
+        let v = appearance_from_theme_text("scheme = \"dark\"\naccent = \"00897B\"\n");
+        assert_eq!(v.color_scheme, Some(ColorSchemePreference::Dark));
+        assert_eq!(v.accent.map(|c| c.to_hex()), Some(0x00_89_7B));
+    }
+
+    /// 非法值 = 「没意见」，好让下一级接管（不假装 Ether 给了一个颜色）。
+    #[test]
+    fn ether_level_ignores_invalid_values() {
+        let v = appearance_from_theme_text("scheme = \"neon\"\naccent = \"zzz\"\n");
+        assert_eq!(v, AppearanceValues::NONE);
     }
 
     #[test]

@@ -344,7 +344,13 @@ impl Shell {
     /// 启动时一次；此后由 [`maybe_reload_system_theme`](Self::maybe_reload_system_theme)
     /// 在检测到 `theme.toml` 变更时再次调用。
     fn apply_system_theme(&mut self) {
-        self.system_theme = crate::system_theme::load();
+        // tp-a4：主题与「减少动效」同一条优先级链。门户级要 Platform 宿主，目前只有
+        // 一级覆盖与 Ether 配置两级能到（装载点另卡，见报告）。
+        let appearance = crate::system_theme::appearance(None);
+        kanesumi_anim::motion::set_reduced_motion(appearance.reduced_motion.value.unwrap_or(false));
+        // 固定主题（测试夹具）优先，其次才是优先级链 —— 与旧 `load()` 的语义一致。
+        self.system_theme = crate::system_theme::pinned()
+            .unwrap_or_else(|| crate::system_theme::theme_from(&appearance));
         self.theme_fingerprint = crate::system_theme::fingerprint();
         let theme = self.system_theme;
         guard("set_theme", || self.app.set_theme(theme));
