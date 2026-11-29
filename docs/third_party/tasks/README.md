@@ -73,3 +73,17 @@
 第一批（互不依赖，可同时派）：**a0、a1、b0、a5**。其中 a0、a1、b0 在 Windows 上就能做（a1 需先放行权限）。
 第二批：a2（等 a1）、a6（等 a0）、a4 / b4 / b8（等 b0）。第三批：其余。
 a2、a3、a6、b1、b3 都要改 `kanesumi-harness/src/platform.rs`，**同一时间只派一个**，避免合并冲突。
+
+## 执行现状（2026-11-29，转移至远端时的快照）
+
+**已完成（全部合入 main）**：tp-a0（普查 dd43d5c）、tp-a1（CSD 模型 cec7790，快照在 `D:/kanesumi-target/chrome-snapshots/`）、tp-b0（平台骨架 32e56d7）、tp-b4（图标查找 0b8bc6a）、tp-b8（设置持久化 ac8ea7f）。**tp-b0 交付时的 Linux 编译缺口**（`linux_backend.rs` 缺 PlatformError 导入）已修（9decef2）。
+
+**Linux 门全绿（2026-11-28，e495 真机 / Debian 13 · rustc 1.95.0）**：platform 14+18+7、cli 8、harness 250、element 100、gallery 42 全过；platform 与 harness `clippy --all-targets` 零错误。b0/b4/b8 报告已回填真机结果（21666fb）。b4 三主题真机路径表见其报告（Adwaita 降级路径正确、Ether 主题全命中、Breeze 未装）。
+
+**进行中**：tp-a2（自绘外框接线）代码与三条门在 `tp/a2` 分支（5c68dae）全绿，**weston 实机验收未做**（e495 已装 weston 14.0.2 未跑），未过实机门不合 main。
+
+**剩余队列**（按依赖与 platform.rs 独占约束，同一时间只动一个）：a6（可立即）、a4 / b5 / b6 / b7（依赖已满足）、a3 / b3（等 a2 合入）、a5、b1 / b2、a7（跨桌面验收门）。a2 的 weston 实机项与 a7 归并考虑。
+
+**范围外发现**（tp-a2 报告详列，待调度者定夺）：font_mmap 测试与 poppler-data 符号链接判定不一致；errors.rs 测试并行互踩共享日志；Linux 下非 Linux 兜底项缺 cfg 门出死代码告警。
+
+**机器交接**：e495（`ssh e495` 经 IPv6 链路本地 `fe80::fa75:a4ff:fe3c:be1b%4` 直连，不经跳板）已建完整离线构建环境：rustc/cargo 1.95.0、gcc 14.2、wayland/xkbcommon/gbm/drm 开发库、324 crate vendor（`~/kit/vendor`）、kanesumi clone（`~/projects/kanesumi`，tp/a2）。cargo 全局 vendor 配置在 `~/.cargo/config.toml`（离线源替换）。下一会话若在 t14p 续做，直接 fetch 本远端即可；t14p 若需复刻 e495 的离线能力，vendor 目录在 e495 `~/kit/vendor`（约 550MB）。
