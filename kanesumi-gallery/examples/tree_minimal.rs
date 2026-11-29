@@ -91,6 +91,9 @@ fn main() {
         println!("snapshot {out} {w}x{h} font={}", font.display());
         return;
     }
+    // 跟随系统外观（深色 / 强调色 / 减少动效）：连会话总线读一次门户设置，之后订阅变化。
+    // 纯快照模式不接（上面已 return），免得上图流程平白连总线。
+    host.enable_platform();
     kanesumi_harness::platform::run(Box::leak(Box::new(host)));
 }
 

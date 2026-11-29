@@ -456,6 +456,9 @@ pub struct TreeHost<A: TreeApp> {
     /// 平台服务句柄（外壳经 [`Self::set_platform`] 安装）。`None` = 未接平台服务，
     /// 一切照旧；接了则每轮 `update` 开头 poll 事件交给 `TreeApp::on_platform_event`。
     platform: Option<kanesumi_platform::Platform>,
+    /// 最近一次**全量**读到的门户外观值（`None` = 还没读到过）。
+    /// 只有 `AppearanceChanged` 会覆盖它；`AppearanceInvalidated` 只触发重读。
+    portal_appearance: kanesumi_platform::settings::AppearanceValues,
 }
 
 /// 树图层的外壳 id 从高位段分配，避免与 App 自建图层（`TreeApp::take_layer_commands`）冲突。
@@ -508,6 +511,7 @@ impl<A: TreeApp> TreeHost<A> {
             #[cfg(all(feature = "a11y", target_os = "linux"))]
             a11y_bridge: None,
             platform: None,
+            portal_appearance: kanesumi_platform::settings::AppearanceValues::NONE,
         }
     }
 
@@ -517,6 +521,32 @@ impl<A: TreeApp> TreeHost<A> {
     pub fn set_platform(&mut self, platform: kanesumi_platform::Platform) {
         self.app.set_platform(platform.clone());
         self.platform = Some(platform);
+    }
+
+    /// 建平台服务并接上（tp-a4 的宿主装载点）：浏览器 / 桌面应用在 `TreeHost::new` 之后
+    /// 调一次即可跟进系统外观与后续平台服务。
+    ///
+    /// **为什么是显式调用而不是 `new` 里自动建**：平台服务会连会话总线、起后台线程；
+    /// 测试与无头快照一次进程里会造几十个 `TreeHost`，自动建会把单测变成「隐式连总线」。
+    /// 所以只在真外壳的启动路径上调（`ETHER_ROLE` 分派处 / 第三方应用 `main`）。
+    pub fn enable_platform(&mut self) {
+        let platform = kanesumi_platform::Platform::new(std::sync::Arc::new(crate::wake::request));
+        // 先读一次（结果经 `AppearanceChanged` 回来），再订阅后续变化。
+        platform.read_appearance();
+        platform.watch_appearance();
+        self.set_platform(platform);
+    }
+
+    /// 应用一次**全量**外观读值：重算主题、推给树与 App，并同步「减少动效」开关。
+    ///
+    /// 幂等：值没变时 `set_theme` 内部判等直接返回，不产生多余重绘。
+    pub fn apply_appearance(&mut self, values: kanesumi_platform::settings::AppearanceValues) {
+        self.portal_appearance = values;
+        let resolved = crate::system_theme::appearance(Some(values));
+        kanesumi_anim::motion::set_reduced_motion(resolved.reduced_motion.value.unwrap_or(false));
+        let theme = crate::system_theme::pinned()
+            .unwrap_or_else(|| crate::system_theme::theme_from(&resolved));
+        self.set_theme(theme);
     }
 
     /// 取走各棵树的图层操作，翻译成外壳图层命令（G3-c）。参 kanesumi-element layer.rs。
@@ -1141,6 +1171,19 @@ impl<A: TreeApp> App for TreeHost<A> {
             .map(|p| p.poll_events())
             .unwrap_or_default();
         for event in platform_events {
+            // 外观事件由宿主自己消费（重算主题 / 减少动效），随后照旧交给 App。
+            match &event {
+                kanesumi_platform::PlatformEvent::AppearanceChanged { values } => {
+                    self.apply_appearance(*values);
+                }
+                // 门户只报「变了」：发一次全量读，结果经 `AppearanceChanged` 回来覆盖。
+                kanesumi_platform::PlatformEvent::AppearanceInvalidated => {
+                    if let Some(p) = self.platform.as_ref() {
+                        p.read_appearance();
+                    }
+                }
+                _ => {}
+            }
             self.app.on_platform_event(&mut self.tree, event);
         }
         // 定时器（含工具提示计时）按真实经过时间推进，取走累计份额；挂起恢复的
@@ -1983,6 +2026,50 @@ mod tests {
             assert_eq!(index, 0);
             self.seen[1] = tree.rect(self.overlay.unwrap()).unwrap().origin.y;
         }
+    }
+
+    /// tp-a4：外观全量读值到达后，主题与「减少动效」都要跟着走，且重复值不重复通知。
+    struct ThemeProbe {
+        config: AppConfig,
+        themes: Vec<kanesumi_core::MetroTheme>,
+    }
+
+    impl TreeApp for ThemeProbe {
+        fn config(&self) -> &AppConfig { &self.config }
+        fn build(&mut self, _: &mut Tree) {}
+        fn on_action(&mut self, _: &mut Tree, _: WidgetId, _: Action) {}
+        fn on_theme(&mut self, theme: kanesumi_core::MetroTheme) {
+            self.themes.push(theme);
+        }
+    }
+
+    #[test]
+    fn appearance_values_drive_theme_and_reduced_motion() {
+        use kanesumi_platform::settings::{AccentColor, AppearanceValues, ColorSchemePreference};
+        let mut h = TreeHost::new(ThemeProbe {
+            config: AppConfig::new("org.ether.test", "theme", EtherRole::Browser, 200.0, 100.0),
+            themes: Vec::new(),
+        });
+        // 门户给深色 + 蓝色强调色。
+        let dark = AppearanceValues {
+            color_scheme: Some(ColorSchemePreference::Dark),
+            accent: AccentColor::from_srgb(0.2, 0.4, 0.8),
+            ..AppearanceValues::NONE
+        };
+        h.apply_appearance(dark);
+        assert_eq!(h.tree.theme().scheme, kanesumi_core::ColorScheme::Dark);
+        assert_eq!(h.app.themes.len(), 1, "主题变化通知 App 一次");
+        assert!(!kanesumi_anim::motion::reduced_motion());
+
+        // 同值再来一次：不重复通知（`set_theme` 判等）。
+        h.apply_appearance(dark);
+        assert_eq!(h.app.themes.len(), 1, "同值不得重复通知");
+
+        // 减少动效打开 → 进程级开关跟随；关掉后恢复。
+        h.apply_appearance(AppearanceValues { reduced_motion: Some(true), ..dark });
+        assert!(kanesumi_anim::motion::reduced_motion(), "减少动效开关应跟随系统");
+        h.apply_appearance(AppearanceValues { reduced_motion: Some(false), ..dark });
+        assert!(!kanesumi_anim::motion::reduced_motion());
     }
 
     /// 外壳必须在主表面与浮层的当前帧排布完成后调用应用，不能漏接或提前一帧。

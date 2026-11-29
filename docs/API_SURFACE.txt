@@ -2010,6 +2010,7 @@ pub fn app(&self) -> &A {
 pub fn app_mut(&mut self) -> &mut A {
 pub fn appearance(portal: Option<kanesumi_platform::settings::AppearanceValues>) -> Appearance {
 pub fn apply(&self) -> Vec<InputEvent> {
+pub fn apply_appearance(&mut self, values: kanesumi_platform::settings::AppearanceValues) {
 pub fn apply_done(&self, serial: u32, current_serial: u32) -> ImeDoneOutcome {
 pub fn as_str(self) -> &'static str {
 pub fn assert_golden(&self, path: impl AsRef<Path>) {
@@ -2039,6 +2040,7 @@ pub fn drain(&mut self) -> Vec<(Option<usize>, InputEvent)> {
 pub fn drain_gpu_samples(&mut self) -> Vec<f32> {
 pub fn each_frame(mut self, f: impl FnMut(&mut A) + 'static) -> Self {
 pub fn enable_a11y(&mut self) {
+pub fn enable_platform(&mut self) {
 pub fn ensure_started(app_id: &str) {
 pub fn external(&mut self, label: &str, f: impl FnOnce(&mut A)) {
 pub fn fallback_clip_events(id: LayerId, anim: &LayerClipAnim) -> [LayerEvent; 1] {

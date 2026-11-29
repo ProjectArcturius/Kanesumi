@@ -52,11 +52,17 @@ pub enum PlatformEvent {
     WatchStarted {
         id: RequestId,
     },
-    /// 门户外观设置变化（`org.freedesktop.portal.Settings.SettingChanged`，tp-a4）。
-    /// 只带**变了的项**（其余字段为 `None`），消费方按「后到的只填空、不覆盖」合并。
+    /// 外观设置**全量**读值（`Platform::read_appearance` 的回执，tp-a4）。
     AppearanceChanged {
         values: crate::settings::AppearanceValues,
     },
+    /// 门户通知「外观变了，请重读」（订阅推送，tp-a4）。
+    ///
+    /// 为什么不直接带新值：门户一次只报一个键，而「这项变成无偏好」在
+    /// [`crate::settings::AppearanceValues`] 里与「这项没提到」同形（都是 `None`），
+    /// 带增量会让消费方无法区分「清空」与「未变」。消费方收此事件后发一次
+    /// [`Platform::read_appearance`]，拿全量读值覆盖即可。
+    AppearanceInvalidated,
 }
 
 /// 平台服务失败语义（架构 §5）。可扩展枚举，从第一天 `#[non_exhaustive]`。
@@ -219,8 +225,10 @@ impl Platform {
                             let shared = shared_thread.clone();
                             let waker = waker.clone();
                             let sink: AppearanceSink = Box::new(move |values| {
+                                // 门户只报变化项；带值会让「清空」与「未变」同形，故只报「变了」。
+                                let _ = values;
                                 if let Ok(mut q) = shared.queue.lock() {
-                                    q.push_back(PlatformEvent::AppearanceChanged { values });
+                                    q.push_back(PlatformEvent::AppearanceInvalidated);
                                 }
                                 waker();
                             });
@@ -512,13 +520,13 @@ mod tests {
             });
         }
         let evs = wait_events(&p, 1);
-        match &evs[0] {
-            PlatformEvent::AppearanceChanged { values } => {
-                assert_eq!(values.reduced_motion, Some(true));
-                assert_eq!(values.color_scheme, None, "只带变动项");
-            }
-            other => panic!("意外事件 {other:?}"),
-        }
+        // 推送只报「变了」：门户一次只报一个键，「变成无偏好」与「没提到」同形，
+        // 带增量会让消费方分不清清空还是未变（见 `AppearanceInvalidated` 注释）。
+        assert!(
+            matches!(evs[0], PlatformEvent::AppearanceInvalidated),
+            "订阅推送应只报失效：{:?}",
+            evs[0]
+        );
         assert_eq!(wakes.load(Ordering::Relaxed), 2, "订阅回执与推送各唤醒一次");
     }
 

@@ -104,10 +104,29 @@ impl TreeApp for Counter {
 ```rust
 fn main() {
     let app = Counter { /* config / theme / value / label，见示例构造 */ };
-    let host = kanesumi_harness::TreeHost::new(app);
+    let mut host = kanesumi_harness::TreeHost::new(app);
+    host.enable_platform(); // 跟随系统外观；不调则只用应用自己的 theme()（见 2.3）
     kanesumi_harness::platform::run(Box::leak(Box::new(host)));
 }
 ```
+
+### 2.3 跟随系统外观（深色 / 强调色 / 减少动效）
+
+`host.enable_platform()` 一次接上平台服务：启动时读**全量**外观，之后订阅门户变化。
+取值按五级优先级（`docs/third_party/ARCHITECTURE.md` §3），**逐项**记来源，没人给时才用默认：
+
+1. 显式覆盖 `KANESUMI_COLOR_SCHEME`（`dark`/`light`）、`KANESUMI_ACCENT`（`RRGGBB`）、
+   `KANESUMI_REDUCED_MOTION`（`0`/`1`）、`KANESUMI_CONTRAST`（`high`/`normal`）；
+2. 应用固定值（应用主动不跟随系统时自己在 `theme()` 里定，不调 `enable_platform`）；
+3. xdg-desktop-portal `org.freedesktop.appearance`：`color-scheme`、`accent-color`、`contrast`、
+   `reduced-motion`（`0` = 无偏好，**不等于**浅色）；
+4. Ether 配置 `~/.config/ether/theme.toml`（只在 Ether 上读）；
+5. Kanesumi 默认（浅色 + 暮蓝）。
+
+主题变化由 `TreeHost` 自己推进树与 `on_theme`，应用不必轮询；「减少动效」落到
+`kanesumi_anim::motion::duration(base)`（开关打开时时长归零、一步到终值）。
+诊断：`PlatformEvent::AppearanceInvalidated` 只表示「变了，请重读」，全量值走
+`PlatformEvent::AppearanceChanged` —— 增量无法区分「清空」与「未变」。
 
 运行：`cargo run -p kanesumi-gallery --example tree_minimal`（Ether 会话内任意支持
 xdg-shell 的合成器），或 `-- --snapshot out.png 1` 出 PNG。
