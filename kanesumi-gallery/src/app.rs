@@ -354,8 +354,20 @@ impl GalleryApp {
             "light" => MetroTheme::ether_light(),
             _ => MetroTheme::ether_dark(),
         };
-        // 首启页 = Controls（含所有控件示范）。
-        let initial_page = GalleryPage::Controls;
+        // 首启页 = Controls（含所有控件示范）。`KANESUMI_GALLERY_PAGE` 可指定其他页，
+        // 供无头 / 实拍验收逐页截图（免得为看一页改代码重编）。
+        let initial_page = match std::env::var("KANESUMI_GALLERY_PAGE")
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "design" | "tokens" => GalleryPage::DesignTokens,
+            "animation" => GalleryPage::Animation,
+            "input" => GalleryPage::Input,
+            "structure" => GalleryPage::Structure,
+            "tiles" => GalleryPage::Tiles,
+            _ => GalleryPage::Controls,
+        };
         // 页导航（UWP NavigationView Top）—— 4 页与 pages::page_tree 对齐。
         let mut nav = MetroTabRow::new(
             page_tree()
