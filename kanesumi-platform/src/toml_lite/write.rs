@@ -102,6 +102,14 @@ impl StoreDoc {
         })
     }
 
+    /// 文档里出现过的键（含重复行；调用方按集合用）。
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.lines.iter().filter_map(|l| match l {
+            Line::Entry { key, .. } => Some(key),
+            _ => None,
+        })
+    }
+
     /// 改 / 增一个键。已有键：原位重渲染（保留行尾注释）；新键：插进所属表的末尾，
     /// 表不存在则先补节头；顶层新键插到首个节头之前（否则会被 TOML 归进该节）。
     pub fn set(&mut self, key: &str, value: Value) {

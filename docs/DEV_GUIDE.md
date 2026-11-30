@@ -735,6 +735,27 @@ set_address + 点击路由（`on_menu_command`）。独立 crate `kanesumi-appme
 设置持久化，QSettings 级：`section.key`、默认值由调用处给、只写用户改过的键、原子落盘；
 外壳在退出与失焦时统一 `sync_all`，参 `docs/third_party/reports/tp-b8.md`）。
 
+tp-b9 起，`SettingsStore` 多了 KConfig 式的三层语义（参 `docs/third_party/reports/tp-b9.md`）：
+
+- **系统默认层**：`$XDG_CONFIG_DIRS/<app_id>/settings.toml`（缺省 `/etc/xdg`）只读；
+  取值顺序 **用户文件 → 系统默认 → 调用处缺省**，逐项回落，默认值不写进用户文件。
+- `revert_to_default(key)`：删用户覆盖，回落到系统默认；`is_overridden(key)` 判断是否被用户覆盖。
+- **合并落盘**：`sync()` 先重读磁盘，只写本进程改过的键；外部进程对其他键的修改、注释与
+  未知键不丢。本进程改过的键以内存为准（后写者胜）。
+- **外部改动**：在节流点（如窗口重新获得焦点）调 `reload_if_changed()`；
+  `Reloaded { changed_keys }` 按 key 局部刷新，`SkippedDirty` 表示有未落盘改动、未重读，
+  `Unchanged` 表示指纹没变、没读盘。
+
+```rust
+let store = SettingsStore::open("org.example.app")?;
+let dark = store.get_bool("ui.dark", false); // 用户 → /etc/xdg/... → false
+store.revert_to_default("ui.dark");
+store.sync()?;
+if let ReloadOutcome::Reloaded { changed_keys } = store.reload_if_changed()? {
+    // 只刷新变了的键
+}
+```
+
 ---
 
 ## 六、新增一个控件
