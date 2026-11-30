@@ -139,7 +139,7 @@ pub use ime::{ImeContentHint, ImeContext};
 pub use info_badge::{InfoBadgeKind, MetroInfoBadge};
 pub use info_bar::{InfoBarClosed, InfoBarClick, InfoBarSeverity, MetroInfoBar};
 pub use items_repeater::{ItemFactory, ItemLayout, ItemsRepeater};
-pub use list::{ListSelectionChanged, MetroList};
+pub use list::{ListRowMeta, ListSelectionChanged, MetroList};
 pub use list_view::{
     KeyOutcome, LIST_OVERSCAN_ROWS, ListSelection, ListWindow, MeasureCounter, ScrollAnchor,
     TYPE_AHEAD_TIMEOUT_MS, TypeAhead,

@@ -1551,6 +1551,7 @@ pub fn style(&self) -> TextStyle {
 pub fn submenu_hovered(&self) -> Option<usize> {
 pub fn submenu_state(&self) -> Option<&SubmenuState> {
 pub fn submenu_state(&self) -> Option<&crate::dropdown_menu::SubmenuState> {
+pub fn subtitle(mut self, text: impl Into<String>) -> Self {
 pub fn surrounding_text(&self, max_bytes: usize) -> (String, String, usize, usize) {
 pub fn symbol_rect(&self, button: Rect, raster: Size) -> Option<Rect> {
 pub fn tab_at(&self, engine: &TextEngine, rect: Rect, pos: Point) -> Option<usize> {
@@ -1595,6 +1596,7 @@ pub fn total_width(&self, engine: &TextEngine) -> f32 {
 pub fn track_rect(&self, rect: Rect, theme: &MetroTheme) -> Rect {
 pub fn try_indicator_rect(slot: &DockSlotLayout) -> Option<Rect> {
 pub fn try_path_at(&self, pos: Point) -> Option<MenuPath> {
+pub fn two_line(mut self, on: bool) -> Self {
 pub fn undo(&mut self) -> bool {
 pub fn unknown_state_fallbacks() -> u64 {
 pub fn up_button_rect(&self, theme: &MetroTheme, rect: Rect) -> Rect {

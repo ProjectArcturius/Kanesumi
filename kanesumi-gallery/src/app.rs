@@ -17,7 +17,8 @@ use kanesumi_controls::{
     CommandBarAction, ControlState, MenuItem, MetroAutoSuggestBox, MetroButton, MetroCheckBox,
     MetroCommandBarFlyout, MetroDialog, MetroDropdownMenu, MetroIconButton, MetroList,
     MetroNumberBox, MetroPasswordBox, MetroProgressBar, MetroProgressRing, MetroRepeater,
-    MetroScrollView, MetroSelectorFlyout, MetroSlider, MetroSwitch, MetroTab, MetroTabRow,
+    ListRowMeta, MetroScrollView, MetroSelectorFlyout, MetroSlider, MetroSwitch, MetroTab,
+    MetroTabRow,
     MetroTextBox, MetroTile, TextInputKey, TileSize,
 };
 use kanesumi_core::{Color, MetroTheme, Point, Rect, Size, TextStyle};
@@ -410,15 +411,29 @@ impl GalleryApp {
                 MetroTab::new("日历"),
                 MetroTab::new("人脉"),
             ]),
-            list: MetroList::new(
+            // 两行列表：标题 + 说明（邮件 / 文件 / 联系人常用形态，对照 GTK4 邮件列表）。
+            list: MetroList::with_meta(
                 [
-                    "Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota",
-                    "Kappa",
+                    "季度账单已生成",
+                    "周末团建安排",
+                    "Kanesumi 渲染评审",
+                    "构建失败告警",
+                    "字体子集评审",
+                    "发布清单草案",
                 ]
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
-            ),
+                vec![
+                    ListRowMeta::default().subtitle("财务 · 09:12"),
+                    ListRowMeta::default().subtitle("人事 · 昨天"),
+                    ListRowMeta::default().subtitle("设计 · 周一"),
+                    ListRowMeta::default().subtitle("CI · 周一"),
+                    ListRowMeta::default().subtitle("设计 · 上周"),
+                    ListRowMeta::default().subtitle("工程 · 上周"),
+                ],
+            )
+            .two_line(true),
             dropdown: MetroDropdownMenu::new(vec![
                 // Metro 时代 MenuFlyout 项常无图标（Fluent 时代才普遍带 MDL2 图标）；
                 // 我们既然选思源黑体而非 Segoe MDL2，就不假设 MDL2 codepoint 存在。参 V7。
@@ -1871,7 +1886,6 @@ impl GalleryApp {
     /// AutoSuggestBox + CommandBarFlyout 浮出命令条）。参 CONTROL_SPEC §34–§38、§40。
     fn render_page_input(&mut self, engine: &TextEngine, scene: &mut Scene) {
         let style = self.theme.typography.body;
-        let label_style = self.theme.typography.caption;
         let colors = &self.theme.colors;
 
         // 分组卡片 + 标题：与 Controls 页同一套构图（列宽固定、卡片同宽）。

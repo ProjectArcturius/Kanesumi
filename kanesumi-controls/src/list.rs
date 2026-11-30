@@ -32,6 +32,8 @@ pub struct MetroList {
     pub scroll: f32,
     /// 行内边距（水平）。UWP 为 12。
     pub padding_x: f32,
+    /// 两行行高：主标题 + 次要说明（邮件 / 文件 / 联系人）。参 `ListRowMeta::subtitle`。
+    pub two_line: bool,
     /// 选中集合 + Shift 锚点（多选状态机，参 INTERACTION_CANON §Ⅶ）。
     pub selection: ListSelection,
     /// type-ahead 前缀与超时窗口。
@@ -51,6 +53,7 @@ impl MetroList {
             disabled: false,
             scroll: 0.0,
             padding_x: 12.0,
+            two_line: false,
             selection: ListSelection::default(),
             rows_meta: Vec::new(),
             type_ahead: TypeAhead::default(),
@@ -86,6 +89,13 @@ impl MetroList {
     /// 内容总高（行数 × 行高）。
     pub fn content_height(&self, theme: &MetroTheme) -> f32 {
         self.rows.len() as f32 * self.row_height(theme)
+    }
+
+    /// 两行列表：每行画「主标题 + 次要说明」。宽度不变，行高固定 56。
+    /// 没写 subtitle 的行仍按单行垂直居中，便于混排。
+    pub fn two_line(mut self, on: bool) -> Self {
+        self.two_line = on;
+        self
     }
 
     /// 最大滚动偏移：内容总高 − 视口高（不小于 0）。
@@ -311,6 +321,10 @@ impl MetroList {
     /// 行高：body 行高 + 上下 8px，下限 40（UWP MinHeight）。下限入尺寸表
     /// `kanesumi_core::sizes::LIST_ROW_MIN_HEIGHT`（N18 列表行高）。
     pub fn row_height(&self, theme: &MetroTheme) -> f32 {
+        if self.two_line {
+            // 两行：标题 22 + 说明 18 + 上下 8 → 56（GTK 列表两行行高，浏览类应用常用）。
+            return 56.0;
+        }
         (theme.typography.body.line_height + 16.0).max(kanesumi_core::sizes::LIST_ROW_MIN_HEIGHT)
     }
 
@@ -393,8 +407,32 @@ impl MetroList {
                 text_x += icon + 8.0;
                 text_w -= icon + 8.0;
             }
-            let label_rect = Rect::new(text_x, y + 8.0, text_w.max(0.0), style.line_height);
+            let line_y = if self.two_line && meta.is_none_or(|m| m.subtitle.is_empty()) {
+                y + (row_height - style.line_height) / 2.0
+            } else {
+                y + 8.0
+            };
+            let label_rect = Rect::new(text_x, line_y, text_w.max(0.0), style.line_height);
             scene.label(self.rows[i].clone(), label_rect, fg, style, TextAlign::Left);
+            if self.two_line {
+                if let Some(m) = meta.filter(|m| !m.subtitle.is_empty()) {
+                    let caption = theme.typography.caption;
+                    scene.label(
+                        m.subtitle.clone(),
+                        Rect::new(
+                            text_x,
+                            label_rect.bottom(),
+                            text_w.max(0.0),
+                            caption.line_height,
+                        ),
+                        colors
+                            .on_surface_variant
+                            .with_alpha(colors.on_surface_variant.a * alpha),
+                        caption,
+                        TextAlign::Left,
+                    );
+                }
+            }
             // 次要文字：右对齐、弱化色；多列依次左移（只画一行，不换行）。
             if let Some(m) = meta {
                 if !m.secondary.is_empty() {
@@ -632,6 +670,8 @@ impl kanesumi_element::Widget for MetroList {
 pub struct ListRowMeta {
     /// 图标名（主题图标名；渲染侧只留出图标位并填底，取图归外壳）。
     pub icon: Option<String>,
+    /// 第二行说明（`MetroList::two_line(true)` 时画在主标题下方；空 = 不画）。
+    pub subtitle: String,
     /// 次要文字（右侧弱化色；空 = 不画）。
     pub secondary: String,
     /// 多列文字（文件列表的大小 / 时间等；空 = 不画）。
@@ -642,6 +682,12 @@ impl ListRowMeta {
     /// 带图标。
     pub fn icon(mut self, icon: impl Into<String>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    /// 第二行说明（两行列表用）。
+    pub fn subtitle(mut self, text: impl Into<String>) -> Self {
+        self.subtitle = text.into();
         self
     }
 
@@ -936,6 +982,35 @@ mod tests {
         let mut scene = Scene::default();
         list.render(&theme, &engine, rect, &mut scene);
         scene
+    }
+
+    /// 两行列表：行高 56，第二行画在主标题下方（邮件 / 文件 / 联系人的常见形态）。
+    #[test]
+    fn two_line_rows_use_56_and_draw_subtitle() {
+        if !font_available() {
+            return;
+        }
+        let engine = TextEngine::load(find_font().unwrap()).unwrap();
+        let theme = MetroTheme::ether_dark();
+        let mut list = MetroList::with_meta(
+            vec!["季度账单已生成".into(), "周末团建安排".into()],
+            vec![
+                ListRowMeta::default().subtitle("财务 · 09:12"),
+                ListRowMeta::default(),
+            ],
+        )
+        .two_line(true);
+        assert_eq!(list.row_height(&theme), 56.0);
+        assert_eq!(list.content_height(&theme), 112.0);
+        let mut scene = Scene::default();
+        list.render(&theme, &engine, Rect::new(0.0, 0.0, 240.0, 120.0), &mut scene);
+        assert!(
+            scene.commands.iter().any(|c| matches!(
+                c,
+                SceneCommand::Text { content, .. } if content == "财务 · 09:12"
+            )),
+            "第二行说明应被绘制"
+        );
     }
 
     #[test]
