@@ -1653,32 +1653,103 @@ impl GalleryApp {
     /// DesignTokens 页：主题调色板 —— UWP DesignTokens 参考的最小可视化。
     /// 每个 token 一行：色块 + 名字 + hex。竖排，Ui 原语驱动。
     fn render_page_tokens(&self, _engine: &TextEngine, content: Rect, scene: &mut Scene) {
-        use kanesumi_structure::{LayoutDirection, Ui};
-
+        let colors = &self.theme.colors;
         let entries = palette(&self.theme);
-        let mut ui = Ui::new(content, LayoutDirection::Vertical).with_spacing(8.0);
-        let row_h = 28.0;
-        let swatch_w = 40.0;
-        let label_style = self.theme.typography.body;
-
-        for entry in &entries {
-            let row = ui.allocate(Size::new(content.size.width, row_h));
-            // 色块（左）+ token 名（中）
-            let swatch = Rect::new(row.origin.x, row.origin.y + 4.0, swatch_w, row_h - 8.0);
+        let label_style = self.theme.typography.caption;
+        let name_style = self.theme.typography.body;
+        let gap = 24.0;
+        let col_w = (content.size.width - gap) / 2.0;
+        let row_h = 44.0;
+        let rows = (entries.len() as f32 / 2.0).ceil();
+        let card = Rect::new(
+            content.origin.x - 16.0,
+            content.origin.y - 40.0,
+            content.size.width + 32.0,
+            rows * row_h + 56.0,
+        );
+        scene.stroke_rounded_rect(colors.divider, card, 1.0, kanesumi_core::CornerRadius::Slight);
+        scene.text(
+            "颜色 · ThemeColor 令牌".into(),
+            Rect::new(card.origin.x + 16.0, card.origin.y + 10.0, 320.0, label_style.line_height),
+            colors.on_surface_variant,
+            label_style,
+            TextAlign::Left,
+        );
+        // 色块 + 名称 + 十六进制：两列排布，色块描边让纯黑 / 近黑的 background 也能看见。
+        for (i, entry) in entries.iter().enumerate() {
+            let col = (i % 2) as f32;
+            let row = (i / 2) as f32;
+            let x = content.origin.x + col * (col_w + gap);
+            let y = content.origin.y + row * row_h;
+            let swatch = Rect::new(x, y + 6.0, 32.0, 32.0);
             scene.fill_rect(entry.color, swatch);
-            let name_rect = Rect::new(
-                row.origin.x + swatch_w + 12.0,
-                row.origin.y + (row_h - label_style.line_height) / 2.0,
-                content.size.width - swatch_w - 12.0,
-                label_style.line_height,
-            );
+            scene.stroke_rect(colors.divider, swatch, 1.0);
             scene.text(
                 entry.name.into(),
-                name_rect,
-                self.theme.colors.on_surface,
+                Rect::new(x + 44.0, y + 4.0, col_w - 44.0, name_style.line_height),
+                colors.on_surface,
+                name_style,
+                TextAlign::Left,
+            );
+            let hex = format!(
+                "#{:02X}{:02X}{:02X}",
+                (entry.color.r * 255.0).round() as u8,
+                (entry.color.g * 255.0).round() as u8,
+                (entry.color.b * 255.0).round() as u8
+            );
+            scene.text(
+                hex,
+                Rect::new(x + 44.0, y + 24.0, col_w - 44.0, label_style.line_height),
+                colors.on_surface_variant,
                 label_style,
                 TextAlign::Left,
             );
+        }
+
+        // 文字层级：三档真实样式各排一行，直观看到字号 / 行高 / 字重。
+        let type_card = Rect::new(
+            content.origin.x - 16.0,
+            card.bottom() + 24.0,
+            content.size.width + 32.0,
+            56.0 + 28.0 + 22.0 + 18.0 + 24.0,
+        );
+        scene.stroke_rounded_rect(
+            colors.divider,
+            type_card,
+            1.0,
+            kanesumi_core::CornerRadius::Slight,
+        );
+        scene.text(
+            "文字层级 · MetroTypography".into(),
+            Rect::new(
+                type_card.origin.x + 16.0,
+                type_card.origin.y + 10.0,
+                320.0,
+                label_style.line_height,
+            ),
+            colors.on_surface_variant,
+            label_style,
+            TextAlign::Left,
+        );
+        let mut y = type_card.origin.y + 40.0;
+        for (text, style) in [
+            ("标题 22 / 28 · 页面级标题", self.theme.typography.title),
+            ("正文 15 / 22 · 声明的界面在任意窗口尺寸下保持同一秩序", self.theme.typography.body),
+            ("说明 13 / 18 · 颜色与字级全部走主题令牌", self.theme.typography.caption),
+        ] {
+            scene.text(
+                text.into(),
+                Rect::new(
+                    type_card.origin.x + 16.0,
+                    y,
+                    type_card.size.width - 32.0,
+                    style.line_height,
+                ),
+                colors.on_surface,
+                style,
+                TextAlign::Left,
+            );
+            y += style.line_height + 8.0;
         }
     }
 
