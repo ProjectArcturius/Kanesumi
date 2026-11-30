@@ -91,6 +91,14 @@ $ cargo test -p kanesumi-platform --lib live_portal -- --ignored --nocapture
 | `system_theme::appearance(portal)` / `theme_from(&appearance)` | 外壳 | 取数 + 翻主题 | 无值即默认项 |
 | `kanesumi_anim::motion::{set_reduced_motion, reduced_motion, duration}` | 外壳、控件与结构层 | `duration(DURATION_X)` 取代裸常量 | 关掉即恢复，无需记忆中间态 |
 
+### 4.1 KDE 真机实跑（2026-11-30 补）
+
+`tree_minimal`（TreeApp 模板，`host.enable_platform()`）在真实 KDE Wayland 会话里跑通：
+窗口深色、主按钮取到 KDE 的 Breeze 强调色（`#3DAEE9` 系），说明「门户读值 → 优先级链 →
+主题推送」在真实应用里生效，而不只是 `gdbus` 对照。截图与日志在
+`~/.local/state/kanesumi-live/tree-minimal.png` / `tree-minimal.log`。
+**运行中切换仍未测**：那需要改用户桌面主题/强调色，按规矩先问。
+
 ## 4. 未做 / 未验证
 
 - ⚠️ **运行中切换未真机实测**：全链路（门户信号 → 失效 → 重读 → 主题）代码已通，单测覆盖到
@@ -118,7 +126,8 @@ $ cargo test -p kanesumi-platform --lib live_portal -- --ignored --nocapture
 
 ## 6. 结论分级（按任务书 §报告 4）
 
-- ✅ 实测通过：五级优先级与各条降级语义、门户真机读值（与 `gdbus` 对照）、订阅事件通路（假后端）、
+- ✅ 实测通过：五级优先级与各条降级语义、门户真机读值（与 `gdbus` 对照）、
+  `tree_minimal` 在 KDE 真机跟随强调色（§4.1）、订阅事件通路（假后端）、
   「全量值 → 主题 + 减少动效」的宿主回归、减少动效开关、`api_surface` 闸门、platform/anim 全量测试。
 - ⚠️ 只编译或没测：运行中切换的真机路径（要改用户桌面主题）、门户订阅真机路径。
 - ❌ 没做：GNOME 减少动效兜底取值（旧门户）、高对比诊断上报、Ether 自身应用（`settings` / `launcher` 等）
