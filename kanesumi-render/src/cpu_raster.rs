@@ -404,6 +404,17 @@ impl CpuRenderer {
                     };
                     self.fill_triangles(vec![Triangle::new(*p0, *p1, *p2)], *color, clip);
                 }
+                SceneCommand::Shadow {
+                    rect,
+                    corner_radius,
+                    blur,
+                    color,
+                } => {
+                    let Some(clip) = resolve_clip(&clip_stack) else {
+                        continue;
+                    };
+                    self.fill_shadow(*rect, *corner_radius, *blur, *color, clip);
+                }
                 SceneCommand::Text {
                     content,
                     rect,
@@ -595,6 +606,88 @@ impl CpuRenderer {
                     continue;
                 }
                 let cov = cov_x * cov_y;
+                if cov <= 0.0 {
+                    continue;
+                }
+                let idx = (py * self.w + px) as usize * 4;
+                let mut px4 = [
+                    self.buf[idx],
+                    self.buf[idx + 1],
+                    self.buf[idx + 2],
+                    self.buf[idx + 3],
+                ];
+                blend_px(&mut px4, c, cov);
+                self.buf[idx..idx + 4].copy_from_slice(&px4);
+            }
+        }
+    }
+
+    /// 软投影：圆角矩形 SDF + 平滑衰减，与 GPU 着色器 kind 7 同公式。
+    ///
+    /// 语义：`rect` 为投影体（物理绘制时按 `scale` 放大），`blur` 为边缘过渡总宽，
+    /// 内外各占一半 —— 边缘处覆盖率 50%，正是真实模糊阴影的观感。
+    /// 记账方式与 `fill_rect_aa` 一致：像素级 4× 超采样求平均后一次性混合。
+    fn fill_shadow(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        blur: f32,
+        color: Color,
+        clip: Option<Rect>,
+    ) {
+        if blur <= 0.0 || rect.is_empty() {
+            return;
+        }
+        let s = self.scale;
+        let soft = (blur * 0.5).max(0.5) * s;
+        let pad = soft + 1.0;
+        // 投影体外沿 = 形状外扩「过渡半宽 + 1 px 抗锯齿余量」。
+        let x0 = (rect.origin.x * s) - pad;
+        let y0 = (rect.origin.y * s) - pad;
+        let x1 = (rect.right() * s) + pad;
+        let y1 = (rect.bottom() * s) + pad;
+        let (mut cx0, mut cy0, mut cx1, mut cy1) = (0.0f32, 0.0f32, self.w as f32, self.h as f32);
+        if let Some(c) = clip {
+            cx0 = c.origin.x * s;
+            cy0 = c.origin.y * s;
+            cx1 = c.right() * s;
+            cy1 = c.bottom() * s;
+        }
+        let x0c = x0.max(cx0);
+        let y0c = y0.max(cy0);
+        let x1c = x1.min(cx1);
+        let y1c = y1.min(cy1);
+        if x1c <= x0c || y1c <= y0c {
+            return;
+        }
+        let ctr = [
+            (rect.origin.x + rect.size.width * 0.5) * s,
+            (rect.origin.y + rect.size.height * 0.5) * s,
+        ];
+        let half = [
+            (rect.size.width * s) * 0.5,
+            (rect.size.height * s) * 0.5,
+        ];
+        let r = (radius * s).clamp(0.0, half[0].min(half[1]));
+        let c = [color.r, color.g, color.b, color.a];
+        let px0 = x0c.floor().max(0.0) as u32;
+        let px1 = (x1c.ceil().min(self.w as f32)) as u32;
+        let py0 = y0c.floor().max(0.0) as u32;
+        let py1 = (y1c.ceil().min(self.h as f32)) as u32;
+        for py in py0..py1 {
+            for px in px0..px1 {
+                let mut cov = 0.0;
+                for (ox, oy) in SAMPLE_OFFSETS {
+                    let d = sd_rounded_rect(
+                        px as f32 + ox - ctr[0],
+                        py as f32 + oy - ctr[1],
+                        half[0],
+                        half[1],
+                        r,
+                    );
+                    cov += 1.0 - smoothstep(-soft, soft, d);
+                }
+                let cov = cov / SAMPLES;
                 if cov <= 0.0 {
                     continue;
                 }
@@ -1241,6 +1334,24 @@ fn intersect_logical(a: Rect, b: Rect) -> Option<Rect> {
 }
 
 /// 边函数符号一致性判定（三角形方向已归一为 CCW 时全 ≥ 0 即在内）。
+/// 圆角矩形有符号距离（物理像素；内侧为负）。与着色器 `sd_rrect` 同一形式。
+fn sd_rounded_rect(px: f32, py: f32, hw: f32, hh: f32, r: f32) -> f32 {
+    let qx = px.abs() - (hw - r);
+    let qy = py.abs() - (hh - r);
+    let ox = qx.max(0.0);
+    let oy = qy.max(0.0);
+    (ox * ox + oy * oy).sqrt() + qx.max(qy).min(0.0) - r
+}
+
+/// GLSL/WGSL 同名函数的逐字复刻（投影的 GPU / CPU 对拍依赖同一个曲线）。
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    if edge1 <= edge0 {
+        return if x < edge0 { 0.0 } else { 1.0 };
+    }
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 fn point_in_triangle(px: f32, py: f32, a: &[f32; 2], b: &[f32; 2], c: &[f32; 2]) -> bool {
     let e = |p: &[f32; 2], q: &[f32; 2], r: (f32, f32)| -> f32 {
         (q[0] - p[0]) * (r.1 - p[1]) - (q[1] - p[1]) * (r.0 - p[0])
@@ -2352,4 +2463,48 @@ mod tests {
             "轮廓外扩应增加覆盖像素"
         );
     }
+    /// 软投影必须在形状外缘变暗、在过渡宽外归零，并且不渗进形状内部。
+    /// 回归口径：Gallery / 对话框的层次感全靠这条（2026-11-30 用户要求对齐 WinUI 投影）。
+    #[test]
+    fn shadow_fades_from_edge_and_stops_at_blur() {
+        let mut scene = Scene::default();
+        scene.fill_rect(Color::new(0.5, 0.5, 0.5, 1.0), Rect::new(0.0, 0.0, 100.0, 100.0));
+        scene.shadow(
+            Color::BLACK.with_alpha(0.6),
+            Rect::new(20.0, 20.0, 40.0, 40.0),
+            kanesumi_core::CornerRadius::Square,
+            12.0,
+        );
+        scene.fill_rect(Color::WHITE, Rect::new(20.0, 20.0, 40.0, 40.0));
+        let r = render_scene(&scene, 100.0, 100.0);
+
+        // 形状内部：表面盖住投影，仍是纯白。
+        assert_eq!(px_at(&r, 40, 40), [255, 255, 255, 255]);
+        // 紧贴下缘外侧：明显比底色暗（过渡区）。
+        let halo = px_at(&r, 40, 63);
+        assert!(halo[0] < 128, "下缘外应有投影，实际 {halo:?}");
+        assert!(halo[0] > 0, "过渡区不应直接全黑，实际 {halo:?}");
+        // 过渡宽之外（blur = 12 → 半宽 6，外加 1 px 余量）：必须回到背景色。
+        assert_eq!(px_at(&r, 40, 90), [128, 128, 128, 255]);
+        // 上缘外同理（投影不向上溢出超过过渡宽）。
+        assert_eq!(px_at(&r, 40, 8), [128, 128, 128, 255]);
+    }
+
+    /// 投影越近形状越浓：单调衰减，而不是硬边或全平。
+    #[test]
+    fn shadow_is_denser_near_the_shape() {
+        let mut scene = Scene::default();
+        scene.fill_rect(Color::new(0.9, 0.9, 0.9, 1.0), Rect::new(0.0, 0.0, 100.0, 100.0));
+        scene.shadow(
+            Color::BLACK.with_alpha(0.6),
+            Rect::new(20.0, 20.0, 60.0, 60.0),
+            kanesumi_core::CornerRadius::Square,
+            16.0,
+        );
+        let r = render_scene(&scene, 100.0, 100.0);
+        let near = px_at(&r, 50, 81)[0];
+        let far = px_at(&r, 50, 85)[0];
+        assert!(near < far, "离形状越近应越暗：near={near} far={far}");
+    }
+
 }

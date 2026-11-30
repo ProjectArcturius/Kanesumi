@@ -1793,6 +1793,16 @@ fn command_rect(c: &SceneCommand) -> Option<Rect> {
             let (y0, y1) = (p0.y.min(p1.y).min(p2.y), p0.y.max(p1.y).max(p2.y));
             Some(Rect::new(x0, y0, x1 - x0, y1 - y0))
         }
+        // 投影按「形状 + 过渡半宽」的外框记账（与 `EncodedScene` 的实例外框同一口径）。
+        Shadow { rect, blur, .. } => {
+            let pad = blur * 0.5 + 1.0;
+            Some(Rect::new(
+                rect.origin.x - pad,
+                rect.origin.y - pad,
+                rect.size.width + pad * 2.0,
+                rect.size.height + pad * 2.0,
+            ))
+        }
         PushClip { rect } => Some(*rect),
         PopClip => None,
         // `SceneCommand` 是 `#[non_exhaustive]`：未知图元按「无范围」处理 —— 宁可少算
@@ -1872,6 +1882,10 @@ fn same_command(a: &SceneCommand, b: &SceneCommand) -> bool {
                 end_deg: e2,
             },
         ) => p1 == p2 && r1 == r2 && t1 == t2 && c1 == c2 && s1 == s2 && e1 == e2,
+        (
+            Shadow { rect: r1, corner_radius: c1, blur: b1, color: k1 },
+            Shadow { rect: r2, corner_radius: c2, blur: b2, color: k2 },
+        ) => r1 == r2 && c1 == c2 && b1 == b2 && k1 == k2,
         (PushClip { rect: r1 }, PushClip { rect: r2 }) => r1 == r2,
         (PopClip, PopClip) => true,
         (

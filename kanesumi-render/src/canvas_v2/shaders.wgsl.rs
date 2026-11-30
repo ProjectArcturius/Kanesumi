@@ -182,6 +182,15 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         // 该 kind 走 `pipeline_replace`（blend: None）——直接写入 vec4(0) 而不与旧值混合，
         // 等价于「只在 D 内做 LoadOp::Clear」；scissor 已限到 D，故只清 D。
         return vec4<f32>(0.0);
+    } else if (kind == 7u) {
+        // 软投影。rect = 形状 + 过渡半宽的外框（中心与形状同心），
+        // p = (圆角半径, 过渡总宽, 形状宽, 形状高)，全部物理像素。
+        // 边缘处 d=0 → cov=0.5，与真实高斯阴影一致；内外各 soft 内收敛到 0/1。
+        let half = vec2<f32>(in.p.z, in.p.w) * 0.5;
+        let ctr = in.rect.xy + in.rect.zw * 0.5;
+        let soft = max(in.p.y * 0.5, 0.5);
+        let d = sd_rrect(in.pos.xy - ctr, half, in.p.x);
+        cov = 1.0 - smoothstep(-soft, soft, d);
     } else {
         // 三角形（p = p0.xy p1.xy，q.x/q.y = p2.xy；物理像素）。
         let p0 = vec2<f32>(in.p.x, in.p.y);

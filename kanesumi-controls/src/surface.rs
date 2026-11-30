@@ -1,4 +1,4 @@
-use kanesumi_canvas::Scene;
+use kanesumi_canvas::{Elevation, Scene};
 use kanesumi_core::{Color, CornerRadius, MetroTheme, Rect, Size};
 
 /// 控件形态 tokens —— 参 PLAN.md §4-5（Metro 形态：直角/极轻微圆角、无渐变纯色、内容优先）。
@@ -32,6 +32,12 @@ pub struct MetroSurface {
     pub shape: ControlShape,
     /// 交互叠加 tint（悬停/按下）。无则不叠加。
     pub tint: Option<Color>,
+    /// 投影档。`None` = 平铺（页面内的普通容器）；浮层 / 卡片用 [`MetroSurface::elevated`]。
+    /// 参 `kanesumi_canvas::elevation` 的三档（CARD / FLYOUT / DIALOG）。
+    pub elevation: Option<Elevation>,
+    /// 1 px 描边。深色主题下黑色投影压在近黑背景上看不出来，分层要靠这道描边
+    /// （GTK popover 与 WinUI flyout 都这么做）。
+    pub border: Option<Color>,
 }
 
 impl MetroSurface {
@@ -44,7 +50,21 @@ impl MetroSurface {
     }
 
     pub const fn new(shape: ControlShape) -> Self {
-        Self { shape, tint: None }
+        Self {
+            shape,
+            tint: None,
+            elevation: None,
+            border: None,
+        }
+    }
+
+    /// 带投影的面板：浮出层与卡片。投影画在底色之下（同 `render` 的顺序）。
+    pub fn elevated(theme: MetroTheme, elevation: Elevation) -> Self {
+        Self {
+            elevation: Some(elevation),
+            border: Some(theme.colors.divider),
+            ..Self::new(ControlShape::from(theme))
+        }
     }
 
     pub const fn with_tint(mut self, tint: Color) -> Self {
@@ -55,9 +75,20 @@ impl MetroSurface {
     /// 渲染到 `rect`。顺序：底色 → tint。使用 `shape.corner_radius`（参 V12：
     /// 原本 `fill_rect` 忽略 corner_radius，Slight/Capsule 面板全被拍直角）。
     pub fn render(&self, rect: Rect, scene: &mut Scene) {
+        self.render_for(rect, scene, kanesumi_core::ColorScheme::Dark);
+    }
+
+    /// 按主题方案渲染（深 / 浅主题的投影浓度不同）。`Widget::paint` 走这里。
+    pub fn render_for(&self, rect: Rect, scene: &mut Scene, scheme: kanesumi_core::ColorScheme) {
+        if let Some(e) = self.elevation {
+            e.paint(scene, scheme, rect, self.shape.corner_radius);
+        }
         scene.fill_rounded_rect(self.shape.background, rect, self.shape.corner_radius);
         if let Some(tint) = self.tint {
             scene.fill_rounded_rect(tint, rect, self.shape.corner_radius);
+        }
+        if let Some(border) = self.border {
+            scene.stroke_rounded_rect(border, rect, 1.0, self.shape.corner_radius);
         }
     }
 }
@@ -79,7 +110,7 @@ impl kanesumi_element::Widget for MetroSurface {
     }
 
     fn paint(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut Scene) {
-        self.render(ctx.rect(), scene);
+        self.render_for(ctx.rect(), scene, ctx.theme().scheme);
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {

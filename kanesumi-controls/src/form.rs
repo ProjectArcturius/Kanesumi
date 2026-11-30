@@ -708,7 +708,8 @@ impl Form {
 pub fn panel(tree: &mut Tree, parent: WidgetId, theme: MetroTheme, width: f32) -> WidgetId {
     let surface = tree.insert_with(
         parent,
-        MetroSurface::panel(theme),
+        // 控制中心 / 通知中心都是浮出层：带投影，与页面分层。
+        MetroSurface::elevated(theme, kanesumi_canvas::Elevation::FLYOUT),
         LayoutProps {
             h_align: Align::Start,
             ..LayoutProps::default()

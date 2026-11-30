@@ -115,6 +115,7 @@ pub const fn identity() -> Self {
 pub const fn is_identity(&self) -> bool {
 pub const fn loose(max: Size) -> Self {
 pub const fn needs_glyph_tuning(&self) -> bool {
+pub const fn new(blur: f32, offset_y: f32, alpha_dark: f32, alpha_light: f32) -> Self {
 pub const fn new(min: Size, max: Size) -> Self {
 pub const fn tight(size: Size) -> Self {
 pub const fn unbounded() -> Self {
@@ -144,6 +145,7 @@ pub fn caret_at_x(&self, x: f32) -> usize {
 pub fn caret_positions(&self) -> &[f32] {
 pub fn caret_x(&self, byte_offset: usize) -> f32 {
 pub fn caret_x(&self, char_index: usize) -> f32 {
+pub fn cast_rect(&self, rect: Rect) -> Rect {
 pub fn check(scene: &mut Scene, rect: Rect, color: Color) {
 pub fn chevron_down(scene: &mut Scene, rect: Rect, color: Color) {
 pub fn chevron_left(scene: &mut Scene, rect: Rect, color: Color) {
@@ -157,6 +159,7 @@ pub fn clear_ready_hook() {
 pub fn cluster_boundaries(&self) -> &[usize] {
 pub fn cluster_boundaries(&self) -> Vec<usize> {
 pub fn cluster_segments<'a>(
+pub fn color(&self, scheme: ColorScheme) -> Color {
 pub fn column(children: Vec<LayoutNode<L>>) -> Self {
 pub fn column_with(spacing: f32, cross: CrossAlign, children: Vec<LayoutNode<L>>) -> Self {
 pub fn constrain(self, size: Size) -> Size {
@@ -250,6 +253,7 @@ pub fn normalized(self) -> Self {
 pub fn open(path: &std::path::Path) -> Result<Self, OpenError> {
 pub fn optical_center_offset(&self, rect: Rect) -> f32 {
 pub fn outline_embolden_for_size(&self, size_px: f32) -> f32 {
+pub fn paint(&self, scene: &mut Scene, scheme: ColorScheme, rect: Rect, corner: CornerRadius) {
 pub fn paragraph(
 pub fn parse(file: &'a [u8]) -> Result<Self, IndexError> {
 pub fn parse_enabled(v: Option<&str>) -> bool {
@@ -286,6 +290,7 @@ pub fn set_cache_cap_bytes(&self, bytes: u64) {
 pub fn set_ready_hook(&self, hook: Box<dyn Fn() + Send + Sync>) {
 pub fn set_ready_hook(hook: Box<dyn Fn() + Send + Sync>) {
 pub fn set_surface_scale(scale: f32) {
+pub fn shadow(&mut self, color: Color, rect: Rect, corner: CornerRadius, blur: f32) {
 pub fn shape_line(&self, text: &str, size: f32, letter_spacing_em: f32) -> Vec<ShapedGlyph> {
 pub fn shape_line_weighted(
 pub fn size(&self) -> kanesumi_core::Size {
@@ -327,6 +332,7 @@ pub struct DecodeService {
 pub struct DecodeStats {
 pub struct DirFingerprint<'a> {
 pub struct DirFpSpec<'a> {
+pub struct Elevation {
 pub struct FaceBuild {
 pub struct FontEntry<'a> {
 pub struct FontSource {
@@ -965,6 +971,7 @@ pub fn draw_focus_ring(
 pub fn drop_target(&self) -> Option<(usize, usize)> {
 pub fn drop_target_at(&self, pos: Point) -> Option<WallDropTarget> {
 pub fn effective_pane_width(&self, rect: Rect) -> f32 {
+pub fn elevated(theme: MetroTheme, elevation: Elevation) -> Self {
 pub fn ellipsis_rect(&self, engine: &TextEngine, rect: Rect) -> Option<Rect> {
 pub fn end_frame(&mut self) {
 pub fn ensure_selected_visible(&mut self, engine: &TextEngine, rect: Rect) {
@@ -1369,6 +1376,7 @@ pub fn render_chrome(&self, theme: &MetroTheme, rect: Rect, scene: &mut Scene) {
 pub fn render_compat(&self, theme: &MetroTheme, engine: &TextEngine, scene: &mut Scene) {
 pub fn render_content(&self, theme: &MetroTheme, rect: Rect, scene: &mut Scene) {
 pub fn render_decl(
+pub fn render_for(&self, rect: Rect, scene: &mut Scene, scheme: kanesumi_core::ColorScheme) {
 pub fn render_group_title(&self, theme: &MetroTheme, scene: &mut Scene, group: usize) -> bool {
 pub fn render_header(
 pub fn render_overlay(theme: &MetroTheme, anim: &PopupAnim, screen: Rect, scene: &mut Scene) {

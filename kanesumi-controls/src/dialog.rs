@@ -358,7 +358,13 @@ impl MetroDialog {
     ) {
         let colors = &theme.colors;
 
-        // 盒体（chrome）
+        // 盒体（chrome）：先投影再填底，模态层与页面拉开一档。
+        kanesumi_canvas::Elevation::DIALOG.paint(
+            scene,
+            theme.scheme,
+            box_rect,
+            theme.tokens.corner_radius,
+        );
         scene.fill_rounded_rect(colors.surface, box_rect, theme.tokens.corner_radius);
         scene.stroke_rounded_rect(colors.divider, box_rect, 1.0, theme.tokens.corner_radius);
 

@@ -740,6 +740,10 @@ fn shift(cmd: &SceneCommand, dx: f32, dy: f32, opacity: f32) -> SceneCommand {
             (*p0, *p1, *p2) = (pt(p0), pt(p1), pt(p2));
             *color = fade(color);
         }
+        SceneCommand::Shadow { rect, color, .. } => {
+            *rect = mv(rect);
+            *color = fade(color);
+        }
         // `SceneCommand` 是 non_exhaustive：新增变体先原样保留（不平移），加变体时补这里。
         _ => {}
     }

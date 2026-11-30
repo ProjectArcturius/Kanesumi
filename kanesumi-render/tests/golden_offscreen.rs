@@ -330,6 +330,23 @@ fn scene_image() -> Scene {
 }
 
 /// 运行单个对拍测试，断言通道差 > 8 的像素比例 ≤ 0.5%（0.005）。
+/// 场景 9：软投影（圆角矩形的平滑衰减，CPU / GPU 同公式）。
+fn scene_shadow() -> Scene {
+    let mut s = Scene::default();
+    s.fill_rect(Color::new(0.08, 0.08, 0.09, 1.0), Rect::new(0.0, 0.0, 320.0, 320.0));
+    s.shadow(
+        Color::BLACK.with_alpha(0.55),
+        Rect::new(60.0, 68.0, 180.0, 140.0),
+        kanesumi_core::CornerRadius::Square,
+        24.0,
+    );
+    s.fill_rect(
+        Color::new(0.16, 0.16, 0.17, 1.0),
+        Rect::new(60.0, 60.0, 180.0, 140.0),
+    );
+    s
+}
+
 fn assert_golden_match(
     ctx: &Arc<GpuContext>,
     engine: &TextEngine,
@@ -493,4 +510,8 @@ fn test_golden_text_shaped() {
 #[test]
 fn test_golden_image() {
     run_for_both_scales("image", scene_image);
+}
+#[test]
+fn test_golden_shadow() {
+    run_for_both_scales("shadow", scene_shadow);
 }

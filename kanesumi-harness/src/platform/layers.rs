@@ -600,6 +600,15 @@ fn cmd_bounds(c: &kanesumi_canvas::SceneCommand) -> Option<Rect> {
     use kanesumi_canvas::SceneCommand as C;
     match c {
         C::FillRect { rect, .. } | C::StrokeRect { rect, .. } | C::Text { rect, .. } | C::Image { rect, .. } => Some(*rect),
+        C::Shadow { rect, blur, .. } => {
+            let pad = blur * 0.5 + 1.0;
+            Some(Rect::new(
+                rect.origin.x - pad,
+                rect.origin.y - pad,
+                rect.size.width + pad * 2.0,
+                rect.size.height + pad * 2.0,
+            ))
+        }
         C::Arc { center, radius, thickness, .. } => {
             let r = radius + thickness / 2.0;
             Some(Rect::new(center.x - r, center.y - r, r * 2.0, r * 2.0))

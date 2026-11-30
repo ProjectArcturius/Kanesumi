@@ -39,6 +39,8 @@ pub(crate) const KIND_GLYPH: u32 = 4;
 pub(crate) const KIND_IMAGE: u32 = 5;
 /// C1.5 增量清除实例：片元恒输出 0，走无混合管线（见 `pipeline_replace`）。
 pub(crate) const KIND_CLEAR: u32 = 6;
+/// 软投影：圆角矩形 SDF 的平滑衰减（与 CPU `fill_shadow` 同公式）。
+pub(crate) const KIND_SHADOW: u32 = 7;
 
 /// 每图元一个实例。96 字节（WGSL vec4 对齐；末尾 8 字节补位）。
 /// `rect` 为**物理像素**包围盒（逻辑 × scale 在编码时算好）：
@@ -426,6 +428,36 @@ fn encode_scene(
                     rect: [ax, ay, (bx - ax).max(0.001), (by - ay).max(0.001)],
                     p: [p0.x * s, p0.y * s, p1.x * s, p1.y * s],
                     q: [p2.x * s, p2.y * s, 0.0, 0.0],
+                    color: color(c),
+                    clip,
+                    _pad: [0.0; 2],
+                }, cull);
+            }
+            SceneCommand::Shadow { rect, corner_radius, blur, color: c } => {
+                let Some(clip) = clips.current() else { continue };
+                if rect.is_empty() || *blur <= 0.0 {
+                    continue;
+                }
+                // 投影体 + 过渡半宽 + 1 px 抗锯齿余量；着色器以 rect 中心为形状中心，
+                // p.z / p.w 保留形状本体尺寸（外框被 pad 放大，不能拿它当 SDF 半宽）。
+                let soft = blur * 0.5;
+                let pad = soft + 1.0;
+                push_inst(insts, Inst {
+                    kind: KIND_SHADOW,
+                    flags: 0,
+                    rect: [
+                        (rect.origin.x - pad) * s,
+                        (rect.origin.y - pad) * s,
+                        (rect.size.width + pad * 2.0) * s,
+                        (rect.size.height + pad * 2.0) * s,
+                    ],
+                    p: [
+                        *corner_radius * s,
+                        *blur * s,
+                        rect.size.width * s,
+                        rect.size.height * s,
+                    ],
+                    q: [0.0; 4],
                     color: color(c),
                     clip,
                     _pad: [0.0; 2],

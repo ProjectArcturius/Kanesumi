@@ -217,7 +217,16 @@ pub fn render_overlay(theme: &MetroTheme, anim: &PopupAnim, screen: Rect, scene:
 /// `progress` 用于展开位移（未启用布局位移，仅语义占位）。
 pub fn render_panel_base(theme: &MetroTheme, rect: Rect, progress: f64, scene: &mut Scene) {
     let _ = progress;
+    // 浮出层必须与背后的内容分层：暗色下 surface 只比 background 亮一档，纯色阶不够。
+    kanesumi_canvas::Elevation::FLYOUT.paint(
+        scene,
+        theme.scheme,
+        rect,
+        theme.tokens.corner_radius,
+    );
     scene.fill_rounded_rect(theme.colors.surface, rect, theme.tokens.corner_radius);
+    // 深色主题里黑投影落在近黑底上不可见，浮出层还需要一道 1 px 描边定界。
+    scene.stroke_rounded_rect(theme.colors.divider, rect, 1.0, theme.tokens.corner_radius);
 }
 
 #[cfg(test)]

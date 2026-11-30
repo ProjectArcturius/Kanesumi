@@ -88,6 +88,21 @@ pub enum SceneCommand {
         p2: Point,
         color: Color,
     },
+    /// 软投影 —— 圆角矩形按有符号距离做平滑衰减（不是模糊贴图，故与缩放无关、
+    /// 无中间纹理、CPU / GPU 同公式）。
+    ///
+    /// `rect` 是**投影体本身**（调用方已按光源方向偏移），`blur` 是边缘过渡总宽（逻辑 px，
+    /// 内侧/外侧各占一半），`color` 带 alpha。层级见 `kanesumi_canvas::elevation::Elevation`。
+    ///
+    /// 为什么现在有阴影（推翻了 `KANESUMI_DESIGN.md` §Ⅲ.1 铁律 6 的「无阴影」）：
+    /// 2026-11-30 用户要求对齐 GTK/Qt/Kirigami Gallery 的成熟观感并参考 WinUI 投影 ——
+    /// 弹层与对话框需要与背景拉开层次，纯色阶不足（暗色下 surface 与 background 只差一档）。
+    Shadow {
+        rect: Rect,
+        corner_radius: f32,
+        blur: f32,
+        color: Color,
+    },
 }
 
 /// 一帧场景 —— App / 控件的渲染产物，由 harness 外壳光栅化。
@@ -110,6 +125,20 @@ impl Scene {
             color,
             rect,
             corner_radius: corner.px(rect.size),
+        });
+    }
+
+    /// 软投影。`rect` 为投影体（调用方负责偏移），`blur` 为过渡总宽（逻辑 px）。
+    /// 层级与站点请走 `kanesumi_canvas::elevation::Elevation`，不要在业务里手填数值。
+    pub fn shadow(&mut self, color: Color, rect: Rect, corner: CornerRadius, blur: f32) {
+        if blur <= 0.0 || color.a <= 0.0 || rect.is_empty() {
+            return;
+        }
+        self.commands.push(SceneCommand::Shadow {
+            rect,
+            corner_radius: corner.px(rect.size),
+            blur,
+            color,
         });
     }
 
@@ -305,6 +334,7 @@ impl Scene {
                 SceneCommand::FillRect { rect, .. }
                 | SceneCommand::StrokeRect { rect, .. }
                 | SceneCommand::Text { rect, .. }
+                | SceneCommand::Shadow { rect, .. }
                 | SceneCommand::PushClip { rect }
                 | SceneCommand::Image { rect, .. } => {
                     rect.origin = Point::new(rect.origin.x + offset.x, rect.origin.y + offset.y);

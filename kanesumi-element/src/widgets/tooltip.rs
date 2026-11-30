@@ -67,6 +67,8 @@ impl Widget for Tooltip {
         let theme = *ctx.theme();
         let rect = ctx.rect();
         let corner = theme.tokens.corner_radius;
+        // 提示是浮出层，必须有投影：深色底上只靠描边分不出层次。
+        kanesumi_canvas::Elevation::FLYOUT.paint(scene, theme.scheme, rect, corner);
         scene.fill_rounded_rect(theme.colors.surface_variant, rect, corner);
         scene.stroke_rounded_rect(theme.colors.divider, rect, 1.0, corner);
         let inner = kanesumi_core::Rect::new(
