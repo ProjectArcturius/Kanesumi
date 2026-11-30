@@ -2456,11 +2456,13 @@ pub fn text_diag_snapshot() -> (u64, u64) {
 }
 
 fn diag_log_path() -> Option<PathBuf> {
-    let dir = match std::env::var_os("XDG_STATE_HOME") {
-        Some(d) if !d.is_empty() => PathBuf::from(d).join("ether"),
-        _ => PathBuf::from(std::env::var_os("HOME")?).join(".local/state/ether"),
-    };
-    Some(dir.join("kanesumi-text.log"))
+    let dir = std::env::var_os("KANESUMI_STATE_DIR")
+        .map(PathBuf::from)
+        .or_else(|| match std::env::var_os("XDG_STATE_HOME") {
+            Some(d) if !d.is_empty() => Some(PathBuf::from(d).join("ether")),
+            _ => Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/state/ether")),
+        });
+    Some(dir?.join("kanesumi-text.log"))
 }
 
 fn diag_write_line() {

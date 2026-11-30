@@ -58,12 +58,20 @@ pub fn pinned() -> Option<MetroTheme> {
 
 /// `theme.toml` 路径。`ETHER_THEME_CONFIG` 可覆盖（测试与多实例用）。
 pub fn config_path() -> PathBuf {
-    std::env::var_os("ETHER_THEME_CONFIG")
+    // 新名优先；旧名保留为别名（tp-a6）。XDG_CONFIG_HOME 先于 HOME 硬拼。
+    for key in ["KANESUMI_THEME_CONFIG", "ETHER_THEME_CONFIG"] {
+        if let Some(value) = std::env::var_os(key) {
+            return PathBuf::from(value);
+        }
+    }
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             let home = std::env::var_os("HOME").unwrap_or_default();
-            PathBuf::from(home).join(".config/ether/theme.toml")
-        })
+            PathBuf::from(home).join(".config")
+        });
+    base.join("ether/theme.toml")
 }
 
 /// 读取系统主题。文件缺失 / 不可读 → 默认（浅色 + 默认强调色，裁定 §M-87、88）。
@@ -135,8 +143,17 @@ pub fn parse_backdrop(raw: &str) -> Backdrop {
 /// 门户值与 Ether 配置同形（[`AppearanceValues`]）。`portal` 传 `None` = 门户不可用或不适用，
 /// 此时落到 Ether / 默认。
 pub fn appearance(portal: Option<kanesumi_platform::settings::AppearanceValues>) -> Appearance {
+    // 兼容旧调用：默认按「在 Ether 上」处理；外壳走 `appearance_with` 传真实能力。
+    appearance_with(portal, true)
+}
+
+/// 按能力取外观：`ether = false` 时**不读** `theme.toml`（第三方桌面上没有 Ether 配置）。
+pub fn appearance_with(
+    portal: Option<kanesumi_platform::settings::AppearanceValues>,
+    ether: bool,
+) -> Appearance {
     let overrides = kanesumi_platform::settings::env::overrides();
-    let ether = ether_appearance();
+    let ether = if ether { ether_appearance() } else { None };
     Appearance::resolve(&AppearanceInputs {
         overrides,
         app: AppearanceValues::NONE,

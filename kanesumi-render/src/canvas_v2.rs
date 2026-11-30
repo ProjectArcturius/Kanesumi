@@ -86,8 +86,8 @@ const INST_BUF_CAP: u32 = 4096;
 const ATLAS_PAGE_SIZES: [u32; 2] = [2048, 4096];
 /// 独立纹理退路：任一边超过该值不进图集（RGBA 图集单图 1024² = 4 MB）。
 const IMAGE_ATLAS_MAX_EDGE: u32 = 1024;
-/// 管线缓存落盘目录（`~/.cache/ether/wgpu/`）。
-pub(crate) const PIPELINE_CACHE_DIR: &str = "ether/wgpu";
+/// 管线缓存落盘目录（`~/.cache/kanesumi/wgpu/`；tp-a6 改掉 Ether 命名）。
+pub(crate) const PIPELINE_CACHE_DIR: &str = "kanesumi/wgpu";
 
 // ── C1.5 开关与损伤几何（纯逻辑，单测覆盖）──────────────────────────────
 
@@ -887,7 +887,7 @@ fn cache_file_name(info: &wgpu::AdapterInfo) -> String {
     )
 }
 
-/// 缓存落盘路径：`~/.cache/ether/wgpu/<adapter 与驱动 hash>.bin`。HOME 缺失 → None。
+/// 缓存落盘路径：`~/.cache/kanesumi/wgpu/<adapter 与驱动 hash>.bin`。HOME 缺失 → None。
 fn cache_path(ctx: &GpuContext) -> Option<std::path::PathBuf> {
     let home = std::env::var_os("HOME")?;
     let mut p = std::path::PathBuf::from(home);

@@ -27,6 +27,10 @@ struct Ctx {
     last_ms: f64,
     /// 已写过的 `note_once` 阶段（去重）。
     once: Vec<String>,
+    /// 进程入口的 mono 毫秒；`main_entry` 延迟到第一次 `note` 才写，
+    /// 这样应用在 `main` 里提前 `start` 也不会在诊断根确定前写到 Ether 旧路径。
+    started_ms: f64,
+    main_written: bool,
 }
 
 static CTX: OnceLock<Mutex<Option<Ctx>>> = OnceLock::new();
@@ -61,9 +65,14 @@ pub fn start(app_id: &str) {
     }
     let now = now_ms();
     let pid = std::process::id();
-    *guard = Some(Ctx { app: app_id.to_string(), pid, last_ms: now, once: Vec::new() });
-    drop(guard);
-    write_line(now, app_id, pid, "main_entry", 0.0, "");
+    *guard = Some(Ctx {
+        app: app_id.to_string(),
+        pid,
+        last_ms: now,
+        once: Vec::new(),
+        started_ms: now,
+        main_written: false,
+    });
 }
 
 /// harness 兜底：应用未在 `main` 调 [`start`] 时，用 `AppConfig.app_id` 起头。
@@ -104,7 +113,12 @@ fn note_inner(stage: &str, once: bool, detail: &str) {
     let dt = (now - c.last_ms).max(0.0);
     c.last_ms = now;
     let (app, pid) = (c.app.clone(), c.pid);
+    let pending_main = (!c.main_written).then_some(c.started_ms);
+    c.main_written = true;
     drop(guard);
+    if let Some(started) = pending_main {
+        write_line(started, &app, pid, "main_entry", 0.0, "");
+    }
     write_line(now, &app, pid, stage, dt, detail);
 }
 
@@ -120,6 +134,9 @@ fn write_line(mono: f64, app: &str, pid: u32, stage: &str, dt: f64, detail: &str
 
 /// 持久路径 `$HOME/.local/state/ether/<name>`；无 HOME 则丢弃。
 fn state_dir() -> Option<PathBuf> {
+    if let Some(value) = std::env::var_os("KANESUMI_STATE_DIR") {
+        return Some(PathBuf::from(value));
+    }
     let home = std::env::var("HOME").ok()?;
     Some(PathBuf::from(home).join(".local/state/ether"))
 }

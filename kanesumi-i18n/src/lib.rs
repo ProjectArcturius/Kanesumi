@@ -56,7 +56,8 @@ pub const COMMON: Domain = domain!("common", "i18n");
 
 /// 运行时资源目录：`ETHER_I18N_DIR` 列出的目录在前（优先），系统目录在后。
 pub fn default_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = std::env::var_os("ETHER_I18N_DIR")
+    let mut dirs: Vec<PathBuf> = std::env::var_os("KANESUMI_I18N_DIR")
+        .or_else(|| std::env::var_os("ETHER_I18N_DIR"))
         .map(|v| std::env::split_paths(&v).filter(|p| !p.as_os_str().is_empty()).collect())
         .unwrap_or_default();
     dirs.push(PathBuf::from(SYSTEM_DIR));

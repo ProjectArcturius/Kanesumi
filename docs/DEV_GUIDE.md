@@ -791,6 +791,30 @@ if let ReloadOutcome::Reloaded { changed_keys } = store.reload_if_changed()? {
 回落时写一次 `~/.local/state/ether/ether-renderer-error.log`（连同运行时目录一份）；
 CPU 路径按 damage 局部重画，不整幅重传。
 
+### 5.9 Ether 旧环境变量别名
+
+第三方桌面上不保证有 Ether 的配置；下表旧名仍然生效，但新代码优先读 `KANESUMI_*` 新名。
+`ETHER_ROLE` 是 Ether 外壳专用角色开关，不设别名。
+
+| 旧名（Ether） | 新名（Kanesumi） | 用途 |
+|---|---|---|
+| `ETHER_THEME_CONFIG` | `KANESUMI_THEME_CONFIG` | 覆盖 `theme.toml` 路径（仅在 `Capabilities.ether` 为真时读） |
+| `ETHER_INPUT_CONFIG` | `KANESUMI_INPUT_CONFIG` | 覆盖 `input.toml` 路径（同上） |
+| `ETHER_REFRESH_HZ` | `KANESUMI_REFRESH_HZ` | 帧率覆盖 |
+| `ETHER_HEADLESS_HZ` | `KANESUMI_HEADLESS_HZ` | 无头帧率覆盖 |
+| `ETHER_DECODE_CACHE_MB` | `KANESUMI_DECODE_CACHE_MB` | 图像解码缓存上限 |
+| `ETHER_DMABUF` | `KANESUMI_DMABUF` | `0` = 回退 SHM |
+| `ETHER_I18N_DIR` | `KANESUMI_I18N_DIR` | 语言资源目录覆盖 |
+
+诊断根：在 Ether 上仍是 `~/.local/state/ether/`；其他桌面写
+`$XDG_STATE_HOME/kanesumi/<app_id>/`（`KANESUMI_STATE_DIR` 是外壳内部约定，应用不要依赖）。
+配置项 `theme.toml` / `input.toml` 只在 `Capabilities.ether` 为真时读。
+
+应用另外可在首帧前经 `TreeApp::on_capabilities` 取得 `Capabilities`：
+`ether` / `composition_layers` / `backdrop` / `server_decorations` / `fractional_scale` /
+`viewporter` / `cursor_shape` / `data_device` / `primary_selection` / `xdg_activation` /
+`layer_shell` / `text_input_v3`。字段只增不改（`#[non_exhaustive]`）。
+
 ---
 
 ## 六、新增一个控件

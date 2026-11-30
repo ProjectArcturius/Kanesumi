@@ -87,9 +87,13 @@ pub fn read_font_bytes(path: &Path) -> io::Result<FontBytes> {
 /// 自证日志：一行一字体，`<进程名> <路径> <mmap|read> <字节数>`。写失败静默
 ///（日志是排障辅助，不该打断字体加载）。
 fn write_self_report(path: &Path, mapped: bool, len: usize) {
-    let dir = match std::env::var_os("XDG_STATE_HOME") {
-        Some(d) if !d.is_empty() => PathBuf::from(d).join("ether"),
-        _ => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/state/ether"),
+    let dir = match std::env::var_os("KANESUMI_STATE_DIR") {
+        Some(d) => PathBuf::from(d),
+        None => match std::env::var_os("XDG_STATE_HOME") {
+            Some(d) if !d.is_empty() => PathBuf::from(d).join("ether"),
+            _ => PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+                .join(".local/state/ether"),
+        },
     };
     if std::fs::create_dir_all(&dir).is_err() {
         return;

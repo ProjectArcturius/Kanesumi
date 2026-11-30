@@ -11,14 +11,22 @@ use std::time::SystemTime;
 
 use kanesumi_core::InteractionSettings;
 
-/// `input.toml` 路径。`ETHER_INPUT_CONFIG` 可覆盖（测试与多实例用）。
+/// `input.toml` 路径。`KANESUMI_INPUT_CONFIG`（新名）或 `ETHER_INPUT_CONFIG`（旧名）
+/// 可覆盖（测试与多实例用）；新名优先。XDG_CONFIG_HOME 先于 HOME 硬拼。
 pub fn config_path() -> PathBuf {
-    std::env::var_os("ETHER_INPUT_CONFIG")
+    for key in ["KANESUMI_INPUT_CONFIG", "ETHER_INPUT_CONFIG"] {
+        if let Some(value) = std::env::var_os(key) {
+            return PathBuf::from(value);
+        }
+    }
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             let home = std::env::var_os("HOME").unwrap_or_default();
-            PathBuf::from(home).join(".config/ether/input.toml")
-        })
+            PathBuf::from(home).join(".config")
+        });
+    base.join("ether/input.toml")
 }
 
 /// 读取交互设置。文件缺失 / 不可读 → 默认（正典值），记 debug 日志。

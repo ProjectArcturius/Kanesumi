@@ -278,8 +278,7 @@ mod popups;
 pub(crate) mod font_mmap;
 
 fn write_diag(name: &str, content: &str) {
-    if let Ok(home) = std::env::var("HOME") {
-        let dir = std::path::Path::new(&home).join(".local/state/ether");
+    if let Some(dir) = crate::state::dir() {
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(dir.join(name), content);
     }
@@ -346,15 +345,23 @@ impl Shell {
     fn apply_system_theme(&mut self) {
         // tp-a4：主题与「减少动效」同一条优先级链。门户级要 Platform 宿主，目前只有
         // 一级覆盖与 Ether 配置两级能到（装载点另卡，见报告）。
-        let appearance = crate::system_theme::appearance(None);
+        let appearance = crate::system_theme::appearance_with(None, self.caps.ether);
         kanesumi_anim::motion::set_reduced_motion(appearance.reduced_motion.value.unwrap_or(false));
         // 固定主题（测试夹具）优先，其次才是优先级链 —— 与旧 `load()` 的语义一致。
         self.system_theme = crate::system_theme::pinned()
             .unwrap_or_else(|| crate::system_theme::theme_from(&appearance));
-        self.theme_fingerprint = crate::system_theme::fingerprint();
+        self.theme_fingerprint = if self.caps.ether {
+            crate::system_theme::fingerprint()
+        } else {
+            None
+        };
         let theme = self.system_theme;
         guard("set_theme", || self.app.set_theme(theme));
-        let backdrop = crate::system_theme::load_backdrop();
+        let backdrop = if self.caps.ether {
+            crate::system_theme::load_backdrop()
+        } else {
+            crate::system_theme::Backdrop::default()
+        };
         guard("set_backdrop", || self.app.set_backdrop(backdrop));
         self.dirty = true;
     }
@@ -364,8 +371,13 @@ impl Shell {
     /// 启动时一次；此后由 [`maybe_reload_system_theme`](Self::maybe_reload_system_theme)
     /// 在同一节流点检测变更。滚轮步长在事件处理时实时读 `self.interaction`。
     fn apply_input_settings(&mut self) {
-        self.interaction = crate::input_config::load();
-        self.interaction_fingerprint = crate::input_config::fingerprint();
+        if self.caps.ether {
+            self.interaction = crate::input_config::load();
+            self.interaction_fingerprint = crate::input_config::fingerprint();
+        } else {
+            self.interaction = kanesumi_core::InteractionSettings::default();
+            self.interaction_fingerprint = None;
+        }
         self.click_tracker.set_settings(self.interaction);
     }
 
@@ -377,6 +389,9 @@ impl Shell {
             return;
         }
         self.next_theme_check = now + crate::idle::THEME_POLL;
+        if !self.caps.ether {
+            return;
+        }
         if crate::system_theme::fingerprint() != self.theme_fingerprint {
             self.apply_system_theme();
             log::info!("系统主题已重载：accent/scheme 变更");
@@ -441,9 +456,6 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
     // 应用 `main` **第一行**还应调 `kanesumi_harness::dmabuf_probe_entry()` 把入口再前移
     // （避免子进程重执行时先跑应用前半段，把段错误锅扣到 gbm 头上）。
     crate::dmabuf::dmabuf_probe_entry();
-    // 拉起时间线：应用未在 `main` 调 `start` 时以此兜底（所有 kanesumi 应用自动获得）。
-    // 参 DECISIONS_2026-10-05 §104、crate::timeline。
-    crate::timeline::ensure_started(app.config().app_id);
     env_logger::init();
 
     let conn = Connection::connect_to_env()
@@ -451,6 +463,13 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
     let (globals, event_queue) =
         registry_queue_init(&conn).map_err(|e| format!("registry_queue_init 失败：{e}"))?;
     let qh = event_queue.handle();
+    // 诊断根按能力一次定死：Ether 保持旧路径，其他桌面写 kanesumi/<app_id>。
+    // 必须在字体 / GPU / dmabuf 线程启动前设置。
+    let caps = crate::capabilities::Capabilities::from_globals(&globals);
+    crate::state::set(app.config().app_id, caps.ether);
+    // 拉起时间线放在诊断根之后：`main_entry` 不再写进 Ether 旧路径（tp-a6）。
+    // 应用若在 `main` 里自行 `timeline::start`，那条会早于能力探测，见报告边界。
+    crate::timeline::ensure_started(app.config().app_id);
 
     let mut event_loop: EventLoop<Shell> =
         EventLoop::try_new().map_err(|e| format!("calloop EventLoop 初始化失败：{e}"))?;
@@ -580,6 +599,9 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
     shell.gpu = preloaded_gpu;
     // 表面 / 角色 / 协议绑定完成，随即等首个 configure。
     crate::timeline::note("shell_ready");
+    // 能力表先交给 App：首帧前一次，应用据此决定读不读 Ether 配置。
+    let caps = shell.caps.clone();
+    guard("on_capabilities", || shell.app.on_capabilities(&caps));
     // 系统主题：读 Chorus 的 theme.toml 并推给 App（accent / scheme）。
     // 这是「用户在 Chorus 改 accent、应用却仍是写死橙色」那条断链的接回点。
     shell.apply_system_theme();
@@ -1023,6 +1045,10 @@ pub(crate) struct Shell {
     /// 不单独统计就会把「Dock 内容重画」误归到父表面上。
     perf_layers: std::collections::HashMap<u32, crate::perf::SurfacePerf>,
 
+    // ── 能力（tp-a6）─────
+    /// 启动时汇总一次的 Wayland 能力；`ether` 决定读不读 Ether 配置。
+    caps: crate::capabilities::Capabilities,
+
     // ── 系统主题（Chorus）─────
     /// 当前生效的系统主题。外壳拥有并在启动 / 配置变更时推给 App（`App::set_theme`）。
     system_theme: MetroTheme,
@@ -1351,6 +1377,7 @@ impl Shell {
         qh: &QueueHandle<Self>,
         role: EtherRole,
     ) -> Result<Self, String> {
+        let caps = crate::capabilities::Capabilities::from_globals(globals);
         let compositor_state =
             CompositorState::bind(globals, qh).map_err(|e| format!("wl_compositor 不可用：{e}"))?;
         let output_state = OutputState::new(globals, qh);
@@ -1565,7 +1592,9 @@ impl Shell {
         // 且 **崩溃安全探测** 通过（gbm 打开在部分 Mesa 上段错误 —— Debian 2026-08-19 黑屏根因，
         // 段错误无法进程内捕获 → 子进程探测，见 crate::dmabuf::probe_gbm_crash_safe）。
         // ⚠ 探测与 gbm device 都不在此处无条件执行：探测在子进程里、device 仍惰性。
-        let dmabuf_opt_out = std::env::var("ETHER_DMABUF").as_deref() == Ok("0");
+        let dmabuf_opt_out = std::env::var("KANESUMI_DMABUF")
+            .or_else(|_| std::env::var("ETHER_DMABUF"))
+            .as_deref() == Ok("0");
         // 探测证明可用的组合（`None` = 未探测出 → 全 SHM，绝不在未验证组合上分配）。
         // ⚠ 此刻尚未收到 per-surface feedback（主设备 dev_t 异步到达）→ 传 None；
         //   「主设备节点」备选跳过，真实提交仍按已证明的组合分配。
@@ -1750,6 +1779,7 @@ impl Shell {
             perf_header_done: false,
             surface_created: false,
             perf_layers: std::collections::HashMap::new(),
+            caps,
             system_theme: MetroTheme::ether_dark(),
             theme_fingerprint: None,
             next_theme_check: Instant::now(),

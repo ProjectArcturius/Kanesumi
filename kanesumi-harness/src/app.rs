@@ -294,6 +294,9 @@ pub trait App {
     fn initial_backdrop_probe(&self) -> bool { false }
     fn config(&self) -> &AppConfig;
 
+    /// 启动时一次：外壳汇总的 Wayland 能力（架构 §2）。默认空实现。
+    fn on_capabilities(&mut self, _caps: &crate::capabilities::Capabilities) {}
+
     /// 应用主题（默认 Ether 深色空间桌面）。
     ///
     /// **想跟随系统主题（Chorus 的 accent / scheme）的应用不要在这里写死**：
