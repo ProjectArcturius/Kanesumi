@@ -7,6 +7,9 @@
 
 ## 参照物与实拍
 
+复现脚本：`docs/third_party/refs/gtk_mail_ref.py`（PyGObject，`python3` 直接跑）、
+`docs/third_party/refs/qt_mail_ref.qml`（`qml6` 跑）。
+
 | 参照 | 入口 | 实拍 |
 |---|---|---|
 | GTK4 4.24（Adwaita 深色） | `/tmp/opencode/gtk_gallery.py`（PyGObject） | `~/.local/state/kanesumi-live/ref-gtk4.png` |
