@@ -63,6 +63,7 @@
 | [tp-b6](tp-b6-portals.md) | portal 文件选择 / 打开 URL | b0 | Linux |
 | [tp-b7](tp-b7-notify-client.md) | 通知客户端 | b0 | Linux |
 | [tp-b8](tp-b8-app-settings.md) | 应用设置持久化（QSettings 级） | b0 | Windows |
+| [tp-b9](tp-b9-settings-defaults.md) | 应用设置的系统默认层、合并落盘、外部重读（KConfig 语义） | b8 | Windows / Linux |
 
 ### C 波 · P2 文本、D 波 · P3 发布
 

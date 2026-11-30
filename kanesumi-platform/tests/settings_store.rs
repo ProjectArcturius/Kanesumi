@@ -196,3 +196,153 @@ fn sync_all_writes_dirty_stores() {
     assert!(!a.is_dirty() && !b.is_dirty());
     assert_eq!(SettingsStore::open("org.ether.all2").expect("r").get_string("y", ""), "z");
 }
+
+// ── tp-b9：系统默认层 / 合并落盘 / 外部改动重读（KConfig 语义）──────────────────
+
+use kanesumi_platform::settings_store::ReloadOutcome;
+
+/// tp-b9 专用临时目录；每个用例一个，避免并行互踩。
+fn scratch_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "kanesumi-settings-b9-{}-{name}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("建临时目录");
+    dir
+}
+
+fn write(path: &std::path::Path, text: &str) {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).expect("建父目录");
+    }
+    std::fs::write(path, text).expect("写文件");
+}
+
+#[test]
+fn system_defaults_fill_missing_user_values() {
+    let root = scratch_dir("defaults");
+    let defaults = root.join("etc/app/settings.toml");
+    write(&defaults, "[ui]\nflag = true\nn = 7\nname = \"sys\"\n");
+    let user = root.join("user/app");
+    let s = SettingsStore::open_in("app", user.clone(), Some(defaults.clone())).expect("open");
+
+    assert!(s.get_bool("ui.flag", false), "用户没写 → 系统默认");
+    assert_eq!(s.get_i64("ui.n", 0), 7);
+    assert_eq!(s.get_string("ui.name", ""), "sys");
+    assert_eq!(s.get_string("ui.missing", "code"), "code", "两层都没有 → 调用处缺省");
+    assert_eq!(s.defaults_path(), Some(defaults));
+    assert!(!s.is_dirty(), "只读默认值不标脏");
+    assert!(!user.join("settings.toml").exists(), "系统默认值不得落进用户文件");
+}
+
+#[test]
+fn user_values_override_system_defaults_per_key() {
+    let root = scratch_dir("override");
+    let defaults = root.join("etc/app/settings.toml");
+    write(&defaults, "[ui]\nflag = true\nn = 7\nname = \"sys\"\n");
+    let user = root.join("user/app");
+    write(&user.join("settings.toml"), "[ui]\nflag = false\nn = 3\n");
+    let s = SettingsStore::open_in("app", user, Some(defaults)).expect("open");
+
+    assert!(!s.get_bool("ui.flag", true), "用户覆盖系统默认");
+    assert_eq!(s.get_i64("ui.n", 0), 3);
+    assert_eq!(s.get_string("ui.name", ""), "sys", "未覆盖的键逐项落回系统默认");
+    assert!(s.is_overridden("ui.flag"));
+    assert!(!s.is_overridden("ui.name"));
+}
+
+#[test]
+fn revert_to_default_removes_user_entry_and_falls_back() {
+    let root = scratch_dir("revert");
+    let defaults = root.join("etc/app/settings.toml");
+    write(&defaults, "[ui]\nflag = true\n");
+    let user = root.join("user/app");
+    write(&user.join("settings.toml"), "[ui]\nflag = false\n");
+    let s = SettingsStore::open_in("app", user.clone(), Some(defaults.clone())).expect("open");
+
+    assert!(!s.get_bool("ui.flag", true));
+    assert!(s.revert_to_default("ui.flag"), "有用户覆盖 → 删除成功");
+    assert!(s.get_bool("ui.flag", false), "回落到系统默认");
+    assert!(s.is_dirty());
+    assert!(!s.revert_to_default("ui.flag"), "再删一次返回 false");
+
+    s.sync().expect("sync");
+    let text = std::fs::read_to_string(user.join("settings.toml")).expect("读回");
+    assert!(!text.contains("flag"), "用户覆盖已删除：{text}");
+    assert!(
+        SettingsStore::open_in("app", user, Some(defaults)).expect("reopen").get_bool("ui.flag", false),
+        "重开后仍回落到系统默认"
+    );
+}
+
+#[test]
+fn sync_preserves_external_edits_to_other_keys() {
+    let root = scratch_dir("merge");
+    let user = root.join("user/app");
+    let s = SettingsStore::open_in("app", user.clone(), None).expect("open");
+    s.set_i64("ui.a", 1);
+    // 另一个进程在落盘前追加了键与注释。
+    write(&user.join("settings.toml"), "# external\n[other]\nb = 2\n");
+    s.sync().expect("sync");
+
+    let text = std::fs::read_to_string(user.join("settings.toml")).expect("读回");
+    assert!(text.contains("a = 1"), "本进程的键写入：{text}");
+    assert!(text.contains("b = 2"), "外部键不得被整文件覆盖：{text}");
+    assert!(text.contains("# external"), "外部注释保留：{text}");
+    let doc = kanesumi_platform::toml_lite::parse(&text).expect("仍是合法 TOML 子集");
+    assert_eq!(doc.get("other.b").and_then(kanesumi_platform::toml_lite::Value::as_int), Some(2));
+}
+
+#[test]
+fn external_edit_to_our_key_loses_to_memory() {
+    let root = scratch_dir("winner");
+    let user = root.join("user/app");
+    let s = SettingsStore::open_in("app", user.clone(), None).expect("open");
+    s.set_i64("ui.x", 9);
+    write(&user.join("settings.toml"), "[ui]\nx = 2\n");
+    s.sync().expect("sync");
+    assert_eq!(s.get_i64("ui.x", 0), 9, "本进程改过的键以内存为准");
+    let text = std::fs::read_to_string(user.join("settings.toml")).expect("读回");
+    assert!(text.contains("x = 9"), "{text}");
+}
+
+#[test]
+fn reload_reports_external_changes_and_updates_values() {
+    let root = scratch_dir("reload");
+    let user = root.join("user/app");
+    write(&user.join("settings.toml"), "[ui]\nx = 1\n");
+    let s = SettingsStore::open_in("app", user.clone(), None).expect("open");
+    assert_eq!(s.get_i64("ui.x", 0), 1);
+
+    // 长度变化 → 指纹必变（不依赖 mtime 精度）。
+    write(&user.join("settings.toml"), "[ui]\nx = 22\n");
+    match s.reload_if_changed().expect("reload") {
+        ReloadOutcome::Reloaded { changed_keys } => assert_eq!(changed_keys, ["ui.x"]),
+        other => panic!("期望 Reloaded，得到 {other:?}"),
+    }
+    assert_eq!(s.get_i64("ui.x", 0), 22);
+}
+
+#[test]
+fn reload_skips_when_dirty_and_keeps_memory() {
+    let root = scratch_dir("dirty");
+    let user = root.join("user/app");
+    write(&user.join("settings.toml"), "[ui]\nx = 1\n");
+    let s = SettingsStore::open_in("app", user.clone(), None).expect("open");
+    s.set_i64("ui.y", 5);
+    write(&user.join("settings.toml"), "[ui]\nx = 22\n");
+    assert_eq!(s.reload().expect("reload"), ReloadOutcome::SkippedDirty);
+    assert_eq!(s.get_i64("ui.y", 0), 5, "不丢未落盘改动");
+    assert_eq!(s.get_i64("ui.x", 0), 1, "未重读磁盘");
+}
+
+#[test]
+fn reload_if_changed_is_quiet_when_unchanged() {
+    let root = scratch_dir("unchanged");
+    let user = root.join("user/app");
+    write(&user.join("settings.toml"), "[ui]\nx = 1\n");
+    let s = SettingsStore::open_in("app", user, None).expect("open");
+    assert_eq!(s.reload_if_changed().expect("first"), ReloadOutcome::Unchanged);
+    assert_eq!(s.reload_if_changed().expect("second"), ReloadOutcome::Unchanged);
+}

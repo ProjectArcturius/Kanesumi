@@ -8,12 +8,22 @@
 // - `set_*` 只改内存并标脏；`sync()` 显式落盘；外壳在退出（`TreeHost` Drop）与失焦
 //   （`focus_changed(false)`）时自动 `sync_all`（接入点在 harness，报告写明）。
 // - 写入原子：同目录临时文件 + `fsync` + rename；写失败返回错误、内存值保留。
-// - 同一进程内的变化推 `PlatformEvent::SettingStored { key }`（有 Platform 时）；
-//   不监听外部进程对文件的修改（缺口，报告列明）。
+// - 同一进程内的变化推 `PlatformEvent::SettingStored { key }`（有 Platform 时）。
 // - 格式：TOML 子集，复用本 crate 的 `toml_lite`（行保留：注释与未知键原样回写）。
+//
+// tp-b9（KConfig 语义，参 `docs/research/kde_app_frameworks_2026-11-30.md`）：
+// - **系统默认层**：`$XDG_CONFIG_DIRS/<app_id>/settings.toml`（缺省 `/etc/xdg`）只读；
+//   取值顺序 用户文件 → 系统默认 → 调用处给的缺省。默认值不落进用户文件。
+// - `revert_to_default(key)` 删掉用户覆盖，回落到系统默认 / 调用处缺省。
+// - **合并落盘**：`sync()` 先重读磁盘，只把本进程改过的键写回；外部进程对其他键的
+//   修改与注释不丢（KConfig 的 dirty-entry 语义，不是整文件覆盖）。
+// - `reload_if_changed()` / `reload()`：外部改动可被发现；有未落盘改动时跳过重读，
+//   不静默丢用户输入。
 
 use crate::toml_lite::write::StoreDoc;
 use crate::toml_lite::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 /// 一个应用设置存档。可克隆（同文档共享）；`set_*` 立即推事件、`sync()` 落盘。
@@ -25,9 +35,40 @@ pub struct SettingsStore {
 #[derive(Debug)]
 struct Inner {
     app_id: String,
-    path: std::path::PathBuf,
+    path: PathBuf,
+    /// 系统默认层文件（只读）；`None` = 本平台没有 / 未找到。
+    defaults_path: Option<PathBuf>,
+    defaults: StoreDoc,
     doc: StoreDoc,
-    dirty: bool,
+    /// 未落盘的本地改动：`Some` = 写入，`None` = 删除。落盘时只把这些键合并到
+    /// 重新读到的磁盘内容上，外部进程对其他键的修改因此不会被覆盖。
+    pending: BTreeMap<String, Option<Value>>,
+    /// 上次读到 / 写入时的磁盘指纹，供 `reload_if_changed` 判断是否值得重读。
+    stamp: Option<FileStamp>,
+}
+
+/// 磁盘指纹：mtime + 长度。任一变化即视为「可能变了」，重读的成本远低于漏掉外部修改。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FileStamp {
+    modified: Option<std::time::SystemTime>,
+    len: u64,
+}
+
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some(FileStamp { modified: meta.modified().ok(), len: meta.len() })
+}
+
+/// `reload` 的结果。`SkippedDirty` 表示内存里有未落盘改动，**没有**动磁盘内容。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ReloadOutcome {
+    /// 磁盘指纹没变，未重读。
+    Unchanged,
+    /// 已重读；`changed_keys` 是本进程看得到的用户键差集（用于推事件）。
+    Reloaded { changed_keys: Vec<String> },
+    /// 有未落盘改动，跳过（先 `sync()` 再来）。
+    SkippedDirty,
 }
 
 fn registry() -> &'static Mutex<Vec<Weak<Mutex<Inner>>>> {
@@ -39,25 +80,47 @@ impl SettingsStore {
     /// 打开（或创建）一个应用的设置存档。文件缺失 → 空文档；读失败（权限等）→ `Err`
     ///（不覆盖用户数据）；坏行原样保留、当作不存在（toml_lite 写侧宽容语义）。
     pub fn open(app_id: &str) -> Result<SettingsStore, crate::PlatformError> {
-        if app_id.is_empty() || app_id.contains(['/', '\\']) || app_id == "." || app_id == ".." {
-            return Err(crate::PlatformError::Failed { message: format!("非法 app_id：{app_id:?}") });
-        }
+        // 先校验再拼路径：app_id 会进路径，别让 `..` 之类先被 `is_file()` 探到。
+        validate_app_id(app_id)?;
         let dir = settings_dir(app_id);
-        let path = dir.join("settings.toml");
-        let doc = match std::fs::read_to_string(&path) {
-            Ok(text) => StoreDoc::parse(&text),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => StoreDoc::default(),
-            Err(e) => {
-                return Err(crate::PlatformError::Failed {
-                    message: format!("读设置失败（{}）：{e}", path.display()),
-                });
-            }
-        };
+        let defaults = defaults_file(app_id);
+        Self::open_in(app_id, dir, defaults)
+    }
+
+    /// 指定用户目录与系统默认文件打开。`user_dir` 是**应用自己的目录**（其下放
+    /// `settings.toml`）；`defaults_file` 为 `None` = 无系统默认层（Windows 目前走这条）。
+    ///
+    /// 测试与便携模式用：不读 `XDG_CONFIG_HOME` / `XDG_CONFIG_DIRS`，行为可重复。
+    pub fn open_in(
+        app_id: &str,
+        user_dir: impl Into<PathBuf>,
+        defaults_file: Option<PathBuf>,
+    ) -> Result<SettingsStore, crate::PlatformError> {
+        validate_app_id(app_id)?;
+        let defaults_file = defaults_file.filter(|p| p.is_file());
+        let path = user_dir.into().join("settings.toml");
+        let doc = read_doc(&path)?;
+        let defaults = defaults_file
+            .as_ref()
+            .map(|p| match std::fs::read_to_string(p) {
+                Ok(text) => StoreDoc::parse(&text),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => StoreDoc::default(),
+                Err(e) => {
+                    // 系统默认层坏了不该拦住应用启动：按空默认层继续，写一行诊断。
+                    log::warn!("kanesumi-platform：读系统默认设置失败（{}）：{e}", p.display());
+                    StoreDoc::default()
+                }
+            })
+            .unwrap_or_default();
+        let stamp = file_stamp(&path);
         let inner = Arc::new(Mutex::new(Inner {
             app_id: app_id.to_string(),
-            path: path.clone(),
+            path,
+            defaults_path: defaults_file,
+            defaults,
             doc,
-            dirty: false,
+            pending: BTreeMap::new(),
+            stamp,
         }));
         registry().lock().expect("settings registry").push(Arc::downgrade(&inner));
         Ok(SettingsStore { inner })
@@ -70,41 +133,64 @@ impl SettingsStore {
 
     /// 是否有未落盘的改动。
     pub fn is_dirty(&self) -> bool {
-        self.inner.lock().expect("settings inner").dirty
+        !self.inner.lock().expect("settings inner").pending.is_empty()
+    }
+
+    /// 系统默认层文件（诊断 / 测试用）；`None` = 本平台没有该层。
+    pub fn defaults_path(&self) -> Option<PathBuf> {
+        self.inner.lock().expect("settings inner").defaults_path.clone()
+    }
+
+    /// 用户文件里是否**显式**覆盖了这个键（系统默认不算）。
+    pub fn is_overridden(&self, key: &str) -> bool {
+        self.inner.lock().expect("settings inner").doc.get(key).is_some()
+    }
+
+    /// 删掉用户覆盖，回落到系统默认 / 调用处缺省；返回是否真的删了用户键。
+    ///
+    /// 只改内存并登记删除，`sync()` 才落盘（与 `remove` 相同）。系统默认层只读，不会被改。
+    pub fn revert_to_default(&self, key: &str) -> bool {
+        {
+            let mut inner = self.inner.lock().expect("settings inner");
+            if !inner.doc.remove(key) {
+                return false;
+            }
+            inner.pending.insert(key.to_string(), None);
+        }
+        emit(key);
+        true
     }
 
     pub fn get_bool(&self, key: &str, default: bool) -> bool {
-        self.inner.lock().expect("settings inner").doc.get(key).and_then(Value::as_bool).unwrap_or(default)
+        self.lookup(key, Value::as_bool).unwrap_or(default)
     }
 
     pub fn get_i64(&self, key: &str, default: i64) -> i64 {
-        self.inner.lock().expect("settings inner").doc.get(key).and_then(Value::as_int).unwrap_or(default)
+        self.lookup(key, Value::as_int).unwrap_or(default)
     }
 
     pub fn get_f64(&self, key: &str, default: f64) -> f64 {
-        self.inner.lock().expect("settings inner").doc.get(key).and_then(Value::as_float).unwrap_or(default)
+        self.lookup(key, Value::as_float).unwrap_or(default)
     }
 
     pub fn get_string(&self, key: &str, default: &str) -> String {
-        self.inner
-            .lock()
-            .expect("settings inner")
-            .doc
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or(default)
-            .to_string()
+        self.lookup(key, |v| v.as_str().map(str::to_string)).unwrap_or_else(|| default.to_string())
     }
 
     pub fn get_string_list(&self, key: &str, default: Vec<String>) -> Vec<String> {
-        self.inner
-            .lock()
-            .expect("settings inner")
+        self.lookup(key, |v| v.as_list().map(<[String]>::to_vec)).unwrap_or(default)
+    }
+
+    /// 用户文件 → 系统默认，逐层取第一个类型匹配的值。
+    ///
+    /// 用户文件里类型不对的键不遮挡系统默认（坏行/手改错的容错）；两层都没有才用调用处缺省。
+    fn lookup<T>(&self, key: &str, pick: impl Fn(&Value) -> Option<T>) -> Option<T> {
+        let inner = self.inner.lock().expect("settings inner");
+        inner
             .doc
             .get(key)
-            .and_then(Value::as_list)
-            .map(<[String]>::to_vec)
-            .unwrap_or(default)
+            .and_then(&pick)
+            .or_else(|| inner.defaults.get(key).and_then(&pick))
     }
 
     pub fn set_bool(&self, key: &str, v: bool) {
@@ -139,54 +225,73 @@ impl SettingsStore {
             if !inner.doc.remove(key) {
                 return false;
             }
-            inner.dirty = true;
+            inner.pending.insert(key.to_string(), None);
         }
         emit(key);
         true
     }
 
-    /// 显式落盘。未脏 → 直接成功。写失败返回 `Err`，内存值保留、脏标记不清（下次再试）。
+    /// 显式落盘。未脏 → 直接成功。写失败返回 `Err`，内存值与未落盘改动保留（下次再试）。
+    ///
+    /// 先重读磁盘，再只把本进程改过的键合并上去：外部进程对其他键的修改、注释与
+    /// 未知键都不丢。本进程改过的键以内存为准（后写者胜）。
     pub fn sync(&self) -> Result<(), crate::PlatformError> {
-        let inner = self.inner.lock().expect("settings inner");
-        if !inner.dirty {
+        let mut inner = self.inner.lock().expect("settings inner");
+        if inner.pending.is_empty() {
             return Ok(());
         }
-        if let Some(parent) = inner.path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| {
-                crate::PlatformError::Failed { message: format!("建设置目录失败（{}）：{e}", parent.display()) }
-            })?;
-        }
-        let tmp = inner.path.with_file_name(format!(
-            "{}.tmp",
-            inner.path.file_name().and_then(|n| n.to_str()).unwrap_or("settings.toml")
-        ));
-        let text = inner.doc.render();
-        {
-            use std::io::Write;
-            let mut f = std::fs::File::create(&tmp)
-                .map_err(|e| crate::PlatformError::Failed { message: format!("写设置临时文件失败：{e}") })?;
-            f.write_all(text.as_bytes())
-                .and_then(|()| {
-                    // 原子写：内容先落设备再 rename（任务书契约）。
-                    f.sync_all()
-                })
-                .map_err(|e| crate::PlatformError::Failed { message: format!("写设置临时文件失败：{e}") })?;
-        }
-        std::fs::rename(&tmp, &inner.path).map_err(|e| {
-            crate::PlatformError::Failed {
-                message: format!("{}：rename 设置文件失败（{}）：{e}", inner.app_id, inner.path.display()),
+        let mut on_disk = read_doc(&inner.path)?;
+        for (key, op) in &inner.pending {
+            match op {
+                Some(value) => on_disk.set(key, value.clone()),
+                None => {
+                    on_disk.remove(key);
+                }
             }
-        })?;
-        let mut inner = inner;
-        inner.dirty = false;
+        }
+        write_atomic(&inner.app_id, &inner.path, &on_disk.render())?;
+        inner.doc = on_disk;
+        inner.pending.clear();
+        inner.stamp = file_stamp(&inner.path);
         Ok(())
+    }
+
+    /// 重读磁盘上的用户文件。有未落盘改动 → `SkippedDirty`（不丢内存值）。
+    pub fn reload(&self) -> Result<ReloadOutcome, crate::PlatformError> {
+        let changed = {
+            let mut inner = self.inner.lock().expect("settings inner");
+            if !inner.pending.is_empty() {
+                return Ok(ReloadOutcome::SkippedDirty);
+            }
+            let new_doc = read_doc(&inner.path)?;
+            let changed = changed_keys(&inner.doc, &new_doc);
+            inner.doc = new_doc;
+            inner.stamp = file_stamp(&inner.path);
+            changed
+        };
+        for key in &changed {
+            emit(key);
+        }
+        Ok(ReloadOutcome::Reloaded { changed_keys: changed })
+    }
+
+    /// 磁盘指纹变了才重读；没变 → `Unchanged`、不读盘。外部编辑后由外壳在合适的
+    /// 节流点调用（例如窗口重新获得焦点时）。
+    pub fn reload_if_changed(&self) -> Result<ReloadOutcome, crate::PlatformError> {
+        {
+            let inner = self.inner.lock().expect("settings inner");
+            if file_stamp(&inner.path) == inner.stamp {
+                return Ok(ReloadOutcome::Unchanged);
+            }
+        }
+        self.reload()
     }
 
     fn store(&self, key: &str, value: Value) {
         {
             let mut inner = self.inner.lock().expect("settings inner");
-            inner.doc.set(key, value);
-            inner.dirty = true;
+            inner.doc.set(key, value.clone());
+            inner.pending.insert(key.to_string(), Some(value));
         }
         emit(key);
     }
@@ -228,6 +333,78 @@ pub fn sync_all() -> usize {
         }
     }
     written
+}
+
+/// app_id 会拼进路径：拒绝空串、分隔符与 `.` / `..`，避免越出设置根。
+fn validate_app_id(app_id: &str) -> Result<(), crate::PlatformError> {
+    if app_id.is_empty() || app_id.contains(['/', '\\']) || app_id == "." || app_id == ".." {
+        return Err(crate::PlatformError::Failed { message: format!("非法 app_id：{app_id:?}") });
+    }
+    Ok(())
+}
+
+/// 读一个 TOML 子集文件；缺失 = 空文档，其余读错误上报（不覆盖用户数据）。
+fn read_doc(path: &Path) -> Result<StoreDoc, crate::PlatformError> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(StoreDoc::parse(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(StoreDoc::default()),
+        Err(e) => Err(crate::PlatformError::Failed {
+            message: format!("读设置失败（{}）：{e}", path.display()),
+        }),
+    }
+}
+
+/// 原子写：同目录临时文件 + `fsync` + rename。调用方已持有 `Inner` 锁。
+fn write_atomic(app_id: &str, path: &Path, text: &str) -> Result<(), crate::PlatformError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| crate::PlatformError::Failed {
+            message: format!("建设置目录失败（{}）：{e}", parent.display()),
+        })?;
+    }
+    let tmp = path.with_file_name(format!(
+        "{}.tmp",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("settings.toml")
+    ));
+    {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&tmp).map_err(|e| crate::PlatformError::Failed {
+            message: format!("写设置临时文件失败：{e}"),
+        })?;
+        f.write_all(text.as_bytes()).and_then(|()| {
+            // 内容先落设备再 rename（tp-b8 契约，tp-b9 保留）。
+            f.sync_all()
+        }).map_err(|e| crate::PlatformError::Failed {
+            message: format!("写设置临时文件失败：{e}"),
+        })?;
+    }
+    std::fs::rename(&tmp, path).map_err(|e| crate::PlatformError::Failed {
+        message: format!("{app_id}：rename 设置文件失败（{}）：{e}", path.display()),
+    })
+}
+
+/// 两份文档的用户键差集（新增 / 删除 / 改值都算）。
+fn changed_keys(old: &StoreDoc, new: &StoreDoc) -> Vec<String> {
+    let mut keys: BTreeSet<String> = old.keys().cloned().collect();
+    keys.extend(new.keys().cloned());
+    keys.into_iter().filter(|key| old.get(key) != new.get(key)).collect()
+}
+
+/// 系统默认层：`$XDG_CONFIG_DIRS`（缺省 `/etc/xdg`）里**第一个存在**的
+/// `<app_id>/settings.toml`。Windows 暂无对应约定 → `None`。
+#[cfg(unix)]
+fn defaults_file(app_id: &str) -> Option<PathBuf> {
+    let dirs: Vec<PathBuf> = match std::env::var_os("XDG_CONFIG_DIRS").filter(|v| !v.is_empty()) {
+        Some(value) => std::env::split_paths(&value).collect(),
+        None => vec![PathBuf::from("/etc/xdg")],
+    };
+    dirs.into_iter()
+        .map(|dir| dir.join(app_id).join("settings.toml"))
+        .find(|path| path.is_file())
+}
+
+#[cfg(not(unix))]
+fn defaults_file(_app_id: &str) -> Option<PathBuf> {
+    None
 }
 
 /// 设置根目录：Windows `%APPDATA%`（缺省 `~/.config` 兜底，保证行为可预期），
