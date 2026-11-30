@@ -17,8 +17,8 @@ use kanesumi_controls::{
     CommandBarAction, ControlState, MenuItem, MetroAutoSuggestBox, MetroButton, MetroCheckBox,
     MetroCommandBarFlyout, MetroDialog, MetroDropdownMenu, MetroIconButton, MetroList,
     MetroNumberBox, MetroPasswordBox, MetroProgressBar, MetroProgressRing, MetroRepeater,
-    ListRowMeta, MetroScrollView, MetroSelectorFlyout, MetroSlider, MetroSwitch, MetroTab,
-    MetroTabRow,
+    ListRowMeta, MetroScrollView, MetroSelectorFlyout, MetroSlider, MetroSplitView, MetroSwitch,
+    MetroTab, MetroTabRow,
     MetroTextBox, MetroTile, TextInputKey, TileSize,
 };
 use kanesumi_core::{Color, MetroTheme, Point, Rect, Size, TextStyle};
@@ -240,6 +240,8 @@ pub struct GalleryApp {
     ring: MetroProgressRing,
     tabs: MetroTabRow,
     list: MetroList,
+    /// Structure 页的两栏演示（可拖拽分隔条）。
+    split: MetroSplitView,
     dropdown: MetroDropdownMenu,
     selector: MetroSelectorFlyout,
     dialog: MetroDialog,
@@ -434,6 +436,9 @@ impl GalleryApp {
                 ],
             )
             .two_line(true),
+            split: MetroSplitView::new(kanesumi_controls::SplitOrientation::Horizontal)
+                .with_ratio(0.28)
+                .with_min_sizes(160.0, 260.0),
             dropdown: MetroDropdownMenu::new(vec![
                 // Metro 时代 MenuFlyout 项常无图标（Fluent 时代才普遍带 MDL2 图标）；
                 // 我们既然选思源黑体而非 Segoe MDL2，就不假设 MDL2 codepoint 存在。参 V7。
@@ -1208,6 +1213,22 @@ impl GalleryApp {
     fn update_hover(&mut self, p: Point) {
         self.pointer = p;
 
+        // Structure 页：分隔条拖拽 / 悬停优先（拖拽期间吞掉移动，避免其它 hover 抢状态）。
+        if self.page == GalleryPage::Structure {
+            let rect = self.structure_split_rect();
+            if self.split.dragging {
+                if self.split.drag_to(rect, p) {
+                    self.dirty = true;
+                }
+                return;
+            }
+            let hovered = self.split.hit_divider(rect, p);
+            if hovered != self.split.hovered {
+                self.split.hovered = hovered;
+                self.dirty = true;
+            }
+        }
+
         // Tiles 页：磁贴墙优先（不含常规控件）。
         if self.page == GalleryPage::Tiles {
             let t = self.tile_at(p);
@@ -1333,6 +1354,15 @@ impl GalleryApp {
         // 旧 bug：Tiles 分支在 nav 检查之前 early-return，导致点 nav tab 无响应。
         if self.nav_rect().contains(p) {
             self.pressed = Some(Target::Nav);
+            return;
+        }
+
+        // Structure 页：按下分隔条即开始拖拽。
+        if self.page == GalleryPage::Structure
+            && self.split.hit_divider(self.structure_split_rect(), p)
+        {
+            self.split.dragging = true;
+            self.split.hovered = true;
             return;
         }
 
@@ -1517,6 +1547,10 @@ impl GalleryApp {
 
     /// 释放（触发动作）。
     fn release(&mut self, p: Point) {
+        if self.split.dragging {
+            self.split.dragging = false;
+            return;
+        }
         // V18：Nav 恒优先 —— 若 press 记的是 Nav，先结算再判 Tiles 分支
         // （否则 Tiles 页永远切不出去，参 press 同款修复）。
         if self.pressed == Some(Target::Nav) {
@@ -2027,38 +2061,94 @@ impl GalleryApp {
 
     /// Structure 页：MetroShell 微缩演示 —— 顶部 AppBar + 内容区。
     /// 用现成 `MetroShell::render` 在内容 rect 内画一个"页中页"。
-    fn render_page_structure(&self, engine: &TextEngine, content: Rect, scene: &mut Scene) {
-        use kanesumi_structure::MetroShell;
-        let shell: MetroShell<GalleryPage> =
-            MetroShell::new(GalleryPage::Structure, "MetroShell 示例");
-        // 微缩：把 shell 画进 content 区域（inset 一圈以呈现"卡片"感）。
-        let inner = Rect::new(
-            content.origin.x + 8.0,
-            content.origin.y + 8.0,
-            content.size.width - 16.0,
-            (content.size.height - 16.0).max(120.0),
-        );
-        // 卡片边框
-        scene.stroke_rect(self.theme.colors.divider, inner, 1.0);
-        let content_area = shell.render(engine, inner, scene);
-        // 内容区加一段说明文字
+    fn render_page_structure(&self, _engine: &TextEngine, _content: Rect, scene: &mut Scene) {
+        let colors = &self.theme.colors;
+        let inner = self.structure_split_rect();
+        let (left, right) = self.split.panes(inner);
+
+        // 左栏：文件树（选中行强调低透 + 图标占位块）。
+        scene.fill_rect(colors.surface, left);
+        let row_h = 36.0;
         let style = self.theme.typography.body;
-        let text_rect = Rect::new(
-            content_area.origin.x + 16.0,
-            content_area.origin.y + 16.0,
-            content_area.size.width - 32.0,
-            style.line_height * 3.0,
+        let caption = self.theme.typography.caption;
+        for (i, name) in ["项目", "图片", "文档", "下载", "归档"].iter().enumerate() {
+            let row = Rect::new(
+                left.origin.x + 8.0,
+                left.origin.y + 8.0 + i as f32 * row_h,
+                (left.size.width - 16.0).max(0.0),
+                row_h,
+            );
+            if i == 0 {
+                scene.fill_rect(colors.selection_tint.with_alpha(0.35), row);
+            }
+            scene.fill_rect(
+                colors.on_surface_variant.with_alpha(0.5),
+                Rect::new(row.origin.x + 6.0, row.origin.y + 10.0, 16.0, 16.0),
+            );
+            scene.text(
+                (*name).into(),
+                Rect::new(
+                    row.origin.x + 32.0,
+                    row.origin.y + (row_h - style.line_height) / 2.0,
+                    (row.size.width - 36.0).max(0.0),
+                    style.line_height,
+                ),
+                colors.on_surface,
+                style,
+                TextAlign::Left,
+            );
+        }
+
+        // 右栏：文档预览。
+        scene.fill_rect(colors.background, right);
+        let pad = 24.0;
+        let title_style = self.theme.typography.title;
+        scene.text(
+            "季度账单已生成".into(),
+            Rect::new(right.origin.x + pad, right.origin.y + pad, (right.size.width - pad * 2.0).max(0.0), title_style.line_height),
+            colors.on_surface,
+            title_style,
+            TextAlign::Left,
         );
         scene.text(
-            "MetroShell = AppBar + Scaffold（内容区）。\n\
-             AppBar 承载页标题；内容区由页负责填充。\n\
-             参 kanesumi-structure/lib.rs。"
-                .into(),
-            text_rect,
-            self.theme.colors.on_surface,
+            "拖动分隔条调整左栏宽度 · 双击分隔条回到 50%".into(),
+            Rect::new(
+                right.origin.x + pad,
+                right.origin.y + pad + 36.0,
+                (right.size.width - pad * 2.0).max(0.0),
+                caption.line_height,
+            ),
+            colors.on_surface_variant,
+            caption,
+            TextAlign::Left,
+        );
+        scene.text(
+            "这是 Structure 页的两栏骨架：左栏固定最小宽度，右栏吃掉剩余空间；\n分隔条只在自身命中区响应，空白处照常穿透给子节点。\n办公与浏览器类应用可以直接用它搭导航 / 内容、列表 / 预览。".into(),
+            Rect::new(
+                right.origin.x + pad,
+                right.origin.y + pad + 66.0,
+                (right.size.width - pad * 2.0).max(0.0),
+                style.line_height * 3.0 + 8.0,
+            ),
+            colors.on_surface,
             style,
             TextAlign::Left,
         );
+
+        // 分隔条 + 外框。
+        self.split.render(&self.theme, inner, scene);
+        scene.stroke_rect(colors.divider, inner, 1.0);
+    }
+
+    /// Structure 页两栏演示的几何（渲染与命中共用）。
+    fn structure_split_rect(&self) -> Rect {
+        let content = self.content_rect();
+        Rect::new(
+            content.origin.x + 8.0,
+            content.origin.y + 8.0,
+            (content.size.width - 16.0).max(120.0),
+            (content.size.height - 16.0).max(120.0),
+        )
     }
 }
 
