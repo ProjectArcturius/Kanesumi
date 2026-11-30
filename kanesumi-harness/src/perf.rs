@@ -469,8 +469,7 @@ pub fn ticks_to_ms(start: u64, end: u64, period_ns: f32) -> f32 {
 
 /// 持久日志路径：`$HOME/.local/state/ether/<name>`（与 `platform::write_diag` 同目录约定）。
 pub fn state_log_path(name: &str) -> Option<PathBuf> {
-    let home = std::env::var("HOME").ok()?;
-    Some(Path::new(&home).join(".local/state/ether").join(name))
+    Some(crate::state::dir()?.join(name))
 }
 
 /// 追加日志；文件超 `MAX_LOG_BYTES` 时截断重写（保留本次内容）。目录不存在则创建。
@@ -506,7 +505,9 @@ pub fn refresh_period_ms() -> f32 {
     use std::sync::OnceLock;
     static HZ: OnceLock<f32> = OnceLock::new();
     let hz = *HZ.get_or_init(|| {
-        std::env::var("ETHER_REFRESH_HZ")
+        std::env::var("KANESUMI_REFRESH_HZ")
+            .or_else(|_| std::env::var("ETHER_REFRESH_HZ"))
+            .or_else(|_| std::env::var("KANESUMI_HEADLESS_HZ"))
             .or_else(|_| std::env::var("ETHER_HEADLESS_HZ"))
             .ok()
             .and_then(|v| v.parse::<f32>().ok())

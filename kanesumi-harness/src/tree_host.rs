@@ -32,6 +32,9 @@ pub trait TreeApp {
     fn initial_backdrop_probe(&self) -> bool { false }
     fn config(&self) -> &AppConfig;
 
+    /// 启动时一次：外壳汇总的 Wayland 能力（架构 §2）。默认空实现。
+    fn on_capabilities(&mut self, _caps: &crate::capabilities::Capabilities) {}
+
     /// 启动时建树（把页面挂到 `tree.root()` 下）。
     fn build(&mut self, tree: &mut Tree);
 
@@ -456,6 +459,8 @@ pub struct TreeHost<A: TreeApp> {
     /// 平台服务句柄（外壳经 [`Self::set_platform`] 安装）。`None` = 未接平台服务，
     /// 一切照旧；接了则每轮 `update` 开头 poll 事件交给 `TreeApp::on_platform_event`。
     platform: Option<kanesumi_platform::Platform>,
+    /// 外壳汇总的能力里「是否在 Ether 上」：决定读不读 `theme.toml`。
+    caps_ether: bool,
     /// 最近一次**全量**读到的门户外观值（`None` = 还没读到过）。
     /// 只有 `AppearanceChanged` 会覆盖它；`AppearanceInvalidated` 只触发重读。
     portal_appearance: kanesumi_platform::settings::AppearanceValues,
@@ -511,6 +516,7 @@ impl<A: TreeApp> TreeHost<A> {
             #[cfg(all(feature = "a11y", target_os = "linux"))]
             a11y_bridge: None,
             platform: None,
+            caps_ether: false,
             portal_appearance: kanesumi_platform::settings::AppearanceValues::NONE,
         }
     }
@@ -542,7 +548,7 @@ impl<A: TreeApp> TreeHost<A> {
     /// 幂等：值没变时 `set_theme` 内部判等直接返回，不产生多余重绘。
     pub fn apply_appearance(&mut self, values: kanesumi_platform::settings::AppearanceValues) {
         self.portal_appearance = values;
-        let resolved = crate::system_theme::appearance(Some(values));
+        let resolved = crate::system_theme::appearance_with(Some(values), self.caps_ether);
         kanesumi_anim::motion::set_reduced_motion(resolved.reduced_motion.value.unwrap_or(false));
         let theme = crate::system_theme::pinned()
             .unwrap_or_else(|| crate::system_theme::theme_from(&resolved));
@@ -930,6 +936,11 @@ impl<A: TreeApp> TreeHost<A> {
 impl<A: TreeApp> App for TreeHost<A> {
     fn config(&self) -> &AppConfig {
         self.app.config()
+    }
+
+    fn on_capabilities(&mut self, caps: &crate::capabilities::Capabilities) {
+        self.caps_ether = caps.ether;
+        self.app.on_capabilities(caps);
     }
 
     /// panic 上下文：最近命中的元素路径 + 最近一帧的命令摘要。

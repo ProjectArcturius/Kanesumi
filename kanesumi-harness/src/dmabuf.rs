@@ -695,6 +695,9 @@ pub fn signal_name(sig: i32) -> String {
 /// 缺省 `~/.local/state/ether/`（持久，Debian 崩溃后需读盘定位，绝不写 tmpfs）。
 /// 参 `AGENTS.md` 铁律：诊断写持久路径。
 fn probe_log_path() -> Option<PathBuf> {
+    if let Some(value) = std::env::var_os("KANESUMI_STATE_DIR") {
+        return Some(PathBuf::from(value).join("dmabuf-probe.log"));
+    }
     let base = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))?;
@@ -973,7 +976,7 @@ fn fault_die_if_armed(stage: &str) {
 
 /// 探测结果缓存路径（会话级 tmpfs：每次登录重新探测，跨会话不残留陈旧结论）。
 fn probe_cache_path() -> Option<std::path::PathBuf> {
-    std::env::var_os("XDG_RUNTIME_DIR").map(|d| std::path::PathBuf::from(d).join("ether-dmabuf-probe"))
+    std::env::var_os("XDG_RUNTIME_DIR").map(|d| std::path::PathBuf::from(d).join("kanesumi-dmabuf-probe"))
 }
 
 /// 子进程探测结果（供 `classify_exit` / `probe_gbm_crash_safe`）。

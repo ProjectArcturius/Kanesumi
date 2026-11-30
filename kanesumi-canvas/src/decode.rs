@@ -288,7 +288,8 @@ impl Default for DecodeService {
 
 impl DecodeService {
     pub fn new() -> Self {
-        let cap = std::env::var("ETHER_DECODE_CACHE_MB")
+        let cap = std::env::var("KANESUMI_DECODE_CACHE_MB")
+            .or_else(|_| std::env::var("ETHER_DECODE_CACHE_MB"))
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
             .map(|mb| mb.saturating_mul(1024 * 1024))
@@ -641,10 +642,14 @@ pub fn format_decode_line(proc: &str, s: &DecodeStats, window: &[f32]) -> String
 
 /// 追加解码性能日志；超 1 MiB 轮转为 `.1`。目录不存在则创建。
 fn write_perf_log(line: &str) {
-    let Ok(home) = std::env::var("HOME") else { return };
-    let path = Path::new(&home)
-        .join(".local/state/ether")
-        .join("ether-harness-perf.log");
+    let dir = std::env::var_os("KANESUMI_STATE_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(|home| std::path::PathBuf::from(home).join(".local/state/ether"))
+        });
+    let Some(dir) = dir else { return };
+    let path = dir.join("ether-harness-perf.log");
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }

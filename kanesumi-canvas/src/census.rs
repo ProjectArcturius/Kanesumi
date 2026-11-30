@@ -42,8 +42,16 @@ pub enum Event {
 /// 日志路径：`$HOME/.local/state/ether/image-census.log`。HOME 缺失 → None（不写）。
 /// 判读脚本以隔离 HOME 跑无头会话，日志落在各自输出目录（tools/perf/image_census.sh）。
 fn log_path() -> Option<PathBuf> {
+    Some(state_dir()?.join("image-census.log"))
+}
+
+/// 诊断根：`KANESUMI_STATE_DIR`（外壳按能力设置）→ Ether 旧路径。
+fn state_dir() -> Option<PathBuf> {
+    if let Some(value) = std::env::var_os("KANESUMI_STATE_DIR") {
+        return Some(PathBuf::from(value));
+    }
     let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join(".local/state/ether").join("image-census.log"))
+    Some(PathBuf::from(home).join(".local/state/ether"))
 }
 
 /// 一行 census 记录（字段顺序固定，`k=v` 空格分隔，脚本按此解析）。
@@ -88,8 +96,7 @@ pub fn glyph_enabled() -> bool {
 
 /// 字形 census 日志路径：`$HOME/.local/state/ether/glyph-census.log`。
 fn glyph_log_path() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join(".local/state/ether").join("glyph-census.log"))
+    Some(state_dir()?.join("glyph-census.log"))
 }
 
 /// 字号取整到 0.25 物理 px（判读侧按同值聚合；浮点尾差不再拆分字形）。

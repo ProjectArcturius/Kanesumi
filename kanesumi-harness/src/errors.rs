@@ -94,8 +94,7 @@ pub fn log_path() -> Option<PathBuf> {
             return Some(PathBuf::from(p));
         }
     }
-    let home = std::env::var_os("HOME")?;
-    Some(Path::new(&home).join(".local/state/ether/kanesumi-errors.log"))
+    Some(crate::state::dir()?.join("kanesumi-errors.log"))
 }
 
 /// 从 `catch_unwind` 的 `Box<dyn Any>` 里取人类可读的 panic 消息。

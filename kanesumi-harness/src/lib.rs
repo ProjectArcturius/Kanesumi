@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod appmenu;
+pub mod capabilities;
 // 客户端自绘外框（CSD 后备）。**已实现、尚未接线**：platform 侧子表面与 xdg 请求接上之前
 // 没有调用方，故暂许 dead_code。参 docs/THIRD_PARTY_PLAN.md §Ⅲ P0-①。
 #[allow(dead_code)]
@@ -22,6 +23,7 @@ pub mod perf;
 mod pixel_copy;
 pub mod renderer_policy;
 pub mod role;
+mod state;
 pub mod strict;
 pub mod system_theme;
 pub mod timeline;

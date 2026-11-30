@@ -2016,6 +2016,7 @@ pub fn animate(&mut self, id: LayerId, anim: LayerAnim) {
 pub fn app(&self) -> &A {
 pub fn app_mut(&mut self) -> &mut A {
 pub fn appearance(portal: Option<kanesumi_platform::settings::AppearanceValues>) -> Appearance {
+pub fn appearance_with(
 pub fn apply(&self) -> Vec<InputEvent> {
 pub fn apply_appearance(&mut self, values: kanesumi_platform::settings::AppearanceValues) {
 pub fn apply_done(&self, serial: u32, current_serial: u32) -> ImeDoneOutcome {
@@ -2248,6 +2249,7 @@ pub struct AppDriver<A: App> {
 pub struct Backdrop {
 pub struct BackdropMaterial {
 pub struct CanvasV2(pub kanesumi_render::CanvasV2);
+pub struct Capabilities {
 pub struct ContextMenuState {
 pub struct DmabufBuffers {
 pub struct DmabufDevice {
