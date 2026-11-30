@@ -756,6 +756,22 @@ if let ReloadOutcome::Reloaded { changed_keys } = store.reload_if_changed()? {
 }
 ```
 
+### 5.8 渲染器与诊断环境变量
+
+渲染器策略是「GPU 优先、失败回落 CPU」，应用不用参与；以下开关只用于诊断、弱机部署与验收：
+
+| 变量 | 值 | 作用 |
+|---|---|---|
+| `KANESUMI_RENDERER` | `cpu` | 普通窗口也强制 CPU 光栅（跳过 wgpu；便于在有 GPU 的机器上验 CPU 路径）。其他值 / 未设 = 自动。 |
+| `KANESUMI_GPU_BACKEND` | `vulkan` / `gl` | 只试该后端；未设 = Vulkan 优先、GL 回退。 |
+| `KANESUMI_GPU_INIT_FAIL` | `1` | 故障注入：模拟 wgpu 初始化失败，验证回落与诊断。 |
+| `KANESUMI_GPU` | `0` | layer 表面的 GPU kill-switch（普通窗口不受影响）。 |
+| `KANESUMI_ONE_CANVAS` | `1` | 小表面（控制面板 / 菜单 / 候选窗）也走同一张 GPU 画布。 |
+| `KANESUMI_LAYER_GPU` | `1` | 遗留调试：强制 layer 主表面走 GPU。 |
+
+回落时写一次 `~/.local/state/ether/ether-renderer-error.log`（连同运行时目录一份）；
+CPU 路径按 damage 局部重画，不整幅重传。
+
 ---
 
 ## 六、新增一个控件
