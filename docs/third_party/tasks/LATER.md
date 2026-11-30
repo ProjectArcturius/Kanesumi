@@ -12,6 +12,12 @@
 | tp-c3 | 富文本片段（A5）：一段文字多种字号 / 字重 / 颜色 / 链接。动 `SceneCommand`（已 `#[non_exhaustive]`，可新增变体）与 `TextEngine` | WinUI `RichTextBlock` / `Run`、Qt `QTextLayout::FormatRange` | c1 合入（选区要跨片段） |
 | tp-c4 | 文字栅格化质量调研（A4）：同字体同字号下与 GTK4 / Qt6 出图对拍，给像素差与小字号可读性数字，**只交报告与建议**，是否做 hinting / 亚像素由用户裁定 | FreeType 的 light hinting、Qt / GTK 默认 | a7 的跨桌面截图门可用 |
 
+## 元件覆盖 · 待排期
+
+| id | 内容 | 参照 | 成书条件 |
+|---|---|---|---|
+| tp-e1 | **用现成 Gallery 对照元件完整性**：逐控件比对 `gtk4-demo` / `gtk4-widget-factory`（`gtk4-demos`）、Qt Widgets Gallery 与 Qt Quick Controls Gallery（`qt6-examples`）、`kirigami-gallery`，产出「Kanesumi 有 / 缺 / 行为不同」清单，只做静态与截图对照，不引依赖 | `docs/CONTROL_MATRIX.md`、`docs/CONTROL_SPEC.md` | a7 跨桌面截图门可用；本机装好三个 demo 包（需用户点头） |
+
 ## D 波 · P3 发布
 
 | id | 内容 | 成书条件 |
