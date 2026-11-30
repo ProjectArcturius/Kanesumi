@@ -95,6 +95,9 @@ pub struct MetroTextBox {
     pub focused: bool,
     /// 是否显示删除按钮（UWP ButtonStates：有内容 + hover/聚焦时）。
     pub show_delete: bool,
+    /// 前置图标（搜索 / 链接等）。`Some` 时文本内容整体右移 24 px（16 图标 + 8 间隔）。
+    /// 图标由宿主注入光栅位图（与删除按钮同一套 `Icon`），暗色下用 `on_surface_variant` 染色。
+    pub leading_icon: Option<Icon>,
     /// 删除按钮图标（可选）。`Some` 时替代字体字形绘制 —— 字体里的 `✕`（U+2715）在
     /// 思源黑体 / Noto CJK 内**缺字形**，会渲染成方框（2026-10-11 锁屏真机反馈）。
     /// 宿主经 [`MetroTextBox::set_delete_icon`] 注入 `window-close.svg` 光栅位图；
@@ -115,6 +118,7 @@ impl Default for MetroTextBox {
             state: ControlState::Normal,
             focused: false,
             show_delete: false,
+            leading_icon: None,
             delete_icon: None,
             scroll: 0.0,
             blink_phase: 0.0,
@@ -164,6 +168,17 @@ impl MetroTextBox {
     pub fn with_delete_icon(mut self, icon: Option<Icon>) -> Self {
         self.delete_icon = icon;
         self
+    }
+
+    /// 链式设置前置图标（搜索框放大镜、URL 框锁形等）。
+    pub fn with_leading_icon(mut self, icon: Option<Icon>) -> Self {
+        self.leading_icon = icon;
+        self
+    }
+
+    /// 前置图标占用的横向空间（图标 + 间隔）；无图标为 0。
+    fn leading_shift(&self) -> f32 {
+        if self.leading_icon.is_some() { 24.0 } else { 0.0 }
     }
 
     /// 聚焦进入。
@@ -216,14 +231,20 @@ impl MetroTextBox {
     /// 内容区（在 `body` 内扣除边框 + Padding）。UWP Padding `10,6,6,5` + Border。
     pub fn content_rect(&self, theme: &MetroTheme, body: Rect) -> Rect {
         let _ = theme;
-        text_input_content_rect(body, self.border_thickness())
+        let mut c = text_input_content_rect(body, self.border_thickness());
+        let shift = self.leading_shift();
+        if shift > 0.0 {
+            c.origin.x += shift;
+            c.size.width = (c.size.width - shift).max(0.0);
+        }
+        c
     }
 
     /// 文字行盒（在**边框内侧矩形**内垂直居中，高 = 样式 line_height）。
     /// 光标 / 选区 / 下划线同基准。参裁定 §145。
     pub fn line_rect(&self, theme: &MetroTheme, body: Rect) -> Rect {
         let b = self.border_thickness();
-        let content = text_input_content_rect(body, b);
+        let content = self.content_rect(theme, body);
         let inner = text_input_inner_rect(body, b);
         text_input_line_rect(content, inner, theme.typography.body.line_height)
     }
@@ -434,6 +455,24 @@ impl MetroTextBox {
         scene.fill_rounded_rect(bg, inner, theme.tokens.corner_radius);
 
         let content = self.content_rect(theme, body_rect);
+        if let Some(icon) = &self.leading_icon {
+            let size = 16.0;
+            let icon_rect = Rect::new(
+                inner.origin.x + 8.0,
+                inner.origin.y + (inner.size.height - size) / 2.0,
+                size,
+                size,
+            );
+            scene.image(
+                icon,
+                icon_rect,
+                Some(
+                    colors
+                        .on_surface_variant
+                        .with_alpha(colors.on_surface_variant.a * alpha),
+                ),
+            );
+        }
         // 文字行盒：在**边框内侧矩形**内垂直居中（裁定 §145）；光标 / 选区 / 下划线共用同一纵向基准。
         let line = text_input_line_rect(content, inner, style.line_height);
 
@@ -1253,6 +1292,28 @@ mod tests {
         assert!(!tb.caret_visible(), "过半周期光标隐藏");
         tb.update(CARET_BLINK_HALF_PERIOD as f64 + 0.1);
         assert!(tb.caret_visible(), "再半周期光标再现");
+    }
+
+    /// 前置图标整体右移内容区（24 px），光标从图标之后开始。
+    #[test]
+    fn leading_icon_shifts_content_and_caret() {
+        if !font_available() {
+            return;
+        }
+        let theme = theme();
+        let body = Rect::new(0.0, 0.0, 200.0, 32.0);
+        let plain = MetroTextBox::new();
+        let with_icon = MetroTextBox::new().with_leading_icon(Some(Icon {
+            rgba: std::sync::Arc::from(vec![255u8; 4]),
+            width: 1,
+            height: 1,
+        }));
+        let a = plain.content_rect(&theme, body);
+        let b = with_icon.content_rect(&theme, body);
+        assert!((b.origin.x - a.origin.x - 24.0).abs() < 0.01);
+        assert!((b.size.width - (a.size.width - 24.0)).abs() < 0.01);
+        let e = engine();
+        assert!(with_icon.caret_x(&theme, &e, body) > plain.caret_x(&theme, &e, body));
     }
 
     #[test]

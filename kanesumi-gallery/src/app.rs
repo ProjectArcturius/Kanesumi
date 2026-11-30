@@ -473,7 +473,12 @@ impl GalleryApp {
                 d.buttons.default_button = kanesumi_controls::DialogDefaultButton::Primary;
                 d
             },
-            textbox: MetroTextBox::with_placeholder("输入文本…").with_text("Kanesumi"),
+            textbox: MetroTextBox::with_placeholder("输入文本…")
+                .with_text("Kanesumi")
+                .with_leading_icon(kanesumi_canvas::icon::Icon::load_svg(
+                    concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/search.svg"),
+                    32,
+                )),
             password: MetroPasswordBox::with_placeholder("••••••"),
             checkbox: MetroCheckBox::new("启用 Wi-Fi").with_checked(true),
             number: MetroNumberBox::with_header("音量")

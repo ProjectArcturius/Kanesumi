@@ -54,10 +54,14 @@
   GTK `GtkPaned`、Qt `QSplitter` 同语义。Gallery Structure 页改成真实两栏演示
   （`page-structure2.png`）。
 
+## 本轮据此补的第三件
+
+- `MetroTextBox::with_leading_icon`：前置图标槽（16 px 图标 + 8 px 间隔，内容与光标整体右移 24 px），
+  Gallery Input 页搜索框已用放大镜演示（`page-input4.png`）。
+
 ## 待办（按优先级）
 
 1. **页签形态**：给 TabRow 增加 `app_tab` 变体（48 高、等宽、顶/底指示条可选），与页面导航区分。
-2. **输入框前置图标槽**：搜索框放大镜、URL 框锁形图标这类需求，办公 / 浏览器必备。
-3. **StatusBar 组合件**：左状态文本、右次要动作，固定 32 高。
-4. 滑块轨道 2 → 4 px 的取舍，与正典一起定。
-5. 圆角策略（正典直角 vs GTK/Qt 4–8 px）待用户拍板。
+2. **StatusBar 组合件**：左状态文本、右次要动作，固定 32 高。
+3. 滑块轨道 2 → 4 px 的取舍，与正典一起定。
+4. 圆角策略（正典直角 vs GTK/Qt 4–8 px）待用户拍板。
