@@ -511,7 +511,11 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
     // layer 角色可能按面积/刷新率选 CPU 光栅，保持惰性（不预载无谓的 Vulkan 设备）。
     // `KANESUMI_NO_GPU_PRELOAD=1` 关预载（A/B 实测与排障用；不影响功能）。
     let preload_enabled = role.surface_kind() == SurfaceKind::XdgShell
-        && std::env::var_os("KANESUMI_NO_GPU_PRELOAD").is_none();
+        && std::env::var_os("KANESUMI_NO_GPU_PRELOAD").is_none()
+        && !crate::renderer_policy::forced_cpu()
+        // 故障注入时别预载：预载走 `GpuContext::new`，绕过了 `ensure_gpu_context` 的注入检查，
+        // 白白制造一串 wgpu 报错，干扰「失败 → 回落」的判定。
+        && std::env::var_os("KANESUMI_GPU_INIT_FAIL").is_none_or(|v| v != "1");
     let preloaded_gpu = if preload_enabled {
         match CompositorState::bind(&globals, &qh) {
             Ok(comp) => {
@@ -2248,7 +2252,8 @@ impl Shell {
     }
 
     /// 惰性创建进程共享 wgpu 上下文；已建则复用。失败 → `gpu_failed` 永久回落 CPU 并记日志。
-    /// 不检查 kill-switch（xdg 窗口没有 CPU 路径，必须 GPU；kill-switch 只门控 layer 表面）。
+    /// 不检查 kill-switch（kill-switch 只门控 layer 表面；xdg 窗口的 CPU 由
+    /// `KANESUMI_RENDERER=cpu` 或初始化失败回退决定）。
     fn ensure_gpu_context(
         &mut self,
         wl_surface: &wl_surface::WlSurface,
@@ -2297,6 +2302,25 @@ impl Shell {
     ///   `KANESUMI_LAYER_GPU=1` 为遗留调试开关（强制该主表面走 GPU）。
     ///
     /// wgpu 初始化失败 → 回落 CPU（layer）或退出（xdg）。
+    /// xdg 窗口的 CPU 回退：与 layer 主表面同一条路径（CpuRenderer + SHM/dmabuf + damage）。
+    ///
+    /// 为什么不再退出：没有 GPU 的虚拟机 / 远程桌面 / 驱动坏掉的机器上，第三方应用也要能开。
+    /// 成熟图形栈都保留软件回退（GTK 的 `GSK_RENDERER=cairo`、Flutter Impeller 回退旧渲染器、
+    /// Qt Quick 的 software adaptation），差别只是它们做在平台层，我们做在外壳层。
+    /// 诊断只写一次：`ensure_renderer` 每表面只走一次，CPU 建好后不再尝试 GPU。
+    fn fallback_to_cpu(&mut self, reason: &str) {
+        log::warn!("{reason}；xdg 窗口回退 CPU 光栅");
+        write_diag(
+            "ether-renderer-error.log",
+            &format!("{reason}；已回退 CPU 光栅（xdg 窗口）\n"),
+        );
+        // CPU 光栅无失败模式：Vec 分配即就绪（与 layer 主表面一致）。
+        self.cpu = Some(CpuRenderer::new(self.width, self.height, self.scale));
+        // CPU 局部光栅只重画 damage 区 → App 可按 damage 剔除拼接。
+        self.app.set_damage_cull(true);
+        crate::timeline::note_once("cpu_renderer_ready");
+    }
+
     fn ensure_renderer(&mut self) {
         if self.renderer.is_some() || self.cpu.is_some() {
             return;
@@ -2307,13 +2331,14 @@ impl Shell {
             } else {
                 self.surface.clone()
             };
+            // 显式 CPU（KANESUMI_RENDERER=cpu）：不创建 wgpu 上下文，普通窗口直接走
+            // layer 主表面同一条 CPU 路径（CpuRenderer + damage 局部重画 + SHM/dmabuf）。
+            if crate::renderer_policy::forced_cpu() {
+                self.fallback_to_cpu("KANESUMI_RENDERER=cpu（显式指定）");
+                return;
+            }
             let Some(ctx) = self.ensure_gpu_context(&wl_surface) else {
-                log::error!("wgpu 共享上下文不可用，xdg 窗口退出");
-                write_diag(
-                    "ether-renderer-error.log",
-                    "wgpu 共享上下文初始化失败（xdg 窗口）\n",
-                );
-                self.running = false;
+                self.fallback_to_cpu("wgpu 共享上下文不可用");
                 return;
             };
             match SurfaceRenderer::with_context(
@@ -2334,12 +2359,7 @@ impl Shell {
                     crate::timeline::note_once("renderer_ready");
                 }
                 Err(e) => {
-                    log::error!("wgpu 渲染器初始化失败（{e:?}），退出");
-                    write_diag(
-                        "ether-renderer-error.log",
-                        &format!("wgpu 渲染器初始化失败：{e:?}\n"),
-                    );
-                    self.running = false;
+                    self.fallback_to_cpu(&format!("wgpu 渲染器初始化失败：{e:?}"));
                 }
             }
             return;

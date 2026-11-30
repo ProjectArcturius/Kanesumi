@@ -8,6 +8,34 @@
 // 故本模块只回答「这个表面值不值得一份 GPU 光栅」，是纯逻辑，便于单测；
 // 设备惰性创建、失败回落、kill-switch 门控在 platform 侧执行。
 
+/// 显式渲染器偏好（`KANESUMI_RENDERER`）。未知值一律 `Auto`：拼错不该把 GPU 关掉。
+///
+/// 参照成熟图形栈的做法：GTK 用 `GSK_RENDERER=cairo` 强制回退渲染器，Qt 用
+/// `QSG_RHI_BACKEND` 选后端、Flutter 用 `--no-enable-impeller` 回退；它们都保留一个
+/// **显式、可诊断**的降级开关，同时让自动选择继续工作。本模块只解析这一个开关，
+/// 真正的失败回退在 `platform::ensure_renderer`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RendererPreference {
+    /// 缺省：xdg 窗口 GPU 优先，失败回落 CPU。
+    Auto,
+    /// `KANESUMI_RENDERER=cpu`：跳过 wgpu，直接 CPU 光栅。
+    Cpu,
+}
+
+/// 解析 `KANESUMI_RENDERER` 的值（大小写不敏感；`cpu` 之外一律 `Auto`）。
+pub(crate) fn renderer_preference(raw: Option<&str>) -> RendererPreference {
+    match raw.map(str::trim) {
+        Some(value) if value.eq_ignore_ascii_case("cpu") => RendererPreference::Cpu,
+        _ => RendererPreference::Auto,
+    }
+}
+
+/// 本进程是否被显式要求走 CPU。
+pub(crate) fn forced_cpu() -> bool {
+    renderer_preference(std::env::var("KANESUMI_RENDERER").ok().as_deref())
+        == RendererPreference::Cpu
+}
+
 /// 表面种类（选渲染器的输入）。与 `platform` 的 `SurfaceKind` 解耦，保持本模块纯逻辑。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SurfaceClass {
@@ -349,6 +377,16 @@ mod tests {
         // 非 "0" 的值不禁用（KANESUMI_GPU=1 或未设）。
         assert!(!kill_switch_active(Some("1"), false));
         assert!(!kill_switch_active(Some(""), false));
+    }
+
+    #[test]
+    fn renderer_env_only_understands_cpu() {
+        assert_eq!(renderer_preference(None), RendererPreference::Auto);
+        assert_eq!(renderer_preference(Some("")), RendererPreference::Auto);
+        assert_eq!(renderer_preference(Some("cpu")), RendererPreference::Cpu);
+        assert_eq!(renderer_preference(Some(" CPU ")), RendererPreference::Cpu);
+        assert_eq!(renderer_preference(Some("gpu")), RendererPreference::Auto);
+        assert_eq!(renderer_preference(Some("metal")), RendererPreference::Auto);
     }
 
     #[test]
