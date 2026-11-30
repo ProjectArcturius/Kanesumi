@@ -38,10 +38,26 @@ const TITLE_H: f32 = 42.0;
 /// 页导航栏（TabRow, UWP NavigationView Top 模式的等价物）。
 const NAV_Y: f32 = TITLE_Y + TITLE_H + 8.0;
 const NAV_H: f32 = 48.0;
-/// 内容区起点 = 导航栏底 + 12 gap。
-const CTRL_Y0: f32 = NAV_Y + NAV_H + 12.0;
+/// 内容区起点 = 导航栏底 + 48 gap。首组卡片顶边在控件上方 40 px（内含分组标题），
+/// 卡片与导航下划线之间留 8 px。
+const CTRL_Y0: f32 = NAV_Y + NAV_H + 48.0;
 /// footer（声明式区）高度。
 const FOOTER_H: f32 = 48.0;
+
+/// 一组矩形的最小包围盒（分组卡片用）。空组返回 `None`。
+fn union_rects(rects: &[Rect]) -> Option<Rect> {
+    let mut it = rects.iter().filter(|r| !r.is_empty());
+    let first = *it.next()?;
+    let (mut x0, mut y0) = (first.origin.x, first.origin.y);
+    let (mut x1, mut y1) = (first.right(), first.bottom());
+    for r in it {
+        x0 = x0.min(r.origin.x);
+        y0 = y0.min(r.origin.y);
+        x1 = x1.max(r.right());
+        y1 = y1.max(r.bottom());
+    }
+    Some(Rect::new(x0, y0, x1 - x0, y1 - y0))
+}
 
 // ── Tiles 页常量（TILES_DESIGN §2/§3） ───────────────────────────────────
 
@@ -544,75 +560,121 @@ impl GalleryApp {
     }
 
     /// Controls 页布局树：按钮行 → Switch → Tabs → List + 右侧弹层列。
+    /// Controls 页两列（布局与卡片共用同一份几何，避免「卡片按 union、控件按树」漂移）。
+    /// 列间距 48：两侧卡片各向外留 16 px，卡片之间仍有 16 px 空隙。
+    fn controls_columns(&self) -> (Rect, Rect) {
+        let c = self.content_rect();
+        let gap = 48.0;
+        let left_w = ((c.size.width - gap) * 0.46).max(300.0);
+        let right_w = (c.size.width - gap - left_w).max(260.0);
+        (
+            Rect::new(c.origin.x, c.origin.y, left_w, c.size.height),
+            Rect::new(c.origin.x + left_w + gap, c.origin.y, right_w, c.size.height),
+        )
+    }
+
     fn build_controls_tree(&self) -> LayoutNode<SizedSlot> {
         let body = self.theme.typography.body;
         let button_w = self.button.measure(&self.engine, body).width;
         let accent_w = self.accent.measure(&self.engine, body).width;
-        LayoutNode::column_with(
-            8.0,
+        // 两列构图（对照 Qt / GTK Gallery 的分组网格）：左列放操作 / 状态 / 菜单，
+        // 右列放导航与列表。分组标题由 `render_page_controls` 画在卡片上沿。
+        let (left, right) = self.controls_columns();
+        let left_w = left.size.width;
+        let right_w = right.size.width;
+        let gap = right.origin.x - (left.origin.x + left_w);
+        LayoutNode::row_with(
+            gap,
             CrossAlign::Start,
             vec![
-                LayoutNode::row_with(
-                    8.0,
+                LayoutNode::column_with(
+                    64.0,
                     CrossAlign::Start,
                     vec![
-                        self.leaf(Slot::Button, button_w, 38.0),
-                        self.leaf(Slot::Accent, accent_w, 38.0),
-                        self.leaf(Slot::Icon, 68.0, 56.0),
-                    ],
-                ),
-                self.leaf(Slot::Switch, 200.0, 60.0),
-                self.leaf(Slot::Tabs, 420.0, 48.0),
-                LayoutNode::row_with(
-                    8.0,
-                    CrossAlign::Start,
-                    vec![
-                        self.leaf(Slot::List, 260.0, 280.0),
-                        LayoutNode::column_with(
+                        LayoutNode::row_with(
+                            8.0,
+                            CrossAlign::Start,
+                            vec![
+                                self.leaf(Slot::Button, button_w, 38.0),
+                                self.leaf(Slot::Accent, accent_w, 38.0),
+                                self.leaf(Slot::Icon, 68.0, 56.0),
+                            ],
+                        ),
+                        self.leaf(Slot::Switch, left_w, 60.0),
+                        LayoutNode::row_with(
                             8.0,
                             CrossAlign::Start,
                             vec![
                                 self.leaf(Slot::Dropdown, 130.0, 32.0),
-                                self.leaf(Slot::Selector, 180.0, 32.0),
+                                self.leaf(Slot::Selector, (left_w - 138.0).max(140.0), 32.0),
                             ],
                         ),
+                    ],
+                ),
+                LayoutNode::column_with(
+                    64.0,
+                    CrossAlign::Start,
+                    vec![
+                        self.leaf(Slot::Tabs, right_w, 48.0),
+                        self.leaf(Slot::List, right_w, 320.0),
                     ],
                 ),
             ],
         )
     }
 
-    /// Input 页布局树：两列（文本输入 | 数值/建议）→ 虚拟列表。
+    /// Input 页布局树：两列（文本 / 列表 | 数值建议 / 选择）。
+    ///
+    /// 一屏两列而不是四行竖排：600 高的窗口里四行加分组标题会挤到 footer 上
+    /// （2026-11-30 实拍：提示文字压在列表首行、列表盖住声明式区域）。列表压到
+    /// 左列下半并限高 150，靠滚轮浏览，与 Qt / GTK Gallery 的窄屏分组一致。
     fn build_input_tree(&self) -> LayoutNode<SizedSlot> {
-        LayoutNode::column_with(
-            8.0,
+        let (left, right) = self.controls_columns();
+        let left_w = left.size.width;
+        let right_w = right.size.width;
+        let gap = right.origin.x - (left.origin.x + left_w);
+        let half = ((right_w - 8.0) * 0.45).max(120.0);
+        LayoutNode::row_with(
+            gap,
             CrossAlign::Start,
             vec![
-                LayoutNode::row_with(
-                    8.0,
+                LayoutNode::column_with(
+                    64.0,
                     CrossAlign::Start,
                     vec![
-                        self.leaf(Slot::TextBox, 280.0, 60.0),
-                        self.leaf(Slot::Number, 220.0, 60.0),
+                        LayoutNode::column_with(
+                            24.0,
+                            CrossAlign::Start,
+                            vec![
+                                self.leaf(Slot::TextBox, left_w, 60.0),
+                                self.leaf(Slot::Password, left_w, 60.0),
+                            ],
+                        ),
+                        self.leaf(Slot::VirtualList, left_w, 150.0),
                     ],
                 ),
-                LayoutNode::row_with(
-                    8.0,
+                LayoutNode::column_with(
+                    64.0,
                     CrossAlign::Start,
                     vec![
-                        self.leaf(Slot::Password, 280.0, 60.0),
-                        self.leaf(Slot::Suggest, 280.0, 60.0),
+                        LayoutNode::column_with(
+                            24.0,
+                            CrossAlign::Start,
+                            vec![
+                                self.leaf(Slot::Number, right_w, 60.0),
+                                self.leaf(Slot::Suggest, right_w, 60.0),
+                            ],
+                        ),
+                        LayoutNode::row_with(
+                            8.0,
+                            CrossAlign::Start,
+                            vec![
+                                self.leaf(Slot::CheckBox, half, 40.0),
+                                self.leaf(Slot::Slider, (right_w - half - 56.0).max(120.0), 56.0),
+                            ],
+                        ),
                     ],
                 ),
-                LayoutNode::row_with(
-                    8.0,
-                    CrossAlign::Start,
-                    vec![
-                        self.leaf(Slot::CheckBox, 220.0, 40.0),
-                        self.leaf(Slot::Slider, 280.0, 56.0),
-                    ],
-                ),
-                self.leaf(Slot::VirtualList, 320.0, 190.0),
             ],
         )
     }
@@ -681,6 +743,50 @@ impl GalleryApp {
     }
     fn selector_trigger(&self) -> Rect {
         self.slot_rect(&self.controls_layout(), Slot::Selector)
+    }
+
+    /// 分组卡片：一组控件外包 16 px 留白的 `surface` 底 + 1 px 描边。
+    /// 只画底、不参与命中（点击落在卡片空白处仍是页面空白）。
+    fn group_card(&self, scene: &mut Scene, rects: &[Rect], column: Rect) {
+        let Some(union) = union_rects(rects) else {
+            return;
+        };
+        // 卡片顶边在控件上方 40 px：分组标题坐在卡片内部上沿，不压到上一张卡片。
+        // 宽度取整列（列内所有卡片同宽），不按内容宽度抖动。
+        let card = Rect::new(
+            column.origin.x - 16.0,
+            union.origin.y - 40.0,
+            column.size.width + 32.0,
+            union.size.height + 56.0,
+        );
+        // 只描边不填底：控件自身的 surface 与页面底色已经差一档，再铺一层卡片底会把
+        // 下拉 / 选择器的触发区吞掉（首版实测，菜单文字像浮在空白上）。边框定界、
+        // 底色留给控件，与 Qt Widget Gallery 的分组框同一做法。
+        scene.stroke_rounded_rect(
+            self.theme.colors.divider,
+            card,
+            1.0,
+            kanesumi_core::CornerRadius::Slight,
+        );
+    }
+
+    /// 分组标题：画在一组控件上方 26 px 的留白里，左缘与本组最左控件对齐。
+    /// 只看几何、不参与命中 —— 分组是构图信息，不应成为可点节点。
+    fn group_label(&self, scene: &mut Scene, text: &str, rects: &[Rect]) {
+        let Some(x) = rects.iter().map(|r| r.origin.x).reduce(f32::min) else {
+            return;
+        };
+        let Some(y) = rects.iter().map(|r| r.origin.y).reduce(f32::min) else {
+            return;
+        };
+        let style = self.theme.typography.caption;
+        scene.text(
+            text.to_string(),
+            Rect::new(x, y - 34.0, 240.0, style.line_height),
+            self.theme.colors.on_surface_variant,
+            style,
+            TextAlign::Left,
+        );
     }
 
     /// 弹层面板锚点（方向自适应：下方空间不足时上翻，参 CONTROL_SPEC §8）。
@@ -1601,6 +1707,25 @@ impl GalleryApp {
     fn render_page_controls(&mut self, engine: &TextEngine, size: Size, scene: &mut Scene) {
         let colors = &self.theme.colors;
 
+        // 分组标题 + 卡片底：每个控件簇上方一行小字，簇外包一块 `surface` 卡片。
+        // 卡片是构图元素（不是控件），顺序必须在所有控件之前，否则会盖住内容。
+        let actions = [self.button_rect(), self.accent_rect(), self.icon_rect()];
+        let status = [self.switch_rect()];
+        let menus = [self.dropdown_trigger(), self.selector_trigger()];
+        let navigation = [self.tabs_rect()];
+        let list = [self.list_rect()];
+        let (left_col, right_col) = self.controls_columns();
+        for (title, group, column) in [
+            ("操作", &actions[..], left_col),
+            ("状态", &status[..], left_col),
+            ("菜单", &menus[..], left_col),
+            ("导航", &navigation[..], right_col),
+            ("列表", &list[..], right_col),
+        ] {
+            self.group_card(scene, group, column);
+            self.group_label(scene, title, group);
+        }
+
         self.button
             .render(&self.theme, engine, self.button_rect(), scene);
         self.accent
@@ -1666,26 +1791,21 @@ impl GalleryApp {
         let label_style = self.theme.typography.caption;
         let colors = &self.theme.colors;
 
-        // 组标签（锚定各列起点，resize 后自动跟随）
-        scene.text(
-            "文本输入".into(),
-            Rect::new(PAD, CTRL_Y0 - 18.0, 200.0, label_style.line_height),
-            colors.on_surface_variant,
-            label_style,
-            TextAlign::Left,
-        );
-        scene.text(
-            "数值 / 建议".into(),
-            Rect::new(
-                self.number_rect().origin.x,
-                CTRL_Y0 - 18.0,
-                200.0,
-                label_style.line_height,
-            ),
-            colors.on_surface_variant,
-            label_style,
-            TextAlign::Left,
-        );
+        // 分组卡片 + 标题：与 Controls 页同一套构图（列宽固定、卡片同宽）。
+        let text_group = [self.textbox_rect(), self.password_rect()];
+        let value_group = [self.number_rect(), self.suggest_rect()];
+        let choice_group = [self.checkbox_rect(), self.slider_rect()];
+        let list_group = [self.virtual_list_rect()];
+        let (left_col, right_col) = self.controls_columns();
+        for (title, group, column) in [
+            ("文本", &text_group[..], left_col),
+            ("虚拟列表 · 滚轮浏览", &list_group[..], left_col),
+            ("数值 / 建议", &value_group[..], right_col),
+            ("选择", &choice_group[..], right_col),
+        ] {
+            self.group_card(scene, group, column);
+            self.group_label(scene, title, group);
+        }
 
         // TextBox
         self.textbox
@@ -1698,21 +1818,6 @@ impl GalleryApp {
         // CheckBox（右侧补充标签）
         self.checkbox
             .render(&self.theme, engine, self.checkbox_rect(), scene);
-        let cbs = format!("状态: {:?}", self.checkbox.state);
-        let cbr = self.checkbox_rect();
-        scene.text(
-            cbs,
-            Rect::new(
-                cbr.right() + 8.0,
-                cbr.origin.y + (cbr.size.height - style.line_height) / 2.0,
-                160.0,
-                style.line_height,
-            ),
-            colors.on_surface_variant,
-            style,
-            TextAlign::Left,
-        );
-
         // NumberBox
         self.number
             .render(&self.theme, engine, self.number_rect(), scene);
@@ -1758,20 +1863,6 @@ impl GalleryApp {
                 TextAlign::Left,
             );
         }
-
-        // 提示文字
-        let hint = if self.textbox.focused {
-            "Tab 切换焦点 · 双击全选 → 命令条"
-        } else {
-            "点击文本框聚焦 · 双击全选弹出命令条"
-        };
-        scene.text(
-            hint.into(),
-            Rect::new(PAD, CTRL_Y0 + 200.0, 500.0, style.line_height),
-            colors.on_surface_variant,
-            style,
-            TextAlign::Left,
-        );
 
         // 虚拟化长列表（MetroRepeater + MetroScrollView 引擎演示）
         let vrect = self.virtual_list_rect();
@@ -1835,19 +1926,6 @@ impl GalleryApp {
                 thumb,
             );
         }
-        // 标签
-        scene.text(
-            "虚拟化长列表（1000 项 · 只渲染可见行）".into(),
-            Rect::new(
-                vrect.origin.x,
-                vrect.bottom() + 4.0,
-                320.0,
-                label_style.line_height,
-            ),
-            colors.on_surface_variant,
-            label_style,
-            TextAlign::Left,
-        );
     }
 
     /// Structure 页：MetroShell 微缩演示 —— 顶部 AppBar + 内容区。
