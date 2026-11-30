@@ -82,7 +82,9 @@ a2、a3、a6、b1、b3 都要改 `kanesumi-harness/src/platform.rs`，**同一�
 
 **进行中**：tp-a2（自绘外框接线）代码与三条门在 `tp/a2` 分支（5c68dae）全绿，**weston 实机验收未做**（e495 已装 weston 14.0.2 未跑），未过实机门不合 main。
 
-**剩余队列**（按依赖与 platform.rs 独占约束，同一时间只动一个）：a6（可立即）、a4 / b5 / b6 / b7（依赖已满足）、a3 / b3（等 a2 合入）、a5、b1 / b2、a7（跨桌面验收门）。a2 的 weston 实机项与 a7 归并考虑。
+**已交件待合（本地分支）**：tp-a5（GPU 失败退 CPU）在 `tp/a5`；harness 单线程 250 绿（唯一失败是既有 font_mmap 路径），实机证据 `~/.local/state/ether/a5-2026-11-30/`，报告 `reports/tp-a5.md`。
+
+**剩余队列**（按依赖与 platform.rs 独占约束，同一时间只动一个）：a6（可立即）、a4 / b5 / b6 / b7（依赖已满足）、a3 / b3（等 a2 合入）、b1 / b2、a7（跨桌面验收门）。a2 的 weston 实机项与 a7 归并考虑。
 
 **范围外发现**（tp-a2 报告详列，待调度者定夺）：font_mmap 测试与 poppler-data 符号链接判定不一致；errors.rs 测试并行互踩共享日志；Linux 下非 Linux 兜底项缺 cfg 门出死代码告警。
 
