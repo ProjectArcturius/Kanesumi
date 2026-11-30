@@ -1,0 +1,50 @@
+# tp-e1：用成熟图形栈的组件参照对照 Kanesumi（首轮）
+
+> 状态：首轮完成 GTK4 与 Qt Quick Controls 两栈，Kirigami Gallery 未跑。
+> 方法：不装 `gtk4-demos` / `qt6-examples` / `kirigami-gallery`（装包要 sudo，本机未授权），
+> 直接用系统已有的 `gtk4`（PyGObject）与 `qml6`（Qt Quick Controls）各搭一个同构的邮件式窗口，
+> 在**同一个 KDE 深色会话**里实拍，与 Kanesumi Gallery 同屏尺寸对照。
+
+## 参照物与实拍
+
+| 参照 | 入口 | 实拍 |
+|---|---|---|
+| GTK4 4.24（Adwaita 深色） | `/tmp/opencode/gtk_gallery.py`（PyGObject） | `~/.local/state/kanesumi-live/ref-gtk4.png` |
+| Qt Quick Controls 6.12（Basic 深色） | `/tmp/opencode/qt_gallery.qml`（`qml6`） | `~/.local/state/kanesumi-live/ref-qtquick.png` |
+| Kanesumi Gallery | `KANESUMI_GALLERY_PAGE=controls` | `~/.local/state/kanesumi-live/page-controls3.png` |
+
+三个窗口内容同构：侧栏或页签 + 搜索框 + 设置行（开关 / 下拉 / 滑块）+ 动作按钮 +
+两行邮件列表 + 进度条 + 底部状态行。
+
+## 对照结论
+
+| 项 | GTK4 | Qt Quick | Kanesumi 现状 | 判定 |
+|---|---|---|---|---|
+| 两行列表（标题 + 说明 + 右侧时间） | 56 px，标题 15 粗、说明 13 弱化 | 56 px，同构 | `ListRowMeta::subtitle` + `MetroList::two_line` 已补 | ✅ 本轮补齐 |
+| 列表行内边距 / 文字层级 | 12 px，标题/说明 15/13 | 同 | 12 px，15/13 | ✅ 一致 |
+| 行高 | 56（两行）/ 38（单行） | 56 | 56（两行）/ 40（单行） | ✅ |
+| 控件高度 | 按钮 48、输入 48 | 48 | 按钮 38、输入 32/60 | ⚠ 密度差异：Kanesumi 走 WinUI 紧凑档，保留 |
+| 开关 | 44×24 胶囊 | 40×22 | 40×20 | ✅ 同量级 |
+| 滑块 | 8 px 轨 + 20 拇指 | 4 px 轨 + 20 拇指 | 2 px 轨 + 20 拇指 | ⚠ 轨道偏细，办公场景可读性弱 |
+| 页签 | —（用侧栏） | 48 高、等宽、顶部 2 px 强调条 | TabRow：24 px 文字、底部 2 px 管道 | ⚠ Kanesumi 的页签更像「导航链接」，作应用页签偏轻 |
+| 输入框 | 48 高、4 px 圆角、1 px 描边、前置图标 | 同构（搜索框带放大镜） | 32/60 高、直角、无前置图标槽 | ⚠ 缺前置图标槽；圆角属正典选择，待定 |
+| 分组容器 | 卡片 / `boxed-list` 1 px 描边 | Frame 1 px 描边 | 本轮 Gallery 已用 1 px 描边分组卡 | ✅ |
+| 焦点环 | 全控件可见 | 全控件可见 | Button / IconButton 有；List / CheckBox / Switch / TextBox 无统一焦点环 | ❌ 待补 |
+| 工具栏 / 状态栏 | HeaderBar + 底部状态行 | ToolBar + 底部行 | 有 `CommandBar`，无组合式 StatusBar | ❌ 待补 |
+| 进度条 | 4 px | 4 px | 4 px | ✅ |
+| 按压 / 悬停反馈 | 全控件 | 全控件 | 大多数有；List 行选中 + 悬停并存 | ✅ |
+| 圆角 | 4–8 px | 4 px | 直角（正典） | ⏸ 设计选择，不擅自改 |
+
+## 本轮据此落地的改动
+
+- `MetroList` 两行行高 56 + `ListRowMeta::subtitle`；Gallery Controls 页换成 6 条邮件式两行数据。
+- Gallery Controls / Input 两页两列分组卡、Design Tokens 页颜色 / 文字层级两卡（上一轮已交）。
+
+## 待办（按优先级）
+
+1. **统一焦点环**：List / CheckBox / Switch / TextBox / Slider 在键盘聚焦时画 2 px 强调描边（GTK / Qt 全都有，当前只有按钮）。
+2. **页签形态**：给 TabRow 增加 `app_tab` 变体（48 高、等宽、顶/底指示条可选），与页面导航区分。
+3. **输入框前置图标槽**：搜索框放大镜、URL 框锁形图标这类需求，办公 / 浏览器必备。
+4. **StatusBar 组合件**：左状态文本、右次要动作，固定 32 高。
+5. 滑块轨道 2 → 4 px 的取舍，与正典一起定。
+6. Kirigami Gallery：待用户安装 `kirigami-gallery`（或允许我拉 KDE 源码编译）后补一轮卡片 / 列表页对照。
