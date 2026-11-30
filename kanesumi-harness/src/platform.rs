@@ -1210,6 +1210,37 @@ impl SurfaceOutput {
         }
     }
 
+    /// 只走 SHM 提交（xdg 的 CPU 回退用）。与 `commit` 的区别是**不尝试 dmabuf**：
+    /// 2026-11-30 KDE 实测，CPU 写 dmabuf 的 xdg 窗口收不到 frame callback，主循环每
+    /// 100 ms 兜底一次（约 10 fps）；tp-a5 的契约本来就是「CPU 光栅 + `commit_shm_buffers`」，
+    /// 故 xdg 回退固定 SHM。layer 表面仍走 `commit` 的 dmabuf 快路径。
+    fn commit_shm(
+        &mut self,
+        qh: &QueueHandle<Shell>,
+        shm: Option<&wl_shm::WlShm>,
+        surface: &wl_surface::WlSurface,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+        scale: f32,
+        damage: Option<kanesumi_core::Rect>,
+    ) -> bool {
+        let Some(shm) = shm else { return false };
+        let committed = commit_shm_buffers(
+            shm,
+            qh,
+            surface,
+            &mut self.shm,
+            width,
+            height,
+            rgba,
+            scale,
+            (damage, self.sparse_clear),
+        );
+        self.last_upload_bytes = self.shm.last_upload_bytes;
+        committed
+    }
+
     /// `wl_buffer.release` → 标记对应槽位可复用（SHM 与 dmabuf 槽都要认）。
     fn mark_released(&mut self, buffer: &wl_buffer::WlBuffer) -> bool {
         self.shm.mark_released(buffer) || self.dmabuf.mark_released(buffer)
@@ -2824,19 +2855,33 @@ impl Shell {
                         * 4
                 },
             );
-            // dmabuf 直通优先（零 CPU 上传），不可用自动回退 SHM。参 LINUX_DMABUF_PLAN §1。
+            // xdg 的 CPU 回退固定 SHM（tp-a5 契约；KDE 下 CPU 写 dmabuf 会丢 frame
+            // callback，主循环只能 100 ms 兜底）。layer 表面仍走 dmabuf 快路径。
             let t = Instant::now();
-            self.main_out.commit(
-                qh,
-                self.shm.as_ref(),
-                &self.dmabuf,
-                &self.surface.clone(),
-                pw,
-                ph,
-                rgba,
-                self.scale,
-                damage,
-            );
+            if matches!(self.role.surface_kind(), SurfaceKind::XdgShell) {
+                self.main_out.commit_shm(
+                    qh,
+                    self.shm.as_ref(),
+                    &self.surface.clone(),
+                    pw,
+                    ph,
+                    rgba,
+                    self.scale,
+                    damage,
+                );
+            } else {
+                self.main_out.commit(
+                    qh,
+                    self.shm.as_ref(),
+                    &self.dmabuf,
+                    &self.surface.clone(),
+                    pw,
+                    ph,
+                    rgba,
+                    self.scale,
+                    damage,
+                );
+            }
             commit_ms = t.elapsed().as_secs_f32() * 1000.0;
             self.main_throttle.on_frame_rendered();
         } else if let Some(r) = self.renderer.as_mut() {

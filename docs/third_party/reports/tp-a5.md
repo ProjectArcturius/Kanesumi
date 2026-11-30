@@ -7,7 +7,7 @@
 ## 1. 结论
 
 xdg 普通窗口不再「wgpu 失败就退出」：共享上下文或渲染器初始化失败时，落到**与 layer 主表面
-同一条 CPU 路径**（`CpuRenderer` + damage 局部重画 + SHM/dmabuf 提交），进程继续跑。
+同一条 CPU 路径**（`CpuRenderer` + damage 局部重画；xdg 固定 SHM 提交，layer 仍可 dmabuf），进程继续跑。
 另加显式开关 `KANESUMI_RENDERER=cpu`，可在有 GPU 的机器上直接验 CPU 路径；缺省行为不变
 （GPU 优先，失败回落）。无 GPU / 软件渲染的机器上，应用第一次能打开。
 
@@ -20,8 +20,10 @@ xdg 普通窗口不再「wgpu 失败就退出」：共享上下文或渲染器�
   `~/.local/state/ether/ether-renderer-error.log`（`write_diag` 覆盖写，不会每帧刷）。
 - 预载也一起收敛：`KANESUMI_RENDERER=cpu` 与 `KANESUMI_GPU_INIT_FAIL=1` 时不预建 GPU 上下文，
   避免「明明要走 CPU，启动日志里先冒一串 wgpu 报错」。
-- CPU 分支本来就是 `render_and_commit` 里 `self.cpu` 优先，`commit(..., damage)` 与
-  layer 主表面完全同款；本卡没有新写第二条光栅路径。
+- CPU 分支在 `render_and_commit` 里 `self.cpu` 优先；xdg 走 `commit_shm`（本卡契约的
+  `commit_shm_buffers`），layer 主表面仍走 `commit` 的 dmabuf 快路径。2026-11-30 KDE 实测
+  发现 xdg CPU 写 dmabuf 会收不到 frame callback，主循环只能 100 ms 兜底（约 10 fps），
+  故 xdg 回退固定 SHM；详见 §4.1。
 - 合成图层：`platform/layers.rs` 一直用 `CpuRenderer` + 子表面提交，
   与主表面选择无关；`ether_composition_v1` 的回落语义未改。
 
@@ -55,6 +57,21 @@ xdg 普通窗口不再「wgpu 失败就退出」：共享上下文或渲染器�
   - **注意**：应用空闲只出首帧，p50 = p95 = 单样本；这不是负载下的分位数。
     软件 GPU 的 110 ms 也不代表真实硬件 GPU。
 
+### 4.1 真实 KDE Wayland（2026-11-30）
+
+本机 KDE Wayland（`XDG_CURRENT_DESKTOP=KDE`，`WAYLAND_DISPLAY=wayland-1`），gallery
+960×600 逻辑、scale 2、物理 1920×1200。证据：`~/.local/state/kanesumi-live/`。
+
+- **GPU（默认）**：`wgpu 渲染器已创建（960x600）`；117 帧，`render p50 0.06 / p95 0.10`、
+  `raster 0.18 / 0.53`、`frame 0.24 / 0.61 ms`；无 error/panic。截图 `gallery-active.png`。
+- **CPU（`KANESUMI_RENDERER=cpu`，修复前）**：窗口能开、内容正确，但 12 s 内 187 帧、
+  每 100 ms 一条 `frame_cb_timeout`——xdg CPU 走 dmabuf 提交时 KWin 不回 frame callback，
+  主循环靠超时兜底，约 10 fps。
+- **CPU（修复后）**：xdg CPU 固定 SHM，`frame_cb_timeout` 计数 **0**；首帧
+  `render 2.19 / raster 10.02 / commit 3.69 / frame 15.35 ms`，之后空闲（2 帧），
+  不再空转。截图 `gallery-cpu2-active.png`。
+- 窗口由 KWin 提供装饰，CSD 后备（a2）仍未接线；这不影响本卡。
+
 ## 5. 图形栈参照（本卡的依据）
 
 只看语义，没有复制代码：
@@ -72,8 +89,9 @@ xdg 普通窗口不再「wgpu 失败就退出」：共享上下文或渲染器�
 
 ## 6. 未做 / 限制
 
-- ⚠️ **真实硬件 GPU 对照没做**：本机 headless 只有 llvmpipe；CPU 与「真 GPU」的 p50/p95
-  对比需要一台有硬件 GPU 的机器（e495 或桌面会话）。现有数字只能证明「CPU 路径更省启动时间」。
+- ⚠️ **CPU 持续动画的 p95 没测**：真实 KDE 的 GPU 路径已跑（§4.1），CPU 路径也已从
+  「10 fps 兜底」修到「frame callback 正常、空闲零空转」；但无头会话没有输入设备，
+  持续动画/滚动的 CPU p95 仍缺一组样本。
 - ⚠️ **damage 局部重画没有交互态实测**：代码走的是 `self.cpu` 既有分支
   （`cpu.render(..., damage)` / `commit(..., damage)` / `set_damage_cull(true)`），
   与 layer 主表面同源；但本卡没造出「点一下只重画按钮」的输入证据（无头会话没有输入设备）。
