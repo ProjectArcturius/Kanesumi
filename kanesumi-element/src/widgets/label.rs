@@ -93,7 +93,12 @@ impl Widget for Label {
             natural
         };
         let lines = self.line_count(engine, style, available.width);
-        Size::new(width.min(available.width), lines as f32 * style.line_height)
+        // 行距是排版选择，行盒高度必须覆盖字体 descent（g/y/p 不被裁）；参
+        // `TextEngine::text_block_height` 与 Qt `QFontMetrics::height()` 同义。
+        Size::new(
+            width.min(available.width),
+            engine.text_block_height(style, lines),
+        )
     }
 
     fn paint(&mut self, ctx: &mut PaintCtx, scene: &mut Scene) {

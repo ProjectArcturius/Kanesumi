@@ -223,7 +223,7 @@ impl LayoutLeaf for DeclLeaf {
                     .map(|l| l.width)
                     .fold(0.0, f32::max)
                     .min(available.width);
-                Size::new(width, lines.len() as f32 * style.line_height)
+                Size::new(width, engine.text_block_height(*style, lines.len()))
             }
             DeclLeaf::Box { width, height } => Size::new(*width, *height),
         }

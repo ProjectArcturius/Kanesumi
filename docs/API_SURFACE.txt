@@ -300,6 +300,7 @@ pub fn svg_longest(&self, path: &Path, px: u32) -> Option<Arc<DecodeOutput>> {
 pub fn svg_longest(path: &Path, px: u32) -> Self {
 pub fn system_font_chain() -> Vec<FontSource> {
 pub fn text(
+pub fn text_block_height(&self, style: TextStyle, lines: usize) -> f32 {
 pub fn text_diag_flush() {
 pub fn text_diag_snapshot() -> (u64, u64) {
 pub fn text_rect_with_valign(

@@ -1783,6 +1783,21 @@ impl TextEngine {
         if a > 0.0 { a } else { size * 0.8 }
     }
 
+    /// 文本块的建议高度：行距仍用 `style.line_height`，但**最后一行按字体实际行高**
+    /// （ascent + descent）兜底，避免 g / y / p 等下伸部被固定行盒裁掉。
+    ///
+    /// Qt 的 `QFontMetrics::height()`、GTK/Pango 的 logical extents 做的是同一件事：
+    /// 行距是排版选择，行盒高度是字体事实，两者不能混成一个值。参 `Label` / `Decl`
+    /// 的量测与 `docs/CONTROL_SPEC.md` §文本。
+    pub fn text_block_height(&self, style: TextStyle, lines: usize) -> f32 {
+        if lines == 0 {
+            return 0.0;
+        }
+        let advance = style.line_height.max(0.0);
+        let last = self.line_height(style.size).max(advance);
+        (lines as f32 - 1.0) * advance + last
+    }
+
     /// 单行文本的墨迹量测（字形轮廓包围盒，非字号比例常数）。
     ///
     /// 基线取本引擎主字面的 ascent（与 `glyph_layout` 的放字公式同一口径），墨迹上 / 下沿
@@ -4546,4 +4561,16 @@ fn system_font_chain_matches_candidates() {
         assert_eq!((b.ink_top, b.ink_bottom), (0.0, b.line_height));
         assert_eq!(b.optical_center_offset(Rect::new(0.0, 5.0, 10.0, 22.0)), 0.0);
     }
+    /// 文本块高度必须覆盖字体实际下伸部（tp：Gallery 标题 y 被裁的回归）。
+    #[test]
+    fn block_height_covers_descenders() {
+        let Some(engine) = engine() else { return };
+        let style = kanesumi_core::typography::MetroTypography::default().title;
+        let b = engine.line_box("Kanesumi Gallery", style);
+        let h = engine.text_block_height(style, 1);
+        assert!(h + 0.01 >= b.ink_bottom, "单行块高 {h} 必须覆盖墨迹下沿 {}", b.ink_bottom);
+        let two = engine.text_block_height(style, 2);
+        assert_eq!(two, style.line_height + engine.line_height(style.size).max(style.line_height));
+    }
+
 }
