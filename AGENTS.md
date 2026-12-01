@@ -2,6 +2,19 @@
 
 本文件记录在本仓协作时的**硬性规则**。违反视为返工，会被要求重做。
 
+## 零、仓库拓扑与指针（2026-12-01 立）
+
+跨仓结构、子模块路径、指针升级与常见跑错，**一律以 `docs/REPO_MAP.md` 为准**。动任何一仓前先读它。
+以下五条为硬规矩，违反视为返工：
+
+1. **真源唯一**：控件底纹与设计 token 只在 `ProjectArcturius/Kanesumi-assets` 改；消费仓不得手抄。
+2. **生成物不手改**：`generated/`、`kotlin/…/MetroGlyphs.kt`、sec-w 的 `Themes/Colors.xaml` 与
+   `Themes/Generated/`、`Motion/Generated/` 都是生成物或同步副本。
+3. **子模块路径固定**：主仓与 sec-w 用 `assets/kanesumi-assets`；sec-a 用 `third_party/kanesumi-assets`；
+   不得新造路径或自建第二个资产仓。
+4. **分支从 `origin/main` 拉**：先 `git fetch origin`，合入前 rebase；禁 force-push；工人不直接推 `main`。
+5. **Ether 指针不随手改**：`Ether/shared/kanesumi` 只在 Kanesumi 改动合入 `main` 后由调度者 bump。
+
 ## 一、提交规范（2026-09-22 立）
 
 ### 1.1 标题：Conventional Commits 前缀

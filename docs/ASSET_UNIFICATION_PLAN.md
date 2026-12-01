@@ -2,6 +2,7 @@
 
 > 上位：本仓 `docs/THIRD_PARTY_PLAN.md`、Ether 仓 `docs/KANESUMI_ASSET_LAYERS.md`。
 > 资产真源：`ProjectArcturius/Kanesumi-assets`（本仓 submodule `assets/kanesumi-assets`）。
+> **跨仓结构与指针以 `docs/REPO_MAP.md` 为准。**
 
 ## §Ⅰ 问题
 
