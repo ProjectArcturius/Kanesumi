@@ -22,12 +22,17 @@
 
 ## §Ⅲ 已落地（2026-12-01）
 
-- 资产仓 `c1250ee`：`tokens/` 五个轴 + 两份平台覆盖 + `VERSION`；
+- 资产仓 `c1250ee`（后续 `b05370d` 补 `pressTint`）：`tokens/` 五个轴 + 两份平台覆盖 + `VERSION`；
   生成器 `gen_rust.py` / `gen_kotlin_tokens.py` / `gen_xaml.py`；判据 `check_tokens.py`，
-  并已并入 `tools/check.py`（图形 388 项 + token 151 项全绿）。
-- 本仓：submodule 指针升到 `c1250ee`；新增 `kanesumi-anim/tests/tokens_match_assets.rs`，
+  并已并入 `tools/check.py`（图形 388 项 + token 155 项全绿）。
+- 本仓：submodule 指针升到 `b05370d`；新增 `kanesumi-anim/tests/tokens_match_assets.rs`，
   用 `include!` 读生成的 Rust 常量，逐条对拍动画时长与曲线。
-- sec-a / sec-w / Ncrust 的迁移见 §Ⅴ，尚未完成。
+- sec-w（`91f9f13`）已扶正为 `ProjectArcturius/kanesumi-sec-w`，消费 `generated/xaml/`：
+  `Themes/Colors.xaml` 改生成物，排版与动效生成物入 `Generated/`；MSBuild `Release|x64` 通过。
+- sec-a（`48d4ce3`）已挂 `third_party/kanesumi-assets`，`kanesumi-core` 直接编 `MetroTokens` 与
+  `MetroGlyphs`；`compileDebugKotlin` 通过。时长对齐与 Material 替换待实机，见其 `docs/SHARED_ASSETS.md`。
+- Ncrust 文档已把 `spec/design/tokens.json` 标为遗留快照并指向本仓；文件退役待其 net9 测试改造。
+- 跨仓拓扑、子模块路径与指针升级顺序：`docs/REPO_MAP.md`。
 
 ## §Ⅳ 契约
 
@@ -42,10 +47,10 @@
 |---|---|---|
 | 1 | ✅ 资产仓 token 真源与三出口生成器 | `tools/check.py` |
 | 2 | ✅ 主仓 animation 对拍 | `cargo test -p kanesumi-anim --test tokens_match_assets` |
-| 3 | 主仓 colors / typography / layout 改由生成物校验（或接生成模块） | 各 crate 测试 + api_surface 不增不改 |
-| 4 | sec-a 挂 `third_party/kanesumi-assets` 子模块，`srcDir` 引 `generated/kotlin/`，去 Material 借用，对齐时长 | Gradle 编译 + 逐控件截图 |
-| 5 | Kanesumi.Xaml 扶正为 `kanesumi-sec-w`，引 `generated/xaml/` | sec-w 计划门 |
-| 6 | `Ncrust/spec/design/tokens.json` 退役为指向资产仓的说明 | 仓内引用清零 |
+| 3 | 🟡 主仓 colors / typography / layout 接生成物校验（motion / easing 已对拍，其余待接） | 各 crate 测试 + api_surface 不增不改 |
+| 4 | 🟡 sec-a 已挂子模块并编生成物；去 Material 借用、对齐时长待实机 | Gradle 编译 + 逐控件截图 |
+| 5 | ✅ `Kanesumi-xaml` 已扶正为 `kanesumi-sec-w` 并消费 `generated/xaml/`（W0） | sec-w 计划门 |
+| 6 | 🟡 `Ncrust/spec/design/tokens.json` 文档已标遗留；文件退役待 net9 测试改造 | 仓内引用清零 |
 
 ## §Ⅵ 待定
 
