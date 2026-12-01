@@ -2066,6 +2066,7 @@ pub const fn with_top_margin(mut self, margin: f32) -> Self {
 pub enum AnchorKind {
 pub enum BackdropTarget {
 pub enum ContextMenuAction {
+pub enum CursorKind {
 pub enum EtherRole {
 pub enum ImeAction {
 pub enum InputEvent {
