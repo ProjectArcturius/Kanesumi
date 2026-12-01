@@ -24,8 +24,8 @@ use kanesumi_core::{MetroTheme, Point, Rect, Size};
 use kanesumi_element::{Action, Key, Modifiers, PopupSpec, Tree, WidgetId};
 
 use crate::app::{
-    App, AppConfig, FloatingLayer, ImeContext, InputEvent, LockEvent, PopupRequest, WindowSizeLimits,
-    WindowState, WindowStateRequest,
+    App, AppConfig, CursorKind, FloatingLayer, ImeContext, InputEvent, LockEvent, PopupRequest,
+    WindowSizeLimits, WindowState, WindowStateRequest,
 };
 use crate::appmenu::{AppMenuHandle, MenuTree};
 
@@ -70,6 +70,11 @@ pub trait TreeApp {
 
     fn font_path(&self) -> Option<std::path::PathBuf> {
         None
+    }
+
+    /// 指针在内容区的语义形状（默认箭头）。
+    fn cursor_kind(&self, _pos: Point) -> CursorKind {
+        CursorKind::Default
     }
 
     /// 运行时窗口标题（`None` = 沿用 `AppConfig::title`）。
@@ -1014,6 +1019,10 @@ impl<A: TreeApp> App for TreeHost<A> {
 
     fn preferred_height(&self) -> Option<f32> {
         self.app.preferred_height()
+    }
+
+    fn cursor_kind(&self, pos: Point) -> CursorKind {
+        self.app.cursor_kind(pos)
     }
 
     fn window_title(&self) -> Option<String> {
