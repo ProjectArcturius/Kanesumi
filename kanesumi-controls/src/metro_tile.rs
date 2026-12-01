@@ -354,7 +354,7 @@ mod tree_tests {
         let mut h = TestHarness::new(400.0, 300.0);
         let id = h.tree.insert_with(
             h.root(),
-            MetroTile::new("邮件", size, Color::from_hex(0xFF_C8_42_3B)),
+            MetroTile::new("邮件", size, Color::from_hex(0xC8_42_3B)),
             LayoutProps {
                 h_align: Align::Start,
                 v_align: Align::Start,
@@ -441,7 +441,7 @@ mod tests {
     }
 
     fn tile() -> MetroTile {
-        MetroTile::new("邮件", TileSize::Standard, Color::from_hex(0xFF_C8_42_3B))
+        MetroTile::new("邮件", TileSize::Standard, Color::from_hex(0xC8_42_3B))
     }
 
     fn render_scene(tile: &MetroTile, rect: Rect) -> Scene {
@@ -514,7 +514,7 @@ mod tests {
     fn mini_has_icon_only() {
         let theme = MetroTheme::ether_dark();
         let engine = engine();
-        let mut t = MetroTile::new("音乐", TileSize::Mini, Color::from_hex(0xFF_4C_A0_5E));
+        let mut t = MetroTile::new("音乐", TileSize::Mini, Color::from_hex(0x4C_A0_5E));
         t.icon = Some(white_icon());
         let mut scene = Scene::default();
         t.render(&theme, &engine, Rect::new(0.0, 0.0, 64.0, 64.0), &mut scene);

@@ -89,14 +89,14 @@ fn demo_tiles() -> Vec<MetroTile> {
     use kanesumi_controls::TileLive;
     let share = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/share.svg");
     let mut tiles = vec![
-        MetroTile::new("音乐", TileSize::Mini, Color::from_hex(0xFF_4C_A0_5E)),
-        MetroTile::new("日历", TileSize::Mini, Color::from_hex(0xFF_D2_A1_3B)),
-        MetroTile::new("邮件", TileSize::Standard, Color::from_hex(0xFF_C8_42_3B)),
-        MetroTile::new("相册", TileSize::Large, Color::from_hex(0xFF_3B_8F_C8)),
-        MetroTile::new("笔记", TileSize::Mini, Color::from_hex(0xFF_7A_4C_A8)),
-        MetroTile::new("天气", TileSize::Standard, Color::from_hex(0xFF_3B_A8_A8)),
-        MetroTile::new("时钟", TileSize::Mini, Color::from_hex(0xFF_6E_7A_8A)),
-        MetroTile::new("设置", TileSize::Mini, Color::from_hex(0xFF_3A_4A_6B)),
+        MetroTile::new("音乐", TileSize::Mini, Color::from_hex(0x4C_A0_5E)),
+        MetroTile::new("日历", TileSize::Mini, Color::from_hex(0xD2_A1_3B)),
+        MetroTile::new("邮件", TileSize::Standard, Color::from_hex(0xC8_42_3B)),
+        MetroTile::new("相册", TileSize::Large, Color::from_hex(0x3B_8F_C8)),
+        MetroTile::new("笔记", TileSize::Mini, Color::from_hex(0x7A_4C_A8)),
+        MetroTile::new("天气", TileSize::Standard, Color::from_hex(0x3B_A8_A8)),
+        MetroTile::new("时钟", TileSize::Mini, Color::from_hex(0x6E_7A_8A)),
+        MetroTile::new("设置", TileSize::Mini, Color::from_hex(0x3A_4A_6B)),
     ];
     tiles[0].live = TileLive::Badge(3);
     tiles[2].live = TileLive::Preview("季度账单已生成".into());
@@ -341,6 +341,17 @@ impl GalleryApp {
     }
 
     /// 直接注入 TextEngine（外壳已加载同源字体）。
+    /// 指定主题构造（`"light"` / 其它=暗色），不读 `KANESUMI_GALLERY_THEME` 之外的环境。
+    /// 离屏快照按主题批量出图用；构造后直属覆盖主题，不再碰设置存档。
+    pub fn with_theme(engine: TextEngine, theme: &str) -> Self {
+        let mut app = Self::with_engine(engine);
+        app.theme = match theme {
+            "light" => MetroTheme::ether_light(),
+            _ => MetroTheme::ether_dark(),
+        };
+        app
+    }
+
     /// 切到指定页（同步顶部导航选中态）。宿主 / 离屏快照用。
     pub fn set_page(&mut self, page: GalleryPage) {
         self.page = page;
@@ -362,7 +373,14 @@ impl GalleryApp {
             (persisted.map_or(960.0, |s| s.get_f64("window.width", 960.0)).max(320.0)) as f32,
             (persisted.map_or(600.0, |s| s.get_f64("window.height", 600.0)).max(240.0)) as f32,
         );
-        let theme = match persisted.map(|s| s.get_string("appearance.theme", "dark")).unwrap_or_default().as_str() {
+        // `KANESUMI_GALLERY_THEME` 优先：离屏快照 / 实拍要稳定复现某一主题时用，
+        // 不受用户设置存档影响（其它情况仍读存档，缺省暗色）。
+        let theme_name = std::env::var("KANESUMI_GALLERY_THEME").unwrap_or_else(|_| {
+            persisted
+                .map(|s| s.get_string("appearance.theme", "dark"))
+                .unwrap_or_default()
+        });
+        let theme = match theme_name.as_str() {
             "light" => MetroTheme::ether_light(),
             _ => MetroTheme::ether_dark(),
         };
@@ -2669,7 +2687,7 @@ mod tests {
         None
     }
 
-    fn app() -> GalleryApp {
+    pub(super) fn app() -> GalleryApp {
         GalleryApp::with_engine(TextEngine::load(find_font().unwrap()).unwrap())
     }
 
@@ -2708,6 +2726,21 @@ mod tests {
     }
 
     /// 回归：动画页的不确定进度条 / 环必须持续要求重绘，否则只动第一帧就冻住。
+    /// 回归：磁贴基调色必须不透明。`Color::from_hex` 的 8 位形态是 RRGGBBAA，
+    /// 旧 demo 数据写 `0xFF_RRGGBB` 实际得到 alpha≈0.23——暗色下变暗、亮色下洗成
+    /// 白字不可读的粉彩（2026-12-01 亮色验收发现）。
+    #[test]
+    fn demo_tiles_are_opaque() {
+        for t in demo_tiles() {
+            assert!(
+                (t.base_color.a - 1.0).abs() < 0.001,
+                "磁贴「{}」基调色 alpha={}",
+                t.label,
+                t.base_color.a
+            );
+        }
+    }
+
     #[test]
     fn animation_page_keeps_requesting_frames() {
         let mut g = app();
@@ -3644,6 +3677,7 @@ mod structure_integration {
             kanesumi_canvas::SceneCommand::Text { content, .. } if content == "Ether"
         )));
     }
+
 }
 
 #[cfg(test)]
@@ -3722,4 +3756,5 @@ mod decl_integration {
         assert!(triggered, "命中矩形应包含其中心");
         assert_eq!(hit.action, DeclAction::OpenDialog);
     }
+
 }
