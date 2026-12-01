@@ -155,7 +155,7 @@ impl kanesumi_element::Widget for MetroStatusBar {
     }
 
     fn paint(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut Scene) {
-        let theme = ctx.theme().clone();
+        let theme = *ctx.theme();
         self.render(&theme, ctx.engine(), ctx.rect(), scene);
     }
 

@@ -1,0 +1,67 @@
+// 离屏逐页快照 —— 不开窗口、不碰桌面，直接用 CPU 光栅器把 Gallery 每页渲染成 PNG。
+//
+// 用途：静态渲染路径（`canvas::Scene` → `CpuRenderer`）的验收与视觉回归对照，
+// 与线上 GPU / CPU(SHM) 路径同源（`kanesumi_harness::snapshot::render_png`）。
+//
+// 用法：
+//   cargo run --release -p kanesumi-gallery --example offscreen_pages
+//   KANESUMI_SNAPSHOT_DIR=/path KANESUMI_SNAPSHOT_SCALES=1,2 cargo run ... 
+//
+// 产物：`<dir>/<page>-<scale>x.png`，默认 `~/.local/state/kanesumi-static`。
+
+#[cfg(target_os = "linux")]
+fn main() {
+    use kanesumi_canvas::text::TextEngine;
+    use kanesumi_core::Size;
+    use kanesumi_gallery::{GalleryApp, GalleryPage};
+
+    let font = kanesumi_harness::platform::find_font()
+        .expect("未找到字体：设 KANESUMI_TEST_FONT 指向 .ttf");
+    let engine = TextEngine::load(&font).expect("字体加载失败");
+
+    let dir = std::env::var("KANESUMI_SNAPSHOT_DIR")
+        .unwrap_or_else(|_| format!("{}/.local/state/kanesumi-static", std::env::var("HOME").unwrap_or_default()));
+    std::fs::create_dir_all(&dir).expect("创建快照目录失败");
+
+    let scales: Vec<f32> = std::env::var("KANESUMI_SNAPSHOT_SCALES")
+        .unwrap_or_else(|_| "1,2".into())
+        .split(',')
+        .filter_map(|s| s.trim().parse().ok())
+        .collect();
+
+    let pages: [(&str, GalleryPage); 6] = [
+        ("design", GalleryPage::DesignTokens),
+        ("animation", GalleryPage::Animation),
+        ("controls", GalleryPage::Controls),
+        ("input", GalleryPage::Input),
+        ("structure", GalleryPage::Structure),
+        ("tiles", GalleryPage::Tiles),
+    ];
+    let size = Size::new(960.0, 600.0);
+
+    let mut failed = 0;
+    for (name, page) in pages {
+        for &scale in &scales {
+            let mut app = GalleryApp::with_engine(engine.clone());
+            app.set_page(page);
+            let out = std::path::Path::new(&dir).join(format!("{name}-{scale}x.png"));
+            // 20 帧 ≈ 0.33 s：让 nav 选中管道（0.25 s）走完，静态图不落在动画中途；
+            // 帧数固定，所以不确定动画的相位也是确定的（同输入同产物）。
+            match kanesumi_harness::snapshot::render_png(&mut app, &engine, size, scale, 20, &out) {
+                Ok((w, h)) => println!("{name} @{scale}x → {} ({w}x{h})", out.display()),
+                Err(e) => {
+                    eprintln!("{name} @{scale}x 失败：{e}");
+                    failed += 1;
+                }
+            }
+        }
+    }
+    if failed > 0 {
+        std::process::exit(1);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    eprintln!("离屏逐页快照目前只在 Linux 上提供（依赖 harness 的字体查找）");
+}
