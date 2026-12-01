@@ -37,7 +37,7 @@ use smithay_client_toolkit::{
             LayerSurfaceConfigure,
         },
         xdg::{XdgShell, XdgSurface as _},
-        xdg::window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
+        xdg::window::{DecorationMode, Window, WindowConfigure, WindowDecorations, WindowHandler},
     },
 };
 use wayland_client::{
@@ -274,6 +274,7 @@ use kanesumi_canvas::set_surface_scale;
 /// 另外在 `$XDG_RUNTIME_DIR` 留一份便于会话内即时查看（无持久性要求）。
 pub(crate) mod layers;
 pub(crate) mod backdrop;
+pub(crate) mod chrome;
 mod popups;
 pub(crate) mod font_mmap;
 
@@ -1021,6 +1022,10 @@ pub(crate) struct Shell {
     diag_logged: bool,
     /// 渲染帧计数（诊断：验证静止唤醒是否重启渲染）。
     frame_count: u64,
+    /// CSD 策略（`KANESUMI_CSD`）；默认 Auto，按合成器 configure 决定。
+    csd_policy: chrome::CsdPolicy,
+    /// 最近一次 configure 报的装饰模式（诊断与 CSD 状态机输入）。
+    decoration_mode: Option<DecorationMode>,
 
     // ── 帧耗时自记录（默认开启；每 10s 追加一行持久日志）参 crate::perf ─────
     /// 主表面三段耗时（render_into / raster / commit）环形样本。
@@ -1415,6 +1420,10 @@ impl Shell {
         let seat_state = SeatState::new(globals, qh);
 
         let cfg = app.config();
+        let csd_policy = chrome::CsdPolicy::from_env();
+        if csd_policy != chrome::CsdPolicy::Auto {
+            log::info!("CSD 策略：{csd_policy:?}（外框接线在 M1.2，当前只记录）");
+        }
         let surface = compositor_state.create_surface(qh);
         let width = cfg.width;
         let height = cfg.height;
@@ -1801,6 +1810,8 @@ impl Shell {
             appmenu_rx,
             diag_logged: false,
             frame_count: 0,
+            csd_policy,
+            decoration_mode: None,
             perf_main: crate::perf::SurfacePerf::new(),
             perf_floating: vec![crate::perf::SurfacePerf::new(); floating_len],
             perf_im_popup: crate::perf::SurfacePerf::new(),
@@ -3734,6 +3745,19 @@ impl WindowHandler for Shell {
             .map(|v| v.get() as f32)
             .unwrap_or(self.height);
         self.apply_size(w, h);
+        // 装饰模式：记录并在变化时写一次诊断。Auto 策略下 1.2 之后据此启用/关闭外框。
+        if self.decoration_mode != Some(configure.decoration_mode) {
+            self.decoration_mode = Some(configure.decoration_mode);
+            let client = self
+                .csd_policy
+                .draws_client_chrome(configure.decoration_mode == DecorationMode::Client);
+            log::info!(
+                "窗口装饰模式：{:?}（策略 {:?}，{}）",
+                configure.decoration_mode,
+                self.csd_policy,
+                if client { "M1.2 将绘制自绘外框" } else { "沿用服务端装饰" }
+            );
+        }
         // 首 configure：延迟创建渲染器（surface 已配置；此前 wgpu 会 SURFACE_LOST）。
         if self.renderer.is_none() && self.cpu.is_none() {
             self.ensure_renderer();
