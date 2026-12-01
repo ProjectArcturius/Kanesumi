@@ -28,6 +28,27 @@ impl MetroTab {
     }
 }
 
+/// 页签条形态。
+///
+/// - `Pivot`：UWP Pivot / NavigationView Top，大标题 24 Light、按内容定宽、可横向溢出。
+/// - `AppTab`：WinUI TabView 的应用页签，14 px 正文、等宽铺满、无溢出翻页，
+///   选中靠指示条（办公 / 浏览器多文档页签用）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TabRowVariant {
+    #[default]
+    Pivot,
+    AppTab,
+}
+
+/// 应用页签指示条位置（`Pivot` 恒为底部，不读本值）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TabIndicator {
+    #[default]
+    Bottom,
+    Top,
+    None,
+}
+
 /// 管道滑行时长（秒）。UWP TabView SelectionIndicator = 250ms。
 const PIPE_DURATION: f64 = 0.25;
 /// 溢出时左右翻页按钮边长（UWP Pivot 页签条翻页键）。
@@ -52,6 +73,10 @@ pub struct MetroTabRow {
     pub header_height: f32,
     /// `compact` 样式：标题 15px（Win10 设置二级页签观感），由调用方选择。
     pub compact: bool,
+    /// 页签条形态（Pivot / 应用页签）。
+    pub variant: TabRowVariant,
+    /// 应用页签的指示条位置；`Pivot` 忽略本值。
+    pub indicator: TabIndicator,
     /// 页签条水平滚动偏移（逻辑 px，>= 0）。溢出时由滚轮 / 拖动 / 翻页键推进。
     pub scroll: f32,
     /// 上一次选中（切换动画起点）。首次 select 前 = selected 自身（无动画）。
@@ -79,6 +104,8 @@ impl Default for MetroTabRow {
             hovered: None,
             header_height: 48.0,
             compact: false,
+            variant: TabRowVariant::Pivot,
+            indicator: TabIndicator::Bottom,
             scroll: 0.0,
             prev_selected: 0,
             select_anim: anim,
@@ -101,6 +128,18 @@ impl MetroTabRow {
     pub fn with_compact(mut self, compact: bool) -> Self {
         self.compact = compact;
         self
+    }
+
+    /// 切到应用页签形态：等宽铺满、14 px 正文、无溢出翻页。
+    pub fn with_app_tabs(mut self, indicator: TabIndicator) -> Self {
+        self.variant = TabRowVariant::AppTab;
+        self.indicator = indicator;
+        self
+    }
+
+    /// 是否应用页签形态。
+    pub fn is_app_tab(&self) -> bool {
+        self.variant == TabRowVariant::AppTab
     }
 
     /// 选中指定 tab。若与当前不同，启动管道滑行 + 文字色 crossfade。
@@ -139,7 +178,10 @@ impl MetroTabRow {
     /// 当前文字样式：`compact`（15px，Win10 设置二级页签）或展开态 24px。
     /// compact 无同字号令牌（15/20），只取正文字重（G-67），字号行高保持原位。
     pub fn style(&self) -> TextStyle {
-        if self.compact {
+        if self.is_app_tab() {
+            // WinUI TabView 页签标题：14 px 正文，单行。
+            TextStyle::new(14.0, 20.0, body_weight())
+        } else if self.compact {
             TextStyle::new(15.0, 20.0, body_weight())
         } else {
             Self::header_style()
@@ -178,7 +220,8 @@ impl MetroTabRow {
     ///
     /// 名字用 `has_*`：布尔查询的肯定式（.NET 命名规则），参 docs/DEV_GUIDE.md §八·五。
     pub fn has_overflow(&self, engine: &TextEngine, rect: Rect) -> bool {
-        self.total_width(engine) > rect.size.width + 0.5
+        // 应用页签等宽铺满，恒不溢出（再多页签也是每格变窄，不出现翻页键）。
+        !self.is_app_tab() && self.total_width(engine) > rect.size.width + 0.5
     }
 
     /// 旧名（`has_*` 约定之前）。保留一个周期供下游迁移，之后删除。
@@ -247,6 +290,12 @@ impl MetroTabRow {
         {
             return None;
         }
+        if self.is_app_tab() {
+            return self
+                .tab_rects(engine, rect)
+                .iter()
+                .position(|r| r.contains(pos));
+        }
         let strip = self.strip_rect(engine, rect);
         if !strip.contains(pos) {
             return None;
@@ -264,9 +313,23 @@ impl MetroTabRow {
         None
     }
 
-    /// 单个 tab 的（label_x, label_w），x 已计入滚动偏移（`strip` 为页签条区）。
-    fn label_geoms(&self, engine: &TextEngine, strip: Rect) -> Vec<(f32, f32)> {
+    /// 单个 tab 的（label_x, label_w）。Pivot 左对齐并计入滚动；应用页签在格内居中。
+    fn label_geoms(&self, engine: &TextEngine, rect: Rect) -> Vec<(f32, f32)> {
         let style = self.style();
+        if self.is_app_tab() {
+            return self
+                .tab_rects(engine, rect)
+                .into_iter()
+                .zip(self.tabs.iter())
+                .map(|(r, tab)| {
+                    let w = engine
+                        .measure_with_spacing(&tab.label, style.size, style.letter_spacing_em)
+                        .max(0.0);
+                    (r.origin.x + (r.size.width - w) / 2.0, w)
+                })
+                .collect();
+        }
+        let strip = self.strip_rect(engine, rect);
         let mut cursor = strip.origin.x - self.scroll;
         let mut out = Vec::with_capacity(self.tabs.len());
         for tab in &self.tabs {
@@ -280,6 +343,16 @@ impl MetroTabRow {
 
     /// 每个页签的命中矩形（含滚动偏移；宽 = 标签宽 + 左右各 12 内边距）。
     fn tab_rects(&self, engine: &TextEngine, rect: Rect) -> Vec<Rect> {
+        if self.is_app_tab() {
+            let n = self.tabs.len();
+            if n == 0 || rect.size.width <= 0.0 {
+                return Vec::new();
+            }
+            let w = rect.size.width / n as f32;
+            return (0..n)
+                .map(|i| Rect::new(rect.origin.x + i as f32 * w, rect.origin.y, w, rect.size.height))
+                .collect();
+        }
         let strip = self.strip_rect(engine, rect);
         let style = self.style();
         let mut cursor = strip.origin.x - self.scroll;
@@ -307,12 +380,23 @@ impl MetroTabRow {
         let colors = &theme.colors;
         let style = self.style();
         let strip = self.strip_rect(engine, rect);
-        let geoms = self.label_geoms(engine, strip);
+        let geoms = self.label_geoms(engine, rect);
         let progress = self.select_anim.value().clamp(0.0, 1.0) as f32;
 
         // 容器语义 = 裁到自身矩形（2026-09-22 审计 P0-2）：页签按内容定宽，总宽可超控件宽。
         // 溢出时另裁到页签条区（strip），避免页签画到左右翻页按钮下面。
         scene.push_clip(strip);
+
+        // 应用页签：悬停 / 选中给格底浅叠（WinUI TabViewItem 观感），Pivot 不加底。
+        if self.is_app_tab() {
+            let tab_rects = self.tab_rects(engine, rect);
+            if let Some(i) = self.hovered
+                && let Some(r) = tab_rects.get(i)
+                && i != self.selected
+            {
+                scene.fill_rect(theme.indication.hover_tint, *r);
+            }
+        }
 
         for (i, tab) in self.tabs.iter().enumerate() {
             let (label_x, label_w) = geoms[i];
@@ -334,10 +418,19 @@ impl MetroTabRow {
             };
 
             // 单行标签：不换行（旧实现给的是 header_height 高的框，宽度一旦不足便会折行）。
-            // 纵向位置沿用旧值（顶部对齐），只收窄语义不移动视觉。
-            let text_rect =
-                Rect::new(label_x, rect.origin.y, label_w, style.line_height);
-            scene.label(tab.label.clone(), text_rect, fg, style, TextAlign::Left);
+            // Pivot 顶部对齐（视觉沿用旧值）；应用页签在 48 高格内垂直居中、水平居中。
+            let label_y = if self.is_app_tab() {
+                rect.origin.y + (rect.size.height - style.line_height) / 2.0
+            } else {
+                rect.origin.y
+            };
+            let align = if self.is_app_tab() {
+                TextAlign::Center
+            } else {
+                TextAlign::Left
+            };
+            let text_rect = Rect::new(label_x, label_y, label_w, style.line_height);
+            scene.label(tab.label.clone(), text_rect, fg, style, align);
         }
 
         // 选中管道：SpringAnim 从 prev 到 current 插值 x / w，强调色。
@@ -346,20 +439,39 @@ impl MetroTabRow {
         let last = geoms.len() - 1;
         let selected = self.selected.min(last);
         let prev_selected = self.prev_selected.min(last);
-        let (cur_x, cur_w) = geoms[selected];
+        // 应用页签的指示条铺满整格；Pivot 铺满标签宽。
+        let cells = self.tab_rects(engine, rect);
+        let span = |i: usize| {
+            if self.is_app_tab() {
+                cells
+                    .get(i)
+                    .map(|r| (r.origin.x, r.size.width))
+                    .unwrap_or((0.0, 0.0))
+            } else {
+                geoms[i]
+            }
+        };
+        let (cur_x, cur_w) = span(selected);
         let (pipe_x, pipe_w) = if prev_selected == selected {
             (cur_x, cur_w)
         } else {
-            let (prev_x, prev_w) = geoms[prev_selected];
+            let (prev_x, prev_w) = span(prev_selected);
             (
                 prev_x + (cur_x - prev_x) * progress,
                 prev_w + (cur_w - prev_w) * progress,
             )
         };
-        scene.fill_rect(
-            colors.primary,
-            Rect::new(pipe_x, rect.origin.y + self.header_height - 4.0, pipe_w, 2.0),
-        );
+        // 应用页签：指示条可顶 / 可底 / 可无；Pivot 恒在底部。
+        // 用 rect 实际底边而不是 header_height：宿主给的高度可能小于 48（卡片槽位），
+        // 旧式 `origin + header_height - 4` 会落到 rect 外被裁剪，指示条整条消失。
+        let pipe_y = match (self.is_app_tab(), self.indicator) {
+            (true, TabIndicator::None) => None,
+            (true, TabIndicator::Top) => Some(rect.origin.y),
+            _ => Some(rect.bottom() - 4.0),
+        };
+        if let Some(y) = pipe_y {
+            scene.fill_rect(colors.primary, Rect::new(pipe_x, y, pipe_w, 2.0));
+        }
 
         scene.pop_clip();
 
@@ -407,11 +519,16 @@ impl kanesumi_element::Widget for MetroTabRow {
         ctx: &mut kanesumi_element::MeasureCtx,
         available: kanesumi_core::Size,
     ) -> kanesumi_core::Size {
-        let w = self.total_width(ctx.engine());
-        let w = if available.width.is_finite() {
-            w.min(available.width.max(0.0))
+        let w = if self.is_app_tab() && available.width.is_finite() {
+            // 应用页签铺满可用宽：固有宽就是宿主给的宽，否则布局会按文字宽收窄。
+            available.width.max(0.0)
         } else {
-            w
+            let w = self.total_width(ctx.engine());
+            if available.width.is_finite() {
+                w.min(available.width.max(0.0))
+            } else {
+                w
+            }
         };
         kanesumi_core::Size::new(w, self.header_height)
     }
@@ -895,6 +1012,7 @@ mod tests {
         for p in [
             "C:/Windows/Fonts/segoeui.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
         ] {
             if let Ok(e) = TextEngine::load(p) {
                 return Some(e);
@@ -1214,5 +1332,75 @@ mod tests {
         }
         h.assert_access_contract();
     }
+    #[test]
+    fn app_tabs_split_width_equally() {
+        let Some(engine) = find_engine() else { return };
+        let row = MetroTabRow::new(vec![
+            MetroTab::new("首页"),
+            MetroTab::new("文档"),
+            MetroTab::new("设置"),
+        ])
+        .with_app_tabs(TabIndicator::Top);
+        let rect = Rect::new(0.0, 0.0, 300.0, 48.0);
+        let cells = row.tab_rects(&engine, rect);
+        assert_eq!(cells.len(), 3);
+        for c in &cells {
+            assert!((c.size.width - 100.0).abs() < 0.01);
+            assert!((c.size.height - 48.0).abs() < 0.01);
+        }
+        assert!((cells[2].origin.x - 200.0).abs() < 0.01);
+        assert!(!row.has_overflow(&engine, rect));
+        assert!(row.overflow_buttons(&engine, rect).is_none());
+    }
+
+    #[test]
+    fn app_tabs_hit_each_cell() {
+        let Some(engine) = find_engine() else { return };
+        let row = MetroTabRow::new(vec![MetroTab::new("A"), MetroTab::new("B")])
+            .with_app_tabs(TabIndicator::Bottom);
+        let rect = Rect::new(0.0, 0.0, 200.0, 48.0);
+        assert_eq!(row.tab_at(&engine, rect, Point::new(10.0, 20.0)), Some(0));
+        assert_eq!(row.tab_at(&engine, rect, Point::new(150.0, 20.0)), Some(1));
+        assert_eq!(row.tab_at(&engine, rect, Point::new(-5.0, 20.0)), None);
+    }
+
+    #[test]
+    fn app_tabs_measure_fills_available_width() {
+        let Some(engine) = find_engine() else { return };
+        let row = MetroTabRow::new(vec![MetroTab::new("A"), MetroTab::new("B")])
+            .with_app_tabs(TabIndicator::None);
+        let cells = row.tab_rects(&engine, Rect::new(0.0, 0.0, 400.0, 48.0));
+        assert!((cells[0].size.width - 200.0).abs() < 0.01);
+    }
+
+    /// 回归：宿主给的 rect 矮于 header_height 时（卡片槽位 42 px），底部指示条
+    /// 仍须画在 rect 内 —— 旧式 `origin + header_height - 4` 会越界被整条裁掉。
+    #[test]
+    fn app_tab_indicator_stays_inside_short_rect() {
+        let Some(engine) = find_engine() else { return };
+        let row = MetroTabRow::new(vec![MetroTab::new("A"), MetroTab::new("B")])
+            .with_app_tabs(TabIndicator::Bottom);
+        let theme = MetroTheme::ether_dark();
+        let rect = Rect::new(0.0, 0.0, 200.0, 42.0);
+        let mut scene = Scene::default();
+        row.render(&theme, &engine, rect, &mut scene);
+        let pipes: Vec<Rect> = scene
+            .commands
+            .iter()
+            .filter_map(|cmd| match cmd {
+                kanesumi_canvas::SceneCommand::FillRect { rect, color, .. }
+                    if color == &theme.colors.primary =>
+                {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(pipes.len(), 1, "指示条缺失");
+        assert!(pipes[0].bottom() <= rect.bottom() + 0.01);
+        assert!(pipes[0].origin.y >= rect.origin.y);
+        assert!((pipes[0].size.width - 100.0).abs() < 0.01);
+    }
+
 }
 

@@ -820,6 +820,8 @@ pub enum SwipeItemAction {
 pub enum SwipeMode {
 pub enum SwitchShape {
 pub enum TabHover {
+pub enum TabIndicator {
+pub enum TabRowVariant {
 pub enum TabViewAction {
 pub enum TeachingTipClick {
 pub enum TeachingTipSide {
@@ -844,6 +846,7 @@ pub fn activate_at(&mut self, ctx: &mut kanesumi_element::EventCtx, path: MenuPa
 pub fn activated(mut self, on: bool) -> Self {
 pub fn activated_button(&self) -> Option<DialogButton> {
 pub fn active(&self, now_ms: u64) -> bool {
+pub fn active(label: impl Into<String>) -> Self {
 pub fn active(mut self, on: bool) -> Self {
 pub fn actual_initials(&self) -> String {
 pub fn add(&self, rows: usize) {
@@ -1114,6 +1117,7 @@ pub fn insert_str(&mut self, s: &str) -> bool {
 pub fn interaction_signature(&self) -> MenuInteractionSignature {
 pub fn invalidate_layout(&self) {
 pub fn is_animating(&self) -> bool {
+pub fn is_app_tab(&self) -> bool {
 pub fn is_disabled(&self, index: usize) -> bool {
 pub fn is_dot(&self) -> bool {
 pub fn is_empty(&self) -> bool {
@@ -1137,6 +1141,7 @@ pub fn item_at(&self, viewport: Size, offset: f32, pos: Point) -> Option<usize> 
 pub fn item_rect(&self, i: usize) -> Rect {
 pub fn item_rect(&self, index: usize, viewport: Size, offset: f32) -> Rect {
 pub fn item_rect(&self, rect: Rect, i: usize) -> Rect {
+pub fn item_rects(&self, theme: &MetroTheme, engine: &TextEngine, rect: Rect) -> Vec<Rect> {
 pub fn item_style() -> TextStyle {
 pub fn item_width(&self, i: usize) -> f32 {
 pub fn items(&self) -> &[DockItem] {
@@ -1197,6 +1202,7 @@ pub fn measure(engine: &TextEngine, kind: &OsdKind, viewport: Rect) -> Self {
 pub fn measure(engine: &TextEngine, row: &PanelRow, origin: Point, width: f32) -> Self {
 pub fn measure_window(&self, row_h: f32, viewport_h: f32) -> Option<ListWindow> {
 pub fn measures_last_frame(&self) -> usize {
+pub fn message_width(&self, theme: &MetroTheme, engine: &TextEngine, rect: Rect) -> f32 {
 pub fn meta(&self) -> &[ListRowMeta] {
 pub fn metrics(&self) -> TileWallMetrics {
 pub fn missing_brush_fallbacks() -> u64 {
@@ -1243,6 +1249,7 @@ pub fn new(label: impl Into<String>, size: TileSize, base_color: Color) -> Self 
 pub fn new(label: impl Into<String>, width: f32) -> Self {
 pub fn new(layout: ItemLayout, factory: impl ItemFactory) -> Self {
 pub fn new(max_visible: usize) -> Self {
+pub fn new(message: impl Into<String>) -> Self {
 pub fn new(name_width: f32) -> Self {
 pub fn new(orientation: SplitOrientation) -> Self {
 pub fn new(owner: WidgetId, items: Vec<MenuItem>) -> Self {
@@ -1558,6 +1565,7 @@ pub fn step_down(&mut self) -> Option<f64> {
 pub fn step_hover(&mut self, delta: isize) {
 pub fn step_up(&mut self) -> Option<f64> {
 pub fn style(&self) -> TextStyle {
+pub fn style(theme: &MetroTheme) -> TextStyle {
 pub fn submenu_hovered(&self) -> Option<usize> {
 pub fn submenu_state(&self) -> Option<&SubmenuState> {
 pub fn submenu_state(&self) -> Option<&crate::dropdown_menu::SubmenuState> {
@@ -1636,6 +1644,7 @@ pub fn window(&self, row_h: f32, viewport_h: f32) -> Option<ListWindow> {
 pub fn windows(mut self, n: u32) -> Self {
 pub fn with_action(label: impl Into<String>, action: SwipeItemAction) -> Self {
 pub fn with_align(mut self, align: TextAlign) -> Self {
+pub fn with_app_tabs(mut self, indicator: TabIndicator) -> Self {
 pub fn with_checked(mut self, checked: bool) -> Self {
 pub fn with_children(label: impl Into<String>, children: Vec<TreeViewNode>) -> Self {
 pub fn with_close(mut self, visible: bool) -> Self {
@@ -1654,6 +1663,7 @@ pub fn with_icon(mut self, icon: Icon) -> Self {
 pub fn with_icon_box(mut self, size: f32, pad_x: f32, pad_y: f32) -> Self {
 pub fn with_image_icon(label: impl Into<String>, icon: Icon) -> Self {
 pub fn with_indent(mut self, indent: u8) -> Self {
+pub fn with_items(mut self, items: Vec<StatusItem>) -> Self {
 pub fn with_label(icon: impl Into<String>, label: impl Into<String>) -> Self {
 pub fn with_label(label: impl Into<String>) -> Self {
 pub fn with_labels(mut self, labels: impl IntoIterator<Item = impl Into<String>>) -> Self {
@@ -1817,6 +1827,7 @@ pub struct MetroSlotStrip<const N: usize> {
 pub struct MetroSplitButton {
 pub struct MetroSplitView {
 pub struct MetroSsdChrome {
+pub struct MetroStatusBar {
 pub struct MetroSurface {
 pub struct MetroSwipeControl {
 pub struct MetroSwitch {
@@ -1883,6 +1894,7 @@ pub struct SsdChromeMetrics {
 pub struct SsdGeometry {
 pub struct SsdTitleRow {
 pub struct StateProperties {
+pub struct StatusItem {
 pub struct StyleBrush {
 pub struct SubmenuState {
 pub struct SuggestionChosen(pub String);

@@ -17,8 +17,8 @@ use kanesumi_controls::{
     CommandBarAction, ControlState, MenuItem, MetroAutoSuggestBox, MetroButton, MetroCheckBox,
     MetroCommandBarFlyout, MetroDialog, MetroDropdownMenu, MetroIconButton, MetroList,
     MetroNumberBox, MetroPasswordBox, MetroProgressBar, MetroProgressRing, MetroRepeater,
-    ListRowMeta, MetroScrollView, MetroSelectorFlyout, MetroSlider, MetroSplitView, MetroSwitch,
-    MetroTab, MetroTabRow,
+    ListRowMeta, MetroScrollView, MetroSelectorFlyout, MetroSlider, MetroSplitView, MetroStatusBar,
+    MetroSwitch, MetroTab, MetroTabRow, StatusItem, TabIndicator,
     MetroTextBox, MetroTile, TextInputKey, TileSize,
 };
 use kanesumi_core::{Color, MetroTheme, Point, Rect, Size, TextStyle};
@@ -242,6 +242,8 @@ pub struct GalleryApp {
     list: MetroList,
     /// Structure 页的两栏演示（可拖拽分隔条）。
     split: MetroSplitView,
+    /// Structure 页底部状态条。
+    status: MetroStatusBar,
     dropdown: MetroDropdownMenu,
     selector: MetroSelectorFlyout,
     dialog: MetroDialog,
@@ -408,10 +410,19 @@ impl GalleryApp {
             switch: MetroSwitch::with_header("飞行模式").with_state_text("开", "关"),
             bar: MetroProgressBar::indeterminate(),
             ring: MetroProgressRing::new(),
+            // 应用页签形态（等宽 + 顶部指示条）：多文档 / 设置分栏常用。
+            // 顶部 nav 仍是 Pivot，两形态同页可对照。
             tabs: MetroTabRow::new(vec![
                 MetroTab::new("邮件"),
                 MetroTab::new("日历"),
                 MetroTab::new("人脉"),
+            ])
+            .with_app_tabs(TabIndicator::Bottom),
+            // Structure 页底部状态条：办公类应用的常驻信息行。
+            status: MetroStatusBar::new("已选择 3 项 · 共 42 项").with_items(vec![
+                StatusItem::new("UTF-8"),
+                StatusItem::new("行 12, 列 4"),
+                StatusItem::active("已保存"),
             ]),
             // 两行列表：标题 + 说明（邮件 / 文件 / 联系人常用形态，对照 GTK4 邮件列表）。
             list: MetroList::with_meta(
@@ -2143,16 +2154,32 @@ impl GalleryApp {
         // 分隔条 + 外框。
         self.split.render(&self.theme, inner, scene);
         scene.stroke_rect(colors.divider, inner, 1.0);
+
+        // 底部状态条。
+        self.status
+            .render(&self.theme, _engine, self.status_rect(), scene);
     }
 
-    /// Structure 页两栏演示的几何（渲染与命中共用）。
+    /// Structure 页两栏演示的几何（渲染与命中共用）。底部让出状态条。
     fn structure_split_rect(&self) -> Rect {
         let content = self.content_rect();
+        let h = (content.size.height - 16.0 - kanesumi_controls::STATUS_BAR_HEIGHT - 8.0).max(120.0);
         Rect::new(
             content.origin.x + 8.0,
             content.origin.y + 8.0,
             (content.size.width - 16.0).max(120.0),
-            (content.size.height - 16.0).max(120.0),
+            h,
+        )
+    }
+
+    /// Structure 页状态条矩形（内容区底部）。
+    fn status_rect(&self) -> Rect {
+        let content = self.content_rect();
+        Rect::new(
+            content.origin.x,
+            content.bottom() - kanesumi_controls::STATUS_BAR_HEIGHT,
+            content.size.width,
+            kanesumi_controls::STATUS_BAR_HEIGHT,
         )
     }
 }

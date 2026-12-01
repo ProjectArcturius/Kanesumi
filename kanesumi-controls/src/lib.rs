@@ -80,6 +80,7 @@ pub(crate) fn scroll_meter_line(kind: &str, off: f32, extra: &str) {
 pub mod selector_flyout;
 pub mod slider;
 pub mod split_view;
+pub mod status_bar;
 pub mod split_button;
 pub mod ssd_chrome;
 pub mod state;
@@ -180,6 +181,7 @@ pub use scroll_view::{
 };
 pub use selector_flyout::{MetroSelectorFlyout, SelectorSelectionChanged};
 pub use split_view::{MetroSplitView, SplitOrientation, SPLIT_DIVIDER_PX};
+pub use status_bar::{MetroStatusBar, StatusItem, STATUS_BAR_HEIGHT};
 pub use slider::{MetroSlider, SliderValueChanged, SLIDER_HEADER_MARGIN, SLIDER_MIN_H, SLIDER_MIN_W, SLIDER_THUMB_H, SLIDER_THUMB_W, SLIDER_TRACK_ALPHA, SLIDER_TRACK_H, SLIDER_TRACK_HOVER_ALPHA};
 pub use split_button::{MetroSplitButton, SplitButtonInvoked, SplitButtonClick, SplitButtonPart};
 pub use ssd_chrome::{MetroSsdChrome, SsdChromeMetrics, SsdGeometry, SsdTitleRow};
@@ -192,7 +194,9 @@ pub use style::{
 pub use surface::MetroSurface;
 pub use swipe_control::{MetroSwipeControl, SwipeAction, SwipeInvoked, SwipeItem, SwipeItemAction, SwipeMode};
 pub use switch::{MetroSwitch, SwitchToggled};
-pub use tab_row::{MetroTab, MetroTabRow, TabSelectionChanged};
+pub use tab_row::{
+    MetroTab, MetroTabRow, TabIndicator, TabRowVariant, TabSelectionChanged,
+};
 pub use tab_view::{
     MetroTabView, TabAddRequested, TabCloseRequested, TabHover, TabSelected, TabViewAction,
 };
