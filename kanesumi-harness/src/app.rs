@@ -1,6 +1,6 @@
 use kanesumi_canvas::Scene;
 use kanesumi_canvas::text::TextEngine;
-use kanesumi_core::{MetroTheme, Rect, Size};
+use kanesumi_core::{MetroTheme, Point, Rect, Size};
 
 use crate::appmenu::{AppMenuHandle, MenuTree};
 use crate::role::EtherRole;
@@ -257,6 +257,29 @@ pub enum LockEvent {
     },
 }
 
+/// 指针形状（平台无关）。`Kanesumi` 应用只声明语义，外壳负责落到
+/// `wp-cursor-shape-v1`，协议缺失时回退系统光标主题。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum CursorKind {
+    #[default]
+    Default,
+    /// 文本输入（I 形光标）。
+    Text,
+    /// 可点击（手形）。
+    Hand,
+    /// 垂直缩放（上下边）。
+    ResizeVertical,
+    /// 水平缩放（左右边）。
+    ResizeHorizontal,
+    /// 左上 / 右下斜向缩放。
+    ResizeNwSe,
+    /// 右上 / 左下斜向缩放。
+    ResizeNeSw,
+    Wait,
+    Help,
+}
+
 /// 应用请求的窗口状态（xdg-toplevel 语义）。`Normal` 显式请求还原；
 /// `None`（不返回本枚举）= 不请求、保持现状。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -354,6 +377,11 @@ pub trait App {
     /// 默认 `None` → 外壳按 KANESUMI_TEST_FONT → 系统字体顺序查找。
     fn font_path(&self) -> Option<std::path::PathBuf> {
         None
+    }
+
+    /// 指针在内容区的语义形状（默认箭头）。外壳只在变化时下发。
+    fn cursor_kind(&self, _pos: Point) -> CursorKind {
+        CursorKind::Default
     }
 
     /// 运行时窗口标题。`None` = 沿用 [`AppConfig::title`]。

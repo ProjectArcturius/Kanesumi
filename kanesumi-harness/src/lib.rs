@@ -82,7 +82,8 @@ pub use cpu_raster::CpuRenderer;
 // 旧 `App` 的再导出保留（外壳与测试宿主需要它在本作用域内），弃用标注随定义生效。
 #[allow(deprecated)]
 pub use app::{
-    AnchorKind, App, AppConfig, FloatingLayer, ImeAction, ImeContentHint, ImeContext, InputEvent,
+    AnchorKind, App, AppConfig, CursorKind, FloatingLayer, ImeAction, ImeContentHint, ImeContext,
+    InputEvent,
     Key, LayerKind, LockEvent, Modifiers, PendingImeBatch, PointerButton, PopupRequest,
     ScrollInput, ScrollPhase, ScrollSource, WindowSizeLimits, WindowState, WindowStateRequest,
     compute_ime_action,

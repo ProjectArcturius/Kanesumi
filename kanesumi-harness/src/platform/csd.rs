@@ -23,7 +23,8 @@ use smithay_client_toolkit::seat::pointer::PointerEventKind;
 use smithay_client_toolkit::shell::xdg::XdgSurface as _;
 
 use super::{Shell, ShmBuffers, commit_shm_buffers};
-use crate::client_chrome::{ChromePointer, ChromeRequest, ClientChrome};
+use crate::app::CursorKind;
+use crate::client_chrome::{ChromeHit, ChromePointer, ChromeRequest, ClientChrome, ResizeEdge};
 use crate::cpu_raster::CpuRenderer;
 
 pub(super) struct ChromeStrip {
@@ -64,6 +65,27 @@ impl ChromeState {
     /// 主题 / 标题 / 系统状态变化后请求重画。
     pub(super) fn mark_dirty(&mut self) {
         self.dirty = true;
+    }
+
+    /// 外框子表面索引 + 框架空间位置 → 语义光标。
+    pub(super) fn cursor_at(&self, idx: usize, p: kanesumi_core::Point) -> CursorKind {
+        if idx >= self.strips.len() {
+            return CursorKind::Default;
+        }
+        self.cursor_kind(p)
+    }
+
+    /// 框架空间的指针位置 → 语义光标（边线缩放 / 其余默认）。
+    pub(super) fn cursor_kind(&self, p: kanesumi_core::Point) -> CursorKind {
+        match self.chrome.hit(p) {
+            Some(ChromeHit::Edge(edge)) => match edge {
+                ResizeEdge::Top | ResizeEdge::Bottom => CursorKind::ResizeVertical,
+                ResizeEdge::Left | ResizeEdge::Right => CursorKind::ResizeHorizontal,
+                ResizeEdge::TopLeft | ResizeEdge::BottomRight => CursorKind::ResizeNwSe,
+                ResizeEdge::TopRight | ResizeEdge::BottomLeft => CursorKind::ResizeNeSw,
+            },
+            _ => CursorKind::Default,
+        }
     }
 }
 

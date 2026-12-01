@@ -46,6 +46,10 @@ use wayland_client::{
     protocol::{wl_buffer, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_shm_pool, wl_surface},
 };
 use wayland_protocols::xdg::shell::client::xdg_toplevel;
+use wayland_protocols::wp::cursor_shape::v1::client::{
+    wp_cursor_shape_device_v1::{Shape as CursorShape, WpCursorShapeDeviceV1},
+    wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+};
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
     wp_fractional_scale_v1::{Event as FractionalScaleEvent, WpFractionalScaleV1},
@@ -78,8 +82,8 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
 
 use crate::app::{
     AnchorKind, App, FloatingLayer, ImeAction, ImeContentHint, ImeContext, ImeReconcileGate, InputEvent, Key,
-    LayerKind, Modifiers, PendingImeBatch, PointerButton, ScrollInput, ScrollPhase, ScrollSource,
-    WindowSizeLimits, WindowState, WindowStateRequest, compute_ime_action,
+    CursorKind, LayerKind, Modifiers, PendingImeBatch, PointerButton, ScrollInput, ScrollPhase,
+    ScrollSource, WindowState, WindowStateRequest, compute_ime_action,
 };
 use crate::appmenu::AppMenuHandle;
 use crate::context_menu::ContextMenuAction;
@@ -880,6 +884,8 @@ pub fn find_font() -> Option<std::path::PathBuf> {
 #[allow(dead_code)]
 /// 单个 layer-shell 表面的共享状态：App、引擎、表面、输入、IME、SHM/dmabuf 输出。
 /// 由 platform::run 创建；`Shell` 对 dmabuf 子模块（QueueHandle 类型）可见。
+use smithay_client_toolkit::globals::GlobalData;
+
 pub(crate) struct Shell {
     app: &'static mut dyn App,
     engine: TextEngine,
@@ -1039,6 +1045,13 @@ pub(crate) struct Shell {
     chrome: Option<csd::ChromeState>,
     /// 窗口属性 / 状态事件的去重快照（M2）。
     window_sync: crate::window_state::WindowSync,
+    /// 最近一次下发的指针形状（只在变化时调 set_shape）。
+    last_cursor: CursorKind,
+    /// wp-cursor-shape 管理器和 per-pointer 设备（协议缺失 → None，光标保持默认）。
+    cursor_shape_manager: Option<WpCursorShapeManagerV1>,
+    cursor_shape_device: Option<WpCursorShapeDeviceV1>,
+    /// 最近一次 pointer enter 的 serial（set_shape 必须带它）。
+    last_enter_serial: Option<u32>,
 
     // ── 帧耗时自记录（默认开启；每 10s 追加一行持久日志）参 crate::perf ─────
     /// 主表面三段耗时（render_into / raster / commit）环形样本。
@@ -1448,6 +1461,9 @@ impl Shell {
         let presentation = globals
             .bind::<wp_presentation::WpPresentation, Self, ()>(qh, 1..=1, ())
             .ok();
+        let cursor_shape_manager = globals
+            .bind::<WpCursorShapeManagerV1, Self, ()>(qh, 1..=2, ())
+            .ok();
         if presentation.is_some() {
             log::info!("wp_presentation 协议已绑定");
         }
@@ -1831,6 +1847,10 @@ impl Shell {
             decoration_mode: None,
             chrome: None,
             window_sync: crate::window_state::WindowSync::default(),
+            last_cursor: CursorKind::Default,
+            cursor_shape_manager,
+            cursor_shape_device: None,
+            last_enter_serial: None,
             perf_main: crate::perf::SurfacePerf::new(),
             perf_floating: vec![crate::perf::SurfacePerf::new(); floating_len],
             perf_im_popup: crate::perf::SurfacePerf::new(),
@@ -2527,6 +2547,18 @@ impl Shell {
     /// 推进步（每循环迭代；与渲染解耦，TOPBAR_RENDER_REFACTOR I-4）：
     /// update / 定时器 / 菜单命令 / IME / 尺寸同步。渲染完全由 `dirty` 驱动，
     /// 本步只推进状态并显式置位脏标记（I-3）。
+    /// 语义光标：只在变化时下发（wp-cursor-shape，缺失时 SCTK 回退主题）。
+    fn apply_cursor(&mut self, conn: &Connection, kind: CursorKind) {
+        if self.last_cursor == kind {
+            return;
+        }
+        self.last_cursor = kind;
+        let _ = conn;
+        if let (Some(device), Some(serial)) = (self.cursor_shape_device.as_ref(), self.last_enter_serial) {
+            device.set_shape(serial, cursor_shape(kind));
+        }
+    }
+
     /// 窗口属性下发（M2）：标题 / 尺寸约束 / 状态请求 / 最小化。
     /// 只在变化时调用 xdg 请求；位置与 CSS 无关，重复调用安全。
     fn sync_window_props(&mut self) {
@@ -4038,6 +4070,9 @@ impl SeatHandler for Shell {
                 .seat_state
                 .get_pointer(qh, &seat)
                 .expect("指针设备获取失败");
+            if let Some(manager) = self.cursor_shape_manager.as_ref() {
+                self.cursor_shape_device = Some(manager.get_pointer(&pointer, qh, GlobalData));
+            }
             self.pointer = Some(pointer);
         }
         if capability == Capability::Keyboard && self.keyboard.is_none() {
@@ -4167,6 +4202,21 @@ fn axis_to_input(
     }
 }
 
+/// 语义光标 → wp-cursor-shape 形状。
+fn cursor_shape(kind: CursorKind) -> CursorShape {
+    match kind {
+        CursorKind::Default => CursorShape::Default,
+        CursorKind::Text => CursorShape::Text,
+        CursorKind::Hand => CursorShape::Pointer,
+        CursorKind::ResizeVertical => CursorShape::NsResize,
+        CursorKind::ResizeHorizontal => CursorShape::EwResize,
+        CursorKind::ResizeNwSe => CursorShape::NwseResize,
+        CursorKind::ResizeNeSw => CursorShape::NeswResize,
+        CursorKind::Wait => CursorShape::Wait,
+        CursorKind::Help => CursorShape::Help,
+    }
+}
+
 /// 外框缩放方向 → xdg_toplevel 的 resize edge。
 pub(super) fn map_resize_edge(edge: crate::client_chrome::ResizeEdge) -> xdg_toplevel::ResizeEdge {
     use crate::client_chrome::ResizeEdge as E;
@@ -4185,13 +4235,16 @@ pub(super) fn map_resize_edge(edge: crate::client_chrome::ResizeEdge) -> xdg_top
 impl PointerHandler for Shell {
     fn pointer_frame(
         &mut self,
-        _conn: &Connection,
+        conn: &Connection,
         qh: &QueueHandle<Self>,
         _pointer: &wl_pointer::WlPointer,
         events: &[PointerEvent],
     ) {
         for event in events {
             let pos = (event.position.0 as f32, event.position.1 as f32);
+            if let PointerEventKind::Enter { serial } = &event.kind {
+                self.last_enter_serial = Some(*serial);
+            }
             if let PointerEventKind::Press { serial, .. } = &event.kind {
                 self.last_input_serial = Some(*serial);
             }
@@ -4213,6 +4266,12 @@ impl PointerHandler for Shell {
                     window.as_ref(),
                     seat.as_ref(),
                 );
+                let kind = self
+                    .chrome
+                    .as_ref()
+                    .map(|c| c.cursor_at(idx, frame))
+                    .unwrap_or(CursorKind::Default);
+                self.apply_cursor(conn, kind);
                 continue;
             }
             // 子弹层表面：事件原样（弹层局部坐标）交给 App，App 平移回树坐标。
@@ -4270,10 +4329,17 @@ impl PointerHandler for Shell {
             match &event.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     self.pointer_pos = pos;
+                    let kind = if event.surface == self.surface {
+                        self.app.cursor_kind(kanesumi_core::Point::new(pos.0, pos.1))
+                    } else {
+                        CursorKind::Default
+                    };
+                    self.apply_cursor(conn, kind);
                     self.route_input(target, InputEvent::PointerMoved { x: pos.0, y: pos.1 });
                 }
                 PointerEventKind::Leave { .. } => {
                     self.pointer_pos = (-1.0, -1.0);
+                    self.apply_cursor(conn, CursorKind::Default);
                     // 离开表面复位双击跟踪（跨表面快速点击不算双击）。
                     self.click_tracker.reset();
                     self.route_input(target, InputEvent::PointerLeft);
@@ -6288,5 +6354,17 @@ mod tests {
             if let Some(v) = saved.2 { std::env::set_var("KANESUMI_TEST_FONT", v); }
         }
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
+
+impl Dispatch<WpCursorShapeManagerV1, ()> for Shell {
+    fn event(
+        _state: &mut Self,
+        _proxy: &WpCursorShapeManagerV1,
+        _event: <WpCursorShapeManagerV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
     }
 }
