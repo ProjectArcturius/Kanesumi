@@ -72,6 +72,15 @@ impl MetroTheme {
         }
     }
 
+    /// 开启全局圆角：`radius_px` 为逻辑像素半径，`0` = 直角（默认）。
+    ///
+    /// 只改 `tokens.corner_radius`，所有读该令牌的控件（按钮 / 输入框 / 对话框 /
+    /// 菜单 / 卡片 / 磁贴等）同步生效；结构性胶囊（Switch、进度条）不受影响。
+    pub fn with_corner_radius(mut self, radius_px: u16) -> Self {
+        self.tokens = self.tokens.with_corner_radius(radius_px);
+        self
+    }
+
     /// 兼容别名：旧调用点（`MetroTheme::ether_dark()`）= 暗色 + 默认 accent。
     pub fn ether_dark() -> Self {
         Self::dark(Accent::default())
@@ -115,6 +124,19 @@ mod tests {
             assert_eq!(t.colors.focus_stroke, t.indication.focus_stroke);
             assert_eq!(t.indication.focus_stroke, accent.focus_for(scheme));
         }
+    }
+
+    /// 圆角默认关闭，显式开启后只改 tokens（不留第二处半径真源）。
+    #[test]
+    fn corner_radius_is_opt_in() {
+        let base = MetroTheme::ether_dark();
+        assert_eq!(base.tokens.corner_radius, crate::CornerRadius::Square);
+        let round = base.with_corner_radius(8);
+        assert_eq!(round.tokens.corner_radius, crate::CornerRadius::Rounded(8));
+        assert_eq!(
+            base.with_corner_radius(0).tokens.corner_radius,
+            crate::CornerRadius::Square
+        );
     }
 
     /// 深浅两态都可构造且前景方向相反 —— 这是「深浅兼容」的最小验收。

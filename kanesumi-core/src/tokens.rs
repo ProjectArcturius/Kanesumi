@@ -49,6 +49,13 @@ impl Tokens {
             font_family: "Source Han Sans SC",
         }
     }
+
+    /// 开启全局圆角：`radius_px` 为逻辑像素半径，`0` = 直角（默认）。
+    /// 应用一般经 [`MetroTheme::with_corner_radius`](crate::MetroTheme::with_corner_radius) 调用。
+    pub const fn with_corner_radius(mut self, radius_px: u16) -> Self {
+        self.corner_radius = CornerRadius::from_radius_px(radius_px);
+        self
+    }
 }
 
 impl Default for Tokens {
@@ -60,6 +67,19 @@ impl Default for Tokens {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn corner_radius_defaults_square_and_opt_in() {
+        assert_eq!(Tokens::ether().corner_radius, CornerRadius::Square);
+        assert_eq!(
+            Tokens::ether().with_corner_radius(0).corner_radius,
+            CornerRadius::Square
+        );
+        assert_eq!(
+            Tokens::ether().with_corner_radius(6).corner_radius,
+            CornerRadius::Rounded(6)
+        );
+    }
 
     #[test]
     fn spacing_is_4px_grid() {

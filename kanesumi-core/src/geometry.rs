@@ -46,22 +46,27 @@ fn normalize_extent(value: f32) -> f32 {
 
 /// 圆角规格 —— 直角几何铁律（参 PLAN.md §4-5）。
 ///
-/// 类型级不变量：只允许三种合法值，**禁止 Fluent 式大圆角（4px/8px）混入**。
-/// `Capsule` 仅限全圆角形态（Switch 轨道/Knob、ProgressBar 指示条）——它们是
-/// CONTROL_SPEC §3/§4 里「胶囊」形状的一部分，不是通用圆角。
+/// 默认**不启用圆角**：`Square` = 0 px。圆角是开发者的显式选择，用
+/// [`Tokens::corner_radius`](crate::Tokens::corner_radius) 或
+/// [`MetroTheme::with_corner_radius`](crate::MetroTheme::with_corner_radius) 统一开启，
+/// 不要在各控件里散写半径（`Slight` 仅作历史个案；`Capsule` 只用于结构性胶囊）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CornerRadius {
     /// 直角（0px）—— **默认**。4× MSAA 保证直角边缘无锯齿（参 harness render.rs）。
     #[default]
     Square,
-    /// 极轻微圆角（2px）—— 个案 opt-in，非默认（曾为"防锯齿"默认，被直角取代）。
+    /// 极轻微圆角（2px）—— 历史个案 opt-in，非默认。
     Slight,
     /// 全胶囊：短边一半（仅全圆角形态，如 Switch 轨道 40×20 → 10）。
     Capsule,
+    /// 开发者指定的圆角半径（逻辑 px，整数）。`0` 等价于 [`Self::Square`]；
+    /// 调用方一般写 `theme.with_corner_radius(6)`，不直接构造本变体。
+    Rounded(u16),
 }
 
 impl CornerRadius {
-    /// 解析为实际像素值。`Capsule` 以矩形短边一半计算。
+    /// 解析为实际像素值。`Capsule` 以矩形短边一半计算；`Rounded` 夹到短边一半，
+    /// 避免半径大于半高时几何自交。
     pub const fn px(self, size: Size) -> f32 {
         match self {
             CornerRadius::Square => 0.0,
@@ -73,6 +78,24 @@ impl CornerRadius {
                     size.height / 2.0
                 }
             }
+            CornerRadius::Rounded(r) => {
+                let half = if size.width < size.height {
+                    size.width / 2.0
+                } else {
+                    size.height / 2.0
+                };
+                let r = r as f32;
+                if half > 0.0 && r > half { half } else { r }
+            }
+        }
+    }
+
+    /// 从逻辑像素半径构造：`0` → [`Self::Square`]，否则 [`Self::Rounded`]。
+    pub const fn from_radius_px(radius: u16) -> Self {
+        if radius == 0 {
+            Self::Square
+        } else {
+            Self::Rounded(radius)
         }
     }
 }
@@ -206,4 +229,15 @@ mod tests {
             Rect::new(30.0, 28.0, 0.0, 24.0)
         );
     }
+    #[test]
+    fn rounded_corner_is_px_and_clamped_to_half_short_side() {
+        let size = Size::new(100.0, 32.0);
+        assert_eq!(CornerRadius::from_radius_px(0), CornerRadius::Square);
+        assert_eq!(CornerRadius::from_radius_px(6), CornerRadius::Rounded(6));
+        assert_eq!(CornerRadius::Rounded(6).px(size), 6.0);
+        // 半径大于半高时夹到半高，避免自交。
+        assert_eq!(CornerRadius::Rounded(40).px(size), 16.0);
+        assert_eq!(CornerRadius::Rounded(0).px(size), 0.0);
+    }
+
 }

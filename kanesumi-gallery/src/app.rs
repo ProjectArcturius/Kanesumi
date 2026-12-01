@@ -345,11 +345,22 @@ impl GalleryApp {
     /// 离屏快照按主题批量出图用；构造后直属覆盖主题，不再碰设置存档。
     pub fn with_theme(engine: TextEngine, theme: &str) -> Self {
         let mut app = Self::with_engine(engine);
-        app.theme = match theme {
+        app.theme = Self::resolve_theme(theme);
+        app
+    }
+
+    /// 主题名（`light` / 其它=暗色）→ 具体主题，并应用 `KANESUMI_GALLERY_RADIUS`
+    /// （逻辑 px，缺省 0 = 直角）。圆角是显式 opt-in，这里只是给实拍 / 快照一个开关。
+    fn resolve_theme(theme: &str) -> MetroTheme {
+        let radius = std::env::var("KANESUMI_GALLERY_RADIUS")
+            .ok()
+            .and_then(|s| s.trim().parse::<u16>().ok())
+            .unwrap_or(0);
+        let base = match theme {
             "light" => MetroTheme::ether_light(),
             _ => MetroTheme::ether_dark(),
         };
-        app
+        base.with_corner_radius(radius)
     }
 
     /// 切到指定页（同步顶部导航选中态）。宿主 / 离屏快照用。
@@ -380,10 +391,7 @@ impl GalleryApp {
                 .map(|s| s.get_string("appearance.theme", "dark"))
                 .unwrap_or_default()
         });
-        let theme = match theme_name.as_str() {
-            "light" => MetroTheme::ether_light(),
-            _ => MetroTheme::ether_dark(),
-        };
+        let theme = Self::resolve_theme(&theme_name);
         // 首启页 = Controls（含所有控件示范）。`KANESUMI_GALLERY_PAGE` 可指定其他页，
         // 供无头 / 实拍验收逐页截图（免得为看一页改代码重编）。
         let initial_page = match std::env::var("KANESUMI_GALLERY_PAGE")

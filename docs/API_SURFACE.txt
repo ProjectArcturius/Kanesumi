@@ -10,6 +10,7 @@ pub const fn body_weight() -> FontWeight {
 pub const fn ether() -> Self {
 pub const fn focus_for(self, scheme: ColorScheme) -> Color {
 pub const fn from_hex(hex: u32) -> Self {
+pub const fn from_radius_px(radius: u16) -> Self {
 pub const fn from_rgba(hex: u32) -> Self {
 pub const fn heading_weight() -> FontWeight {
 pub const fn hover_for(self, scheme: ColorScheme) -> Color {
@@ -25,6 +26,7 @@ pub const fn primary_for(self, scheme: ColorScheme) -> Color {
 pub const fn px(self, size: Size) -> f32 {
 pub const fn rgb(r: f32, g: f32, b: f32) -> Self {
 pub const fn with_alpha(mut self, a: f32) -> Self {
+pub const fn with_corner_radius(mut self, radius_px: u16) -> Self {
 pub const fn with_letter_spacing_em(mut self, em: f32) -> Self {
 pub const fn with_v_align(mut self, a: TextVAlign) -> Self {
 pub enum Brush {
@@ -90,6 +92,7 @@ pub fn set_position(&mut self, _t: f64, x: f64, y: f64) {
 pub fn settle(&mut self, t: f64) {
 pub fn take_events(&mut self) -> Vec<SnapEvent> {
 pub fn wheel_step_px(&self) -> f32 {
+pub fn with_corner_radius(mut self, radius_px: u16) -> Self {
 pub struct Accent {
 pub struct Color {
 pub struct InteractionSettings {
