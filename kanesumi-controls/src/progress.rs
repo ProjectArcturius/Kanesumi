@@ -234,6 +234,14 @@ impl MetroProgressRing {
         Self::default()
     }
 
+    /// 不确定态环形进度（持续旋转 + 呼吸，需宿主逐帧推进）。
+    pub fn indeterminate() -> Self {
+        Self {
+            indeterminate: true,
+            ..Self::default()
+        }
+    }
+
     pub fn set_value(&mut self, value: f32) {
         self.value = value.clamp(0.0, 1.0);
     }
@@ -243,6 +251,11 @@ impl MetroProgressRing {
         if self.indeterminate {
             self.phase = (self.phase + dt) % DURATION_INDETERMINATE;
         }
+    }
+
+    /// 是否仍在动画：不确定态（且可见）恒动；确定态是稳态。
+    pub fn is_animating(&self) -> bool {
+        self.active && self.indeterminate
     }
 
     /// 渲染到 `rect` 中心（使用控件自身 `state`）。
@@ -775,4 +788,10 @@ mod tests {
         ring.render(&theme, Rect::new(0.0, 0.0, 32.0, 32.0), &mut scene);
         assert!(scene.is_empty());
     }
+    #[test]
+    fn ring_indeterminate_reports_animating() {
+        assert!(MetroProgressRing::indeterminate().is_animating());
+        assert!(!MetroProgressRing::new().is_animating());
+    }
+
 }

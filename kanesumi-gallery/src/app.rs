@@ -341,6 +341,13 @@ impl GalleryApp {
     }
 
     /// 直接注入 TextEngine（外壳已加载同源字体）。
+    /// 切到指定页（同步顶部导航选中态）。宿主 / 离屏快照用。
+    pub fn set_page(&mut self, page: GalleryPage) {
+        self.page = page;
+        self.nav.select(page_index(page));
+        self.dirty = true;
+    }
+
     pub fn with_engine(engine: TextEngine) -> Self {
         // tp-b8 演示：记住窗口宽高与主题选择。打开失败 → 不持久化（降级不致命）。
         let settings = match kanesumi_platform::settings_store::SettingsStore::open("org.ether.gallery") {
@@ -409,7 +416,7 @@ impl GalleryApp {
             // A1 重做：Switch 用 header + state text（Lumia 布局），不再是左 label
             switch: MetroSwitch::with_header("飞行模式").with_state_text("开", "关"),
             bar: MetroProgressBar::indeterminate(),
-            ring: MetroProgressRing::new(),
+            ring: MetroProgressRing::indeterminate(),
             // 应用页签形态（等宽 + 顶部指示条）：多文档 / 设置分栏常用。
             // 顶部 nav 仍是 Pivot，两形态同页可对照。
             tabs: MetroTabRow::new(vec![
@@ -1571,13 +1578,13 @@ impl GalleryApp {
         // （否则 Tiles 页永远切不出去，参 press 同款修复）。
         if self.pressed == Some(Target::Nav) {
             self.pressed = None;
-            if self.nav_rect().contains(p) {
-                if let Some(i) = self.nav.tab_at(&self.engine, self.nav_rect(), p) {
-                    self.nav.select(i);
-                    self.page = page_from_index(i);
-                    self.dropdown.close();
-                    self.selector.close();
-                }
+            if self.nav_rect().contains(p)
+                && let Some(i) = self.nav.tab_at(&self.engine, self.nav_rect(), p)
+            {
+                self.nav.select(i);
+                self.page = page_from_index(i);
+                self.dropdown.close();
+                self.selector.close();
             }
             return;
         }
@@ -2231,6 +2238,10 @@ impl App for GalleryApp {
                 .map(|t| std::time::Instant::now() < t)
                 .unwrap_or(false)
             || self.any_popup_open()
+            // 动画页的不确定进度条 / 环是持续动画：只有它们可见时才要求逐帧重绘，
+            // 其它页面保持「静止零提交」的按需渲染（旧实现漏了这条 → 进度环只动第一帧）。
+            || (self.page == GalleryPage::Animation
+                && (self.bar.is_animating() || self.ring.is_animating()))
     }
 
     fn ime_focus(&self) -> Option<kanesumi_harness::ImeContext> {
@@ -2696,20 +2707,28 @@ mod tests {
         assert!(!g.switch.checked);
     }
 
+    /// 回归：动画页的不确定进度条 / 环必须持续要求重绘，否则只动第一帧就冻住。
+    #[test]
+    fn animation_page_keeps_requesting_frames() {
+        let mut g = app();
+        g.set_page(GalleryPage::Animation);
+        g.dirty = false;
+        assert!(g.needs_redraw(), "动画页应逐帧重绘");
+        g.set_page(GalleryPage::Controls);
+        g.dirty = false;
+        assert!(!g.needs_redraw(), "静止的控件页不应空转重绘");
+    }
+
     #[test]
     fn tabs_select_on_click() {
         let mut g = app();
         assert_eq!(g.tabs.selected, 0);
-        // 第二个 tab 中心：需按 header 宽度计算
-        let (tabs_origin, w0, w1) = {
-            let g = &g;
-            (
-                g.tabs_rect().origin,
-                g.tabs.header_width(&g.engine, 0),
-                g.tabs.header_width(&g.engine, 1),
-            )
-        };
-        let p = Point::new(tabs_origin.x + w0 + w1 / 2.0, tabs_origin.y + 20.0);
+        // Demo 页签是应用形态：等宽三等分，第二格中心 = 1/2 宽处。
+        let rect = g.tabs_rect();
+        let p = Point::new(
+            rect.origin.x + rect.size.width / 3.0 * 1.5,
+            rect.origin.y + 20.0,
+        );
         g.handle_input(InputEvent::PointerPressed {
             x: p.x,
             y: p.y,
