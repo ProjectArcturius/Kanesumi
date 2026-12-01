@@ -54,8 +54,8 @@ Ncrust
    `Themes/Generated/` / `Motion/Generated/` 全是生成物或同步副本，**不得手改**。
 3. **指针先资产后宿主。** 升级顺序：推 `Kanesumi-assets/main` → 各宿主子模块 `checkout <新提交>` →
    宿主 `git add <子模块路径>`。所有宿主钉**同一**资产提交。
-4. **分支从 origin/main 拉。** 任何功能分支先 `git fetch origin`，从 `origin/main` 拉出；合入前
-   rebase；**禁 force-push**；工人不直接推 `main`，由调度者审阅后合入。
+4. **分支从各仓规范分支拉。** 主仓从 `origin/main`；sec-a / sec-w 从 `origin/master`。先
+   `git fetch origin`，合入前 rebase；**禁 force-push**；工人不直接推规范分支，由调度者审阅后合入。
 5. **Ether 指针不随手改。** `Ether/shared/kanesumi` 只在 Kanesumi 改动合入 `main` 后由调度者 bump。
    工人在 Ether 里不提交 `shared/kanesumi` 的指针变化。
 6. **Ncrust 的 `spec/design/tokens.json` 是遗留快照**，不是真源；新值进 `Kanesumi-assets`。该文件
@@ -101,7 +101,8 @@ python tools/check_tokens.py
 - **Ether**：`shared/kanesumi` 仍钉旧提交，按 §Ⅲ-5 等主仓合入后再由调度者 bump；本地工作树可能
   领先于 Ether 的 gitlink，`git submodule update` 会让它回落，这是预期行为，不是代码丢失。
 - **待办**：sec-a 的时长对齐与 Material 替换需实机；Ncrust 的 `tokens.json` 文件退役需先改其 net9 测试。
-- 旧分支 `oc/asset-unify` 基于旧 `main`，已被 `oc/asset-pointer` 取代；不要从它继续。
+- 主仓旧分支 `oc/asset-unify`（基于旧 `main`）已被 `oc/asset-pointer` 取代，不要从它继续；
+  sec-a 自己的 `oc/asset-unify` 是另一仓分支，仍然有效。
 
 ## §Ⅶ 相关文档
 
