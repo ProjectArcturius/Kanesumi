@@ -326,6 +326,19 @@ pub use crate::tokens::Spacing;
 /// `Capsule`（仅结构性胶囊）。真源即 [`crate::geometry::CornerRadius`]。
 pub use crate::geometry::CornerRadius;
 
+// ── 应用外壳组合件（status bar / split view）─────────────────────────────────
+
+/// 应用底部状态条高 32。来源：`docs/third_party/reports/tp-e1.md`（2026-12-01 状态栏规格）。
+pub const STATUS_BAR_HEIGHT: f32 = 32.0;
+/// 状态条左右内边距 12。来源同上。
+pub const STATUS_BAR_PAD_X: f32 = 12.0;
+/// 状态条右侧状态项间距 16。来源同上。
+pub const STATUS_BAR_ITEM_GAP: f32 = 16.0;
+
+/// 可拖拽分隔条命中宽 6（可见线 1 px，其余为容错热区）。
+/// 来源：`kanesumi-controls/src/split_view.rs`（2026-11-30 首版现值）。
+pub const SPLIT_DIVIDER_PX: f32 = 6.0;
+
 #[cfg(test)]
 mod tests {
     use super::*;

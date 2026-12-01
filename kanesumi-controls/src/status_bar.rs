@@ -9,12 +9,12 @@ use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_core::{MetroTheme, Rect, Size, TextStyle};
 
-/// 状态条固定高（逻辑 px）。
-pub const STATUS_BAR_HEIGHT: f32 = 32.0;
-/// 左右内边距。
-pub const STATUS_BAR_PAD_X: f32 = 12.0;
-/// 右侧状态项之间的间隔。
-pub const STATUS_BAR_ITEM_GAP: f32 = 16.0;
+/// 状态条固定高（逻辑 px）。尺寸值在 `kanesumi_core::sizes`。
+pub const STATUS_BAR_HEIGHT: f32 = kanesumi_core::sizes::STATUS_BAR_HEIGHT;
+/// 左右内边距。尺寸值在 `kanesumi_core::sizes`。
+pub const STATUS_BAR_PAD_X: f32 = kanesumi_core::sizes::STATUS_BAR_PAD_X;
+/// 右侧状态项之间的间隔。尺寸值在 `kanesumi_core::sizes`。
+pub const STATUS_BAR_ITEM_GAP: f32 = kanesumi_core::sizes::STATUS_BAR_ITEM_GAP;
 
 /// 右侧状态项。`active` 为 true 时用正文色，否则用次级色（如「已保存 / 未保存」）。
 #[derive(Debug, Clone, PartialEq)]

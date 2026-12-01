@@ -20,7 +20,7 @@ pub enum SplitOrientation {
 }
 
 /// 分隔条默认厚度（逻辑像素，命中区；可见线 1 px 居中）。
-pub const SPLIT_DIVIDER_PX: f32 = 6.0;
+pub const SPLIT_DIVIDER_PX: f32 = kanesumi_core::sizes::SPLIT_DIVIDER_PX;
 
 /// 两 pane + 可拖拽分隔条。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -212,84 +212,6 @@ impl MetroSplitView {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rect() -> Rect {
-        Rect::new(0.0, 0.0, 500.0, 300.0)
-    }
-
-    #[test]
-    fn panes_respect_divider_and_ratio() {
-        let s = MetroSplitView::new(SplitOrientation::Horizontal).with_ratio(0.4);
-        let (a, b) = s.panes(rect());
-        assert_eq!(a.size.width + s.divider + b.size.width, 500.0);
-        let track = 500.0 - s.divider;
-        assert!((a.size.width - track * 0.4).abs() < 0.01);
-        assert_eq!(a.origin.x, 0.0);
-        assert_eq!(b.origin.x, a.size.width + s.divider);
-    }
-
-    #[test]
-    fn minimum_sizes_win_over_ratio() {
-        let s = MetroSplitView::new(SplitOrientation::Horizontal)
-            .with_ratio(0.05)
-            .with_min_sizes(150.0, 200.0);
-        let (a, _) = s.panes(rect());
-        assert!(a.size.width >= 150.0 - 0.01, "first={}", a.size.width);
-    }
-
-    #[test]
-    fn drag_moves_ratio_and_clamps() {
-        let mut s = MetroSplitView::new(SplitOrientation::Horizontal).with_ratio(0.5);
-        assert!(s.drag_to(rect(), Point::new(300.0, 10.0)));
-        assert!(s.ratio > 0.5);
-        // 拖到最左：不能小于 min_first。
-        s.drag_to(rect(), Point::new(0.0, 10.0));
-        let (a, _) = s.panes(rect());
-        assert!(a.size.width >= s.min_first - 0.01);
-        // 拖到最右：不能小于 min_second。
-        s.drag_to(rect(), Point::new(499.0, 10.0));
-        let (_, b) = s.panes(rect());
-        assert!(b.size.width >= s.min_second - 0.01);
-    }
-
-    #[test]
-    fn vertical_orientation_splits_height() {
-        let s = MetroSplitView::new(SplitOrientation::Vertical).with_ratio(0.3);
-        let (a, b) = s.panes(rect());
-        assert!((a.size.height - b.size.height - 0.0).abs() > 0.0);
-        assert_eq!(a.size.width, rect().size.width);
-        assert_eq!(b.origin.y, a.size.height + s.divider);
-    }
-
-    #[test]
-    fn keyboard_nudge_moves_and_clamps() {
-        let mut s = MetroSplitView::new(SplitOrientation::Horizontal).with_ratio(0.5);
-        assert!(s.nudge(rect(), 8.0));
-        assert!(s.ratio > 0.5);
-        s.nudge(rect(), -10_000.0);
-        let (a, _) = s.panes(rect());
-        assert!(a.size.width >= s.min_first - 0.01);
-    }
-
-    #[test]
-    fn double_click_resets_ratio() {
-        let mut s = MetroSplitView::new(SplitOrientation::Horizontal).with_ratio(0.2);
-        assert!(s.reset());
-        assert_eq!(s.ratio, 0.5);
-        assert!(!s.reset());
-    }
-
-    #[test]
-    fn divider_hit_is_limited_to_the_zone() {
-        let s = MetroSplitView::new(SplitOrientation::Horizontal).with_ratio(0.4);
-        let d = s.divider_rect(rect());
-        assert!(s.hit_divider(rect(), d.center()));
-        assert!(!s.hit_divider(rect(), Point::new(2.0, 10.0)));
-    }
-}
 
 // ── 元素树接入（模板同 two_pane_view：纯布局容器 + 自绘分隔条）────────────────
 
@@ -392,5 +314,83 @@ impl kanesumi_element::Widget for MetroSplitView {
             value: Some(format!("{:.0}%", self.ratio * 100.0)),
             checked: None,
         })
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect() -> Rect {
+        Rect::new(0.0, 0.0, 500.0, 300.0)
+    }
+
+    #[test]
+    fn panes_respect_divider_and_ratio() {
+        let s = MetroSplitView::new(SplitOrientation::Horizontal).with_ratio(0.4);
+        let (a, b) = s.panes(rect());
+        assert_eq!(a.size.width + s.divider + b.size.width, 500.0);
+        let track = 500.0 - s.divider;
+        assert!((a.size.width - track * 0.4).abs() < 0.01);
+        assert_eq!(a.origin.x, 0.0);
+        assert_eq!(b.origin.x, a.size.width + s.divider);
+    }
+
+    #[test]
+    fn minimum_sizes_win_over_ratio() {
+        let s = MetroSplitView::new(SplitOrientation::Horizontal)
+            .with_ratio(0.05)
+            .with_min_sizes(150.0, 200.0);
+        let (a, _) = s.panes(rect());
+        assert!(a.size.width >= 150.0 - 0.01, "first={}", a.size.width);
+    }
+
+    #[test]
+    fn drag_moves_ratio_and_clamps() {
+        let mut s = MetroSplitView::new(SplitOrientation::Horizontal).with_ratio(0.5);
+        assert!(s.drag_to(rect(), Point::new(300.0, 10.0)));
+        assert!(s.ratio > 0.5);
+        // 拖到最左：不能小于 min_first。
+        s.drag_to(rect(), Point::new(0.0, 10.0));
+        let (a, _) = s.panes(rect());
+        assert!(a.size.width >= s.min_first - 0.01);
+        // 拖到最右：不能小于 min_second。
+        s.drag_to(rect(), Point::new(499.0, 10.0));
+        let (_, b) = s.panes(rect());
+        assert!(b.size.width >= s.min_second - 0.01);
+    }
+
+    #[test]
+    fn vertical_orientation_splits_height() {
+        let s = MetroSplitView::new(SplitOrientation::Vertical).with_ratio(0.3);
+        let (a, b) = s.panes(rect());
+        assert!((a.size.height - b.size.height - 0.0).abs() > 0.0);
+        assert_eq!(a.size.width, rect().size.width);
+        assert_eq!(b.origin.y, a.size.height + s.divider);
+    }
+
+    #[test]
+    fn keyboard_nudge_moves_and_clamps() {
+        let mut s = MetroSplitView::new(SplitOrientation::Horizontal).with_ratio(0.5);
+        assert!(s.nudge(rect(), 8.0));
+        assert!(s.ratio > 0.5);
+        s.nudge(rect(), -10_000.0);
+        let (a, _) = s.panes(rect());
+        assert!(a.size.width >= s.min_first - 0.01);
+    }
+
+    #[test]
+    fn double_click_resets_ratio() {
+        let mut s = MetroSplitView::new(SplitOrientation::Horizontal).with_ratio(0.2);
+        assert!(s.reset());
+        assert_eq!(s.ratio, 0.5);
+        assert!(!s.reset());
+    }
+
+    #[test]
+    fn divider_hit_is_limited_to_the_zone() {
+        let s = MetroSplitView::new(SplitOrientation::Horizontal).with_ratio(0.4);
+        let d = s.divider_rect(rect());
+        assert!(s.hit_divider(rect(), d.center()));
+        assert!(!s.hit_divider(rect(), Point::new(2.0, 10.0)));
     }
 }
