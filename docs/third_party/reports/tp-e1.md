@@ -78,9 +78,14 @@
 | CPU（`KANESUMI_RENDERER=cpu`，SHM） | 日志「xdg 窗口回退 CPU 光栅」+ 实拍 `live-cpu-anim1.png` | ✅ 与 GPU 同画面 |
 | 动画 | 动画页相隔 0.4 s 连拍，帧差非空（进度条带 + 圆环） | ✅ |
 | 离屏静态 | `cargo run --release -p kanesumi-gallery --example offscreen_pages`，6 页 × 1×/2× 共 12 张到 `~/.local/state/kanesumi-static/` | ✅ 两次重跑 md5 全一致（幂等） |
+| 亮色 | `KANESUMI_GALLERY_THEME=light` 实拍菜单 / 对话框；离屏 `KANESUMI_SNAPSHOT_THEMES=dark,light` 全页出图 | ✅ 阴影、分隔、白 60% 遮罩均正常 |
 
 修完动画验收才发现两个真问题：动画页的 `ProgressRing` 构造时不是不确定态（标签写着不确定、实际画不出弧）；
 Gallery 的 `needs_redraw` 没把不确定进度动画算进去，导致只动第一帧就冻住。两处都已修并带回归用例。
+
+亮色验收又抓到一个：磁贴基调色写成 `0xFF_RRGGBB`，而 `Color::from_hex` 的 8 位形态是
+**RRGGBBAA**，实际得到 alpha≈23% —— 暗色下像「深配色」，亮色下洗成粉彩、白字不可读。
+已改成 6 位不透明写法并加 alpha=1 的回归断言。
 
 ## 待办
 
