@@ -42,6 +42,10 @@ Ncrust
 **路径是固定的**：主仓与 sec-w 用 `assets/kanesumi-assets`；sec-a 用 `third_party/kanesumi-assets`。
 不得新造第三条路径，也不得自建第二个资产仓。
 
+> 宿主钉的是**资产内容提交**（当前 `b05370d`）。资产仓 `main` 上之后的纯文档提交不必逐宿主跟进；
+> 但只要改了 `tokens/`、`glyphs/` 或 `generated/`，就必须先推资产仓，再让三个宿主统一 bump 到同一提交。
+> 任何时刻以 `git submodule status` 为准，三处必须一致。
+
 ## §Ⅲ 硬规矩
 
 1. **真源唯一。** 改控件底纹只改 `Kanesumi-assets/glyphs/*.svg`；改颜色 / 排版 / 几何 / 缓动 / 时长
