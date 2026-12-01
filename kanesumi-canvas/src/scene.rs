@@ -519,4 +519,5 @@ mod tests {
         assert!(matches!(scene.commands[0], SceneCommand::PushClip { .. }));
         assert!(matches!(scene.commands[1], SceneCommand::PopClip));
     }
+
 }

@@ -20,10 +20,10 @@
 
 | 切片 | 内容 | 验收 |
 |---|---|---|
-| 1.1 策略与状态 | `KANESUMI_CSD=auto/client/off` 解析；configure 的 `decoration_mode` 记录；CSD 内容尺寸纯函数 + 单测。默认行为不变 | `cargo test -p kanesumi-harness` |
-| 1.2 外框表面 | 顶 / 左 / 右 / 下四块子表面（`place_below`、`set_sync`），CPU 光栅 `ClientChrome::paint` 分段绘制；`set_window_geometry` 含外框 | 强制 CSD 实拍标题栏 / 边线 |
-| 1.3 输入与请求 | 指针按表面分流；`Move` / `Resize` / `ToggleMaximize` / `Minimize` / `Close` / `WindowMenu` 映射到 xdg 请求；双击标题栏最大化 | 实拍拖动、四边缩放、三键、双击 |
-| 1.4 回归 | 服务端装饰路径不得出现第二个标题栏；全屏 / 最大化去边线；分数缩放 | KDE 强制 CSD + SSD 对照 + `kanesumi-gallery` 离屏快照不变 |
+| 1.1 策略与状态 | ✅ `KANESUMI_CSD=auto/client/off`；configure 装饰模式记录；内容尺寸纯函数 + 单测 | `cargo test -p kanesumi-harness` |
+| 1.2 外框表面 | ✅ 顶 / 底 / 左 / 右四块子表面（`place_below`、`set_desync`），CPU 光栅分段绘制；窗口几何含外框 | `csd2.png`（KDE 强制 CSD）、`csd-max.png`（最大化） |
+| 1.3 输入与请求 | ✅ 指针按表面分流；`Move` / `Resize` / `ToggleMaximize` / `Minimize` / `Close` / `WindowMenu` 已映射；⚠️ 拖动 / 缩放尚未做系统级注入实拍 | 代码 + `client_chrome` 单测；真机手测待补 |
+| 1.4 回归 | ✅ 服务端装饰无第二标题栏（`ssd-after-csd.png`）；✅ 最大化去边线（`csd-max.png`）；⚠️ 分数缩放仍按上取整 | KDE 对照；GNOME/weston 归 M5 |
 
 **风险**：subcompositor 缺失、与现有滚动内容子表面共存、分数缩放取整、输入 serial 选择。
 

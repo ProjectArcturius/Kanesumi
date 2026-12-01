@@ -45,6 +45,7 @@ use wayland_client::{
     globals::registry_queue_init,
     protocol::{wl_buffer, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_shm_pool, wl_surface},
 };
+use wayland_protocols::xdg::shell::client::xdg_toplevel;
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
     wp_fractional_scale_v1::{Event as FractionalScaleEvent, WpFractionalScaleV1},
@@ -275,6 +276,7 @@ use kanesumi_canvas::set_surface_scale;
 pub(crate) mod layers;
 pub(crate) mod backdrop;
 pub(crate) mod chrome;
+mod csd;
 mod popups;
 pub(crate) mod font_mmap;
 
@@ -351,6 +353,9 @@ impl Shell {
         // 固定主题（测试夹具）优先，其次才是优先级链 —— 与旧 `load()` 的语义一致。
         self.system_theme = crate::system_theme::pinned()
             .unwrap_or_else(|| crate::system_theme::theme_from(&appearance));
+        if let Some(c) = self.chrome.as_mut() {
+            c.mark_dirty();
+        }
         self.theme_fingerprint = if self.caps.ether {
             crate::system_theme::fingerprint()
         } else {
@@ -677,6 +682,10 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
         // 脏 → 渲染 + commit（I-1：CPU 缓冲恒就绪，无条件成功）。
         if shell.dirty {
             shell.render_and_commit(&qh);
+        }
+        // CSD 外框独立子表面：悬停 / 状态变化时重画（与主表面解耦）。
+        if shell.chrome_dirty() {
+            shell.render_chrome(&qh);
         }
         for i in 0..shell.floating.len() {
             if shell.floating_dirty[i] {
@@ -1026,6 +1035,8 @@ pub(crate) struct Shell {
     csd_policy: chrome::CsdPolicy,
     /// 最近一次 configure 报的装饰模式（诊断与 CSD 状态机输入）。
     decoration_mode: Option<DecorationMode>,
+    /// 自绘外框状态（服务端装饰时 None）。
+    chrome: Option<csd::ChromeState>,
 
     // ── 帧耗时自记录（默认开启；每 10s 追加一行持久日志）参 crate::perf ─────
     /// 主表面三段耗时（render_into / raster / commit）环形样本。
@@ -1257,7 +1268,7 @@ impl SurfaceOutput {
 /// ⚠ 双缓冲：smithay 对单缓冲客户端不发 wl_buffer.release（只在 buffer 被替换时
 ///   释放），单缓冲复用会导致 in_flight 永不复位 → 提交一帧后冻结。双缓冲交替
 ///   提交不同 buffer，触发 release，动画/悬停才能持续刷新。
-struct ShmBuffers {
+pub(super) struct ShmBuffers {
     pool: Option<wl_shm_pool::WlShmPool>,
     mmap: Option<memmap2::MmapMut>,
     width: u32,
@@ -1475,6 +1486,10 @@ impl Shell {
                     cfg.min_width.round().max(1.0) as u32,
                     cfg.min_height.round().max(1.0) as u32,
                 )));
+                // 显式 CSD 策略：请求客户端装饰（KDE 等在 xdg-decoration 协商中尊重）。
+                if csd_policy == chrome::CsdPolicy::Client {
+                    win.request_decoration_mode(Some(DecorationMode::Client));
+                }
                 // xdg 窗口几何必须显式给主表面尺寸：不设时合成器拿「表面树 bbox」当几何，
                 // 而滚动器内容子表面比窗口大（realized 窗口前后各备一屏），bbox 会被撑到
                 // 内容全长 —— SSD 边框 / 命中 / 裁剪跟着长高（2026-10-25「关于本机」窗口
@@ -1812,6 +1827,7 @@ impl Shell {
             frame_count: 0,
             csd_policy,
             decoration_mode: None,
+            chrome: None,
             perf_main: crate::perf::SurfacePerf::new(),
             perf_floating: vec![crate::perf::SurfacePerf::new(); floating_len],
             perf_im_popup: crate::perf::SurfacePerf::new(),
@@ -3728,7 +3744,7 @@ impl WindowHandler for Shell {
     fn configure(
         &mut self,
         _conn: &Connection,
-        _qh: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
         _window: &Window,
         configure: WindowConfigure,
         _serial: u32,
@@ -3744,8 +3760,7 @@ impl WindowHandler for Shell {
             .1
             .map(|v| v.get() as f32)
             .unwrap_or(self.height);
-        self.apply_size(w, h);
-        // 装饰模式：记录并在变化时写一次诊断。Auto 策略下 1.2 之后据此启用/关闭外框。
+        // 装饰模式：记录并在变化时写一次诊断；Auto 策略据此启用/关闭外框。
         if self.decoration_mode != Some(configure.decoration_mode) {
             self.decoration_mode = Some(configure.decoration_mode);
             let client = self
@@ -3755,8 +3770,28 @@ impl WindowHandler for Shell {
                 "窗口装饰模式：{:?}（策略 {:?}，{}）",
                 configure.decoration_mode,
                 self.csd_policy,
-                if client { "M1.2 将绘制自绘外框" } else { "沿用服务端装饰" }
+                if client { "绘制自绘外框" } else { "沿用服务端装饰" }
             );
+        }
+        // CSD：按窗口几何扣外框，建四块子表面并设窗口几何。
+        self.sync_chrome(
+            qh,
+            Size::new(w, h),
+            configure.is_maximized(),
+            configure.is_fullscreen(),
+            configure.is_activated(),
+            configure.decoration_mode == DecorationMode::Client,
+        );
+        if self.chrome.is_none() {
+            self.apply_size(w, h);
+            if let Some(win) = self.window.as_ref() {
+                win.set_window_geometry(
+                    0,
+                    0,
+                    w.round().max(1.0) as u32,
+                    h.round().max(1.0) as u32,
+                );
+            }
         }
         // 首 configure：延迟创建渲染器（surface 已配置；此前 wgpu 会 SURFACE_LOST）。
         if self.renderer.is_none() && self.cpu.is_none() {
@@ -3768,6 +3803,17 @@ impl WindowHandler for Shell {
         if !self.configured {
             self.configured = true;
             crate::timeline::note_once("first_configure");
+            // 验收开关：首 configure 后按 `KANESUMI_WINDOW_START=maximized|fullscreen`
+            // 请求一次窗口状态（无法注入指针时用它验 CSD 去边线 / 全屏路径）。
+            if let Ok(state) = std::env::var("KANESUMI_WINDOW_START")
+                && let Some(win) = self.window.as_ref()
+            {
+                match state.as_str() {
+                    "maximized" => win.set_maximized(),
+                    "fullscreen" => win.set_fullscreen(None),
+                    _ => {}
+                }
+            }
             // 首帧：置脏 → 主循环渲染 + commit（I-1：无条件成功）。
             self.dirty = true;
         } else {
@@ -4044,11 +4090,26 @@ fn axis_to_input(
     }
 }
 
+/// 外框缩放方向 → xdg_toplevel 的 resize edge。
+pub(super) fn map_resize_edge(edge: crate::client_chrome::ResizeEdge) -> xdg_toplevel::ResizeEdge {
+    use crate::client_chrome::ResizeEdge as E;
+    match edge {
+        E::Top => xdg_toplevel::ResizeEdge::Top,
+        E::Bottom => xdg_toplevel::ResizeEdge::Bottom,
+        E::Left => xdg_toplevel::ResizeEdge::Left,
+        E::Right => xdg_toplevel::ResizeEdge::Right,
+        E::TopLeft => xdg_toplevel::ResizeEdge::TopLeft,
+        E::TopRight => xdg_toplevel::ResizeEdge::TopRight,
+        E::BottomLeft => xdg_toplevel::ResizeEdge::BottomLeft,
+        E::BottomRight => xdg_toplevel::ResizeEdge::BottomRight,
+    }
+}
+
 impl PointerHandler for Shell {
     fn pointer_frame(
         &mut self,
         _conn: &Connection,
-        _qh: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
         _pointer: &wl_pointer::WlPointer,
         events: &[PointerEvent],
     ) {
@@ -4056,6 +4117,26 @@ impl PointerHandler for Shell {
             let pos = (event.position.0 as f32, event.position.1 as f32);
             if let PointerEventKind::Press { serial, .. } = &event.kind {
                 self.last_input_serial = Some(*serial);
+            }
+            // CSD 外框子表面：坐标换算回框架空间后交外框状态机（按下即发 move/resize）。
+            if let Some(idx) = self.chrome_strip_at(&event.surface) {
+                let local = kanesumi_core::Point::new(pos.0, pos.1);
+                let frame = self.chrome_frame_point(idx, local);
+                let serial = match &event.kind {
+                    PointerEventKind::Press { serial, .. } => Some(*serial),
+                    _ => None,
+                };
+                let window = self.window.clone();
+                let seat = self.seat.clone();
+                self.chrome_pointer(
+                    idx,
+                    frame,
+                    &event.kind,
+                    serial,
+                    window.as_ref(),
+                    seat.as_ref(),
+                );
+                continue;
             }
             // 子弹层表面：事件原样（弹层局部坐标）交给 App，App 平移回树坐标。
             if let Some(key) = self.popup_key(&event.surface) {
@@ -5472,7 +5553,7 @@ fn sparse_write_region(fresh: bool, full: bool, untouched: bool, sparse: bool, d
     compute_write_region(fresh && !clear, full && !clear, damage, partial)
 }
 
-fn commit_shm_buffers(
+pub(super) fn commit_shm_buffers(
     shm: &wl_shm::WlShm,
     qh: &QueueHandle<Shell>,
     surface: &wl_surface::WlSurface,

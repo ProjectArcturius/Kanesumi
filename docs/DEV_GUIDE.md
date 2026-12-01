@@ -787,6 +787,8 @@ if let ReloadOutcome::Reloaded { changed_keys } = store.reload_if_changed()? {
 | `KANESUMI_GPU` | `0` | layer 表面的 GPU kill-switch（普通窗口不受影响）。 |
 | `KANESUMI_ONE_CANVAS` | `1` | 小表面（控制面板 / 菜单 / 候选窗）也走同一张 GPU 画布。 |
 | `KANESUMI_LAYER_GPU` | `1` | 遗留调试：强制 layer 主表面走 GPU。 |
+| `KANESUMI_CSD` | `client` / `off` | 自绘外框策略：`client` 强制请求客户端装饰（KDE 等可协商），`off` 永不启用，未设 = 按合成器。 |
+| `KANESUMI_WINDOW_START` | `maximized` / `fullscreen` | 首 configure 后请求一次窗口状态，用于无法注入指针时验收 CSD 去边线 / 全屏路径。 |
 
 回落时写一次 `~/.local/state/ether/ether-renderer-error.log`（连同运行时目录一份）；
 CPU 路径按 damage 局部重画，不整幅重传。
