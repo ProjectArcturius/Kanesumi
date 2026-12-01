@@ -38,7 +38,8 @@
 
 1. ✅ 多行编辑框 `MetroTextEditor`：显式/软换行、纵向滚动、上下键视觉行、Home/End、
    鼠标点选/拖动、选区、IME 组合态、撤销、滚动条；Gallery `Editor` 页 + 实拍。
-2. ⬜ 只读文字可选中复制。
+2. ✅ 只读文字 `MetroSelectableText`：换行/滚动/拖动选区/Shift 扩选/Ctrl+A/Ctrl+C
+   （元素树发 `CopyRequested`，宿主落剪贴板）；Gallery Editor 页下半实拍。
 3. ⬜ 富文本片段：先出对拍数字再定是否本期做。
 
 验收：单测 + 离屏快照 + 与 GTK/Qt 同字号同字体的像素对拍数字。

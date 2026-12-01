@@ -19,7 +19,7 @@ use kanesumi_controls::{
     MetroNumberBox, MetroPasswordBox, MetroProgressBar, MetroProgressRing, MetroRepeater,
     ListRowMeta, MetroScrollView, MetroSelectorFlyout, MetroSlider, MetroSplitView, MetroStatusBar,
     MetroSwitch, MetroTab, MetroTabRow, StatusItem, TabIndicator,
-    MetroTextBox, MetroTextEditor, MetroTile, TextInputKey, TileSize,
+    MetroSelectableText, MetroTextBox, MetroTextEditor, MetroTile, TextInputKey, TileSize,
 };
 use kanesumi_core::{Color, MetroTheme, Point, Rect, Size, TextStyle};
 use kanesumi_harness::{WindowState, WindowStateRequest, 
@@ -351,6 +351,8 @@ pub struct GalleryApp {
     // ── 多行编辑（M3）──
     /// 多行文本编辑框（Editor 页）。
     editor: MetroTextEditor,
+    /// 只读可选文字（Editor 页下半）。
+    selectable: MetroSelectableText,
 }
 
 impl GalleryApp {
@@ -608,6 +610,14 @@ impl GalleryApp {
             window_state: WindowState::default(),
             window_minimize: false,
             editor: demo_editor(),
+            selectable: MetroSelectableText::new(
+                "只读日志示例（可拖动选中、Ctrl+A 全选、Ctrl+C 复制）\n\
+                 [12:00:01] renderer: CanvasV2 960x600@2x\n\
+                 [12:00:01] theme: ether_dark accent=E57812\n\
+                 [12:00:02] present: copy interval=16.7ms drops=0\n\
+                 [12:00:03] ime: focus=textbox preedit=\"\"\n\
+                 [12:00:04] editor: lines=3 wrapped=1",
+            ),
             dirty: true,
             animate_until: None,
             anim_dt: None,
@@ -1316,6 +1326,12 @@ impl GalleryApp {
             self.dirty = true;
             return;
         }
+        if self.page == GalleryPage::Editor && self.selectable.is_dragging() {
+            let rect = self.selectable_rect(self.content_rect());
+            self.selectable.pointer_move(rect, p);
+            self.dirty = true;
+            return;
+        }
 
         // Structure 页：分隔条拖拽 / 悬停优先（拖拽期间吞掉移动，避免其它 hover 抢状态）。
         if self.page == GalleryPage::Structure {
@@ -1461,11 +1477,20 @@ impl GalleryApp {
             return;
         }
 
-        // Editor 页：点击编辑框 → 聚焦 + 定位光标。
+        // Editor 页：点击编辑框 → 聚焦 + 定位光标；下半只读文字 → 选区。
         if self.page == GalleryPage::Editor {
-            let rect = self.editor_rect(self.content_rect());
+            let content = self.content_rect();
+            let rect = self.editor_rect(content);
             if rect.contains(p) {
+                self.selectable.focused = false;
                 self.editor.pointer_down(rect, &self.theme, &self.engine, p);
+                self.dirty = true;
+                return;
+            }
+            let sr = self.selectable_rect(content);
+            if sr.contains(p) {
+                self.editor.blur();
+                self.selectable.pointer_down(sr, &self.theme, &self.engine, p);
                 self.dirty = true;
                 return;
             }
@@ -1691,6 +1716,7 @@ impl GalleryApp {
     fn release(&mut self, p: Point) {
         if self.page == GalleryPage::Editor {
             self.editor.pointer_up();
+            self.selectable.pointer_up();
         }
         if self.split.dragging {
             self.split.dragging = false;
@@ -2369,7 +2395,18 @@ impl GalleryApp {
             content.origin.x + 32.0,
             content.origin.y + 56.0,
             (content.size.width - 64.0).max(120.0),
-            (content.size.height - 88.0).max(80.0),
+            ((content.size.height - 88.0) * 0.55).max(80.0),
+        )
+    }
+
+    /// Editor 页只读可选文字矩形（编辑框下方）。
+    fn selectable_rect(&self, content: Rect) -> Rect {
+        let top = self.editor_rect(content).bottom() + 44.0;
+        Rect::new(
+            content.origin.x + 32.0,
+            top,
+            (content.size.width - 64.0).max(120.0),
+            (content.bottom() - 16.0 - top).max(48.0),
         )
     }
 
@@ -2396,6 +2433,19 @@ impl GalleryApp {
         self.editor
             .ensure_layout(engine, inner.size.width, style.size, style.line_height);
         self.editor.render(&self.theme, engine, rect, scene);
+
+        let sr = self.selectable_rect(content);
+        scene.text(
+            "只读文本 · 拖动选中 · Ctrl+A 全选 · Ctrl+C 复制".into(),
+            Rect::new(sr.origin.x, sr.origin.y - 24.0, sr.size.width, caption.line_height),
+            colors.on_surface_variant,
+            caption,
+            TextAlign::Left,
+        );
+        let sstyle = self.theme.typography.caption;
+        self.selectable
+            .ensure_layout(engine, sr.size.width, sstyle.size, sstyle.line_height);
+        self.selectable.render(&self.theme, sr, scene);
     }
 
     /// Structure 页两栏演示的几何（渲染与命中共用）。底部让出状态条。
@@ -2672,6 +2722,12 @@ impl App for GalleryApp {
                     self.editor.scroll_by(y);
                     self.dirty = true;
                 }
+                if self.page == GalleryPage::Editor
+                    && self.selectable_rect(self.content_rect()).contains(p)
+                {
+                    self.selectable.scroll_by(y);
+                    self.dirty = true;
+                }
                 if self.page == GalleryPage::Input && self.virtual_list_rect().contains(p) {
                     self.virtual_list.viewport_size = self.virtual_list_rect().size;
                     self.virtual_list.content_size = Size::new(
@@ -2693,7 +2749,14 @@ impl App for GalleryApp {
                 let focused = self.focused_input();
 
                 use kanesumi_harness::Key as HarnessKey;
-                // Editor 页：多行编辑框优先拿键盘（聚焦后）。
+                // Editor 页：只读文字优先（选中复制），其次多行编辑框。
+                if self.page == GalleryPage::Editor && self.selectable.focused {
+                    if let Some(req) = self.selectable.handle_key(key, &modifiers) {
+                        self.clipboard = req.0;
+                    }
+                    self.dirty = true;
+                    return;
+                }
                 if self.page == GalleryPage::Editor && self.editor.focused {
                     if modifiers.ctrl {
                         match key {
@@ -3086,6 +3149,28 @@ mod tests {
         });
         assert_eq!(g.editor.text(), "abc\nd");
         assert!(g.editor.layout().lines.len() >= 2, "回车应切出第二行");
+    }
+
+    /// Editor 页只读文字：点击聚焦 → Ctrl+A → Ctrl+C 进本地剪贴板。
+    #[test]
+    fn selectable_text_select_all_and_copy() {
+        use kanesumi_harness::{Key as HarnessKey, Modifiers as HarnessModifiers};
+        let mut g = app();
+        g.set_page(crate::GalleryPage::Editor);
+        let rect = g.selectable_rect(g.content_rect());
+        click(&mut g, rect);
+        assert!(g.selectable.focused, "点击应聚焦只读文字");
+        for key in [HarnessKey::Char('a'), HarnessKey::Char('c')] {
+            g.handle_input(InputEvent::KeyPressed {
+                key,
+                modifiers: HarnessModifiers {
+                    ctrl: true,
+                    ..HarnessModifiers::NONE
+                },
+                repeat: false,
+            });
+        }
+        assert!(g.clipboard.contains("renderer"), "复制内容：{}", g.clipboard);
     }
 
     #[test]

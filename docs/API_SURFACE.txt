@@ -905,6 +905,7 @@ pub fn clamp_offset(&self, o: f32) -> f32 {
 pub fn clamp_selection(&mut self) {
 pub fn clear(&mut self) {
 pub fn clear_preedit(&mut self) {
+pub fn clear_selection(&mut self) {
 pub fn click(&mut self, index: usize, ctrl: bool, shift: bool, len: usize) -> Option<usize> {
 pub fn click(&mut self, rect: Rect, pos: Point) -> CalendarResponse {
 pub fn click(&mut self, rect: Rect, pos: Point) -> Option<f64> {
@@ -1048,6 +1049,7 @@ pub fn handle_click(&mut self, rect: Rect, pos: Point) -> TabViewAction {
 pub fn handle_click(&mut self, rect: Rect, pos: Point) -> TitleBarClick {
 pub fn handle_click(&mut self, rect: Rect, pos: Point) -> TreeAction {
 pub fn handle_key(
+pub fn handle_key(&mut self, key: Key, modifiers: &kanesumi_element::Modifiers) -> Option<CopyRequested> {
 pub fn handle_key(&mut self, key: TextInputKey) -> Option<AutoSuggestAction> {
 pub fn handle_key(&mut self, key: TextInputKey) -> bool {
 pub fn handle_key(&mut self, key: TextInputKey, select: bool) -> bool {
@@ -1491,6 +1493,7 @@ pub fn select_submenu(&mut self, path: MenuPath) -> bool {
 pub fn selected(&self) -> Option<Date> {
 pub fn selected_indices(&self) -> &[usize] {
 pub fn selected_item_index(&self) -> Option<usize> {
+pub fn selected_text(&self) -> String {
 pub fn selection(&self) -> Option<(usize, usize)> {
 pub fn selection_progress(&self) -> f32 {
 pub fn separator(mut self) -> Self {
@@ -1728,6 +1731,7 @@ pub fn with_source_line_progress(mut self, source: usize, progress: f32) -> Self
 pub fn with_source_offset(mut self, source: usize, dx: f32) -> Self {
 pub fn with_state_text(mut self, on: impl Into<String>, off: impl Into<String>) -> Self {
 pub fn with_step(mut self, step: f64) -> Self {
+pub fn with_style(mut self, style: TextStyle) -> Self {
 pub fn with_submenu(mut self, items: Vec<MenuItem>) -> Self {
 pub fn with_suggestions(mut self, items: Vec<String>) -> Self {
 pub fn with_svg(
@@ -1754,6 +1758,7 @@ pub struct CommandButton {
 pub struct CommandInvoked {
 pub struct ControlShape {
 pub struct ControlStyle {
+pub struct CopyRequested(pub String);
 pub struct Date {
 pub struct DatePicked {
 pub struct DateSelected(pub Date);
@@ -1851,6 +1856,7 @@ pub struct MetroRepeater {
 pub struct MetroRowButton {
 pub struct MetroScrollView {
 pub struct MetroSectionHeader {
+pub struct MetroSelectableText {
 pub struct MetroSelectorFlyout {
 pub struct MetroSlider {
 pub struct MetroSlotStrip<const N: usize> {
