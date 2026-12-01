@@ -93,7 +93,17 @@ cargo test -p kanesumi-anim --test tokens_match_assets
 python tools/check_tokens.py
 ```
 
-## §Ⅵ 相关文档
+## §Ⅵ 当前状态（2026-12-01，交接用）
+
+- **资产内容提交**：`b05370d`；主仓、sec-w、sec-a 三处已一致钉住。
+- **主仓资产工作**：分支 `oc/asset-pointer`（基于 `origin/main`），尚未合入 `main`。合并前先处理
+  `origin/main` 上既有的 `api_surface` 红（`CursorKind` 已进代码但未入快照，属独立修复）。
+- **Ether**：`shared/kanesumi` 仍钉旧提交，按 §Ⅲ-5 等主仓合入后再由调度者 bump；本地工作树可能
+  领先于 Ether 的 gitlink，`git submodule update` 会让它回落，这是预期行为，不是代码丢失。
+- **待办**：sec-a 的时长对齐与 Material 替换需实机；Ncrust 的 `tokens.json` 文件退役需先改其 net9 测试。
+- 旧分支 `oc/asset-unify` 基于旧 `main`，已被 `oc/asset-pointer` 取代；不要从它继续。
+
+## §Ⅶ 相关文档
 
 - `docs/ASSET_UNIFICATION_PLAN.md`：资产统一的问题、裁定与迁移队列。
 - `docs/SEC_W_PLAN.md`：Windows 扇区定位与分期。
