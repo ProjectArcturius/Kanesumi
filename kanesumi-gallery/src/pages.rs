@@ -17,6 +17,8 @@ pub enum GalleryPage {
     Tiles,
     /// 窗口状态（最大化 / 全屏 / 最小化 / 状态回报）
     Window,
+    /// 多行文本编辑（换行 / 自动换行 / 纵向滚动 / 选区）
+    Editor,
 }
 
 impl GalleryPage {
@@ -29,12 +31,13 @@ impl GalleryPage {
             GalleryPage::Structure => "Structure",
             GalleryPage::Tiles => "Tiles",
             GalleryPage::Window => "Window",
+            GalleryPage::Editor => "Editor",
         }
     }
 }
 
 /// 页树 —— 对照 WinUI-Gallery 的分组。Phase 3 扩展为嵌套页。
-pub fn page_tree() -> [GalleryPage; 7] {
+pub fn page_tree() -> [GalleryPage; 8] {
     [
         GalleryPage::DesignTokens,
         GalleryPage::Animation,
@@ -43,6 +46,7 @@ pub fn page_tree() -> [GalleryPage; 7] {
         GalleryPage::Structure,
         GalleryPage::Tiles,
         GalleryPage::Window,
+        GalleryPage::Editor,
     ]
 }
 
@@ -91,9 +95,11 @@ mod tests {
 
     #[test]
     fn page_tree_is_complete() {
-        assert_eq!(page_tree().len(), 6);
+        assert_eq!(page_tree().len(), 8);
         assert!(page_tree().contains(&GalleryPage::Tiles));
         assert!(page_tree().contains(&GalleryPage::Input));
+        assert!(page_tree().contains(&GalleryPage::Window));
+        assert!(page_tree().contains(&GalleryPage::Editor));
     }
 
     #[test]

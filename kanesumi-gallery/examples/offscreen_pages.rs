@@ -37,7 +37,7 @@ fn main() {
         .filter_map(|s| s.trim().parse().ok())
         .collect();
 
-    let pages: [(&str, GalleryPage); 7] = [
+    let pages: [(&str, GalleryPage); 8] = [
         ("design", GalleryPage::DesignTokens),
         ("animation", GalleryPage::Animation),
         ("controls", GalleryPage::Controls),
@@ -45,6 +45,7 @@ fn main() {
         ("structure", GalleryPage::Structure),
         ("tiles", GalleryPage::Tiles),
         ("window", GalleryPage::Window),
+        ("editor", GalleryPage::Editor),
     ];
     let size = Size::new(960.0, 600.0);
 

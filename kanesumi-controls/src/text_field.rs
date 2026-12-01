@@ -549,6 +549,14 @@ impl TextField {
         self.set_cursor(pos);
     }
 
+    /// 拖动选区的光标移动：首次移动时把当前光标设为锚点，之后只移光标。
+    pub fn drag_caret(&mut self, pos: usize) {
+        if self.anchor.is_none() {
+            self.anchor = Some(self.cursor);
+        }
+        self.cursor = pos.min(self.text.len());
+    }
+
     /// 处理一个编辑键。返回 true = 内容/光标发生变化（宿主可据此重绘）。
     pub fn handle_key(&mut self, key: TextInputKey) -> bool {
         match key {
@@ -1093,4 +1101,14 @@ mod tests {
         assert!(f.backspace());
         assert_eq!(f.text(), "e\u{301}", "覆盖失效后退回字素簇，不劈组合符");
     }
+    #[test]
+    fn drag_caret_keeps_anchor() {
+        let mut f = TextField::with_text("abcdef");
+        f.set_cursor(2);
+        f.drag_caret(4);
+        assert_eq!(f.selection(), Some((2, 4)));
+        f.drag_caret(5);
+        assert_eq!(f.selection(), Some((2, 5)));
+    }
+
 }

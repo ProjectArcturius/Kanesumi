@@ -19,7 +19,7 @@ use kanesumi_controls::{
     MetroNumberBox, MetroPasswordBox, MetroProgressBar, MetroProgressRing, MetroRepeater,
     ListRowMeta, MetroScrollView, MetroSelectorFlyout, MetroSlider, MetroSplitView, MetroStatusBar,
     MetroSwitch, MetroTab, MetroTabRow, StatusItem, TabIndicator,
-    MetroTextBox, MetroTile, TextInputKey, TileSize,
+    MetroTextBox, MetroTextEditor, MetroTile, TextInputKey, TileSize,
 };
 use kanesumi_core::{Color, MetroTheme, Point, Rect, Size, TextStyle};
 use kanesumi_harness::{WindowState, WindowStateRequest, 
@@ -85,6 +85,14 @@ const MENU_HELP_DOCS: i32 = 301;
 const TILE_MAX_PAGE: usize = 1;
 
 /// 演示磁贴（三档尺寸 + Live 内容，TILES_DESIGN §4）。
+/// 多行编辑演示初值：显式换行 + 一条超宽行（验证软换行）。
+fn demo_editor() -> MetroTextEditor {
+    let long = "超长行：".to_string() + &"自动换行与光标定位 ".repeat(14);
+    MetroTextEditor::new().with_text(format!(
+        "第一行：Kanesumi 多行编辑。\n第二行会自动换行，长文本超过宽度时折到下一行；\n上下键按视觉行移动，Home / End 到行首行尾，回车插入换行。\n{long}"
+    ))
+}
+
 fn demo_tiles() -> Vec<MetroTile> {
     use kanesumi_controls::TileLive;
     let share = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/share.svg");
@@ -339,6 +347,10 @@ pub struct GalleryApp {
     window_state: WindowState,
     /// 单向最小化请求。
     window_minimize: bool,
+
+    // ── 多行编辑（M3）──
+    /// 多行文本编辑框（Editor 页）。
+    editor: MetroTextEditor,
 }
 
 impl GalleryApp {
@@ -413,6 +425,7 @@ impl GalleryApp {
             "structure" => GalleryPage::Structure,
             "tiles" => GalleryPage::Tiles,
             "window" => GalleryPage::Window,
+            "editor" => GalleryPage::Editor,
             _ => GalleryPage::Controls,
         };
         // 页导航（UWP NavigationView Top）—— 4 页与 pages::page_tree 对齐。
@@ -594,11 +607,28 @@ impl GalleryApp {
             },
             window_state: WindowState::default(),
             window_minimize: false,
+            editor: demo_editor(),
             dirty: true,
             animate_until: None,
             anim_dt: None,
         }
         .apply_visual_audit_state()
+        .apply_editor_focus_state()
+    }
+
+    /// 实拍钩子：`KANESUMI_GALLERY_EDITOR_FOCUS=1` 时聚焦多行编辑框（无法注入指针时验光标 / 聚焦边框）。
+    fn apply_editor_focus_state(mut self) -> Self {
+        if self.page == GalleryPage::Editor
+            && std::env::var_os("KANESUMI_GALLERY_EDITOR_FOCUS").is_some()
+        {
+            let rect = self.editor_rect(self.content_rect());
+            let style = MetroTextEditor::style(&self.theme);
+            let inner = MetroTextEditor::body_rect(&self.theme, rect);
+            self.editor
+                .ensure_layout(&self.engine, inner.size.width, style.size, style.line_height);
+            self.editor.focus();
+        }
+        self
     }
 
     /// 视觉审计工具 —— 读 `KANESUMI_DEMO_STATE` 环境变量把 App 打到指定初态，
@@ -1280,6 +1310,12 @@ impl GalleryApp {
     /// 更新悬停态（Motion / Enter）。
     fn update_hover(&mut self, p: Point) {
         self.pointer = p;
+        if self.page == GalleryPage::Editor && self.editor.is_dragging() {
+            let rect = self.editor_rect(self.content_rect());
+            self.editor.pointer_move(rect, p);
+            self.dirty = true;
+            return;
+        }
 
         // Structure 页：分隔条拖拽 / 悬停优先（拖拽期间吞掉移动，避免其它 hover 抢状态）。
         if self.page == GalleryPage::Structure {
@@ -1423,6 +1459,16 @@ impl GalleryApp {
         if self.nav_rect().contains(p) {
             self.pressed = Some(Target::Nav);
             return;
+        }
+
+        // Editor 页：点击编辑框 → 聚焦 + 定位光标。
+        if self.page == GalleryPage::Editor {
+            let rect = self.editor_rect(self.content_rect());
+            if rect.contains(p) {
+                self.editor.pointer_down(rect, &self.theme, &self.engine, p);
+                self.dirty = true;
+                return;
+            }
         }
 
         // Window 页：四个操作直接改请求；外壳在下一帧去重下发。
@@ -1643,6 +1689,9 @@ impl GalleryApp {
 
     /// 释放（触发动作）。
     fn release(&mut self, p: Point) {
+        if self.page == GalleryPage::Editor {
+            self.editor.pointer_up();
+        }
         if self.split.dragging {
             self.split.dragging = false;
             return;
@@ -2314,6 +2363,41 @@ impl GalleryApp {
         );
     }
 
+    /// Editor 页编辑框矩形。
+    fn editor_rect(&self, content: Rect) -> Rect {
+        Rect::new(
+            content.origin.x + 32.0,
+            content.origin.y + 56.0,
+            (content.size.width - 64.0).max(120.0),
+            (content.size.height - 88.0).max(80.0),
+        )
+    }
+
+    /// Editor 页：多行文本编辑（换行 / 自动换行 / 纵向滚动 / 鼠标选区）。
+    fn render_page_editor(&mut self, engine: &TextEngine, content: Rect, scene: &mut Scene) {
+        let colors = &self.theme.colors;
+        let caption = self.theme.typography.caption;
+        scene.text(
+            "多行文本 · 回车换行 · 超宽自动折行 · 上下键按视觉行移动".into(),
+            Rect::new(
+                content.origin.x + 32.0,
+                content.origin.y + 20.0,
+                content.size.width - 64.0,
+                caption.line_height,
+            ),
+            colors.on_surface_variant,
+            caption,
+            TextAlign::Left,
+        );
+        let rect = self.editor_rect(content);
+        let style = MetroTextEditor::style(&self.theme);
+        let inner = MetroTextEditor::body_rect(&self.theme, rect);
+        self.editor.set_viewport_height(inner.size.height);
+        self.editor
+            .ensure_layout(engine, inner.size.width, style.size, style.line_height);
+        self.editor.render(&self.theme, engine, rect, scene);
+    }
+
     /// Structure 页两栏演示的几何（渲染与命中共用）。底部让出状态条。
     fn structure_split_rect(&self) -> Rect {
         let content = self.content_rect();
@@ -2390,6 +2474,11 @@ impl App for GalleryApp {
         Some(h.finish())
     }
 
+    fn next_wake_hint(&self) -> Option<f64> {
+        (self.page == GalleryPage::Editor && self.editor.focused)
+            .then(|| self.editor.next_blink_secs())
+    }
+
     /// S3 按需重绘：脏标记 / 动画驱动窗口 / 弹层打开 → 渲染；静止 → 零提交。
     fn needs_redraw(&self) -> bool {
         self.dirty
@@ -2409,6 +2498,11 @@ impl App for GalleryApp {
     }
 
     fn ime_focus(&self) -> Option<kanesumi_harness::ImeContext> {
+        // Editor 页：多行编辑框自己的 IME 上下文（含光标矩形与周边文本）。
+        if self.page == GalleryPage::Editor && self.editor.focused {
+            let rect = self.editor_rect(self.content_rect());
+            return Some(self.editor.ime_context(rect, &self.theme, &self.engine));
+        }
         // 复用聚焦级联：TextBox / PasswordBox 提供 IME 上下文（含光标矩形）。
         match self.focused_input() {
             FocusedInput::TextBox => Some(self.textbox.ime_context(
@@ -2514,6 +2608,9 @@ impl App for GalleryApp {
         self.switch.update(dt);
         self.bar.update(dt);
         self.ring.update(dt);
+        if self.editor.update(dt) && self.page == GalleryPage::Editor {
+            self.dirty = true;
+        }
         self.dropdown.update(dt);
         self.selector.update(dt);
         self.dialog.update(dt);
@@ -2569,6 +2666,12 @@ impl App for GalleryApp {
                 // 滚轮 / 触控板：指针在列表视口上时滚动列表；否则无操作。
                 // 触控板跟手惯性由元素树 `TreeApp` 承担，旧 App 沿用同一直跟路径。
                 let p = self.pointer_pos();
+                if self.page == GalleryPage::Editor
+                    && self.editor_rect(self.content_rect()).contains(p)
+                {
+                    self.editor.scroll_by(y);
+                    self.dirty = true;
+                }
                 if self.page == GalleryPage::Input && self.virtual_list_rect().contains(p) {
                     self.virtual_list.viewport_size = self.virtual_list_rect().size;
                     self.virtual_list.content_size = Size::new(
@@ -2590,6 +2693,69 @@ impl App for GalleryApp {
                 let focused = self.focused_input();
 
                 use kanesumi_harness::Key as HarnessKey;
+                // Editor 页：多行编辑框优先拿键盘（聚焦后）。
+                if self.page == GalleryPage::Editor && self.editor.focused {
+                    if modifiers.ctrl {
+                        match key {
+                            HarnessKey::Char('a') | HarnessKey::Char('A') => {
+                                self.editor.field.select_all();
+                                self.editor.after_edit();
+                            }
+                            HarnessKey::Char('z') | HarnessKey::Char('Z') => {
+                                if self.editor.field.undo() {
+                                    self.editor.after_edit();
+                                }
+                            }
+                            HarnessKey::Char('c') | HarnessKey::Char('C') => {
+                                if let Some((s0, e0)) = self.editor.field.selection() {
+                                    let t = self.editor.field.text();
+                                    let sel: String =
+                                        t.chars().skip(s0).take(e0.saturating_sub(s0)).collect();
+                                    self.clipboard = sel;
+                                }
+                            }
+                            HarnessKey::Char('v') | HarnessKey::Char('V') => {
+                                let text = self.clipboard.clone();
+                                if !text.is_empty() {
+                                    self.editor.field.insert_str(&text);
+                                    self.editor.after_edit();
+                                }
+                            }
+                            HarnessKey::Home => {
+                                self.editor.field.place_caret(0);
+                                self.editor.after_edit();
+                            }
+                            HarnessKey::End => {
+                                let n = self.editor.field.len();
+                                self.editor.field.place_caret(n);
+                                self.editor.after_edit();
+                            }
+                            _ => return,
+                        }
+                        self.dirty = true;
+                        return;
+                    }
+                    let mapped = match key {
+                        HarnessKey::Char(c) => Some(TextInputKey::Char(c)),
+                        HarnessKey::Space => Some(TextInputKey::Char(' ')),
+                        HarnessKey::Enter => Some(TextInputKey::Enter),
+                        HarnessKey::Backspace => Some(TextInputKey::Backspace),
+                        HarnessKey::Delete => Some(TextInputKey::Delete),
+                        HarnessKey::Left => Some(TextInputKey::Left),
+                        HarnessKey::Right => Some(TextInputKey::Right),
+                        HarnessKey::Up => Some(TextInputKey::Up),
+                        HarnessKey::Down => Some(TextInputKey::Down),
+                        HarnessKey::Home => Some(TextInputKey::Home),
+                        HarnessKey::End => Some(TextInputKey::End),
+                        HarnessKey::Escape => Some(TextInputKey::Escape),
+                        _ => None,
+                    };
+                    if let Some(k) = mapped {
+                        self.editor.handle_key(k, modifiers.shift);
+                        self.dirty = true;
+                    }
+                    return;
+                }
                 // Ctrl 组合（宿主组合修饰键，参 harness `key_to_text_input` 契约）：
                 // Ctrl+A/C/V/Z → 全选/复制/粘贴/撤销（App 内剪贴板；跨应用待 data_device）。
                 // 仅对文本编辑控件生效；Ctrl 之外的组合（Ctrl+Tab 等）留待应用层扩展。
@@ -2766,6 +2932,7 @@ impl App for GalleryApp {
             GalleryPage::Structure => self.render_page_structure(engine, content, &mut scene),
             GalleryPage::Tiles => self.render_page_tiles(engine, content, &mut scene),
             GalleryPage::Window => self.render_page_window(engine, content, &mut scene),
+            GalleryPage::Editor => self.render_page_editor(engine, content, &mut scene),
         }
 
         // ── 声明式 footer（view! + RetainedScene 增量渲染的真实 UI 区域） ──
@@ -2889,6 +3056,38 @@ mod tests {
     }
 
     /// 窗口页按钮只设请求，不直接改状态；状态以合成器回报为准。
+    /// Editor 页：点击聚焦 + 打字 + 回车换行 + 上下键走视觉行。
+    #[test]
+    fn editor_page_types_and_wraps() {
+        use kanesumi_harness::{Key as HarnessKey, Modifiers as HarnessModifiers};
+        let mut g = app();
+        g.set_page(crate::GalleryPage::Editor);
+        let rect = g.editor_rect(g.content_rect());
+        click(&mut g, rect);
+        assert!(g.editor.focused, "点击应聚焦");
+        g.editor.set_text("");
+        g.editor.after_edit();
+        for c in "abc".chars() {
+            g.handle_input(InputEvent::KeyPressed {
+                key: HarnessKey::Char(c),
+                modifiers: HarnessModifiers::NONE,
+                repeat: false,
+            });
+        }
+        g.handle_input(InputEvent::KeyPressed {
+            key: HarnessKey::Enter,
+            modifiers: HarnessModifiers::NONE,
+            repeat: false,
+        });
+        g.handle_input(InputEvent::KeyPressed {
+            key: HarnessKey::Char('d'),
+            modifiers: HarnessModifiers::NONE,
+            repeat: false,
+        });
+        assert_eq!(g.editor.text(), "abc\nd");
+        assert!(g.editor.layout().lines.len() >= 2, "回车应切出第二行");
+    }
+
     #[test]
     fn window_page_buttons_set_requests() {
         let mut g = app();
@@ -2908,6 +3107,10 @@ mod tests {
         g.dirty = false;
         assert!(g.needs_redraw(), "动画页应逐帧重绘");
         g.set_page(GalleryPage::Controls);
+        // 切页会启动导航管道动画：走到稳态后再判空闲。
+        for _ in 0..30 {
+            g.nav.update(1.0 / 60.0);
+        }
         g.dirty = false;
         assert!(!g.needs_redraw(), "静止的控件页不应空转重绘");
     }

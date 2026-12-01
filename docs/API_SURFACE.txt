@@ -856,6 +856,7 @@ pub fn add(&self, rows: usize) {
 pub fn add_days(self, delta: i64) -> Self {
 pub fn add_months(self, delta: i32) -> Self {
 pub fn add_rect(&self, rect: Rect) -> Option<Rect> {
+pub fn after_edit(&mut self) {
 pub fn align(mut self, align: ColumnAlign) -> Self {
 pub fn alpha(&self) -> f32 {
 pub fn anchor(&self) -> Option<usize> {
@@ -872,6 +873,7 @@ pub fn blur(&mut self) {
 pub fn body(&self) -> &str {
 pub fn body(content: impl Into<String>, color: Color) -> Self {
 pub fn body_rect(&self) -> Option<Rect> {
+pub fn body_rect(theme: &MetroTheme, rect: Rect) -> Rect {
 pub fn border_rects(&self, outer: Rect, scale: f64) -> [Rect; 5] {
 pub fn border_thickness(&self) -> f32 {
 pub fn border_thickness(&self, scale: f64) -> (f64, f64) {
@@ -880,6 +882,7 @@ pub fn box_rect(&self, screen: Rect) -> Rect {
 pub fn bring_into_view_index(&mut self, index: usize) {
 pub fn brush(&self, slot: BrushSlot) -> Option<StyleBrush> {
 pub fn buffer(&self) -> &str {
+pub fn build(engine: &TextEngine, text: &str, size: f32, width: f32, line_height: f32) -> Self {
 pub fn button(
 pub fn button(label: impl Into<String>, action: DeclAction) -> Self {
 pub fn can_undo(&self) -> bool {
@@ -889,6 +892,8 @@ pub fn capture_anchor(&self, row_h: f32) -> ScrollAnchor {
 pub fn caret_rect_absolute(&self, theme: &MetroTheme, engine: &TextEngine, body: Rect) -> Rect {
 pub fn caret_visible(&self) -> bool {
 pub fn caret_x(&self, theme: &MetroTheme, engine: &TextEngine, body: Rect) -> f32 {
+pub fn caret_x_at(&self, index: usize) -> f32 {
+pub fn caret_xy(&self, cursor: usize, chars: &[char]) -> (usize, f32) {
 pub fn cell(&self, index: usize) -> Option<Rect> {
 pub fn cells(mut self, cells: Vec<String>) -> Self {
 pub fn check_gutter(&self) -> f32 {
@@ -971,6 +976,7 @@ pub fn dot() -> Self {
 pub fn down_button_rect(&self, theme: &MetroTheme, rect: Rect) -> Rect {
 pub fn drag(&mut self, pos: Point) -> bool {
 pub fn drag_baseline(&self) -> Option<TileWallLayout> {
+pub fn drag_caret(&mut self, pos: usize) {
 pub fn drag_to(&mut self, pos: Point) {
 pub fn drag_to(&mut self, rect: Rect, pos: Point) -> Option<f64> {
 pub fn drag_to(&mut self, rect: Rect, pos: Point) -> bool {
@@ -983,6 +989,8 @@ pub fn effective_pane_width(&self, rect: Rect) -> f32 {
 pub fn elevated(theme: MetroTheme, elevation: Elevation) -> Self {
 pub fn ellipsis_rect(&self, engine: &TextEngine, rect: Rect) -> Option<Rect> {
 pub fn end_frame(&mut self) {
+pub fn ensure_caret_visible(&mut self) {
+pub fn ensure_layout(&mut self, engine: &TextEngine, width: f32, size: f32, line_height: f32) {
 pub fn ensure_selected_visible(&mut self, engine: &TextEngine, rect: Rect) {
 pub fn entry_icon_rect(&self) -> Option<Rect> {
 pub fn epoch_days(self) -> i64 {
@@ -1042,6 +1050,7 @@ pub fn handle_click(&mut self, rect: Rect, pos: Point) -> TreeAction {
 pub fn handle_key(
 pub fn handle_key(&mut self, key: TextInputKey) -> Option<AutoSuggestAction> {
 pub fn handle_key(&mut self, key: TextInputKey) -> bool {
+pub fn handle_key(&mut self, key: TextInputKey, select: bool) -> bool {
 pub fn has_content(children: usize) -> bool {
 pub fn has_level(&self) -> bool {
 pub fn has_overflow(&self, engine: &TextEngine, rect: Rect) -> bool {
@@ -1061,6 +1070,7 @@ pub fn hit(&self, engine: &TextEngine, rect: Rect, pos: Point) -> NavigationActi
 pub fn hit(&self, engine: &TextEngine, rect: Rect, pos: Point) -> Option<usize> {
 pub fn hit(&self, engine: &TextEngine, rect: Rect, pos: Point) -> PagerAction {
 pub fn hit(&self, g: &NotifyCardGeometry, p: Point) -> Option<NotifyHit> {
+pub fn hit(&self, line: usize, x: f32) -> usize {
 pub fn hit(&self, pos: Point) -> Option<&TileWallSlot> {
 pub fn hit(&self, pos: Point) -> Option<DockHit> {
 pub fn hit(&self, pos: Point) -> Option<NoticeHit> {
@@ -1108,6 +1118,7 @@ pub fn icon_opacity(&self, id: &str) -> f32 {
 pub fn icon_rect(&self, cell: Rect) -> Rect {
 pub fn icon_rect(&self, rect: Rect) -> Option<Rect> {
 pub fn icon_rect(basic: Rect) -> Rect {
+pub fn ime_context(&self, rect: Rect, theme: &MetroTheme, engine: &TextEngine) -> kanesumi_element::ImeContext {
 pub fn ime_context(&self, theme: &MetroTheme, engine: &TextEngine, body: Rect) -> ImeContext {
 pub fn indeterminate() -> Self {
 pub fn index(&self) -> usize {
@@ -1123,6 +1134,7 @@ pub fn is_animating(&self) -> bool {
 pub fn is_app_tab(&self) -> bool {
 pub fn is_disabled(&self, index: usize) -> bool {
 pub fn is_dot(&self) -> bool {
+pub fn is_dragging(&self) -> bool {
 pub fn is_empty(&self) -> bool {
 pub fn is_flyout_open(&self) -> bool {
 pub fn is_flyout_visible(&self) -> bool {
@@ -1161,6 +1173,7 @@ pub fn label_rect(&self, cell: Rect) -> Rect {
 pub fn labeled(
 pub fn last_page(&self) -> usize {
 pub fn layout(&self) -> &DockLayout {
+pub fn layout(&self) -> &EditorLayout {
 pub fn layout(&self) -> &TileWallLayout {
 pub fn layout(&self, area: Rect) -> TileGridGeometry {
 pub fn layout(&self, engine: &TextEngine, rect: Rect) -> (Size, Vec<Rect>) {
@@ -1174,6 +1187,8 @@ pub fn layout_without(input: &TileWallInput, group: usize, index: usize) -> Tile
 pub fn left_width(&self) -> f32 {
 pub fn len(&self) -> usize {
 pub fn level(&self) -> f32 {
+pub fn line_bounds(&self, cursor: usize, chars: &[char]) -> (usize, usize) {
+pub fn line_of(&self, cursor: usize, chars: &[char]) -> usize {
 pub fn line_rect(&self, theme: &MetroTheme, body: Rect) -> Rect {
 pub fn line_rect(area: Rect, line_height: f32) -> Rect {
 pub fn link(&mut self, tree: &mut Tree, text: &str, target: &str) -> WidgetId {
@@ -1216,6 +1231,7 @@ pub fn move_end(&mut self, select: bool) {
 pub fn move_home(&mut self, select: bool) {
 pub fn move_left(&mut self, select: bool) {
 pub fn move_right(&mut self, select: bool) {
+pub fn move_vertical(&self, cursor: usize, delta: isize, chars: &[char]) -> usize {
 pub fn nav_rects(&self, rect: Rect) -> (Rect, Rect, Rect) {
 pub fn nav_rects(self) -> (Rect, Rect) {
 pub fn nested(&self, parent: WidgetId) -> Self {
@@ -1272,6 +1288,7 @@ pub fn new(title: impl Into<String>, content: impl Into<String>) -> Self {
 pub fn new(title: impl Into<String>, tiles: Vec<WallTile>) -> Self {
 pub fn new(today: Date) -> Self {
 pub fn next(self) -> Self {
+pub fn next_blink_secs(&self) -> f64 {
 pub fn next_cluster_boundary(&self, cursor: usize) -> usize {
 pub fn next_rect(&self, rect: Rect) -> Option<Rect> {
 pub fn normalized(self) -> Self {
@@ -1327,10 +1344,14 @@ pub fn pip_rects(&self, rect: Rect) -> impl Iterator<Item = (usize, Rect)> + '_ 
 pub fn place(&self, anchor: Rect, screen: Rect) -> Rect {
 pub fn place_caret(&mut self, pos: usize) {
 pub fn place_caret_at(
+pub fn place_caret_at(&mut self, rect: Rect, point: Point, drag: bool) -> bool {
 pub fn place_context_menu(anchor: Point, panel_size: Size, screen: Rect) -> Rect {
 pub fn place_popup(trigger: Rect, panel_size: Size, screen: Rect, gap: f32) -> PopupPlacement {
 pub fn place_submenu(parent: Rect, panel_size: Size, screen: Rect, gap: f32) -> Rect {
 pub fn place_teaching_tip(target: Rect, panel_h: f32, screen: Rect) -> TeachingTipPlacement {
+pub fn pointer_down(
+pub fn pointer_move(&mut self, rect: Rect, point: Point) {
+pub fn pointer_up(&mut self) {
 pub fn pool_len(&self) -> usize {
 pub fn popup_rect(&self, rect: Rect) -> Rect {
 pub fn popup_size(&self) -> Size {
@@ -1432,6 +1453,7 @@ pub fn scroll(&self) -> f32 {
 pub fn scroll_by(&mut self, delta: f32) {
 pub fn scroll_by(&mut self, delta: f32, avail_w: f32) {
 pub fn scroll_by(&mut self, dy: f32) -> bool {
+pub fn scroll_by(&mut self, dy: f32) {
 pub fn scroll_by(&mut self, theme: &MetroTheme, viewport_h: f32, dy: f32) {
 pub fn scroll_composed(&self) -> bool {
 pub fn scroll_end(&mut self) {
@@ -1527,6 +1549,7 @@ pub fn set_svg_icon(&mut self, icon: Icon, tint: Option<kanesumi_core::Color>) {
 pub fn set_text(&mut self, text: impl Into<String>) {
 pub fn set_value(&mut self, v: f64) {
 pub fn set_value(&mut self, value: f32) {
+pub fn set_viewport_height(&mut self, h: f32) {
 pub fn shift(&self, scroll_offset: f32) -> f32 {
 pub fn show(&mut self) {
 pub fn show(&mut self, kind: OsdKind) {
@@ -1623,6 +1646,7 @@ pub fn unknown_state_fallbacks() -> u64 {
 pub fn up_button_rect(&self, theme: &MetroTheme, rect: Rect) -> Rect {
 pub fn update(
 pub fn update(&mut self, _dt: f64) {}
+pub fn update(&mut self, dt: f64) -> bool {
 pub fn update(&mut self, dt: f64) {
 pub fn update_submenu(&mut self, dt: f64) {
 pub fn urgent(mut self, on: bool) -> Self {
@@ -1684,6 +1708,7 @@ pub fn with_on(mut self, index: usize, on: bool) -> Self {
 pub fn with_overflow(mut self, overflow: TextOverflow) -> Self {
 pub fn with_overscan(mut self, ratio: f32) -> Self {
 pub fn with_padding(mut self, top: f32, bottom: f32) -> Self {
+pub fn with_placeholder(mut self, text: impl Into<String>) -> Self {
 pub fn with_placeholder(text: impl Into<String>) -> Self {
 pub fn with_plate(mut self, width: f32, top: f32, height: f32) -> Self {
 pub fn with_plate_width(mut self, width: f32) -> Self {
@@ -1752,6 +1777,8 @@ pub struct DockRailEntry {
 pub struct DockRailInput {
 pub struct DockSlotLayout {
 pub struct DockZoneLayout {
+pub struct EditorLayout {
+pub struct EditorLine {
 pub struct ExpanderToggled(pub bool);
 pub struct FileListColumnSlot {
 pub struct FileListColumns {
@@ -1842,6 +1869,7 @@ pub struct MetroTableRow {
 pub struct MetroTeachingTip {
 pub struct MetroText {
 pub struct MetroTextBox {
+pub struct MetroTextEditor {
 pub struct MetroTile {
 pub struct MetroTileGrid {
 pub struct MetroTileWall {

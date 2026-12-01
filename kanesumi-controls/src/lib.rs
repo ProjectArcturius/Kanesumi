@@ -94,6 +94,7 @@ pub mod table;
 pub mod teaching_tip;
 pub mod text;
 pub mod text_box;
+pub mod text_editor;
 pub mod text_field;
 pub mod tile_grid;
 pub mod title_bar;
@@ -210,6 +211,7 @@ pub use teaching_tip::{
     TeachingTipSide,
 };
 pub use text::MetroText;
+pub use text_editor::MetroTextEditor;
 pub use text_box::{MetroTextBox, TextChanged, TextSubmitted};
 pub use text_field::{TextInputKey, TextField};
 pub use title_bar::{MetroTitleBar, TitleBarAction, TitleBarClick};
