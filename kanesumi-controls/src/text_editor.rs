@@ -19,7 +19,7 @@ use kanesumi_element::{
 };
 
 use crate::state::{ControlState, control_state};
-use crate::text_box::CARET_BLINK_HALF_PERIOD;
+use crate::text_box::{CARET_BLINK_HALF_PERIOD, TextChanged};
 use crate::text_field::{TextInputKey, TextField};
 
 /// 编辑框最小高度（三行正文）。
@@ -772,10 +772,14 @@ impl Widget for MetroTextEditor {
                             return;
                         }
                         Key::Char('z' | 'Z') => {
+                            let before = self.field.text();
                             if self.field.undo() {
                                 self.layout_dirty = true;
                             }
                             self.reset_blink();
+                            if self.field.text() != before {
+                                ctx.emit(TextChanged(self.field.text()));
+                            }
                             ctx.invalidate_paint();
                             ctx.set_handled();
                             return;
@@ -821,7 +825,11 @@ impl Widget for MetroTextEditor {
                     _ => None,
                 };
                 if let Some(k) = text_key {
+                    let before = self.field.text();
                     self.handle_key(k, select);
+                    if self.field.text() != before {
+                        ctx.emit(TextChanged(self.field.text()));
+                    }
                     self.mark_typed_invalidated(ctx);
                     ctx.set_handled();
                 }
@@ -833,10 +841,14 @@ impl Widget for MetroTextEditor {
                 ctx.set_handled();
             }
             Event::Commit { text } => {
+                let before = self.field.text();
                 if self.field.commit_ime(text) {
                     self.layout_dirty = true;
                     self.reset_blink();
                     self.ensure_caret_visible();
+                }
+                if self.field.text() != before {
+                    ctx.emit(TextChanged(self.field.text()));
                 }
                 ctx.invalidate_paint();
                 ctx.set_handled();
@@ -845,8 +857,12 @@ impl Widget for MetroTextEditor {
                 before_bytes,
                 after_bytes,
             } => {
+                let before = self.field.text();
                 if self.field.delete_surrounding(*before_bytes, *after_bytes) {
                     self.layout_dirty = true;
+                }
+                if self.field.text() != before {
+                    ctx.emit(TextChanged(self.field.text()));
                 }
                 ctx.invalidate_paint();
                 ctx.set_handled();
@@ -892,6 +908,8 @@ impl MetroTextEditor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kanesumi_element::testing::TestHarness;
+    use kanesumi_element::{Align, LayoutProps, WidgetId};
 
     fn engine() -> Option<TextEngine> {
         for p in [
@@ -981,4 +999,34 @@ mod tests {
         ed.place_caret_at(rect, Point::new(11.0 + e.measure("abcde", 14.0), 7.0 + 10.0), true);
         assert_eq!(ed.field.selection(), Some((3, 5)));
     }
+    fn harness() -> (TestHarness, WidgetId) {
+        let mut h = TestHarness::new(400.0, 240.0);
+        let id = h.tree.insert_with(
+            h.root(),
+            MetroTextEditor::new().with_text("ab"),
+            LayoutProps {
+                width: Some(300.0),
+                h_align: Align::Start,
+                v_align: Align::Start,
+                ..LayoutProps::default()
+            },
+        );
+        h.frame();
+        (h, id)
+    }
+
+    #[test]
+    fn typing_enter_edits_and_emits_text_changed() {
+        let (mut h, id) = harness();
+        h.tab();
+        assert_eq!(h.tree.focused(), Some(id));
+        h.key(Key::Char('c'));
+        h.key(Key::Enter);
+        h.key(Key::Char('d'));
+        let text = h.tree.get::<MetroTextEditor>(id).unwrap().text();
+        assert_eq!(text, "abc\nd");
+        let changes = h.take::<TextChanged>();
+        assert_eq!(changes.last().unwrap().1, TextChanged("abc\nd".into()));
+    }
+
 }
