@@ -83,7 +83,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
 use crate::app::{
     AnchorKind, App, FloatingLayer, ImeAction, ImeContentHint, ImeContext, ImeReconcileGate, InputEvent, Key,
     CursorKind, LayerKind, Modifiers, PendingImeBatch, PointerButton, ScrollInput, ScrollPhase,
-    ScrollSource, WindowSizeLimits, WindowState, WindowStateRequest, compute_ime_action,
+    ScrollSource, WindowState, WindowStateRequest, compute_ime_action,
 };
 use crate::appmenu::AppMenuHandle;
 use crate::context_menu::ContextMenuAction;
@@ -884,6 +884,8 @@ pub fn find_font() -> Option<std::path::PathBuf> {
 #[allow(dead_code)]
 /// 单个 layer-shell 表面的共享状态：App、引擎、表面、输入、IME、SHM/dmabuf 输出。
 /// 由 platform::run 创建；`Shell` 对 dmabuf 子模块（QueueHandle 类型）可见。
+use smithay_client_toolkit::globals::GlobalData;
+
 pub(crate) struct Shell {
     app: &'static mut dyn App,
     engine: TextEngine,
@@ -4069,7 +4071,7 @@ impl SeatHandler for Shell {
                 .get_pointer(qh, &seat)
                 .expect("指针设备获取失败");
             if let Some(manager) = self.cursor_shape_manager.as_ref() {
-                self.cursor_shape_device = Some(manager.get_pointer(&pointer, qh, ()));
+                self.cursor_shape_device = Some(manager.get_pointer(&pointer, qh, GlobalData));
             }
             self.pointer = Some(pointer);
         }
@@ -6352,5 +6354,17 @@ mod tests {
             if let Some(v) = saved.2 { std::env::set_var("KANESUMI_TEST_FONT", v); }
         }
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
+
+impl Dispatch<WpCursorShapeManagerV1, ()> for Shell {
+    fn event(
+        _state: &mut Self,
+        _proxy: &WpCursorShapeManagerV1,
+        _event: <WpCursorShapeManagerV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
     }
 }
