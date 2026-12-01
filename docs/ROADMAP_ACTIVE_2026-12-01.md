@@ -2,6 +2,8 @@
 
 > 依据：`docs/THIRD_PARTY_PLAN.md` 的 P0–P3 路线与 `docs/third_party/tasks/` 任务书。
 > 本页只定顺序、当前切片与验收口径；细则仍以任务书为准，冲突时任务书优先。
+> 2026-12-01 用户裁定（`DECISIONS_2026-12-01.md` §2）：未指定策略时窗口装饰**跟随原桌面**
+> （xdg-decoration 协商），自绘 CSD 保留为 `KANESUMI_CSD=client` 显式选项。
 > 执行身份：调度者（用户 2026-11-11 常设授权，可直接推 main），不是派工工人。
 
 ## 完成判据（DoD）
