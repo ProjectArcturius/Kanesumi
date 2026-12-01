@@ -793,6 +793,24 @@ if let ReloadOutcome::Reloaded { changed_keys } = store.reload_if_changed()? {
 回落时写一次 `~/.local/state/ether/ether-renderer-error.log`（连同运行时目录一份）；
 CPU 路径按 damage 局部重画，不整幅重传。
 
+### 5.9 窗口状态 API（第三方应用）
+
+元素树应用（`TreeApp`）与旧 `App` 都提供同名默认方法，不实现即保持旧行为：
+
+```rust
+fn window_title(&self) -> Option<String>;              // None = 用 AppConfig.title
+fn window_size_limits(&self) -> Option<WindowSizeLimits>; // None = 不改
+fn window_state_request(&self) -> Option<WindowStateRequest>; // Normal / Maximized / Fullscreen
+fn take_minimize_request(&mut self) -> bool;            // 一次性；xdg 无「取消最小化」
+fn on_window_state(&mut self, state: WindowState);      // 合成器 configure 回报，已去重
+```
+
+- 请求只在**变化时下发一次**；状态事件以合成器回报为准（请求可能被拒）。
+- 服务端装饰与自绘 CSD 两条路径都生效；CSD 下尺寸约束自动加回外框。
+- Gallery `Window` 页可实拍：最大化 / 还原、全屏 / 退出、最小化与状态读数。
+- 诊断开关：`KANESUMI_WINDOW_START=maximized|fullscreen`（壳层直发）、
+  `KANESUMI_GALLERY_WINDOW=maximized|fullscreen`（走 App 请求路径）。
+
 ### 5.9 Ether 旧环境变量别名
 
 第三方桌面上不保证有 Ether 的配置；下表旧名仍然生效，但新代码优先读 `KANESUMI_*` 新名。

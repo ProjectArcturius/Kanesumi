@@ -2047,6 +2047,7 @@ pub enum Surface {
 pub enum SurfaceClass {
 pub enum SurfaceKind {
 pub enum SurfaceRenderer {
+pub enum WindowStateRequest {
 pub fn a11y_enabled(&self) -> bool {
 pub fn a11y_update(&self) -> Option<kanesumi_a11y::A11yUpdate> {
 pub fn advance_frame(&mut self, now: Instant) -> f64 {
@@ -2320,6 +2321,8 @@ pub struct Ring {
 pub struct RoleParseError;
 pub struct SurfacePerf {
 pub struct TreeHost<A: TreeApp> {
+pub struct WindowSizeLimits {
+pub struct WindowState {
 pub trait App {
 pub trait GpuContextExt {
 pub trait TreeApp {

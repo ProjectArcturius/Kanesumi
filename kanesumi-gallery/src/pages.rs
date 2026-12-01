@@ -15,6 +15,8 @@ pub enum GalleryPage {
     Structure,
     /// 磁贴（MetroTile + TileWall，TILES_DESIGN）
     Tiles,
+    /// 窗口状态（最大化 / 全屏 / 最小化 / 状态回报）
+    Window,
 }
 
 impl GalleryPage {
@@ -26,12 +28,13 @@ impl GalleryPage {
             GalleryPage::Input => "Input",
             GalleryPage::Structure => "Structure",
             GalleryPage::Tiles => "Tiles",
+            GalleryPage::Window => "Window",
         }
     }
 }
 
 /// 页树 —— 对照 WinUI-Gallery 的分组。Phase 3 扩展为嵌套页。
-pub fn page_tree() -> [GalleryPage; 6] {
+pub fn page_tree() -> [GalleryPage; 7] {
     [
         GalleryPage::DesignTokens,
         GalleryPage::Animation,
@@ -39,6 +42,7 @@ pub fn page_tree() -> [GalleryPage; 6] {
         GalleryPage::Input,
         GalleryPage::Structure,
         GalleryPage::Tiles,
+        GalleryPage::Window,
     ]
 }
 

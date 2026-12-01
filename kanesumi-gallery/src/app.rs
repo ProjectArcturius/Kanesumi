@@ -22,7 +22,7 @@ use kanesumi_controls::{
     MetroTextBox, MetroTile, TextInputKey, TileSize,
 };
 use kanesumi_core::{Color, MetroTheme, Point, Rect, Size, TextStyle};
-use kanesumi_harness::{
+use kanesumi_harness::{WindowState, WindowStateRequest, 
     App, AppConfig, AppMenuHandle, EtherRole, InputEvent, PointerButton, ScrollInput,
 };
 use kanesumi_structure::TileWall;
@@ -331,6 +331,14 @@ pub struct GalleryApp {
     // 路由已由 harness 接管（context_menu / on_context_command 钩子）；本 App 不再持状态机。
     /// 最近一次右键命令结果回显（演示 on_context_command 回调）。
     ctx_result: Option<String>,
+
+    // ── 窗口状态（M2 / tp-a3）──
+    /// 当前请求（None = 不请求）。点击按钮后更新，外壳去重下发。
+    window_request: Option<WindowStateRequest>,
+    /// 合成器回报的窗口状态（状态读数与按钮文案用）。
+    window_state: WindowState,
+    /// 单向最小化请求。
+    window_minimize: bool,
 }
 
 impl GalleryApp {
@@ -404,6 +412,7 @@ impl GalleryApp {
             "input" => GalleryPage::Input,
             "structure" => GalleryPage::Structure,
             "tiles" => GalleryPage::Tiles,
+            "window" => GalleryPage::Window,
             _ => GalleryPage::Controls,
         };
         // 页导航（UWP NavigationView Top）—— 4 页与 pages::page_tree 对齐。
@@ -575,6 +584,16 @@ impl GalleryApp {
             appmenu: None,
             appmenu_checked: true,
             ctx_result: None,
+            window_request: match std::env::var("KANESUMI_GALLERY_WINDOW")
+                .unwrap_or_default()
+                .as_str()
+            {
+                "maximized" => Some(WindowStateRequest::Maximized),
+                "fullscreen" => Some(WindowStateRequest::Fullscreen),
+                _ => None,
+            },
+            window_state: WindowState::default(),
+            window_minimize: false,
             dirty: true,
             animate_until: None,
             anim_dt: None,
@@ -1406,6 +1425,34 @@ impl GalleryApp {
             return;
         }
 
+        // Window 页：四个操作直接改请求；外壳在下一帧去重下发。
+        if self.page == GalleryPage::Window {
+            let rects = self.window_buttons_rects(self.content_rect());
+            if rects[0].contains(p) {
+                self.window_request = Some(if self.window_state.maximized {
+                    WindowStateRequest::Normal
+                } else {
+                    WindowStateRequest::Maximized
+                });
+                self.mark_interactive();
+                return;
+            }
+            if rects[1].contains(p) {
+                self.window_request = Some(if self.window_state.fullscreen {
+                    WindowStateRequest::Normal
+                } else {
+                    WindowStateRequest::Fullscreen
+                });
+                self.mark_interactive();
+                return;
+            }
+            if rects[2].contains(p) {
+                self.window_minimize = true;
+                self.mark_interactive();
+                return;
+            }
+        }
+
         // Structure 页：按下分隔条即开始拖拽。
         if self.page == GalleryPage::Structure
             && self.split.hit_divider(self.structure_split_rect(), p)
@@ -2193,6 +2240,80 @@ impl GalleryApp {
             .render(&self.theme, _engine, self.status_rect(), scene);
     }
 
+    /// Window 页按钮矩形：最大化/还原、全屏/退出、最小化。
+    fn window_buttons_rects(&self, content: Rect) -> [Rect; 3] {
+        let w = 200.0;
+        let h = 40.0;
+        let gap = 16.0;
+        let y = content.origin.y + 32.0;
+        [
+            Rect::new(content.origin.x + 32.0, y, w, h),
+            Rect::new(content.origin.x + 32.0 + w + gap, y, w, h),
+            Rect::new(content.origin.x + 32.0 + (w + gap) * 2.0, y, w, h),
+        ]
+    }
+
+    /// Window 页：四个窗口操作 + 合成器回报的状态读数（M2 / tp-a3）。
+    fn render_page_window(&self, _engine: &TextEngine, content: Rect, scene: &mut Scene) {
+        let colors = &self.theme.colors;
+        let style = self.theme.typography.body;
+        let rects = self.window_buttons_rects(content);
+        let labels = [
+            if self.window_state.maximized { "还原" } else { "最大化" },
+            if self.window_state.fullscreen { "退出全屏" } else { "全屏" },
+            "最小化",
+        ];
+        for (r, label) in rects.iter().zip(labels) {
+            scene.fill_rounded_rect(colors.surface, *r, self.theme.tokens.corner_radius);
+            scene.stroke_rect(colors.divider, *r, 1.0);
+            scene.text(
+                label.into(),
+                Rect::new(
+                    r.origin.x,
+                    r.origin.y + (r.size.height - style.line_height) / 2.0,
+                    r.size.width,
+                    style.line_height,
+                ),
+                colors.on_surface,
+                style,
+                TextAlign::Center,
+            );
+        }
+        let state = format!(
+            "合成器回报：maximized={}  fullscreen={}  activated={}  tiled={}\n内容尺寸：{:.0} × {:.0}",
+            self.window_state.maximized,
+            self.window_state.fullscreen,
+            self.window_state.activated,
+            self.window_state.tiled,
+            self.window_state.width,
+            self.window_state.height
+        );
+        scene.text(
+            state,
+            Rect::new(
+                content.origin.x + 32.0,
+                rects[0].bottom() + 32.0,
+                (content.size.width - 64.0).max(0.0),
+                style.line_height * 2.0 + 8.0,
+            ),
+            colors.on_surface_variant,
+            style,
+            TextAlign::Left,
+        );
+        scene.text(
+            "请求经核心去重后下发；状态以合成器 configure 为准（可能被拒）。".into(),
+            Rect::new(
+                content.origin.x + 32.0,
+                rects[0].bottom() + 96.0,
+                (content.size.width - 64.0).max(0.0),
+                style.line_height,
+            ),
+            colors.on_surface_variant,
+            self.theme.typography.caption,
+            TextAlign::Left,
+        );
+    }
+
     /// Structure 页两栏演示的几何（渲染与命中共用）。底部让出状态条。
     fn structure_split_rect(&self) -> Rect {
         let content = self.content_rect();
@@ -2222,6 +2343,19 @@ impl GalleryApp {
 impl App for GalleryApp {
     fn config(&self) -> &AppConfig {
         &self.config
+    }
+
+    fn window_state_request(&self) -> Option<WindowStateRequest> {
+        self.window_request
+    }
+
+    fn take_minimize_request(&mut self) -> bool {
+        std::mem::take(&mut self.window_minimize)
+    }
+
+    fn on_window_state(&mut self, state: WindowState) {
+        self.window_state = state;
+        self.dirty = true;
     }
 
     fn theme(&self) -> MetroTheme {
@@ -2268,6 +2402,10 @@ impl App for GalleryApp {
             // 其它页面保持「静止零提交」的按需渲染（旧实现漏了这条 → 进度环只动第一帧）。
             || (self.page == GalleryPage::Animation
                 && (self.bar.is_animating() || self.ring.is_animating()))
+            // 页签管道滑行：初次设页 / 切页后必须续帧到稳态，否则停在半路
+            //（旧实现漏了这条 → 启动在 Window 页时导航下划线还停在 Controls）。
+            || self.nav.is_animating()
+            || self.tabs.is_animating()
     }
 
     fn ime_focus(&self) -> Option<kanesumi_harness::ImeContext> {
@@ -2627,6 +2765,7 @@ impl App for GalleryApp {
             GalleryPage::Input => self.render_page_input(engine, &mut scene),
             GalleryPage::Structure => self.render_page_structure(engine, content, &mut scene),
             GalleryPage::Tiles => self.render_page_tiles(engine, content, &mut scene),
+            GalleryPage::Window => self.render_page_window(engine, content, &mut scene),
         }
 
         // ── 声明式 footer（view! + RetainedScene 增量渲染的真实 UI 区域） ──
@@ -2747,6 +2886,19 @@ mod tests {
                 t.base_color.a
             );
         }
+    }
+
+    /// 窗口页按钮只设请求，不直接改状态；状态以合成器回报为准。
+    #[test]
+    fn window_page_buttons_set_requests() {
+        let mut g = app();
+        g.set_page(crate::GalleryPage::Window);
+        let rects = g.window_buttons_rects(g.content_rect());
+        click(&mut g, rects[0]);
+        assert_eq!(g.window_state_request(), Some(WindowStateRequest::Maximized));
+        click(&mut g, rects[2]);
+        assert!(g.take_minimize_request(), "最小化是一次性动作");
+        assert!(!g.take_minimize_request(), "取走后清空");
     }
 
     #[test]

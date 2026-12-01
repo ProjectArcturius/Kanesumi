@@ -167,6 +167,11 @@ impl MetroTabRow {
         self.select_anim.value() as f32
     }
 
+    /// 选中管道是否仍在滑行（宿主据此续帧；静止后不再重绘）。
+    pub fn is_animating(&self) -> bool {
+        !self.select_anim.is_steady()
+    }
+
     /// Header 文字样式（展开态）：24 Light，字距 −2.5%（UWP CharacterSpacing=−25）。
     /// V16：字距落到 TextStyle.letter_spacing_em，render/measure 全局生效。
     /// 标题类走 Light —— 展开态页签大标题刻意用轻字重（UWP PivotHeader 观感），非正文；
@@ -1400,6 +1405,18 @@ mod tests {
         assert!(pipes[0].bottom() <= rect.bottom() + 0.01);
         assert!(pipes[0].origin.y >= rect.origin.y);
         assert!((pipes[0].size.width - 100.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn selection_animation_reports_until_settled() {
+        let mut row = MetroTabRow::new(vec![MetroTab::new("A"), MetroTab::new("B")]);
+        assert!(!row.is_animating(), "初始稳态");
+        row.select(1);
+        assert!(row.is_animating(), "select 后应续帧");
+        for _ in 0..40 {
+            row.update(1.0 / 60.0);
+        }
+        assert!(!row.is_animating(), "0.25s 后应到稳态");
     }
 
 }

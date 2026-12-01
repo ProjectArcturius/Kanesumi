@@ -257,6 +257,40 @@ pub enum LockEvent {
     },
 }
 
+/// 应用请求的窗口状态（xdg-toplevel 语义）。`Normal` 显式请求还原；
+/// `None`（不返回本枚举）= 不请求、保持现状。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum WindowStateRequest {
+    /// 普通（还原最大化 / 全屏）。
+    #[default]
+    Normal,
+    /// 最大化。
+    Maximized,
+    /// 全屏。
+    Fullscreen,
+}
+
+/// 窗口尺寸约束。`None` 表示该方向无约束；应用返回 `None`（整个结构）表示不改。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowSizeLimits {
+    pub min: Option<Size>,
+    pub max: Option<Size>,
+}
+
+/// 合成器回报的窗口状态（**以合成器为准**，不以应用请求为准 —— 请求可能被拒）。
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
+pub struct WindowState {
+    pub maximized: bool,
+    pub fullscreen: bool,
+    pub activated: bool,
+    pub tiled: bool,
+    /// 内容区逻辑尺寸（不含服务端 / 自绘外框）。
+    pub width: f32,
+    pub height: f32,
+}
+
 /// Kanesumi 应用入口 trait —— 把 Kanesumi 变成应用 SDK 的契约。
 ///
 /// 状态驱动渲染（参 PLAN.md §4-1 / AnimationRules.md §III）：
@@ -321,6 +355,29 @@ pub trait App {
     fn font_path(&self) -> Option<std::path::PathBuf> {
         None
     }
+
+    /// 运行时窗口标题。`None` = 沿用 [`AppConfig::title`]。
+    fn window_title(&self) -> Option<String> {
+        None
+    }
+
+    /// 窗口尺寸约束。`None` = 不改（启动时的 `AppConfig` 约束保留）。
+    fn window_size_limits(&self) -> Option<WindowSizeLimits> {
+        None
+    }
+
+    /// 请求的窗口状态。返回 `Some(..)` 且与上次不同才会下发一次；`None` = 不请求。
+    fn window_state_request(&self) -> Option<WindowStateRequest> {
+        None
+    }
+
+    /// 单向最小化请求（xdg 没有「取消最小化」）。返回 true 时外壳下发一次并清空。
+    fn take_minimize_request(&mut self) -> bool {
+        false
+    }
+
+    /// 合成器 configure 后的窗口状态回报（已去重：同一状态只回调一次）。
+    fn on_window_state(&mut self, _state: WindowState) {}
 
     /// 请求的动态高度（layer-shell 角色）。返回 `Some(h)` 表示 App 希望表面变为
     /// 该高度（如 TopBar 展开面板）；`None` = 固定 `AppConfig.height`。

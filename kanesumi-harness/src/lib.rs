@@ -19,6 +19,7 @@ pub mod input_config;
 pub mod key_repeat;
 pub mod layers;
 pub mod perf;
+mod window_state;
 #[cfg(any(target_os = "linux", test))]
 mod pixel_copy;
 pub mod renderer_policy;
@@ -83,7 +84,8 @@ pub use cpu_raster::CpuRenderer;
 pub use app::{
     AnchorKind, App, AppConfig, FloatingLayer, ImeAction, ImeContentHint, ImeContext, InputEvent,
     Key, LayerKind, LockEvent, Modifiers, PendingImeBatch, PointerButton, PopupRequest,
-    ScrollInput, ScrollPhase, ScrollSource, compute_ime_action,
+    ScrollInput, ScrollPhase, ScrollSource, WindowSizeLimits, WindowState, WindowStateRequest,
+    compute_ime_action,
 };
 #[cfg(target_os = "linux")]
 pub use appmenu::install;

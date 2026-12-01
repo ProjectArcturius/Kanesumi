@@ -37,13 +37,14 @@ fn main() {
         .filter_map(|s| s.trim().parse().ok())
         .collect();
 
-    let pages: [(&str, GalleryPage); 6] = [
+    let pages: [(&str, GalleryPage); 7] = [
         ("design", GalleryPage::DesignTokens),
         ("animation", GalleryPage::Animation),
         ("controls", GalleryPage::Controls),
         ("input", GalleryPage::Input),
         ("structure", GalleryPage::Structure),
         ("tiles", GalleryPage::Tiles),
+        ("window", GalleryPage::Window),
     ];
     let size = Size::new(960.0, 600.0);
 

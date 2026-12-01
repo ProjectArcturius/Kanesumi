@@ -23,7 +23,10 @@ use kanesumi_controls::{MenuItem, MetroContextMenu};
 use kanesumi_core::{MetroTheme, Point, Rect, Size};
 use kanesumi_element::{Action, Key, Modifiers, PopupSpec, Tree, WidgetId};
 
-use crate::app::{App, AppConfig, FloatingLayer, ImeContext, InputEvent, LockEvent, PopupRequest};
+use crate::app::{
+    App, AppConfig, FloatingLayer, ImeContext, InputEvent, LockEvent, PopupRequest, WindowSizeLimits,
+    WindowState, WindowStateRequest,
+};
 use crate::appmenu::{AppMenuHandle, MenuTree};
 
 /// 元素树应用。
@@ -68,6 +71,29 @@ pub trait TreeApp {
     fn font_path(&self) -> Option<std::path::PathBuf> {
         None
     }
+
+    /// 运行时窗口标题（`None` = 沿用 `AppConfig::title`）。
+    fn window_title(&self) -> Option<String> {
+        None
+    }
+
+    /// 窗口尺寸约束（`None` = 不改）。
+    fn window_size_limits(&self) -> Option<WindowSizeLimits> {
+        None
+    }
+
+    /// 请求的窗口状态（`None` = 不请求）。
+    fn window_state_request(&self) -> Option<WindowStateRequest> {
+        None
+    }
+
+    /// 单向最小化请求。
+    fn take_minimize_request(&mut self) -> bool {
+        false
+    }
+
+    /// 合成器回报的窗口状态。
+    fn on_window_state(&mut self, _tree: &mut Tree, _state: WindowState) {}
 
     fn preferred_height(&self) -> Option<f32> {
         None
@@ -988,6 +1014,26 @@ impl<A: TreeApp> App for TreeHost<A> {
 
     fn preferred_height(&self) -> Option<f32> {
         self.app.preferred_height()
+    }
+
+    fn window_title(&self) -> Option<String> {
+        self.app.window_title()
+    }
+
+    fn window_size_limits(&self) -> Option<WindowSizeLimits> {
+        self.app.window_size_limits()
+    }
+
+    fn window_state_request(&self) -> Option<WindowStateRequest> {
+        self.app.window_state_request()
+    }
+
+    fn take_minimize_request(&mut self) -> bool {
+        self.app.take_minimize_request()
+    }
+
+    fn on_window_state(&mut self, state: WindowState) {
+        self.app.on_window_state(&mut self.tree, state);
     }
 
     fn floating_layers(&self) -> Vec<FloatingLayer> {

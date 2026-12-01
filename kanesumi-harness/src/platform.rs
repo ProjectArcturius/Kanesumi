@@ -79,7 +79,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
 use crate::app::{
     AnchorKind, App, FloatingLayer, ImeAction, ImeContentHint, ImeContext, ImeReconcileGate, InputEvent, Key,
     LayerKind, Modifiers, PendingImeBatch, PointerButton, ScrollInput, ScrollPhase, ScrollSource,
-    compute_ime_action,
+    WindowSizeLimits, WindowState, WindowStateRequest, compute_ime_action,
 };
 use crate::appmenu::AppMenuHandle;
 use crate::context_menu::ContextMenuAction;
@@ -1037,6 +1037,8 @@ pub(crate) struct Shell {
     decoration_mode: Option<DecorationMode>,
     /// 自绘外框状态（服务端装饰时 None）。
     chrome: Option<csd::ChromeState>,
+    /// 窗口属性 / 状态事件的去重快照（M2）。
+    window_sync: crate::window_state::WindowSync,
 
     // ── 帧耗时自记录（默认开启；每 10s 追加一行持久日志）参 crate::perf ─────
     /// 主表面三段耗时（render_into / raster / commit）环形样本。
@@ -1828,6 +1830,7 @@ impl Shell {
             csd_policy,
             decoration_mode: None,
             chrome: None,
+            window_sync: crate::window_state::WindowSync::default(),
             perf_main: crate::perf::SurfacePerf::new(),
             perf_floating: vec![crate::perf::SurfacePerf::new(); floating_len],
             perf_im_popup: crate::perf::SurfacePerf::new(),
@@ -2524,6 +2527,64 @@ impl Shell {
     /// 推进步（每循环迭代；与渲染解耦，TOPBAR_RENDER_REFACTOR I-4）：
     /// update / 定时器 / 菜单命令 / IME / 尺寸同步。渲染完全由 `dirty` 驱动，
     /// 本步只推进状态并显式置位脏标记（I-3）。
+    /// 窗口属性下发（M2）：标题 / 尺寸约束 / 状态请求 / 最小化。
+    /// 只在变化时调用 xdg 请求；位置与 CSS 无关，重复调用安全。
+    fn sync_window_props(&mut self) {
+        let Some(win) = self.window.clone() else {
+            return;
+        };
+        let title = self.app.window_title();
+        if let Some(title) = self.window_sync.take_title(title) {
+            win.set_title(title.clone());
+            if let Some(chrome) = self.chrome.as_mut() {
+                chrome.chrome.title = title;
+                chrome.mark_dirty();
+            }
+        }
+        // CSD 下 xdg 的尺寸约束含外框；把外框增量加回去。
+        let (extra_w, extra_h) = self
+            .chrome
+            .as_ref()
+            .map(|c| {
+                let l = c.chrome.layout();
+                (
+                    l.geometry.size.width - c.chrome.content_w,
+                    l.geometry.size.height - c.chrome.content_h,
+                )
+            })
+            .unwrap_or((0.0, 0.0));
+        let limits = self.app.window_size_limits();
+        if let Some(limits) = self.window_sync.take_limits(limits) {
+            let px = |s: kanesumi_core::Size| {
+                (
+                    (s.width + extra_w).round().max(1.0) as u32,
+                    (s.height + extra_h).round().max(1.0) as u32,
+                )
+            };
+            win.set_min_size(limits.min.map(px));
+            win.set_max_size(limits.max.map(px));
+        }
+        let request = self.app.window_state_request();
+        if let Some(req) = self.window_sync.take_request(request) {
+            match req {
+                WindowStateRequest::Normal => {
+                    win.unset_fullscreen();
+                    win.unset_maximized();
+                }
+                WindowStateRequest::Maximized => {
+                    win.unset_fullscreen();
+                    win.set_maximized();
+                }
+                WindowStateRequest::Fullscreen => {
+                    win.set_fullscreen(None);
+                }
+            }
+        }
+        if self.app.take_minimize_request() {
+            win.set_minimized();
+        }
+    }
+
     fn step(&mut self, qh: &QueueHandle<Self>) {
         if !self.configured {
             return;
@@ -2536,6 +2597,8 @@ impl Shell {
                 .map(|t| t.can_render(now, self.app.floating_needs_redraw(i)).0)
                 .unwrap_or(true)
         });
+        // 窗口属性不依赖出帧：空闲时也要把上一次 update 里设的请求下发。
+        self.sync_window_props();
         if !can_render_main && !can_render_floating {
             return;
         }
@@ -2576,6 +2639,8 @@ impl Shell {
         // 右键菜单动画 tick（弹出/关闭轨道，与 App 状态解耦）。
         self.ctx_menu.update(clock_dt);
 
+        // 窗口属性（标题 / 尺寸 / 状态 / 最小化）：与出帧解耦。
+        self.sync_window_props();
         // 动态高度同步：App update 后可能请求展开/收起（TopBar 面板）。
         self.sync_preferred_height();
         self.sync_floating_heights();
@@ -3792,6 +3857,18 @@ impl WindowHandler for Shell {
                     h.round().max(1.0) as u32,
                 );
             }
+        }
+        // 合成器回报的窗口状态（已去重）：应用据此更新自己的状态读数。
+        let state = WindowState {
+            maximized: configure.is_maximized(),
+            fullscreen: configure.is_fullscreen(),
+            activated: configure.is_activated(),
+            tiled: configure.is_tiled(),
+            width: self.width,
+            height: self.height,
+        };
+        if let Some(state) = self.window_sync.take_event(state) {
+            self.app.on_window_state(state);
         }
         // 首 configure：延迟创建渲染器（surface 已配置；此前 wgpu 会 SURFACE_LOST）。
         if self.renderer.is_none() && self.cpu.is_none() {
