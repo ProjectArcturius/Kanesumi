@@ -129,11 +129,10 @@ mod tests {
     /// 真实映射与堆字节分别进入排版器，锁定载体变化不会改变塑形或光栅输出。
     #[test]
     fn mapped_and_heap_font_produce_identical_glyphs() {
-        use kanesumi_canvas::text::{FontSource, TextEngine};
-        let source = FontSource {
-            path: PathBuf::from("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
-            collection_tag: Some("SC"),
-        };
+        use kanesumi_canvas::text::TextEngine;
+        // 字体路径按本机实际安装位置解析：早先硬编码 Debian 的
+        // /usr/share/fonts/opentype/noto/…，在 Arch（noto-cjk/）上直接红。
+        let source = super::super::find_font_source().expect("需要一份系统 CJK 字体");
         let heap = TextEngine::load_stack_with(&source, &[], &|path| {
             let (bytes, mapped) = read_font_bytes_traced(path, false)?;
             assert!(!mapped);
