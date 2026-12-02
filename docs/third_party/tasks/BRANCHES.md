@@ -1,0 +1,48 @@
+# 四道并行 · 分支表（2026-12-02 立）
+
+> 用途：多个 agent 同时干活时，**每个 agent 只看自己那一道**，照本表拉分支、交件。
+> 派工与合并都由用户手动做。公共规矩仍见 `README.md`，本表只补「分支 / 独占 / 交件」。
+
+## 一、四道与分支
+
+每道内的书**按顺序做**，一道同一时间只派一个 agent。
+
+| 道 | 顺序（书 → 分支） | 独占文件（别的道不许改） | 机器 |
+|---|---|---|---|
+| **L1 平台** | [tp-b6b](tp-b6b-portal-tail.md) `tp/b6b` → [tp-b1b](tp-b1b-clipboard-formats.md) `tp/b1b` → [tp-b2b](tp-b2b-dnd-tail.md) `tp/b2b` → [tp-b5b](tp-b5b-lifecycle-tail.md) `tp/b5b` → [tp-a2b](tp-a2b-csd-fractional.md) `tp/a2b` | `kanesumi-harness/src/platform.rs`、`platform/`、`clipboard.rs`、`tree_host.rs`、`client_chrome.rs`、`app.rs`；`kanesumi-platform/` 全部；`kanesumi-element` 的剪贴板 / 拖放事件；`kanesumi-cli/src/`；`kanesumi-gallery/examples/portal.rs` | Linux |
+| **L2 文本** | [tp-c3b](tp-c3b-rich-text-styles.md) `tp/c3b` → [tp-c3c](tp-c3c-rich-text-selection.md) `tp/c3c` | `kanesumi-canvas/src/{rich_text,scene,text}.rs`、`kanesumi-controls/src/rich_text.rs`、`kanesumi-render/src/{cpu_raster,canvas_v2}.rs`、`kanesumi-harness/src/{render,canvas_v2}.rs` | Linux（要 GPU） |
+| **L3 跨桌面** | [tp-a7](tp-a7-cross-de-gate.md) `tp/a7` → [tp-a8](tp-a8-field-checklist.md) `tp/a8` → [tp-c4](tp-c4-raster-study.md) `tp/c4` | `scripts/cross_de_gate.*`、`scripts/field/`；`kanesumi-gallery/src/main.rs` 只增不改 | Linux（装包先问） |
+| **L4 发布** | [tp-d4](tp-d4-api-freeze-review.md) `tp/d4` → [tp-d2](tp-d2-runtime-package.md) `tp/d2` → [tp-d1](tp-d1-publish-manifest.md) `tp/d1` → [tp-d3](tp-d3-app-template.md) `tp/d3`；冻结时再跑一轮 d4，分支 `tp/d4-final` | 各 crate 的 `Cargo.toml`（仅 d1）、`packaging/`、`templates/`、`kanesumi-i18n/src/lib.rs`（仅 d2） | d4 / d2 只写文档，Windows 可做；d1 / d3 要 Linux |
+
+**L4 的 d3 等 L3 的 a7 合入**（要用 a7 定型的合成器跑法）；**d4-final 等 L1、L2 全部合入**。其余道间无依赖。
+
+## 二、拉分支的规矩（agent 照做，不要自己发明）
+
+1. 先 `git fetch origin`。
+2. **本道上一张书已合入 main** → `git switch -c tp/<id> origin/main`。
+3. **本道上一张书还没合入** → 从上一张书的分支拉：`git switch -c tp/<id> tp/<上一张>`，
+   并在报告第一行写 `基于 tp/<上一张>（未合入）`。
+4. **永远不从别的道的分支拉**，也不合并别的道的分支。需要别的道的东西 → 停下，报告里写明等哪张书。
+5. 不复用旧分支名：`tp/a0`、`tp/a1`、`tp/a2`、`tp/a4`、`tp/a5`、`tp/a6`、`tp/b0`、`tp/b4`、`tp/b8`、
+   `tp/b9-settings-kconfig`、`tp/cursor-wip`、`oc/*` 都是历史分支，**不看、不改、不删**。
+6. 分支已存在（上次没做完）→ 在原分支续做，不新建 `tp/<id>-2` 一类。
+
+## 三、交件
+
+- 在本分支提交（Conventional Commits，中文正文，每句句号）；报告写 `docs/third_party/reports/<id>.md`。
+- **推送**：只在派工者明说时推本分支到 origin 的同名分支；**永不推 main**，永不 force-push。
+- 不改 `docs/STATE_*`、`docs/ROADMAP_*`、本表、`tasks/README.md` 的队列与执行现状——这些由用户合并时改。
+
+## 四、容易撞车的共享文件
+
+| 文件 | 规矩 |
+|---|---|
+| `docs/API_SURFACE.txt` | 各道照 README 重新生成并把 diff 贴进报告；**合并时有冲突不手工解**，rebase 后重新生成。 |
+| `docs/CANON_VS_TEMPORARY.md` | 只追加。编号按道分段：L1 用 T40–T49，L2 用 T50–T59，L3 用 T60–T69，L4 用 T70–T79。 |
+| `docs/DEV_GUIDE.md` | L1 只改「平台服务」相关小节，L4 只改「发布 / 模板」小节；其余道不改。 |
+| `kanesumi-gallery/src/app.rs` | 只有 L1 可改（演示新平台能力）；L2 要演示富文本只改 gallery 现有的富文本示例 `examples/rich_text.rs`。 |
+
+## 五、同机多道
+
+两道跑在同一台 Linux 上时：各用各的检出目录和 `CARGO_TARGET_DIR`（例 `~/kt/l1`、`~/kt/l2`）；
+**不同时跑 `kanesumi-harness` 的测试**——诊断日志路径共享，已知并行互踩（STATE 12-02 §六）。

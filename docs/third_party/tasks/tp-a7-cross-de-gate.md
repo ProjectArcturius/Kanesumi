@@ -1,6 +1,7 @@
 # tp-a7：跨桌面验收门（截图 + 帧耗时）
 
-公共规矩见 `README.md`。依赖 tp-a2、tp-a4 合入。Linux。**要装软件包，开工前先问用户。**
+公共规矩见 `README.md`。依赖 tp-a2、tp-a4 合入（2026-12-02 已满足）。Linux。**要装软件包，开工前先问用户。**
+分支与独占见 `BRANCHES.md`（L3 第 1 张，分支 `tp/a7`）。
 
 ## 为什么
 
@@ -16,7 +17,8 @@ KWin、mutter 上**一次都没测过**，没有数字。本书造一道可重�
 2. **脚本 `scripts/cross_de_gate.sh <输出目录>`**：对每个可用合成器，依次跑 gallery 的固定剧本——
    首屏、切深色（经 portal 或覆盖变量）、打开下拉菜单、悬停关闭键、最大化、缩放到 800×600——每步截图。
    剧本驱动方式先读 `kanesumi-harness/src/testing.rs`（`AppDriver`）与 gallery 现有示例，选能在外部合成器下复用的办法，
-   报告写明选择理由。
+   报告写明选择理由。脚本另接受 `--app <二进制>`：换成任意 Kanesumi 应用跑同一套「首屏截图 + 帧耗时」
+   （剧本步骤只对 gallery 生效，其他应用只截首屏），供 tp-d3 的仓外模板复用。
 3. **帧耗时**：每个合成器下滚动长列表 10 秒，收集 harness 的 `ether-harness-perf.log`（tp-a6 之后在
    `~/.local/state/kanesumi/<app_id>/`）里 render / raster / commit 的 p50 / p95 / max；有 `wp_presentation` 的合成器
    再记呈现间隔与掉帧数。输出一张对照表：合成器 × 渲染路径（GPU / `KANESUMI_RENDERER=cpu`）× 倍率（1× / 2×）。
