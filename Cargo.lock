@@ -2207,8 +2207,9 @@ dependencies = [
 
 [[package]]
 name = "sokuou"
-version = "0.1.0"
-source = "git+https://github.com/GuitaristRin/Sokuou#c3d19372dbc4aec37f7f7d73afc08579acd05c59"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e4d598716c6dad1ae60dfdea6b4b54d7e189ce9bf64fa60a4abe9d3b044b4c2"
 
 [[package]]
 name = "spirv"

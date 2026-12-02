@@ -5,12 +5,11 @@
 环境：Arch Linux，`rustc 1.95.0 / cargo 1.95.0`（rustup 只有 stable 一个工具链），
 `CARGO_TARGET_DIR=/home/rain/kt/target-l4c`。本阶段**不占名、不上传**，只跑 dry-run。
 
-**结论一句话**：10 个发布 crate 的清单已补全、gallery / cli / render / structure 已挡上传（后两个为用户
-2026-12-02 拍板不发布）、Sokuou 已从 git 依赖改为 registry 版本 + 根 `[patch.crates-io]`；本机
-**4 个 crate（core / i18n / platform / appmenu）dry-run 全流程（打包 + verify 编译）通过**，其余卡在两处
-**与清单无关**的前置：Sokuou 未上架（anim 及其下游）与 crates.io 首次发布的顺序约束（依赖还没上架）；
-MSRV 按静态证据写 `1.88`，**未用旧工具链实测**。另发现 **canvas 有一个真打包缺陷**（`include_str!`
-指向包外资产），依赖到位后也会 verify 失败。
+**结论一句话**：10 个发布 crate 的清单已补全、4 个不发布的已挡上传（gallery / cli / render /
+structure）、Sokuou **1.0.0 已上架**且 `kanesumi-anim` 已切到 registry 依赖（根 `[patch.crates-io]` 已删）；
+本机 **5 个 crate（core / i18n / anim / platform / appmenu）dry-run 全流程（打包 + verify 编译）通过**，
+`--workspace` 发布停在 `kanesumi-element → kanesumi-structure`（B3 结构收敛，已知阻塞）；
+MSRV 用 **1.88.0 实测通过**。仍剩两处未清：canvas 的包外资产缺陷（B1）与 Ether 侧 patch 键改造（B2）。
 
 ## 一、验收（命令原样 + 退出码 + 汇总行）
 
@@ -77,6 +76,7 @@ EXIT=101
 > 上表 `render` / `structure` 两行是拍板前的记录，保留作证据；现在对这两个 crate 跑 dry-run 会直接得到
 > ``error: `kanesumi-render` cannot be published.``（`EXIT=101`，属预期，不是回归）。`--workspace` 发布会
 > 静默跳过 `publish = false` 的成员。
+> 同日 Sokuou 1.0.0 上架后，`anim` 一行也已过时：它现在**通过**（打包 + verify 编译），见 §一-7。
 
 ### 4. 包体积（`cargo package --list` 行数 + 打包产物）
 
@@ -84,7 +84,7 @@ EXIT=101
 |---|---|---|---|
 | core | 21 | 223 KiB | 68 KiB |
 | i18n | 11 | 24 KiB | 11 KiB |
-| anim | 11 | 30 KiB | 未产出（解析失败） |
+| anim | 11 | 30 KiB | 11 KiB（Sokuou 1.0.0 上架后实测 31.8/11.3 KiB） |
 | canvas | 23 | 476 KiB | 未产出 |
 | render | 14 | 269 KiB | 未产出 |
 | element | 33 | 560 KiB | 未产出 |
@@ -136,11 +136,59 @@ EXIT=0
 --exclude kanesumi-cli` 也复跑过一次，仍在 `anim` 的 `no matching package named sokuou` 处中止
 （`EXIT=101`，与 §一-2 相同）。
 
+### 7. Sokuou 1.0.0 上架后的复跑（2026-12-02）
+
+```text
+$ cargo check --workspace
+warning: `kanesumi-harness` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+EXIT=0
+
+$ cargo +1.88.0 check --workspace
+warning: `kanesumi-harness` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.39s
+EXIT=0
+
+$ cargo publish --dry-run -p kanesumi-anim
+    Updating crates.io index
+   Packaging kanesumi-anim v0.1.0 (/home/rain/kt/l4c/kanesumi-anim)
+warning: ignoring test `tokens_match_assets` as `tests/tokens_match_assets.rs` is not included in the published package
+    Packaged 11 files, 31.8KiB (11.3KiB compressed)
+   Verifying kanesumi-anim v0.1.0 (/home/rain/kt/target-l4c/package/kanesumi-anim-0.1.0)
+   Compiling sokuou v1.0.0
+   Compiling kanesumi-anim v0.1.0 (/home/rain/kt/target-l4c/package/kanesumi-anim-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.91s
+   Uploading kanesumi-anim v0.1.0 (/home/rain/kt/l4c/kanesumi-anim)
+warning: aborting upload due to dry run
+EXIT=0
+
+$ cargo publish --workspace --dry-run --exclude kanesumi-gallery --exclude kanesumi-cli
+   Packaging kanesumi-core v0.1.0 (/home/rain/kt/l4c/kanesumi-core)
+    Packaged 21 files, 224.8KiB (68.2KiB compressed)
+   Packaging kanesumi-anim v0.1.0 (/home/rain/kt/l4c/kanesumi-anim)
+    Packaged 11 files, 31.8KiB (11.3KiB compressed)
+   Packaging kanesumi-canvas v0.1.0 (/home/rain/kt/l4c/kanesumi-canvas)
+    Packaged 23 files, 492.0KiB (142.3KiB compressed)
+   Packaging kanesumi-element v0.1.0 (/home/rain/kt/l4c/kanesumi-element)
+error: failed to prepare local package for uploading
+
+Caused by:
+  no matching package named `kanesumi-structure` found
+  location searched: crates.io index
+  required by package `kanesumi-element v0.1.0 (/home/rain/kt/l4c/kanesumi-element)`
+EXIT=101
+```
+
+停点与预期一致：`element` 仍依赖已标 `publish = false` 的 `kanesumi-structure`（B3），**与 Sokuou 无关**。
+另外要注意 `--workspace` 模式**只打包、不做 verify 编译**（本节输出里没有任何 `Verifying`），所以
+canvas 的 B1 在这个命令里看不见，要等 `core` 真正上架后用 `-p kanesumi-canvas` 才会暴露。
+
 ## 二、改了什么
 
-- 根 `Cargo.toml`：`kanesumi-anim` 的 Sokuou 依赖注释重写，并新增
-  `[patch.crates-io] sokuou = { git = "https://github.com/GuitaristRin/Sokuou" }`。
-  开发构建仍走上游 git 检出，发布清单里只留 registry 版本。
+- 根 `Cargo.toml`：Sokuou 1.0.0 上架后**删掉** `[patch.crates-io] sokuou = { git = … }`，改为注释说明
+  「独立检出直接走 registry，Ether 侧用 path patch」。这样本仓与外部消费者的依赖路径一致。
+- `kanesumi-anim/Cargo.toml`：`sokuou = { version = "0.1" }` → `{ version = "1.0" }`；`Cargo.lock` 的
+  sokuou 相应变为 `1.0.0 (registry+…crates.io-index)`。
 - 12 个发布 crate（core / i18n / anim / canvas / render / element / a11y / structure / controls /
   platform / harness / appmenu）的 `Cargo.toml`：补 `repository` / `readme` / `keywords`（≤5）/
   `categories`（crates.io 合法分类）/ `rust-version = "1.88"` / `include` 白名单；crate 间 `path` 依赖
@@ -157,58 +205,46 @@ harness / appmenu）+ **4 个 `publish = false`**（gallery / cli / render / str
 `ARCHITECTURE.md` §7 列的 12 个不同（少了 render 与 structure），差异已由用户拍板；§7 正文不在本书
 可改范围，**文档与清单的这处不一致留给用户合并时同步**。
 
-## 三、MSRV
+## 三、MSRV：1.88.0 实测通过
 
-`rust-version = "1.88"` **是按静态证据写的，没有用旧工具链实测**（本机只有 stable 1.95.0，
-任务书禁止自行装工具链）。
+`rust-version = "1.88"`，**已在 1.88.0 上实测**（工具链为 rsproxy 源安装的
+`1.88.0-x86_64-unknown-linux-gnu`，路径不同时等价写法是 `rustup run 1.88.0 cargo check --workspace`）：
 
-依据（三条都是可复核的事实，不是猜数）：
+```text
+$ rustup run 1.88.0 rustc --version
+rustc 1.88.0 (6b00bc388 2025-06-23)
+
+$ cargo +1.88.0 check --workspace
+warning: `kanesumi-harness` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.39s
+EXIT=0
+```
+
+唯一告警仍是既有死代码（`UNSUPPORTED_REASON` / appmenu 的未使用项），无错误、无新增告警。
+
+1.88 就是下界的直接原因（可复核）：
 
 1. 全部 crate 都是 `edition = "2024"`，rustc 最低 1.85.0。
 2. 代码使用 **let-chains**（`if … && let …`）：`rg '&& let '` 命中 **44 个文件、94 处**
    （如 `kanesumi-render/src/util.rs:209`、`kanesumi-platform/src/lib.rs:405`），该语法在 **1.88.0** 稳定。
-3. `Cargo.lock` 338 个包里 180 个带 `rust-version`，最高是 **1.87**（zbus 5.19 / accesskit 0.25 /
+3. `Cargo.lock` 338 个依赖里带 `rust-version` 的 180 个，最高 **1.87**（zbus 5.19 / accesskit 0.25 /
    accesskit_unix 0.24 一族），低于 1.88，不抬高下限。
 
-**建议测法**（需用户批准装工具链）：
+1.87 及更早按定义编不过（edition 2024 下限 1.85 + 缺 let-chains），没有逐个去试，也不需要。
 
-```text
-rustup toolchain install 1.88.0
-cargo +1.88.0 check --workspace
-cargo +1.88.0 check -p <失败 crate>        # 若整体失败，按 crate 二分定位
-```
+## 四、Sokuou：已上架 1.0.0（2026-12-02）
 
-残余风险：未逐条核对「1.89+ 才稳定的 std API」。抽查了 `as_chunks` / `next_chunk` / `extract_if` /
-`pop_if` / `insert_entry` 均未使用；`is_multiple_of` 只出现 1 处（`kanesumi-render/src/canvas_v2.rs:1956`，
-1.87 稳定）。
-
-## 四、Sokuou：1.0.0 上架（用户 2026-12-02 已定；本仓未改 Sokuou）
-
-现状：`sokuou` 在 crates.io **不存在**（`GET https://crates.io/api/v1/crates/sokuou` → 404）；
-Sokuou 仓当前版本仍是 `0.1.0`；本机**没有 crates.io 凭据**。用户已定 Sokuou 以 **1.0.0** 上架。
-
-**本分支为什么不改 `kanesumi-anim` 的 `sokuou = { version = "0.1" }`**：根 `[patch.crates-io]` 指向的 git
-检出还是 0.1.0，依赖写 1.0 会因 patch 版本不匹配让全仓 `cargo check` 失败。故先保持 0.1，等上游真发
-1.0.0 再动一行。
-
-**Sokuou 1.0.0 上架后，Kanesumi 侧只改这一处**：
-
-1. `kanesumi-anim/Cargo.toml`：`sokuou = { version = "0.1" }` → `sokuou = { version = "1.0" }`。
-2. 核对根 `Cargo.toml` 的 `[patch.crates-io] sokuou = { git = … }` 指向的 git 版本已到 1.0.0；
-   否则 patch 提供的 0.1.0 与 `version = "1.0"` 不匹配，构建直接报解析失败。
-3. 若不再需要 patch（例如上游 tag 即 registry 版本、本地开发可直接用 crates.io 依赖），可把 patch 整段删掉；
-   但 Ether monorepo 侧仍需要在主仓根 `[patch.crates-io]` 指向本地 submodule，所以别在 Ether 场景下删。
-
-**Sokuou 仓（`GuitaristRin/Sokuou`，本地 `shared/sokuou`）侧要做的事**：
-
-1. `Cargo.toml` 版本 `0.1.0` → `1.0.0`（crate 的 `[lib] path = "mod.rs"` 布局本身合法，不用动）。
-2. 补 `rust-version` 与 `include` 白名单（当前有 description / license(MIT) / repository / homepage /
-   readme / keywords(5) / categories；仓内有 `LICENSE` 与 `README.md`，确认 `cargo package --list` 带进包）。
-3. 凭据：`cargo login` 需要 crates.io token（本机没有，属用户操作）。
-4. `cargo publish --dry-run` 先验证，再 `cargo publish` 真发 1.0.0。
-5. 发完打 tag（如 `v1.0.0`），并把 Kanesumi 侧的 `version = "1.0"` 一行改动合进来。
-6. 1.0.0 之后的兼容责任：Kanesumi 的 `kanesumi-anim` 直接重导出 sokuou 类型（tp-d4 F22），
-   sokuou 的 semver 就是 anim 的 semver。
+- crates.io：`sokuou` 1.0.0 已发布（`GET https://crates.io/api/v1/crates/sokuou` → `max_version = 1.0.0`）。
+  Sokuou 仓 `main` = `aa46393`，tag `v1.0.0`。
+- 本仓改动（与本报告同一 commit）：`kanesumi-anim` 依赖 `version = "0.1"` → `version = "1.0"`；根
+  `Cargo.toml` 的 `[patch.crates-io]` **整段删除**（独立检出直接走 registry，与外部消费者同一条路径，
+  避免「本地靠 patch、发布靠 registry」两套真相）；`Cargo.lock` 的 sokuou 变为 `1.0.0`（registry）。
+- 证据：`cargo publish --dry-run -p kanesumi-anim` 打包 11 文件 31.8KiB（11.3KiB 压缩），verify 阶段
+  实际编译 `sokuou v1.0.0` 后 `Finished`，`EXIT=0`；`cargo tree -p kanesumi-anim` 显示 `sokuou v1.0.0`。
+- Ether monorepo 侧仍要在主仓根用 `[patch.crates-io] sokuou = { path = "shared/sokuou" }` 指本地
+  submodule（旧的 `[patch."https://github.com/GuitaristRin/Sokuou"]` 对 registry 依赖无效）。见 §五 B2。
+- 后续语义：`kanesumi-anim` 直接重导出 sokuou 类型（tp-d4 F22），**sokuou 1.x 的 semver 就是 anim 的
+  semver**；sokuou 出 2.0 时 anim 要同步升版并复核重导出面。
 
 ## 五、阻塞与 Ether 侧影响
 
@@ -228,10 +264,11 @@ verify 阶段失败。修法二选一——把 glyph SVG 复制进 `kanesumi-can
 或改成构建期从 `kanesumi-assets` 生成到 `OUT_DIR`；两者都要改产品代码 / 资产同步策略，超出本书
 「只改 Cargo.toml 与 README」的范围，需另立任务（建议与 tp-d4-final 同批）。
 
-**B2（跨仓改动，未运行）**：`kanesumi-anim` 的 sokuou 源从 git 变成 registry 后，Ether 主仓根
-`Cargo.toml` 的 `[patch."https://github.com/GuitaristRin/Sokuou"]` **键失效**，须改为
-`[patch.crates-io] sokuou = { path = "shared/sokuou" }`（或 `[patch.crates-io]` 下的同类条目）。
-Ether 侧未编译验证：**未运行**（本检出没有 Ether 主仓源码，且改主仓不在本书范围）。
+**B2（跨仓改动，未运行）**：Sokuou 1.0.0 上架后本仓已删 `[patch.crates-io]`、直接吃 registry。
+Ether 主仓根 `Cargo.toml` 的 `[patch."https://github.com/GuitaristRin/Sokuou"]` **键失效**（依赖源已是
+registry），须改为 `[patch.crates-io] sokuou = { path = "shared/sokuou" }`（或 `[patch.crates-io]` 下的
+同类条目），才能把 Ether 侧收敛到本地 submodule。Ether 侧未编译验证：**未运行**（本检出没有 Ether 主仓
+源码，且改主仓不在本书范围）。
 
 **B3（用户拍板带来的已知阻塞，非回归）**：`render` 与 `structure` 加 `publish = false` 后，
 `controls` / `harness` / `element` **在「render 内部化、structure 并入 element」完成之前仍不可发布**：
@@ -247,13 +284,13 @@ Ether 侧未编译验证：**未运行**（本检出没有 Ether 主仓源码，
 
 ## 六、未做 / 未验证
 
-- ✅ 实测通过：`cargo check --workspace`（0）、core / i18n / platform / appmenu 的
-  `cargo publish --dry-run -p`（含 verify 编译）、`api_surface` 闸门、12 个 crate 的
-  `cargo package --list` 与体积统计、canvas 包外资产缺陷的独立复现。
-- ⚠️ 只验证到「打包 + 清单规范」：6 个发布 crate（anim / canvas / element / a11y / controls / harness）的
-  verify 编译没跑（依赖未上架，解析即失败）。
-- ⚠️ MSRV 未实测（只有 1.95.0；需用户批准装 1.88.0）。
-- ❌ 未做：真正的 `cargo publish`（本阶段不占名）；Sokuou 仓的任何改动（1.0.0 上架与 `cargo login` 都是
-  用户/Sokuou 仓的事）；Ether 主仓 `[patch]` 改造与编译验证；「`grid` 并入 element、删 structure 依赖」与
-  「render 内部化后解 controls 的 dev 依赖」（B3，改产品代码，另立任务）；把 `tests/**` 打进包（体积换
-  透明度，当前选择是排除，附带 `ignoring test` 警告）。
+- ✅ 实测通过：`cargo check --workspace`（0）、`cargo +1.88.0 check --workspace`（0）、
+  core / i18n / **anim** / platform / appmenu 的 `cargo publish --dry-run -p`（含 verify 编译）、
+  `api_surface` 闸门、12 个 crate 的 `cargo package --list` 与体积统计、canvas 包外资产缺陷的独立复现。
+- ⚠️ 只验证到「打包 + 清单规范」：`canvas` / `element` / `a11y` / `controls` / `harness` 的 verify 编译
+  没跑（前序依赖未上架或 B3 结构未收敛，解析即失败）。
+- ⚠️ `--workspace` 发布会**只打包、不 verify**，所以它不能替代逐 crate `-p` 的 verify 结论。
+- ❌ 未做：真正的 `cargo publish`（本阶段不占名）；Sokuou 1.0.0 的发布动作本身（已完成于 Sokuou 仓，
+  本报告只记录结果）；Ether 主仓 `[patch]` 改造与编译验证（B2）；「`grid` 并入 element、删 structure
+  依赖」与「render 内部化后解 controls 的 dev 依赖」（B3，改产品代码，另立任务）；canvas 包外资产
+  （B1，另立任务）；把 `tests/**` 打进包（体积换透明度，当前选择是排除，附带 `ignoring test` 警告）。
