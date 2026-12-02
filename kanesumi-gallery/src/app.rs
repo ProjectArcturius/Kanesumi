@@ -2921,7 +2921,7 @@ impl App for GalleryApp {
                             kanesumi_harness::element::DndActions::COPY,
                         );
                         data.set("text/plain;charset=utf-8", text.into_bytes());
-                        self.pending_drag = Some(kanesumi_harness::element::DragStart { data });
+                        self.pending_drag = Some(kanesumi_harness::element::DragStart::new(data));
                     } else {
                         self.drag_arm = Some((start, text));
                     }

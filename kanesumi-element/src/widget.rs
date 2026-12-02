@@ -472,6 +472,12 @@ impl EventCtx<'_> {
         self.tree.set_drag_data(mime, bytes);
     }
 
+    /// `DragStarting` 里提供跟手小图（tp-b2b）；不提供则外壳用缺省样式
+    /// （强调色描边 + 首个文本项前若干字）。
+    pub fn set_drag_icon(&mut self, icon: crate::drag::DragIcon) {
+        self.tree.set_drag_icon(icon);
+    }
+
     /// `DragEnter` / `DragOver`：接受源允许动作中的某一项（不在允许集合内会被宿主拒绝）。
     pub fn accept_drop(&mut self, actions: crate::drag::DndActions) {
         self.tree.accept_drop(actions);

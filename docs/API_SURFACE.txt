@@ -383,6 +383,7 @@ pub enum AccessRole {
 pub enum AccessViolationKind {
 pub enum Align {
 pub enum Axis {
+pub enum DragIcon {
 pub enum Edge {
 pub enum Event {
 pub enum FocusGroupAxis {
@@ -466,6 +467,7 @@ pub fn dismiss_popups(&mut self) {
 pub fn double_click_at(&mut self, pos: Point) {
 pub fn drag_data(&mut self, mime: String, bytes: Vec<u8>) {
 pub fn drag_drop(&mut self, pos: Point, mimes: Vec<String>) -> Option<String> {
+pub fn drag_drop_with_action(
 pub fn drag_enter(
 pub fn drag_leave(&mut self) {
 pub fn drag_over(
@@ -564,6 +566,7 @@ pub fn new(
 pub fn new() -> Self {
 pub fn new(actions: DndActions) -> Self {
 pub fn new(anchor: Rect, size: Size, bounds: Rect) -> Self {
+pub fn new(data: DragData) -> Self {
 pub fn new(enter_secs: f64, exit_secs: f64) -> Self {
 pub fn new(max_offset: f32) -> Self {
 pub fn new(min_cell: f32, max_columns: usize) -> Self {
@@ -657,6 +660,7 @@ pub fn set_content_motion(&mut self, popup: WidgetId, rows: u32) {
 pub fn set_damage_cull(&mut self, on: bool) {
 pub fn set_detached_popups(&mut self, on: bool) {
 pub fn set_drag_data(&mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) {
+pub fn set_drag_icon(&mut self, icon: crate::drag::DragIcon) {
 pub fn set_enabled(&mut self, id: WidgetId, enabled: bool) {
 pub fn set_focus_group(&mut self, id: WidgetId, spec: Option<FocusGroupSpec>) {
 pub fn set_handled(&mut self) {
@@ -720,6 +724,7 @@ pub fn wheel(dx: f32, dy: f32, modifiers: Modifiers) -> Self {
 pub fn widget_id(self) -> WidgetId {
 pub fn with_gap(mut self, row_gap: f32, col_gap: f32) -> Self {
 pub fn with_gaps(mut self, row_gap: f32, col_gap: f32) -> Self {
+pub fn with_icon(mut self, icon: DragIcon) -> Self {
 pub fn with_spacing(mut self, spacing: f32) -> Self {
 pub fn with_spacing(spacing: f32) -> Self {
 pub fn with_theme(width: f32, height: f32, theme: MetroTheme) -> Self {

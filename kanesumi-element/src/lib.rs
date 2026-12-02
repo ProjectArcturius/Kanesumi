@@ -36,7 +36,7 @@ pub use access::{
     check_disabled_state, check_focusable_named,
 };
 pub use clipboard::{ClipboardWrite, PrimarySelectionWrite};
-pub use drag::{DndActions, DragData, DragStart};
+pub use drag::{DndActions, DragData, DragIcon, DragStart};
 pub use event::{Event, Key, Modifiers, PointerButton, ScrollInput, ScrollPhase, ScrollSource};
 pub use id::WidgetId;
 pub use ime::{ImeContentHint, ImeContext};

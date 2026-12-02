@@ -607,6 +607,8 @@ pub struct Tree {
     drag_attempted: bool,
     /// 控件在 `DragStarting` 里填的数据包（框架与控件之间的临时槽）。
     drag_build: Option<crate::drag::DragData>,
+    /// 控件在 `DragStarting` 里提供的跟手小图（tp-b2b）。
+    drag_icon_build: Option<crate::drag::DragIcon>,
     /// 已生成、等宿主取走的拖出请求。
     drag_start: Option<crate::drag::DragStart>,
     /// 本次按下是否真的启动了拖动（松开时抑制 Click）。
@@ -686,6 +688,7 @@ impl Tree {
             drag_candidate: None,
             drag_attempted: false,
             drag_build: None,
+            drag_icon_build: None,
             drag_start: None,
             drag_started: false,
             drop_target: None,
@@ -735,6 +738,12 @@ impl Tree {
 
     pub(crate) fn begin_drag(&mut self, actions: crate::drag::DndActions) {
         self.drag_build = Some(crate::drag::DragData::new(actions));
+        self.drag_icon_build = None;
+    }
+
+    /// `DragStarting` 里提供跟手小图（tp-b2b）；不提供则外壳用缺省样式。
+    pub(crate) fn set_drag_icon(&mut self, icon: crate::drag::DragIcon) {
+        self.drag_icon_build = Some(icon);
     }
 
     pub(crate) fn set_drag_data(&mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) {
@@ -829,10 +838,21 @@ impl Tree {
 
     /// 放下：向接收控件投 `Drop`；返回控件要读的 MIME（交给宿主异步读）。
     pub fn drag_drop(&mut self, pos: Point, mimes: Vec<String>) -> Option<String> {
+        self.drag_drop_with_action(pos, mimes, crate::drag::DndActions::NONE)
+    }
+
+    /// 放下（带最终动作，tp-b2b）：Ask 协商完成后，源 / 合成器选定的动作随 `Drop` 一起
+    /// 交给控件。旧调用方仍走 [`Self::drag_drop`]（动作 = `NONE`）。
+    pub fn drag_drop_with_action(
+        &mut self,
+        pos: Point,
+        mimes: Vec<String>,
+        action: crate::drag::DndActions,
+    ) -> Option<String> {
         // Drop 只投给当前接收目标：没有 enter/motion 就没有 drop（协议语义）。
         let target = self.drop_target?;
         self.drop_request = None;
-        self.deliver(target, &Event::Drop { pos, mimes });
+        self.deliver(target, &Event::Drop { pos, mimes, action });
         self.drop_request.take()
     }
 
@@ -2359,6 +2379,7 @@ impl Tree {
         {
             self.drag_attempted = true;
             self.drag_build = None;
+            self.drag_icon_build = None;
             self.deliver(candidate, &Event::DragStarting { pos });
             if let Some(mut data) = self.drag_build.take()
                 && !data.is_empty()
@@ -2366,7 +2387,10 @@ impl Tree {
                 if data.actions.is_empty() {
                     data.set_actions(crate::drag::DndActions::COPY);
                 }
-                self.drag_start = Some(crate::drag::DragStart { data });
+                self.drag_start = Some(crate::drag::DragStart {
+                    data,
+                    icon: self.drag_icon_build.take(),
+                });
                 self.drag_started = true;
             }
         }
