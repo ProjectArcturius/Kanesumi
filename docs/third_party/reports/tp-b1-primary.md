@@ -33,13 +33,18 @@
 
 ```text
 cargo test --offline --workspace
-  除既有 size_discipline 四处 text_editor 尺寸常量外全绿（该检查在改动前已红）。
+  全绿（此前恒红的 size_discipline / token_discipline 两处既有违例已各自单独提交修复）。
 cargo test --offline -p kanesumi-harness --lib -- --test-threads=1
   275 passed / 0 failed（font_mmap 的硬编码 Debian 路径已改为按本机字体链解析）。
 cargo test --offline -p kanesumi-controls --lib
   1075 passed / 0 failed（新增 3 条：选中写主选区 / 中键粘贴 / 密码框禁写）。
 cargo test --offline -p kanesumi-element --test api_surface
   1 passed。
+
+cargo check -p ether -p ether-settings -p ether-launcher -p ether-librarian -p ether-ceyboard（Ether 仓）
+  Finished（五个消费方不被新增公共项破坏）。
+cargo clippy -p kanesumi-gallery -p kanesumi-controls -p kanesumi-harness --all-targets
+  新增行无告警（仅既有 split_button unused variable）。
 ```
 
 端到端（Ether 无头，无伴生进程，`size 1536x960`）：
@@ -53,6 +58,12 @@ sh -c 'wl-paste --primary > …/write.txt'   →  write.txt = Kanesumi
 ```
 
 截图：`~/.local/state/ether/tp-b1-primary-2026-12-02/`（写入选中、中键粘贴）。
+
+### 附带修复的既有闸门
+
+- `tests/size_discipline.rs`：text_editor 四个裸尺寸常量收编 `kanesumi_core::sizes`（`230bc9a`）。
+- `tests/token_discipline.rs`：两处 `with_alpha(0.6)` 改用 `MetroIndication::base_medium`（值相同）。
+- `tests/item_order.rs`：cursor-shape Dispatch 实现移到测试模块之前。
 
 ## 四、未做 / 已知缺口
 
