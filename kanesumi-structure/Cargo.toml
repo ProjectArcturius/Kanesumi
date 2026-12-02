@@ -5,7 +5,13 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
+repository = "https://github.com/ProjectArcturius/Kanesumi"
+readme = "README.md"
+keywords = ["gui", "layout", "scaffold", "shell"]
+categories = ["gui"]
+rust-version = "1.88"
+include = ["src/**", "Cargo.toml", "README.md"]
 
 [dependencies]
-kanesumi-core = { path = "../kanesumi-core" }
-kanesumi-canvas = { path = "../kanesumi-canvas" }
+kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
+kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.1.0" }

@@ -5,6 +5,12 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
+repository = "https://github.com/ProjectArcturius/Kanesumi"
+readme = "README.md"
+keywords = ["gui", "wayland", "dbus", "portal", "desktop"]
+categories = ["gui", "os::linux-apis"]
+rust-version = "1.88"
+include = ["src/**", "Cargo.toml", "README.md"]
 
 [dependencies]
 log = "0.4"

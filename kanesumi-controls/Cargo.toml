@@ -5,16 +5,22 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
+repository = "https://github.com/ProjectArcturius/Kanesumi"
+readme = "README.md"
+keywords = ["gui", "widgets", "controls", "kanesumi"]
+categories = ["gui", "graphics"]
+rust-version = "1.88"
+include = ["src/**", "Cargo.toml", "README.md"]
 
 [dependencies]
-kanesumi-core = { path = "../kanesumi-core" }
-kanesumi-canvas = { path = "../kanesumi-canvas" }
-kanesumi-anim = { path = "../kanesumi-anim" }
-kanesumi-element = { path = "../kanesumi-element" }
-kanesumi-i18n = { path = "../kanesumi-i18n" }
+kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
+kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.1.0" }
+kanesumi-anim = { path = "../kanesumi-anim", version = "0.1.0" }
+kanesumi-element = { path = "../kanesumi-element", version = "0.1.0" }
+kanesumi-i18n = { path = "../kanesumi-i18n", version = "0.1.0" }
 # 图标名来源（tp-b4）：MetroIconButton::with_theme_icon 走 freedesktop 主题查找。
-kanesumi-platform = { path = "../kanesumi-platform" }
+kanesumi-platform = { path = "../kanesumi-platform", version = "0.1.0" }
 
 # 离屏像素门（tests/textbox_vcenter.rs）用 CanvasV2/GpuContext 光栅真实像素。
 [dev-dependencies]
-kanesumi-render = { path = "../kanesumi-render" }
+kanesumi-render = { path = "../kanesumi-render", version = "0.1.0" }

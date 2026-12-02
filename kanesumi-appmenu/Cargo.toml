@@ -5,6 +5,13 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
+repository = "https://github.com/ProjectArcturius/Kanesumi"
+readme = "README.md"
+keywords = ["gui", "dbusmenu", "wayland", "menu"]
+categories = ["gui", "os::linux-apis"]
+rust-version = "1.88"
+# protocol/ 下的 Wayland 协议 XML 由 wayland_scanner 在编译期读入，必须随包。
+include = ["src/**", "protocol/**", "Cargo.toml", "README.md"]
 
 [dependencies]
 # 跨平台仅声明式菜单树（tree.rs）；D-Bus / Wayland 服务均为 Linux 专属。

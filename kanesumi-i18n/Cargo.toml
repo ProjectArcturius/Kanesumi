@@ -5,6 +5,13 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
+repository = "https://github.com/ProjectArcturius/Kanesumi"
+readme = "README.md"
+keywords = ["i18n", "localization", "fluent", "gui"]
+categories = ["internationalization", "localization", "gui"]
+rust-version = "1.88"
+# i18n/ 下的 .ftl 由 domain! 宏 include_str! 在编译期嵌入，必须随包。
+include = ["src/**", "i18n/**", "Cargo.toml", "README.md"]
 
 [dependencies]
 fluent-bundle = "0.16"

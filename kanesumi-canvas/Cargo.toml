@@ -5,9 +5,15 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
+repository = "https://github.com/ProjectArcturius/Kanesumi"
+readme = "README.md"
+keywords = ["2d", "text", "rendering", "gui"]
+categories = ["graphics", "text-processing", "gui"]
+rust-version = "1.88"
+include = ["src/**", "Cargo.toml", "README.md"]
 
 [dependencies]
-kanesumi-core = { path = "../kanesumi-core" }
+kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
 # 字形光栅化（覆盖率累加，零依赖；轮廓取自 rustybuzz 自带的 ttf-parser，按需解码）。
 # 取代 fontdue：后者加载时预解析全部字形，CJK 字体每进程常驻 ~330 MiB（KANESUMI_RUNTIME.md R1）。
 ab_glyph_rasterizer = "0.1"
