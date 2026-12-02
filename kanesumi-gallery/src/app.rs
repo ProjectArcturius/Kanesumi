@@ -22,7 +22,7 @@ use kanesumi_controls::{
     MetroSelectableText, MetroTextBox, MetroTextEditor, MetroTile, TextInputKey, TileSize,
 };
 use kanesumi_core::{Color, MetroTheme, Point, Rect, Size, TextStyle};
-use kanesumi_harness::{WindowState, WindowStateRequest, 
+use kanesumi_harness::{CursorKind, WindowState, WindowStateRequest, 
     App, AppConfig, AppMenuHandle, EtherRole, InputEvent, PointerButton, ScrollInput,
 };
 use kanesumi_structure::TileWall;
@@ -2479,6 +2479,30 @@ impl App for GalleryApp {
         &self.config
     }
 
+    fn cursor_kind(&self, pos: Point) -> CursorKind {
+        if self.page == GalleryPage::Editor {
+            let content = self.content_rect();
+            if self.editor_rect(content).contains(pos)
+                || self.selectable_rect(content).contains(pos)
+            {
+                return CursorKind::Text;
+            }
+        }
+        if self.page == GalleryPage::Input {
+            for rect in [
+                self.textbox_rect(),
+                self.password_rect(),
+                self.number_rect(),
+                self.suggest_rect(),
+            ] {
+                if rect.contains(pos) {
+                    return CursorKind::Text;
+                }
+            }
+        }
+        CursorKind::Default
+    }
+
     fn window_state_request(&self) -> Option<WindowStateRequest> {
         self.window_request
     }
@@ -3171,6 +3195,18 @@ mod tests {
             });
         }
         assert!(g.clipboard.contains("renderer"), "复制内容：{}", g.clipboard);
+    }
+
+    /// 内容区语义光标：编辑框 / 输入框上是 I 形，其余默认。
+    #[test]
+    fn cursor_is_text_over_input_areas() {
+        let mut g = app();
+        g.set_page(crate::GalleryPage::Editor);
+        let p = g.editor_rect(g.content_rect()).center();
+        assert_eq!(g.cursor_kind(p), CursorKind::Text);
+        g.set_page(crate::GalleryPage::Input);
+        assert_eq!(g.cursor_kind(g.textbox_rect().center()), CursorKind::Text);
+        assert_eq!(g.cursor_kind(Point::new(2.0, 2.0)), CursorKind::Default);
     }
 
     #[test]

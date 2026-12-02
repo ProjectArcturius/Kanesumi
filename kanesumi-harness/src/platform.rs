@@ -4236,7 +4236,7 @@ impl PointerHandler for Shell {
     fn pointer_frame(
         &mut self,
         conn: &Connection,
-        qh: &QueueHandle<Self>,
+        _qh: &QueueHandle<Self>,
         _pointer: &wl_pointer::WlPointer,
         events: &[PointerEvent],
     ) {

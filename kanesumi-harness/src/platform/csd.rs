@@ -423,6 +423,31 @@ mod tests {
     }
 
     #[test]
+    fn edges_map_to_resize_cursors() {
+        let chrome = ClientChrome::new("测试", 800.0, 600.0, 1.0);
+        let state = ChromeState::new(chrome);
+        let layout = state.chrome.layout();
+        let top = layout.geometry.origin.y - 2.0;
+        assert_eq!(
+            state.cursor_kind(kanesumi_core::Point::new(400.0, top)),
+            CursorKind::ResizeVertical
+        );
+        assert_eq!(
+            state.cursor_kind(kanesumi_core::Point::new(801.0, 300.0)),
+            CursorKind::ResizeHorizontal
+        );
+        assert_eq!(
+            state.cursor_kind(kanesumi_core::Point::new(801.0, 601.0)),
+            CursorKind::ResizeNwSe
+        );
+        assert_eq!(
+            state.cursor_kind(kanesumi_core::Point::new(400.0, -8.0)),
+            CursorKind::Default,
+            "标题栏是拖动区，不是缩放"
+        );
+    }
+
+    #[test]
     fn fullscreen_has_no_strips() {
         let mut chrome = ClientChrome::new("测试", 800.0, 600.0, 1.0);
         chrome.fullscreen = true;
