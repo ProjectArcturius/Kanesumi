@@ -57,6 +57,7 @@ pub mod radio_buttons;
 pub mod rating_control;
 pub mod repeater;
 pub mod retained;
+pub mod rich_text;
 pub mod scroll_view;
 pub mod section_header;
 
@@ -212,6 +213,7 @@ pub use teaching_tip::{
     TeachingTipSide,
 };
 pub use text::MetroText;
+pub use rich_text::{LinkActivated, MetroRichTextBlock};
 pub use selectable_text::{CopyRequested, MetroSelectableText};
 pub use text_editor::MetroTextEditor;
 pub use text_box::{MetroTextBox, TextChanged, TextSubmitted};

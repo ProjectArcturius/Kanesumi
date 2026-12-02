@@ -14,6 +14,47 @@ pub enum TextAlign {
     Right,
 }
 
+/// 富文本片段：一段连续文字 + 自己的样式与颜色。
+///
+/// 同一段落内多个 run 连续排版；换行、对齐、行高由 `layout_rich_text` 统一处理。
+/// `link` 是应用层给的链接 id（命中后原样回传），不是 URL；URL 由应用自己映射。
+/// 链接片段默认带下划线（参 `with_link`），`underline` 可单独设置用于非链接文字。
+///
+/// 本期只读展示；run 不携带斜体 / 删除线 / 背景色，等排版记录定稿后再扩。
+/// 参 `docs/THIRD_PARTY_PLAN.md` §Ⅲ P2。
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextRun {
+    pub text: String,
+    pub style: TextStyle,
+    pub color: Color,
+    pub underline: bool,
+    pub link: Option<u32>,
+}
+
+impl TextRun {
+    pub fn new(text: impl Into<String>, style: TextStyle, color: Color) -> Self {
+        Self {
+            text: text.into(),
+            style,
+            color,
+            underline: false,
+            link: None,
+        }
+    }
+
+    pub fn with_underline(mut self, underline: bool) -> Self {
+        self.underline = underline;
+        self
+    }
+
+    /// 标记为链接片段：默认带下划线，点击命中后回传 `id`。
+    pub fn with_link(mut self, id: u32) -> Self {
+        self.link = Some(id);
+        self.underline = true;
+        self
+    }
+}
+
 /// 场景绘制命令 —— 状态驱动渲染的产物（参 PLAN.md §4-1）。
 /// 外壳（Linux Wayland+wgpu）按序光栅化：后画的命令叠在前者之上（painter's algorithm）。
 ///
@@ -48,6 +89,16 @@ pub enum SceneCommand {
         rect: Rect,
         color: Color,
         style: TextStyle,
+        align: TextAlign,
+        wrap: bool,
+        max_lines: Option<usize>,
+        overflow: TextOverflow,
+    },
+    /// 富文本：同段落内多个 run 各自带样式与颜色。
+    /// 排版（换行 / 行高 / 对齐 / 省略）由 `layout_rich_text` 统一，外壳据此光栅化。
+    RichText {
+        runs: Vec<TextRun>,
+        rect: Rect,
         align: TextAlign,
         wrap: bool,
         max_lines: Option<usize>,
@@ -262,6 +313,26 @@ impl Scene {
         });
     }
 
+    /// 富文本段落：多 run 连续排版，按框宽换行；行内对齐统一走 `align`。
+    pub fn rich_text(
+        &mut self,
+        runs: Vec<TextRun>,
+        rect: Rect,
+        align: TextAlign,
+        wrap: bool,
+        max_lines: Option<usize>,
+        overflow: TextOverflow,
+    ) {
+        self.commands.push(SceneCommand::RichText {
+            runs,
+            rect: rect.normalized(),
+            align,
+            wrap,
+            max_lines,
+            overflow,
+        });
+    }
+
     pub fn arc(
         &mut self,
         center: Point,
@@ -334,6 +405,7 @@ impl Scene {
                 SceneCommand::FillRect { rect, .. }
                 | SceneCommand::StrokeRect { rect, .. }
                 | SceneCommand::Text { rect, .. }
+                | SceneCommand::RichText { rect, .. }
                 | SceneCommand::Shadow { rect, .. }
                 | SceneCommand::PushClip { rect }
                 | SceneCommand::Image { rect, .. } => {

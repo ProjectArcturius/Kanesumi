@@ -12,7 +12,7 @@
 use kanesumi_canvas::icon::Icon;
 use kanesumi_canvas::layout::{CrossAlign, LaidTree, LayoutLeaf, LayoutNode, layout};
 use kanesumi_canvas::text::TextEngine;
-use kanesumi_canvas::{Scene, TextAlign};
+use kanesumi_canvas::{Scene, TextAlign, TextOverflow, TextRun};
 use kanesumi_controls::{
     CommandBarAction, ControlState, MenuItem, MetroAutoSuggestBox, MetroButton, MetroCheckBox,
     MetroCommandBarFlyout, MetroDialog, MetroDropdownMenu, MetroIconButton, MetroList,
@@ -1989,6 +1989,7 @@ impl GalleryApp {
             );
             y += style.line_height + 8.0;
         }
+
     }
 
     /// Animation 页：ProgressBar（不确定）+ ProgressRing（不确定）—— 两个
@@ -2021,6 +2022,50 @@ impl GalleryApp {
         );
         let ring_rect = ui.allocate(Size::new(32.0, 32.0));
         self.ring.render(&self.theme, ring_rect, scene);
+
+        // 富文本：多 run 同行、各带样式 / 颜色 / 下划线，超宽自动换行。
+        let colors = &self.theme.colors;
+        let label = self.theme.typography.caption;
+        let body = self.theme.typography.body;
+        let bold = kanesumi_core::TextStyle::new(15.0, 22.0, kanesumi_core::FontWeight::Bold);
+        let rich = Rect::new(
+            content.origin.x,
+            ring_rect.bottom() + 48.0,
+            content.size.width,
+            96.0,
+        );
+        scene.text(
+            "富文本 · TextRun（样式 / 颜色 / 链接）".into(),
+            Rect::new(rich.origin.x, rich.origin.y, 360.0, label.line_height),
+            colors.on_surface_variant,
+            label,
+            TextAlign::Left,
+        );
+        let runs = vec![
+            TextRun::new("Kanesumi", bold, colors.on_surface),
+            TextRun::new(" 富文本：", body, colors.on_surface),
+            TextRun::new("粗体片段", bold, colors.on_surface),
+            TextRun::new("、普通正文与", body, colors.on_surface),
+            TextRun::new("可点击链接", body, colors.primary).with_link(1),
+            TextRun::new(
+                " 在同一段落内连续排版，超过宽度自动换行；链接默认带下划线。",
+                body,
+                colors.on_surface,
+            ),
+        ];
+        scene.rich_text(
+            runs,
+            Rect::new(
+                rich.origin.x,
+                rich.origin.y + 28.0,
+                rich.size.width,
+                64.0,
+            ),
+            TextAlign::Left,
+            true,
+            Some(3),
+            TextOverflow::Ellipsis,
+        );
     }
 
     /// Controls 页：所有交互控件的示范（按钮 / 开关 / Tabs / List / 菜单）。

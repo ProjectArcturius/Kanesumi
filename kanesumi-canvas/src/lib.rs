@@ -17,6 +17,7 @@ pub mod icon;
 pub mod icons;
 pub mod layout;
 pub mod scale;
+pub mod rich_text;
 pub mod scene;
 pub mod text;
 mod word_wrap;
@@ -35,7 +36,11 @@ pub use scale::{set_surface_scale, surface_scale};
 pub use layout::{
     Constraints, CrossAlign, LaidKind, LaidNode, LaidTree, LayoutLeaf, LayoutNode, layout,
 };
-pub use scene::{Scene, SceneCommand, TextAlign};
+pub use rich_text::{
+    RichGlyph, RichLinkSpan, RichTextLayout, RichTextMetrics, RichUnderline, layout_rich_text,
+    measure_rich_text,
+};
+pub use scene::{Scene, SceneCommand, TextAlign, TextRun};
 pub use text::{
     Line, LineBox, ShapedGlyph, TextEngine, TextLayout, TextLayoutOptions, TextLineGeometry,
     TextLoadError, TextOverflow,

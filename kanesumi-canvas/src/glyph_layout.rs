@@ -343,7 +343,7 @@ pub fn layout_text_glyphs_tuned(
 ///
 /// 先在四周补 `pad = ceil(amount)` 像素零边，再做膨胀 —— 否则膨胀会在字形
 /// bbox 边缘被削掉。补偿后的 metrics 同步平移 / 放大，放置坐标因此仍正确。
-fn tune_glyph_bitmap(
+pub(crate) fn tune_glyph_bitmap(
     mut m: crate::text::GlyphMetrics,
     b: Vec<u8>,
     size_px: f32,

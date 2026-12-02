@@ -40,7 +40,9 @@
    鼠标点选/拖动、选区、IME 组合态、撤销、滚动条；Gallery `Editor` 页 + 实拍。
 2. ✅ 只读文字 `MetroSelectableText`：换行/滚动/拖动选区/Shift 扩选/Ctrl+A/Ctrl+C
    （元素树发 `CopyRequested`，宿主落剪贴板）；Gallery Editor 页下半实拍。
-3. ⬜ 富文本片段：先出对拍数字再定是否本期做。
+3. ✅ 富文本片段（2026-12-02）：`SceneCommand::RichText` + `layout_rich_text` + `MetroRichTextBlock`；
+   多 run 字号 / 字重 / 颜色 / 链接，链接下划线、点击动作、跨 run 换行与 `max_lines` 省略。
+   斜体 / 删除线 / 背景高亮 / 行内代码与跨 run 选区未做（后续切片）。⚠️ 与 GTK/Qt 的像素对拍数字未做。
 
 验收：单测 + 离屏快照 + 与 GTK/Qt 同字号同字体的像素对拍数字。
 

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use kanesumi_canvas::geometry::{Triangle, triangulate_arc, triangulate_fill, triangulate_stroke};
 use kanesumi_canvas::text::TextEngine;
-use kanesumi_canvas::{Scene, SceneCommand, TextAlign};
+use kanesumi_canvas::{Scene, SceneCommand, TextAlign, layout_rich_text};
 use kanesumi_core::{Color, Rect, TextStyle};
 
 use crate::glyph_layout::{
@@ -1140,6 +1140,67 @@ impl Renderer {
                         *overflow,
                     );
                     push_text(&mut steps, before, text_runs.len() as u32, Some(text_clip));
+                }
+                SceneCommand::RichText {
+                    runs,
+                    rect,
+                    align,
+                    wrap,
+                    max_lines,
+                    overflow,
+                } => {
+                    if is_fully_clipped(&clip_stack) || rect.is_empty() {
+                        continue;
+                    }
+                    let text_clip = match effective_clip(&clip_stack) {
+                        Some(parent) => intersect(parent, *rect),
+                        None => intersect(surface_bounds, *rect),
+                    };
+                    let Some(text_clip) = text_clip else { continue };
+                    let layout = layout_rich_text(
+                        engine,
+                        &mut self.glyph_bitmaps,
+                        runs,
+                        *rect,
+                        *align,
+                        *wrap,
+                        *max_lines,
+                        *overflow,
+                        self.scale,
+                        self.text_tuning,
+                    );
+                    // 下划线衬在字下面：先登记 solid step，再登记 text step。
+                    let before_solid = solid.len() as u32;
+                    for u in &layout.underlines {
+                        push_triangles(
+                            &mut solid,
+                            &ndc,
+                            &triangulate_fill(u.rect, 0.0),
+                            u.color,
+                        );
+                    }
+                    push_solid(&mut steps, before_solid, solid.len() as u32, Some(text_clip));
+                    let before_text = text_runs.len() as u32;
+                    for g in &layout.glyphs {
+                        let (x1, y1) = (g.x + g.w, g.y + g.h);
+                        let start = text.len() as u32;
+                        push_quad(
+                            &mut text,
+                            &ndc,
+                            [g.x, g.y],
+                            [x1, y1],
+                            [0.0, 0.0],
+                            [1.0, 1.0],
+                            g.color,
+                        );
+                        text_runs.push(TextRun {
+                            glyph_key: g.key,
+                            start,
+                            count: 6,
+                        });
+                        pending_glyphs.push(g.key);
+                    }
+                    push_text(&mut steps, before_text, text_runs.len() as u32, Some(text_clip));
                 }
                 SceneCommand::Image {
                     rgba,

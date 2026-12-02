@@ -18,7 +18,7 @@ use kanesumi_canvas::geometry::{
     Triangle, rounded_rect_polygon, triangulate_arc, triangulate_stroke,
 };
 use kanesumi_canvas::text::TextEngine;
-use kanesumi_canvas::{Scene, SceneCommand, TextAlign};
+use kanesumi_canvas::{RichTextLayout, Scene, SceneCommand, TextAlign, TextRun, layout_rich_text};
 use kanesumi_core::{Color, Point, Rect, TextStyle};
 
 use crate::glyph_layout::{
@@ -161,6 +161,8 @@ pub struct CpuRenderer {
     layout_cache: HashMap<u64, LayoutEntry>,
     layout_used: HashSet<u64>,
     layout_prev_used: HashSet<u64>,
+    /// 富文本布局缓存（条目自带 runs 精确比较，防 hash 碰撞误用；超过上限整体清空）。
+    rich_cache: HashMap<u64, RichLayoutEntry>,
     /// 缩放图缓存：(源地址, 源长度, 指纹, 目标宽, 目标高) → 目标尺寸 sRGB 直通 RGBA。
     /// 低分辨率亚克力背板放大到整屏、每帧逐像素双线性一帧 80+ ms；缓存后走 1:1 拷贝快路径。
     /// 本帧 ∪ 上帧用过的保留，其余淘汰（同 layout_cache 的 generation GC）。
@@ -188,6 +190,40 @@ struct LayoutEntry {
     placed: Vec<PlacedGlyph>,
 }
 
+/// 富文本布局缓存条目：runs 与全部布局参数精确比较。
+struct RichLayoutEntry {
+    runs: Vec<TextRun>,
+    rect: Rect,
+    align: TextAlign,
+    wrap: bool,
+    max_lines: Option<usize>,
+    overflow: kanesumi_canvas::TextOverflow,
+    scale_bits: u32,
+    layout: RichTextLayout,
+}
+
+impl RichLayoutEntry {
+    #[allow(clippy::too_many_arguments)]
+    fn matches(
+        &self,
+        runs: &[TextRun],
+        rect: Rect,
+        align: TextAlign,
+        wrap: bool,
+        max_lines: Option<usize>,
+        overflow: kanesumi_canvas::TextOverflow,
+        scale: f32,
+    ) -> bool {
+        self.runs == runs
+            && self.rect == rect
+            && self.align == align
+            && self.wrap == wrap
+            && self.max_lines == max_lines
+            && self.overflow == overflow
+            && self.scale_bits == scale.to_bits()
+    }
+}
+
 impl CpuRenderer {
     /// 新建渲染器。`width/height` 为逻辑尺寸，`scale` 为逻辑 → 物理缩放。
     pub fn new(width: f32, height: f32, scale: f32) -> Self {
@@ -202,6 +238,7 @@ impl CpuRenderer {
             layout_cache: HashMap::new(),
             layout_used: HashSet::new(),
             layout_prev_used: HashSet::new(),
+            rich_cache: HashMap::new(),
             scaled: HashMap::new(),
             scaled_used: HashSet::new(),
             scaled_prev_used: HashSet::new(),
@@ -228,6 +265,7 @@ impl CpuRenderer {
         self.layout_cache.clear();
         self.layout_used.clear();
         self.layout_prev_used.clear();
+        self.rich_cache.clear();
     }
 
     /// 当前文字浓度旋钮（诊断/测试用）。
@@ -452,6 +490,37 @@ impl CpuRenderer {
                         rect,
                         *color,
                         *style,
+                        *align,
+                        *wrap,
+                        *max_lines,
+                        *overflow,
+                        Some(text_clip),
+                    );
+                }
+                SceneCommand::RichText {
+                    runs,
+                    rect,
+                    align,
+                    wrap,
+                    max_lines,
+                    overflow,
+                } => {
+                    let Some(engine) = engine else { continue };
+                    let Some(clip) = resolve_clip(&clip_stack) else {
+                        continue;
+                    };
+                    if rect.is_empty() {
+                        continue;
+                    }
+                    let text_clip = match clip {
+                        Some(parent) => intersect_logical(parent, *rect),
+                        None => intersect_logical(Rect::new(0.0, 0.0, self.lw, self.lh), *rect),
+                    };
+                    let Some(text_clip) = text_clip else { continue };
+                    self.emit_rich_text(
+                        engine,
+                        runs,
+                        *rect,
                         *align,
                         *wrap,
                         *max_lines,
@@ -1024,6 +1093,86 @@ impl CpuRenderer {
         self.glyph_bitmaps = glyphs;
     }
 
+    /// 富文本命令 → 多颜色字形 blit + 下划线填充。缓存命中零重排版。
+    #[allow(clippy::too_many_arguments)]
+    fn emit_rich_text(
+        &mut self,
+        engine: &TextEngine,
+        runs: &[TextRun],
+        rect: Rect,
+        align: TextAlign,
+        wrap: bool,
+        max_lines: Option<usize>,
+        overflow: kanesumi_canvas::TextOverflow,
+        clip: Option<Rect>,
+    ) {
+        let scale = self.scale;
+        let tuning = self.text_tuning;
+        let key = rich_layout_key(runs, rect, align, wrap, max_lines, overflow, scale);
+        let mut cache = std::mem::take(&mut self.rich_cache);
+        let mut glyphs = std::mem::take(&mut self.glyph_bitmaps);
+        let hit = cache.get(&key).is_some_and(|e| {
+            e.matches(runs, rect, align, wrap, max_lines, overflow, scale)
+        });
+        if !hit {
+            self.layout_misses += 1;
+            let layout = layout_rich_text(
+                engine,
+                &mut glyphs,
+                runs,
+                rect,
+                align,
+                wrap,
+                max_lines,
+                overflow,
+                scale,
+                tuning,
+            );
+            if cache.len() >= 512 {
+                cache.clear();
+            }
+            cache.insert(
+                key,
+                RichLayoutEntry {
+                    runs: runs.to_vec(),
+                    rect,
+                    align,
+                    wrap,
+                    max_lines,
+                    overflow,
+                    scale_bits: scale.to_bits(),
+                    layout,
+                },
+            );
+        }
+        let entry = &cache[&key];
+        // 下划线先画（衬在字下面，与 GPU 路径同序）。
+        for u in &entry.layout.underlines {
+            self.fill_rect(u.rect, 0.0, u.color, clip);
+        }
+        // 同一 run 的字形共用颜色：LUT 只在颜色变化时重算（1 MB 文本不逐字建表）。
+        let mut last_bits = None;
+        let mut last_lut: Option<[u8; 256]> = None;
+        for g in &entry.layout.glyphs {
+            if let Some((_, bitmap)) = glyphs.get(&g.key) {
+                let c = [g.color.r, g.color.g, g.color.b, g.color.a];
+                let bits = [
+                    c[0].to_bits(),
+                    c[1].to_bits(),
+                    c[2].to_bits(),
+                    c[3].to_bits(),
+                ];
+                if last_bits != Some(bits) {
+                    last_lut = tuning.coverage_lut(c);
+                    last_bits = Some(bits);
+                }
+                self.blit_coverage(bitmap, g.x, g.y, g.w, g.h, c, last_lut.as_ref(), clip);
+            }
+        }
+        self.rich_cache = cache;
+        self.glyph_bitmaps = glyphs;
+    }
+
     /// 覆盖位图 blit：`bitmap` 为灰度覆盖（0..=255），目标左上角 / 尺寸为逻辑坐标。
     /// `lut` 为可选的「覆盖率 → 覆盖率」预混合表（对比度 / gamma）；`None` = 原样。
     #[allow(clippy::too_many_arguments)]
@@ -1519,6 +1668,51 @@ fn layout_key(
     h = h.rotate_left(13) ^ max_lines.unwrap_or(0) as u64;
     h = h.rotate_left(13) ^ overflow as u64;
     h = h.rotate_left(13) ^ scale.to_bits() as u64;
+    h
+}
+
+/// 富文本布局缓存 key：runs 内容与全部参数旋转混合；命中后再做精确比较。
+#[allow(clippy::too_many_arguments)]
+fn rich_layout_key(
+    runs: &[TextRun],
+    rect: Rect,
+    align: TextAlign,
+    wrap: bool,
+    max_lines: Option<usize>,
+    overflow: kanesumi_canvas::TextOverflow,
+    scale: f32,
+) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mut mix = |v: u64| {
+        h ^= v;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    };
+    for run in runs {
+        for b in run.text.as_bytes() {
+            mix(*b as u64);
+        }
+        mix(0xffff);
+        mix(run.style.size.to_bits() as u64);
+        mix(run.style.line_height.to_bits() as u64);
+        mix(run.style.letter_spacing_em.to_bits() as u64);
+        mix(run.style.weight as u64);
+        mix(run.style.v_align as u64);
+        mix(run.color.r.to_bits() as u64);
+        mix(run.color.g.to_bits() as u64);
+        mix(run.color.b.to_bits() as u64);
+        mix(run.color.a.to_bits() as u64);
+        mix(run.underline as u64);
+        mix(run.link.map(|v| v as u64 + 1).unwrap_or(0));
+    }
+    mix(rect.origin.x.to_bits() as u64);
+    mix(rect.origin.y.to_bits() as u64);
+    mix(rect.size.width.to_bits() as u64);
+    mix(rect.size.height.to_bits() as u64);
+    mix(align as u64);
+    mix(wrap as u64);
+    mix(max_lines.unwrap_or(0) as u64);
+    mix(overflow as u64);
+    mix(scale.to_bits() as u64);
     h
 }
 
@@ -2505,6 +2699,45 @@ mod tests {
         let near = px_at(&r, 50, 81)[0];
         let far = px_at(&r, 50, 85)[0];
         assert!(near < far, "离形状越近应越暗：near={near} far={far}");
+    }
+
+    /// 富文本：每个 run 的颜色都出现，链接下划线实际画出。
+    #[test]
+    fn rich_text_renders_run_colors_and_underline() {
+        let Some(path) = test_font_path() else { return };
+        let engine = TextEngine::load(path).unwrap();
+        let red = Color::rgb(1.0, 0.0, 0.0);
+        let blue = Color::rgb(0.0, 0.0, 1.0);
+        let style = TextStyle::new(48.0, 56.0, FontWeight::Normal);
+        let mut scene = Scene::default();
+        scene.rich_text(
+            vec![
+                TextRun::new("A", style, red),
+                TextRun::new("B", style, blue).with_link(3),
+            ],
+            Rect::new(0.0, 0.0, 300.0, 64.0),
+            TextAlign::Left,
+            true,
+            None,
+            kanesumi_canvas::TextOverflow::Clip,
+        );
+        let mut r = CpuRenderer::new(300.0, 64.0, 1.0);
+        r.render(&engine, &scene, None);
+        let red_px = r
+            .buf
+            .chunks_exact(4)
+            .any(|p| p[0] > 80 && p[1] < 40 && p[2] < 40);
+        let blue_px = r
+            .buf
+            .chunks_exact(4)
+            .any(|p| p[2] > 80 && p[0] < 40 && p[1] < 40);
+        assert!(red_px && blue_px, "两段文字颜色都要出现");
+        let underline = r.buf.chunks_exact(4).enumerate().any(|(i, p)| {
+            let x = i as u32 % r.w;
+            let y = i as u32 / r.w;
+            x > 20 && y > 40 && p[2] > 100 && p[0] < 40 && p[1] < 40
+        });
+        assert!(underline, "链接下划线应画出");
     }
 
 }

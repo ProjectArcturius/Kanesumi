@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 /// 是否属于 CJK 字符区间（中日韩统一表意文字、假名、谚文、标点符号）。
-fn is_cjk(ch: char) -> bool {
+pub(crate) fn is_cjk(ch: char) -> bool {
     matches!(ch,
         '\u{1100}'..='\u{11FF}'   // Hangul Jamo
         | '\u{2E80}'..='\u{2EFF}' // CJK Radicals Supplement

@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use kanesumi_canvas::{Scene, SceneCommand, TextAlign};
+use kanesumi_canvas::{Scene, SceneCommand, TextAlign, layout_rich_text};
 use kanesumi_core::{Color, Rect, TextStyle};
 
 use crate::glyph_layout::{GlyphKey, TextRenderTuning, layout_text_glyphs_tuned};
@@ -466,6 +466,10 @@ fn encode_scene(
             SceneCommand::Text { .. } => {
                 let Some(clip) = clips.current() else { continue };
                 self.encode_text(engine, cmd, clip, cull, insts);
+            }
+            SceneCommand::RichText { .. } => {
+                let Some(clip) = clips.current() else { continue };
+                self.encode_rich_text(engine, cmd, clip, cull, insts);
             }
             SceneCommand::Image { .. } => {
                 let Some(clip) = clips.current() else { continue };
@@ -1185,6 +1189,96 @@ impl CanvasV2 {
                 clip,
                 _pad: [0.0; 2],
             }, cull);
+        }
+    }
+
+    /// 编码富文本命令：下划线先画（衬在字下面），再按 run 颜色逐个字形入队。
+    /// 本期不做布局缓存；富文本段落通常短于整屏正文，先保正确性。
+    fn encode_rich_text(
+        &mut self,
+        engine: &kanesumi_canvas::text::TextEngine,
+        cmd: &SceneCommand,
+        clip: [f32; 4],
+        cull: Option<[f32; 4]>,
+        insts: &mut Vec<Inst>,
+    ) {
+        let SceneCommand::RichText {
+            runs,
+            rect,
+            align,
+            wrap,
+            max_lines,
+            overflow,
+        } = cmd
+        else {
+            return;
+        };
+        if rect.is_empty() {
+            return;
+        }
+        let layout = layout_rich_text(
+            engine,
+            &mut self.glyph_bitmaps,
+            runs,
+            *rect,
+            *align,
+            *wrap,
+            *max_lines,
+            *overflow,
+            self.scale,
+            self.text_tuning,
+        );
+        let s = self.scale;
+        for u in &layout.underlines {
+            push_inst(
+                insts,
+                Inst {
+                    kind: KIND_FILL_RRECT,
+                    flags: 0,
+                    rect: [
+                        u.rect.origin.x * s,
+                        u.rect.origin.y * s,
+                        u.rect.size.width * s,
+                        u.rect.size.height * s,
+                    ],
+                    p: [0.0; 4],
+                    q: [0.0; 4],
+                    color: [u.color.r, u.color.g, u.color.b, u.color.a],
+                    clip,
+                    _pad: [0.0; 2],
+                },
+                cull,
+            );
+        }
+        for g in &layout.glyphs {
+            let Some((ax, ay, bw, bh)) = self.glyph_slot(g.key) else {
+                continue;
+            };
+            let (x0, y0) = ((g.x * s).round(), (g.y * s).round());
+            let (gw, gh) = ((g.w * s).round(), (g.h * s).round());
+            let (pw, ph) = (
+                self.glyphs.page.atlas.width() as f32,
+                self.glyphs.page.atlas.height() as f32,
+            );
+            push_inst(
+                insts,
+                Inst {
+                    kind: KIND_GLYPH,
+                    flags: 0,
+                    rect: [x0, y0, gw, gh],
+                    p: [0.0; 4],
+                    q: [
+                        ax as f32 / pw,
+                        ay as f32 / ph,
+                        (ax + bw) as f32 / pw,
+                        (ay + bh) as f32 / ph,
+                    ],
+                    color: [g.color.r, g.color.g, g.color.b, g.color.a],
+                    clip,
+                    _pad: [0.0; 2],
+                },
+                cull,
+            );
         }
     }
 
