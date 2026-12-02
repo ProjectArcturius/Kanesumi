@@ -2,8 +2,8 @@
 //
 // 界面文案不写死在代码里：每个域（`common` / 各应用）每种语言一份 Fluent 资源，键为稳定 ID。
 // 四种 1.0 语言全部编译进二进制（`domain!`），缺资源不会出现键名或另一种语言；
-// 语言包装到 `/usr/share/ether/i18n/<tag>/<域>.ftl` 的同名文件逐条覆盖（修订译文不必重编），
-// 开发态用 `ETHER_I18N_DIR`（可多个目录，按平台路径分隔符）覆盖。界面语言进程启动时判定一次。
+// 运行时语言包按「环境变量 → 运行时资源根 → Ether 兼容根」逐目录覆盖同名文件（修订译文不必重编），
+// 一个目录都读不到时退到内置资源。界面语言进程启动时判定一次。
 
 mod locale;
 
@@ -17,7 +17,13 @@ use fluent_bundle::FluentResource;
 pub use fluent_bundle::{FluentArgs, FluentValue};
 pub use locale::UiLocale;
 
-/// 系统级资源目录（语言包 deb 安装处）。
+/// 运行时资源根（只装数据的 `kanesumi-runtime` 包）。用户 2026-12-02 裁定。
+pub const RUNTIME_ROOT: &str = "/usr/share/kanesumi";
+
+/// 运行时语言包目录，位于 [`RUNTIME_ROOT`] 之下。
+pub const RUNTIME_DIR: &str = "/usr/share/kanesumi/i18n";
+
+/// Ether 兼容语言包目录（旧 deb 安装处，保留一个版本周期）。
 pub const SYSTEM_DIR: &str = "/usr/share/ether/i18n";
 
 /// 一个文案域：名字 + 内置的四种语言资源（下标同 [`UiLocale::ALL`]）。
@@ -54,14 +60,45 @@ macro_rules! domain {
 /// Kanesumi 控件缺省文案（开 / 关 …）。全局目录自动注册。
 pub const COMMON: Domain = domain!("common", "i18n");
 
-/// 运行时资源目录：`ETHER_I18N_DIR` 列出的目录在前（优先），系统目录在后。
+/// 运行时资源目录，优先级从高到低（参 `docs/third_party/ARCHITECTURE.md` §3）：
+/// `KANESUMI_I18N_DIR`（别名 `ETHER_I18N_DIR`，可多个目录）→ [`RUNTIME_DIR`] →
+/// [`SYSTEM_DIR`] → 内置资源（不在列表里，由 [`Catalog`] 兜底）。
+/// 目录不必存在：`Catalog` 只覆盖读得到的文件，读不到自然落下一级。
 pub fn default_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = std::env::var_os("KANESUMI_I18N_DIR")
-        .or_else(|| std::env::var_os("ETHER_I18N_DIR"))
+    dirs_from(
+        std::env::var_os("KANESUMI_I18N_DIR").or_else(|| std::env::var_os("ETHER_I18N_DIR")),
+    )
+}
+
+/// [`default_dirs`] 的纯函数内核：环境变量取进程环境会污染并行测试，
+/// 故把「环境变量值」当参数传入，测试直接给出候选项。
+fn dirs_from(env: Option<std::ffi::OsString>) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = env
         .map(|v| std::env::split_paths(&v).filter(|p| !p.as_os_str().is_empty()).collect())
         .unwrap_or_default();
+    dirs.push(PathBuf::from(RUNTIME_DIR));
     dirs.push(PathBuf::from(SYSTEM_DIR));
     dirs
+}
+
+/// 取 `major.minor`；版本校验只比到次版本（资源包是数据，补丁号漂移不改变资源格式）。
+fn major_minor(version: &str) -> Option<(u64, u64)> {
+    let mut parts = version.trim().split('.');
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+}
+
+/// 运行时资源包 `VERSION` 与当前 crate 主次版本不一致时的诊断文本。
+/// 只报不拦：资源照常加载，避免版本小漂移把应用变成「无文案」（参任务书 tp-d2 第 3 条）。
+fn version_diag_at(root: &std::path::Path) -> Option<String> {
+    let installed = std::fs::read_to_string(root.join("VERSION")).ok()?;
+    let installed = installed.trim();
+    let ours = env!("CARGO_PKG_VERSION");
+    if major_minor(installed) == major_minor(ours) {
+        return None;
+    }
+    Some(format!(
+        "kanesumi-runtime VERSION {installed} 与 kanesumi-i18n {ours} 主次版本不一致；资源照常加载"
+    ))
 }
 
 fn parse(src: String, origin: &str) -> FluentResource {
@@ -184,6 +221,10 @@ static GLOBAL: OnceLock<RwLock<Catalog>> = OnceLock::new();
 
 fn global() -> &'static RwLock<Catalog> {
     GLOBAL.get_or_init(|| {
+        // 版本不匹配只留一行诊断，资源照常加载（任务书 tp-d2 第 3 条）。
+        if let Some(diag) = version_diag_at(std::path::Path::new(RUNTIME_ROOT)) {
+            log::warn!("{diag}");
+        }
         let mut c = Catalog::new(UiLocale::detect(), default_dirs());
         c.add_domain(COMMON);
         RwLock::new(c)
@@ -322,5 +363,72 @@ demo-only-source = 只有源语言
             c.add_domain(COMMON);
             assert_eq!(c.tr("common-on"), on, "{}", l.tag());
         }
+    }
+
+    #[test]
+    fn 查找顺序_环境变量优先于运行时根与ether根() {
+        let env = override_dir("zh-CN", "demo-hello = 环境\n");
+        let runtime = override_dir("zh-CN", "demo-hello = 运行时\n");
+        let ether = override_dir("zh-CN", "demo-hello = Ether\n");
+
+        // 环境变量必须排在最前，且多目录按给出顺序。
+        let with_env = dirs_from(Some(std::env::join_paths([&env, &ether]).unwrap()));
+        assert_eq!(&with_env[0], &env);
+        assert_eq!(&with_env[1], &ether);
+        assert_eq!(with_env[2], PathBuf::from(RUNTIME_DIR));
+        assert_eq!(with_env[3], PathBuf::from(SYSTEM_DIR));
+
+        // 不设环境变量：运行时根在 Ether 根之前。
+        assert_eq!(
+            dirs_from(None),
+            vec![PathBuf::from(RUNTIME_DIR), PathBuf::from(SYSTEM_DIR)]
+        );
+
+        // 逐级摘掉高优先目录，验证链上每一级的胜者。
+        let mut c = Catalog::new(UiLocale::ZhCn, vec![env, runtime.clone(), ether.clone()]);
+        c.add_domain(DEMO);
+        assert_eq!(c.tr("demo-hello"), "环境");
+        let mut c = Catalog::new(UiLocale::ZhCn, vec![runtime, ether.clone()]);
+        c.add_domain(DEMO);
+        assert_eq!(c.tr("demo-hello"), "运行时");
+        let mut c = Catalog::new(UiLocale::ZhCn, vec![ether]);
+        c.add_domain(DEMO);
+        assert_eq!(c.tr("demo-hello"), "Ether");
+        // 一个目录都没有 → 内置四语言兜底。
+        let mut c = Catalog::new(UiLocale::ZhCn, vec![]);
+        c.add_domain(DEMO);
+        assert_eq!(c.tr("demo-hello"), "你好");
+    }
+
+    /// 造一个只放 `VERSION` 的临时资源根（`None` = 不放文件）。
+    fn version_root(body: Option<&str>) -> PathBuf {
+        static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let d = std::env::temp_dir().join(format!("kanesumi-i18n-ver-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        if let Some(body) = body {
+            std::fs::write(d.join("VERSION"), body).unwrap();
+        }
+        d
+    }
+
+    #[test]
+    fn 版本校验_主次版本一致不报() {
+        // crate 0.1.x：补丁号漂移不改变资源格式，不告警。
+        assert_eq!(version_diag_at(&version_root(Some("0.1.7\n"))), None);
+    }
+
+    #[test]
+    fn 版本校验_主次版本不一致只报诊断() {
+        let msg = version_diag_at(&version_root(Some("0.2.0")))
+            .expect("主次版本不一致必须给诊断");
+        assert!(msg.contains("0.2.0"));
+        assert!(msg.contains(env!("CARGO_PKG_VERSION")));
+        assert!(msg.contains("照常加载"));
+    }
+
+    #[test]
+    fn 版本校验_无版本文件不报() {
+        assert_eq!(version_diag_at(&version_root(None)), None);
     }
 }
