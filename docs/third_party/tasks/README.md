@@ -75,7 +75,21 @@
 第二批：a2（等 a1）、a6（等 a0）、a4 / b4 / b8（等 b0）。第三批：其余。
 a2、a3、a6、b1、b3 都要改 `kanesumi-harness/src/platform.rs`，**同一时间只派一个**，避免合并冲突。
 
-## 执行现状（2026-11-29，转移至远端时的快照）
+## 执行现状（2026-12-02）
+
+**已完成（全部合入 main）**：a0–a6（a2 实机项见下）、b0 / b1 文本 / b3 / b4 / b6 / b7 / b8 / b9、
+c3 富文本、e1 组件对照。今日提交：剪贴板协议 `9293519`、富文本 `b3cc3de`/`ad9b8d0`、
+通知 `11e3e82`、门户 `0b3abf6`、文本框剪贴板 `d3a28c3`。
+
+**仍欠**：a2 拖动 / 缩放系统级注入实拍与 GNOME/weston；a7 跨桌面门；b1 主选区 / 图片 /
+`text/uri-list`；b2 拖放；b5 生命周期；b6 取消 / 父窗口导出 / 真机弹窗；c3 斜体等与 GTK/Qt 对拍；P3 发布。
+
+**门**：canvas 143、render 55、controls 1072、element 146、harness 274/1（既有 font_mmap）、
+platform 49/1 ignored、gallery 49、api_surface 1 全过；本轮改动 crate 的 clippy 无新增告警。
+
+---
+
+## 历史快照（2026-11-29，转移至远端时）
 
 **已完成（全部合入 main）**：tp-a0（普查 dd43d5c）、tp-a1（CSD 模型 cec7790，快照在 `D:/kanesumi-target/chrome-snapshots/`）、tp-b0（平台骨架 32e56d7）、tp-b4（图标查找 0b8bc6a）、tp-b8（设置持久化 ac8ea7f）。**tp-b0 交付时的 Linux 编译缺口**（`linux_backend.rs` 缺 PlatformError 导入）已修（9decef2）。
 
