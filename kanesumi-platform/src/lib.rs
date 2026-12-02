@@ -56,6 +56,18 @@ pub enum PlatformEvent {
     AppearanceChanged {
         values: crate::settings::AppearanceValues,
     },
+    /// 通知已交给服务端（tp-b7）；`server_id` 用于后续替换 / 关闭。
+    NotificationShown { id: RequestId, server_id: u32 },
+    /// 通知服务端能力（tp-b7）：`body-markup` / `actions` / `body` 等。
+    NotificationCapabilities { id: RequestId, capabilities: Vec<String> },
+    /// 通知动作被点击（tp-b7，订阅推送）：只转发本进程发出的通知。
+    NotificationAction { server_id: u32, action_key: String },
+    /// 通知关闭（tp-b7，订阅推送）：只转发本进程发出的通知。
+    NotificationClosed { server_id: u32, reason: crate::notify::CloseReason },
+    /// 通知订阅已建立（tp-b7）。
+    NotificationWatchStarted { id: RequestId },
+    /// 无返回值的请求成功（如关闭通知，tp-b7）。
+    RequestSucceeded { id: RequestId },
     /// 门户通知「外观变了，请重读」（订阅推送，tp-a4）。
     ///
     /// 为什么不直接带新值：门户一次只报一个键，而「这项变成无偏好」在
@@ -111,12 +123,45 @@ pub(crate) trait Backend: Send {
         let _ = sink;
         Err(PlatformError::unavailable("appearance settings not supported on this platform"))
     }
+
+    /// 发一条系统通知（tp-b7），返回服务端分配的 server_id。
+    fn notify(&mut self, notification: crate::notify::Notification) -> Result<u32, PlatformError> {
+        let _ = notification;
+        Err(PlatformError::unavailable("notifications not supported on this platform"))
+    }
+
+    /// 关闭本进程发出的一条通知。
+    fn close_notification(&mut self, server_id: u32) -> Result<(), PlatformError> {
+        let _ = server_id;
+        Err(PlatformError::unavailable("notifications not supported on this platform"))
+    }
+
+    /// 读服务端能力（规范 `GetCapabilities`）。
+    fn notification_capabilities(&mut self) -> Result<Vec<String>, PlatformError> {
+        Err(PlatformError::unavailable("notifications not supported on this platform"))
+    }
+
+    /// 订阅动作 / 关闭信号（tp-b7）。后端在自有线程里持有 sink。
+    fn watch_notifications(&mut self, sink: NotificationSink) -> Result<(), PlatformError> {
+        let _ = sink;
+        Err(PlatformError::unavailable("notifications not supported on this platform"))
+    }
 }
 
 /// 外观变化回调：服务线程（或后端自己的监听线程）拿到新值后调用。
 ///
 /// `FnMut + Send`：后端可能在自有线程里持有它（Linux 后端的门户信号监听线程即如此）。
 pub(crate) type AppearanceSink = Box<dyn FnMut(crate::settings::AppearanceValues) + Send>;
+
+/// 通知信号（后端线程 → 事件队列）。
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum NotificationSignal {
+    Action { server_id: u32, action_key: String },
+    Closed { server_id: u32, reason: crate::notify::CloseReason },
+}
+
+/// 通知信号回调：后端监听线程收到 `ActionInvoked` / `NotificationClosed` 后调用。
+pub(crate) type NotificationSink = Box<dyn FnMut(NotificationSignal) + Send>;
 
 
 /// 非 Linux 平台的兜底后端：一切 D-Bus 服务立刻不可用（编得过、行为确定）。
@@ -134,6 +179,7 @@ const UNSUPPORTED_REASON: &str = "unsupported platform";
 mod linux_backend;
 
 pub mod icons;
+pub mod notify;
 pub mod settings;
 pub mod settings_store;
 pub mod toml_lite;
@@ -162,6 +208,14 @@ enum RequestKind {
     ReadAppearance,
     /// 订阅外观变化（tp-a4）。
     WatchAppearance,
+    /// 发系统通知（tp-b7）。
+    Notify(crate::notify::Notification),
+    /// 关闭一条通知（tp-b7）。
+    CloseNotification(u32),
+    /// 读通知服务端能力（tp-b7）。
+    NotificationCapabilities,
+    /// 订阅通知动作 / 关闭信号（tp-b7）。
+    WatchNotifications,
 }
 
 /// UI 线程与服务线程共享的出事件队列。
@@ -237,6 +291,46 @@ impl Platform {
                                 Err(error) => PlatformEvent::RequestFailed { id, error },
                             }
                         }
+                        RequestKind::Notify(notification) => match backend.notify(notification) {
+                            Ok(server_id) => PlatformEvent::NotificationShown { id, server_id },
+                            Err(error) => PlatformEvent::RequestFailed { id, error },
+                        },
+                        RequestKind::CloseNotification(server_id) => {
+                            match backend.close_notification(server_id) {
+                                Ok(()) => PlatformEvent::RequestSucceeded { id },
+                                Err(error) => PlatformEvent::RequestFailed { id, error },
+                            }
+                        }
+                        RequestKind::NotificationCapabilities => {
+                            match backend.notification_capabilities() {
+                                Ok(capabilities) => {
+                                    PlatformEvent::NotificationCapabilities { id, capabilities }
+                                }
+                                Err(error) => PlatformEvent::RequestFailed { id, error },
+                            }
+                        }
+                        RequestKind::WatchNotifications => {
+                            let shared = shared_thread.clone();
+                            let waker = waker.clone();
+                            let sink: NotificationSink = Box::new(move |signal| {
+                                let event = match signal {
+                                    NotificationSignal::Action { server_id, action_key } => {
+                                        PlatformEvent::NotificationAction { server_id, action_key }
+                                    }
+                                    NotificationSignal::Closed { server_id, reason } => {
+                                        PlatformEvent::NotificationClosed { server_id, reason }
+                                    }
+                                };
+                                if let Ok(mut q) = shared.queue.lock() {
+                                    q.push_back(event);
+                                }
+                                waker();
+                            });
+                            match backend.watch_notifications(sink) {
+                                Ok(()) => PlatformEvent::NotificationWatchStarted { id },
+                                Err(error) => PlatformEvent::RequestFailed { id, error },
+                            }
+                        }
                     };
                     if let Ok(mut q) = shared_thread.queue.lock() {
                         q.push_back(event);
@@ -288,6 +382,34 @@ impl Platform {
     pub fn watch_appearance(&self) -> RequestId {
         let id = self.next_id();
         self.send(id, RequestKind::WatchAppearance);
+        id
+    }
+
+    /// 发一条系统通知（tp-b7）：结果经 [`PlatformEvent::NotificationShown`] 回来。
+    pub fn notify(&self, notification: crate::notify::Notification) -> RequestId {
+        let id = self.next_id();
+        self.send(id, RequestKind::Notify(notification));
+        id
+    }
+
+    /// 关闭本进程发出的一条通知：成功回 [`PlatformEvent::RequestSucceeded`]。
+    pub fn close_notification(&self, server_id: u32) -> RequestId {
+        let id = self.next_id();
+        self.send(id, RequestKind::CloseNotification(server_id));
+        id
+    }
+
+    /// 读通知服务端能力：结果经 [`PlatformEvent::NotificationCapabilities`] 回来。
+    pub fn notification_capabilities(&self) -> RequestId {
+        let id = self.next_id();
+        self.send(id, RequestKind::NotificationCapabilities);
+        id
+    }
+
+    /// 订阅通知动作 / 关闭信号：建立后回 [`PlatformEvent::NotificationWatchStarted`]。
+    pub fn watch_notifications(&self) -> RequestId {
+        let id = self.next_id();
+        self.send(id, RequestKind::WatchNotifications);
         id
     }
 
@@ -569,6 +691,139 @@ mod tests {
             }
             other => panic!("真机门户读取失败：{other:?}"),
         }
+    }
+
+    // ── 系统通知（tp-b7）：请求-事件与信号筛选 ──
+
+    use crate::notify::{CloseReason, Notification};
+
+    struct NotifyBackend {
+        seen: Arc<Mutex<Option<Notification>>>,
+        sink: Arc<Mutex<Option<NotificationSink>>>,
+        fail: bool,
+    }
+
+    impl Backend for NotifyBackend {
+        fn ping(&mut self, payload: String) -> Result<String, PlatformError> {
+            Ok(payload)
+        }
+        fn notify(&mut self, n: Notification) -> Result<u32, PlatformError> {
+            *self.seen.lock().unwrap() = Some(n);
+            if self.fail {
+                Err(PlatformError::unavailable("no notification service"))
+            } else {
+                Ok(7)
+            }
+        }
+        fn close_notification(&mut self, _server_id: u32) -> Result<(), PlatformError> {
+            if self.fail {
+                Err(PlatformError::unavailable("no notification service"))
+            } else {
+                Ok(())
+            }
+        }
+        fn notification_capabilities(&mut self) -> Result<Vec<String>, PlatformError> {
+            Ok(vec!["body-markup".into(), "actions".into()])
+        }
+        fn watch_notifications(&mut self, sink: NotificationSink) -> Result<(), PlatformError> {
+            *self.sink.lock().unwrap() = Some(sink);
+            Ok(())
+        }
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn notify_platform(
+        fail: bool,
+    ) -> (
+        Platform,
+        Arc<Mutex<Option<Notification>>>,
+        Arc<Mutex<Option<NotificationSink>>>,
+    ) {
+        let seen = Arc::new(Mutex::new(None));
+        let sink = Arc::new(Mutex::new(None));
+        let keep_seen = seen.clone();
+        let keep_sink = sink.clone();
+        let backend = NotifyBackend { seen, sink, fail };
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let waker = {
+            let n = wakes.clone();
+            Arc::new(move || {
+                n.fetch_add(1, Ordering::Relaxed);
+            }) as Arc<dyn Fn() + Send + Sync>
+        };
+        let p = Platform::with_backend_factory(waker, Box::new(move || Box::new(backend)));
+        (p, keep_seen, keep_sink)
+    }
+
+    /// 发通知 → NotificationShown 带 server_id；replaces / actions 原样交给后端。
+    #[test]
+    fn notify_reports_server_id_and_passes_fields() {
+        let (p, seen, _) = notify_platform(false);
+        p.notify(
+            Notification::new("标题")
+                .with_body("正文")
+                .with_action("open", "打开")
+                .with_replaces(3),
+        );
+        let evs = wait_events(&p, 1);
+        match &evs[0] {
+            PlatformEvent::NotificationShown { server_id, .. } => assert_eq!(*server_id, 7),
+            other => panic!("意外事件 {other:?}"),
+        }
+        let sent = seen.lock().unwrap().clone().expect("后端应收到通知");
+        assert_eq!(sent.replaces, Some(3));
+        assert_eq!(sent.actions[0].key, "open");
+    }
+
+    /// 能力读取与关闭：各回一条事件。
+    #[test]
+    fn notify_capabilities_and_close_report_events() {
+        let (p, _, _) = notify_platform(false);
+        p.notification_capabilities();
+        p.close_notification(7);
+        let evs = wait_events(&p, 2);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::NotificationCapabilities { capabilities, .. }
+                if capabilities.iter().any(|c| c == "actions")
+        ));
+        assert!(matches!(&evs[1], PlatformEvent::RequestSucceeded { .. }));
+    }
+
+    /// 订阅后推送动作 / 关闭事件；筛选逻辑由后端负责，这里验证事件映射。
+    #[test]
+    fn notification_watch_maps_action_and_close() {
+        let (p, _, sink) = notify_platform(false);
+        p.watch_notifications();
+        let evs = wait_events(&p, 1);
+        assert!(matches!(evs[0], PlatformEvent::NotificationWatchStarted { .. }));
+        {
+            let mut guard = sink.lock().unwrap();
+            let push = guard.as_mut().expect("假后端应已收到 sink");
+            push(NotificationSignal::Action { server_id: 7, action_key: "open".into() });
+            push(NotificationSignal::Closed { server_id: 7, reason: CloseReason::Dismissed });
+        }
+        let evs = wait_events(&p, 2);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::NotificationAction { server_id: 7, action_key } if action_key == "open"
+        ));
+        assert!(matches!(
+            &evs[1],
+            PlatformEvent::NotificationClosed { server_id: 7, reason: CloseReason::Dismissed }
+        ));
+    }
+
+    /// 服务不可用 → RequestFailed { Unavailable }，不阻塞、不 panic。
+    #[test]
+    fn notify_unavailable_is_a_failure_event() {
+        let (p, _, _) = notify_platform(true);
+        p.notify(Notification::new("x"));
+        let evs = wait_events(&p, 1);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::RequestFailed { error: PlatformError::Unavailable { .. }, .. }
+        ));
     }
 
     #[test]

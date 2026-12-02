@@ -1992,6 +1992,7 @@ pub struct WallTile {
 pub trait ItemFactory: 'static {
 
 ## kanesumi-platform
+pub enum CloseReason {
 pub enum ColorSchemePreference {
 pub enum ContrastPreference {
 pub enum IconKind {
@@ -1999,6 +2000,7 @@ pub enum PlatformError {
 pub enum PlatformEvent {
 pub enum ReloadOutcome {
 pub enum SettingSource {
+pub enum Urgency {
 pub enum Value {
 pub fn accent(r: f64, g: f64, b: f64) -> Option<AccentColor> {
 pub fn as_bool(&self) -> Option<bool> {
@@ -2008,12 +2010,15 @@ pub fn as_list(&self) -> Option<&[String]> {
 pub fn as_str(&self) -> Option<&str> {
 pub fn as_str(self) -> &'static str {
 pub fn clear_cache() {
+pub fn close_notification(&self, server_id: u32) -> RequestId {
 pub fn color_scheme(value: u32) -> Option<ColorSchemePreference> {
 pub fn contrast(value: u32) -> Option<ContrastPreference> {
 pub fn defaults_path(&self) -> Option<PathBuf> {
+pub fn escape_body(body: &str) -> String {
 pub fn find(name: &str, size_pt: f32, scale: f32) -> Option<IconFile> {
 pub fn find_ex(name: &str, size_pt: f32, scale: f32, prefer_symbolic: bool) -> Option<IconFile> {
 pub fn from_srgb(r: f64, g: f64, b: f64) -> Option<Self> {
+pub fn from_u32(value: u32) -> Self {
 pub fn get(&self, key: &str) -> Option<&Value> {
 pub fn get_bool(&self, key: &str, default: bool) -> bool {
 pub fn get_f64(&self, key: &str, default: f64) -> f64 {
@@ -2025,7 +2030,11 @@ pub fn is_overridden(&self, key: &str) -> bool {
 pub fn keys(&self) -> impl Iterator<Item = &String> {
 pub fn layered(high: Self, low: Option<Self>) -> Self {
 pub fn list_or(&self, key: &str) -> Vec<String> {
+pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
+pub fn new(summary: impl Into<String>) -> Self {
 pub fn new(waker: Arc<dyn Fn() + Send + Sync>) -> Self {
+pub fn notification_capabilities(&self) -> RequestId {
+pub fn notify(&self, notification: crate::notify::Notification) -> RequestId {
 pub fn open(app_id: &str) -> Result<SettingsStore, crate::PlatformError> {
 pub fn open_in(
 pub fn overrides() -> AppearanceValues {
@@ -2059,6 +2068,17 @@ pub fn theme() -> String {
 pub fn to_hex(self) -> u32 {
 pub fn values(
 pub fn watch_appearance(&self) -> RequestId {
+pub fn watch_notifications(&self) -> RequestId {
+pub fn with_action(mut self, key: impl Into<String>, label: impl Into<String>) -> Self {
+pub fn with_app_name(mut self, name: impl Into<String>) -> Self {
+pub fn with_body(mut self, body: impl Into<String>) -> Self {
+pub fn with_body_markup(mut self) -> Self {
+pub fn with_category(mut self, category: impl Into<String>) -> Self {
+pub fn with_desktop_entry(mut self, entry: impl Into<String>) -> Self {
+pub fn with_icon(mut self, icon: impl Into<String>) -> Self {
+pub fn with_replaces(mut self, server_id: u32) -> Self {
+pub fn with_timeout_ms(mut self, ms: i32) -> Self {
+pub fn with_urgency(mut self, urgency: Urgency) -> Self {
 pub struct AccentColor {
 pub struct Appearance {
 pub struct AppearanceInputs {
@@ -2066,6 +2086,8 @@ pub struct AppearanceValues {
 pub struct Doc {
 pub struct IconFile {
 pub struct IconLookup;
+pub struct Notification {
+pub struct NotificationAction {
 pub struct Platform {
 pub struct RequestId(pub u64);
 pub struct SettingsStore {

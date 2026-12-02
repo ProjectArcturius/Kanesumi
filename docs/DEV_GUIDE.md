@@ -825,6 +825,25 @@ fn take_clipboard_copy(&mut self) -> Option<String>; // 请求写入系统剪贴
 - 写入需要最近一次输入事件的 serial；没有输入时请求会保留到用户下一次按键 / 点击。
 - 目前只有文本（不含图片 / 富文本 / 主选区 / 拖放）。
 
+### 5.11 系统通知（tp-b7）
+
+```rust
+let id = platform.notify(
+    Notification::new("标题").with_body("正文").with_action("open", "打开"),
+);
+platform.watch_notifications();      // 先订阅，动作 / 关闭才收得到
+platform.notification_capabilities();
+platform.close_notification(server_id);
+```
+
+- 事件：`NotificationShown` / `NotificationCapabilities` / `NotificationAction` /
+  `NotificationClosed` / `NotificationWatchStarted` / `RequestSucceeded`。
+- 正文默认纯文本；服务端声明 `body-markup` 时自动转义 `<` `>` `&`，需要富文本时显式
+  `with_body_markup()`。
+- 只转发本进程发出的 `server_id`；`desktop-entry` 缺省用 `app_name`。
+- 手动验收：`cargo run -p kanesumi-gallery --example notify`（会真的弹通知；收到 Shown 后
+  自动关闭并等 Closed）。
+
 ### 5.9 Ether 旧环境变量别名
 
 第三方桌面上不保证有 Ether 的配置；下表旧名仍然生效，但新代码优先读 `KANESUMI_*` 新名。

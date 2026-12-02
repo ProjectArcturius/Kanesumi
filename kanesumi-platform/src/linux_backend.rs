@@ -5,17 +5,30 @@
 // zbus 阻塞调用缺省 25 s 超时（架构 §5 口径）；带交互的 portal 请求的超时与取消
 // 语义在各自任务书里定。
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
 use crate::PlatformError;
+use crate::notify::OwnNotifications;
 
 /// Linux 生产后端。只在平台服务线程上运行（单线程，无内部锁）。
 pub(super) struct LinuxBackend {
     conn: Option<zbus::blocking::Connection>,
     conn_failed: Option<String>,
+    /// `GetCapabilities` 缓存（tp-b7）：服务端能力在一次会话里不变。
+    notification_caps: Option<Vec<String>>,
+    /// 本进程发出的通知 id；监听线程只转发这里的 id。
+    own_notifications: Arc<Mutex<OwnNotifications>>,
 }
 
 impl LinuxBackend {
     pub(super) fn new() -> Self {
-        Self { conn: None, conn_failed: None }
+        Self {
+            conn: None,
+            conn_failed: None,
+            notification_caps: None,
+            own_notifications: Arc::new(Mutex::new(OwnNotifications::default())),
+        }
     }
 
     /// 懒连接：首次调用才连会话总线。失败记档并复用（每次都重试会把 UI 卡在
@@ -100,6 +113,43 @@ fn as_srgb(value: &zvariant::Value<'_>) -> Option<(f64, f64, f64)> {
         }
     };
     Some((num(r)?, num(g)?, num(b)?))
+}
+
+// ── 系统通知（tp-b7）──────────────────────────────────────────────────────────
+//
+// 规范：freedesktop Desktop Notifications 1.2，接口 `org.freedesktop.Notifications`
+// （本机 `/usr/share/dbus-1/interfaces/org.freedesktop.Notifications.xml`）。
+// 正文默认按纯文本发：服务端声明 `body-markup` 时先转义，避免用户输入被当成标签。
+
+const NOTIFY_DEST: &str = "org.freedesktop.Notifications";
+const NOTIFY_PATH: &str = "/org/freedesktop/Notifications";
+const NOTIFY_IFACE: &str = "org.freedesktop.Notifications";
+
+impl LinuxBackend {
+    fn notifications_proxy(
+        conn: &zbus::blocking::Connection,
+    ) -> Result<zbus::blocking::Proxy<'static>, PlatformError> {
+        zbus::blocking::Proxy::new_owned(conn.clone(), NOTIFY_DEST, NOTIFY_PATH, NOTIFY_IFACE)
+            .map_err(|e| PlatformError::unavailable(format!("通知服务代理创建失败：{e}")))
+    }
+
+    /// 读并缓存服务端能力。失败不缓存（服务端可能稍后才起来）。
+    fn notify_capabilities(&mut self) -> Result<Vec<String>, PlatformError> {
+        if let Some(caps) = &self.notification_caps {
+            return Ok(caps.clone());
+        }
+        let conn = self.ensure_conn()?.clone();
+        let proxy = Self::notifications_proxy(&conn)?;
+        let caps: Vec<String> = proxy.call("GetCapabilities", &()).map_err(|e| {
+            PlatformError::Failed { message: format!("GetCapabilities: {e}") }
+        })?;
+        self.notification_caps = Some(caps.clone());
+        Ok(caps)
+    }
+}
+
+fn owned_value(value: zvariant::Value<'_>) -> Option<zvariant::OwnedValue> {
+    value.try_into().ok()
 }
 
 impl super::Backend for LinuxBackend {
@@ -204,5 +254,125 @@ impl super::Backend for LinuxBackend {
         // 示例服务不走总线（测的是请求-事件通路）。真正用总线的服务先 `ensure_conn()?`
         // 再调用 zbus 代理。
         Ok(payload)
+    }
+
+    fn notify(&mut self, n: crate::notify::Notification) -> Result<u32, PlatformError> {
+        let conn = self.ensure_conn()?.clone();
+        let proxy = Self::notifications_proxy(&conn)?;
+        let caps = self.notify_capabilities().unwrap_or_default();
+        let body = if !n.body_markup && caps.iter().any(|c| c == "body-markup") {
+            crate::notify::escape_body(&n.body)
+        } else {
+            n.body.clone()
+        };
+        let mut hints: HashMap<String, zvariant::OwnedValue> = HashMap::new();
+        if let Some(v) = owned_value(zvariant::Value::U8(n.urgency.as_u8())) {
+            hints.insert("urgency".into(), v);
+        }
+        if let Some(category) = &n.category
+            && let Some(v) = owned_value(zvariant::Value::from(category.as_str()))
+        {
+            hints.insert("category".into(), v);
+        }
+        let entry = n.desktop_entry.as_deref().unwrap_or(n.app_name.as_str());
+        if !entry.is_empty()
+            && let Some(v) = owned_value(zvariant::Value::from(entry))
+        {
+            hints.insert("desktop-entry".into(), v);
+        }
+        let mut actions = Vec::with_capacity(n.actions.len() * 2);
+        for action in &n.actions {
+            actions.push(action.key.clone());
+            actions.push(action.label.clone());
+        }
+        let icon = n.icon.as_deref().unwrap_or("");
+        let timeout = n.timeout_ms.unwrap_or(-1);
+        let server_id: u32 = proxy
+            .call(
+                "Notify",
+                &(
+                    n.app_name.as_str(),
+                    n.replaces.unwrap_or(0),
+                    icon,
+                    n.summary.as_str(),
+                    body.as_str(),
+                    actions,
+                    hints,
+                    timeout,
+                ),
+            )
+            .map_err(|e| PlatformError::Failed { message: format!("Notify: {e}") })?;
+        if let Ok(mut own) = self.own_notifications.lock() {
+            own.remember(server_id);
+        }
+        Ok(server_id)
+    }
+
+    fn close_notification(&mut self, server_id: u32) -> Result<(), PlatformError> {
+        let conn = self.ensure_conn()?.clone();
+        let proxy = Self::notifications_proxy(&conn)?;
+        let _: () = proxy
+            .call("CloseNotification", &(server_id,))
+            .map_err(|e| PlatformError::Failed { message: format!("CloseNotification: {e}") })?;
+        Ok(())
+    }
+
+    fn notification_capabilities(&mut self) -> Result<Vec<String>, PlatformError> {
+        self.notify_capabilities()
+    }
+
+    fn watch_notifications(
+        &mut self,
+        sink: crate::NotificationSink,
+    ) -> Result<(), PlatformError> {
+        let conn = self.ensure_conn()?.clone();
+        let proxy = Self::notifications_proxy(&conn)?;
+        let signals = proxy
+            .receive_all_signals()
+            .map_err(|e| PlatformError::Failed { message: format!("通知信号订阅失败：{e}") })?;
+        let own = self.own_notifications.clone();
+        std::thread::Builder::new()
+            .name("kanesumi-notify".into())
+            .spawn(move || {
+                let _keep_alive = proxy;
+                let mut sink = sink;
+                for msg in signals {
+                    let header = msg.header();
+                    let Some(member) = header.member() else { continue };
+                    match member.as_str() {
+                        "ActionInvoked" => {
+                            let Ok((server_id, action_key)) =
+                                msg.body().deserialize::<(u32, String)>()
+                            else {
+                                continue;
+                            };
+                            let ours = own.lock().is_ok_and(|o| o.is_own(server_id));
+                            if ours {
+                                sink(crate::NotificationSignal::Action { server_id, action_key });
+                            }
+                        }
+                        "NotificationClosed" => {
+                            let Ok((server_id, reason)) =
+                                msg.body().deserialize::<(u32, u32)>()
+                            else {
+                                continue;
+                            };
+                            let ours = own.lock().is_ok_and(|o| o.is_own(server_id));
+                            if ours {
+                                if let Ok(mut o) = own.lock() {
+                                    o.forget(server_id);
+                                }
+                                sink(crate::NotificationSignal::Closed {
+                                    server_id,
+                                    reason: crate::notify::CloseReason::from_u32(reason),
+                                });
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            })
+            .map_err(|e| PlatformError::Failed { message: format!("起通知监听线程失败：{e}") })?;
+        Ok(())
     }
 }
