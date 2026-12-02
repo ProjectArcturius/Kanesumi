@@ -2034,6 +2034,7 @@ pub enum LifecycleEvent {
 pub enum PlatformError {
 pub enum PlatformEvent {
 pub enum ReloadOutcome {
+pub enum SelectionKind {
 pub enum SettingSource {
 pub enum Urgency {
 pub enum Value {
@@ -2049,6 +2050,7 @@ pub fn as_str(self) -> &'static str {
 pub fn cancel(&self, id: RequestId) {
 pub fn clear_cache() {
 pub fn clear_default_parent_window() {
+pub fn clear_reader() {
 pub fn close_notification(&self, server_id: u32) -> RequestId {
 pub fn color_scheme(value: u32) -> Option<ColorSchemePreference> {
 pub fn contrast(value: u32) -> Option<ContrastPreference> {
@@ -2089,7 +2091,9 @@ pub fn parse(text: &str) -> Self {
 pub fn path(&self) -> std::path::PathBuf {
 pub fn ping(&self, payload: impl Into<String>) -> RequestId {
 pub fn poll_events(&self) -> Vec<PlatformEvent> {
+pub fn publish(&self, event: PlatformEvent) {
 pub fn read_appearance(&self) -> RequestId {
+pub fn read_selection(
 pub fn reduced_motion(value: u32) -> Option<bool> {
 pub fn reduced_motion_from_gnome(enable_animations: bool) -> Option<bool> {
 pub fn reload(&self) -> Result<ReloadOutcome, crate::PlatformError> {
@@ -2105,6 +2109,7 @@ pub fn set_bool(&self, key: &str, v: bool) {
 pub fn set_default_parent_window(parent: impl Into<String>) {
 pub fn set_f64(&self, key: &str, v: f64) {
 pub fn set_i64(&self, key: &str, v: i64) {
+pub fn set_reader(reader: impl Fn(RequestId, SelectionKind, String) -> bool + Send + Sync + 'static) {
 pub fn set_string(&self, key: &str, v: impl Into<String>) {
 pub fn set_string_list(&self, key: &str, v: Vec<String>) {
 pub fn set_theme(name: Option<String>) {
@@ -2245,6 +2250,7 @@ pub fn format_pacing_line(r: &PacingReport) -> String {
 pub fn frame_phases_enabled() -> bool {
 pub fn frames(&self) -> &Frames {
 pub fn from_env() -> Self {
+pub fn get(&self, mime: &str) -> Option<&[u8]> {
 pub fn gpu_kill_switch() -> bool {
 pub fn gpu_timing_supported(&self) -> bool {
 pub fn handle_pointer(
@@ -2252,6 +2258,7 @@ pub fn held(&self) -> Option<u64> {
 pub fn hex(c: Color) -> String {
 pub fn hover(&mut self, label: &str, surface: Surface, at: Point) {
 pub fn hovered_rects(&self) -> Vec<kanesumi_core::Rect> {
+pub fn image_png(bytes: impl Into<Vec<u8>>) -> Self {
 pub fn instant_of(&self, mono: Duration) -> Instant {
 pub fn interaction_signature(&self) -> MenuInteractionSignature {
 pub fn interval_secs(&self) -> f64 {
@@ -2284,6 +2291,7 @@ pub fn log_path() -> Option<PathBuf> {
 pub fn mark(
 pub fn max(&self) -> f32 {
 pub fn maybe_spike(proc: &str, role: &str, surface: &str, t: &FrameTiming) -> bool {
+pub fn mimes(&self) -> Vec<String> {
 pub fn mono_base(&self) -> &MonoBase {
 pub fn mono_of(&self, t: Instant) -> Duration {
 pub fn monotonic_now() -> Duration {
@@ -2326,6 +2334,7 @@ pub fn panel_size(&self, engine: &TextEngine) -> kanesumi_core::Size {
 pub fn parse(raw: &str) -> InteractionSettings {
 pub fn parse(raw: &str) -> MetroTheme {
 pub fn parse_backdrop(raw: &str) -> Backdrop {
+pub fn parse_uri_list(bytes: &[u8]) -> Vec<String> {
 pub fn parts_mut(&mut self) -> (&mut A, &mut Tree) {
 pub fn payload_message(payload: &(dyn std::any::Any + Send)) -> String {
 pub fn pending(&self) -> bool {
@@ -2401,8 +2410,10 @@ pub fn surface_kind(self) -> SurfaceKind {
 pub fn take(&mut self) -> Vec<LayerCommand> {
 pub fn take_acquire_ms(&mut self) -> Option<f32> {
 pub fn take_frame_timing(&mut self) -> crate::perf::FrameTiming {
+pub fn text(text: impl AsRef<str>) -> Self {
 pub fn text_at(scene: &Scene, p: Point) -> Option<&str> {
 pub fn text_tuning(&self) -> TextRenderTuning {
+pub fn text_utf8(&self) -> Option<&str> {
 pub fn texts(scene: &Scene) -> Vec<&str> {
 pub fn texts_in(scene: &Scene, region: Rect) -> Vec<&str> {
 pub fn theme_from(appearance: &Appearance) -> MetroTheme {
@@ -2417,6 +2428,7 @@ pub fn type_text(&mut self, text: &str) {
 pub fn unpin() {
 pub fn update(&mut self, dt: f64) {
 pub fn wait(&mut self, secs: f64) {
+pub fn with(mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) -> Self {
 pub fn with_context(
 pub fn with_floating(mut self, index: usize, width: f32, height: f32) -> Self {
 pub fn with_pinned_theme(self, theme: MetroTheme) -> Self {
@@ -2429,6 +2441,7 @@ pub struct Backdrop {
 pub struct BackdropMaterial {
 pub struct CanvasV2(pub kanesumi_render::CanvasV2);
 pub struct Capabilities {
+pub struct ClipboardData {
 pub struct ContextMenuState {
 pub struct DmabufBuffers {
 pub struct DmabufDevice {
