@@ -56,6 +56,10 @@ pub enum PlatformEvent {
     AppearanceChanged {
         values: crate::settings::AppearanceValues,
     },
+    /// 文件选择 / 保存的结果（tp-b6）：`uris` 是选中项；用户取消 → `Err(Cancelled)`。
+    FileChosen { id: RequestId, result: Result<Vec<String>, PlatformError> },
+    /// 打开 URI 的结果（tp-b6）。
+    UriOpened { id: RequestId, result: Result<(), PlatformError> },
     /// 通知已交给服务端（tp-b7）；`server_id` 用于后续替换 / 关闭。
     NotificationShown { id: RequestId, server_id: u32 },
     /// 通知服务端能力（tp-b7）：`body-markup` / `actions` / `body` 等。
@@ -146,6 +150,24 @@ pub(crate) trait Backend: Send {
         let _ = sink;
         Err(PlatformError::unavailable("notifications not supported on this platform"))
     }
+
+    /// 文件选择（tp-b6）。返回选中的 URI 列表；用户取消回 `Cancelled`。
+    fn open_file(&mut self, options: crate::portal::FileDialogOptions) -> Result<Vec<String>, PlatformError> {
+        let _ = options;
+        Err(PlatformError::unavailable("file chooser not supported on this platform"))
+    }
+
+    /// 保存对话框（tp-b6），语义同 `open_file`。
+    fn save_file(&mut self, options: crate::portal::FileDialogOptions) -> Result<Vec<String>, PlatformError> {
+        let _ = options;
+        Err(PlatformError::unavailable("file chooser not supported on this platform"))
+    }
+
+    /// 用默认程序打开 URI（tp-b6）；无 portal 时后端退 `xdg-open`。
+    fn open_uri(&mut self, uri: String, options: crate::portal::OpenUriOptions) -> Result<(), PlatformError> {
+        let _ = (uri, options);
+        Err(PlatformError::unavailable("open uri not supported on this platform"))
+    }
 }
 
 /// 外观变化回调：服务线程（或后端自己的监听线程）拿到新值后调用。
@@ -180,6 +202,7 @@ mod linux_backend;
 
 pub mod icons;
 pub mod notify;
+pub mod portal;
 pub mod settings;
 pub mod settings_store;
 pub mod toml_lite;
@@ -216,6 +239,11 @@ enum RequestKind {
     NotificationCapabilities,
     /// 订阅通知动作 / 关闭信号（tp-b7）。
     WatchNotifications,
+    /// 文件选择 / 保存（tp-b6）。
+    OpenFile(crate::portal::FileDialogOptions),
+    SaveFile(crate::portal::FileDialogOptions),
+    /// 打开 URI（tp-b6）。
+    OpenUri(String, crate::portal::OpenUriOptions),
 }
 
 /// UI 线程与服务线程共享的出事件队列。
@@ -331,6 +359,18 @@ impl Platform {
                                 Err(error) => PlatformEvent::RequestFailed { id, error },
                             }
                         }
+                        RequestKind::OpenFile(options) => match backend.open_file(options) {
+                            Ok(uris) => PlatformEvent::FileChosen { id, result: Ok(uris) },
+                            Err(error) => PlatformEvent::FileChosen { id, result: Err(error) },
+                        },
+                        RequestKind::SaveFile(options) => match backend.save_file(options) {
+                            Ok(uris) => PlatformEvent::FileChosen { id, result: Ok(uris) },
+                            Err(error) => PlatformEvent::FileChosen { id, result: Err(error) },
+                        },
+                        RequestKind::OpenUri(uri, options) => match backend.open_uri(uri, options) {
+                            Ok(()) => PlatformEvent::UriOpened { id, result: Ok(()) },
+                            Err(error) => PlatformEvent::UriOpened { id, result: Err(error) },
+                        },
                     };
                     if let Ok(mut q) = shared_thread.queue.lock() {
                         q.push_back(event);
@@ -410,6 +450,27 @@ impl Platform {
     pub fn watch_notifications(&self) -> RequestId {
         let id = self.next_id();
         self.send(id, RequestKind::WatchNotifications);
+        id
+    }
+
+    /// 文件选择（tp-b6）：结果经 [`PlatformEvent::FileChosen`] 回来。
+    pub fn open_file(&self, options: crate::portal::FileDialogOptions) -> RequestId {
+        let id = self.next_id();
+        self.send(id, RequestKind::OpenFile(options));
+        id
+    }
+
+    /// 保存对话框（tp-b6）：结果经 [`PlatformEvent::FileChosen`] 回来。
+    pub fn save_file(&self, options: crate::portal::FileDialogOptions) -> RequestId {
+        let id = self.next_id();
+        self.send(id, RequestKind::SaveFile(options));
+        id
+    }
+
+    /// 用默认程序打开 URI（tp-b6）：结果经 [`PlatformEvent::UriOpened`] 回来。
+    pub fn open_uri(&self, uri: impl Into<String>, options: crate::portal::OpenUriOptions) -> RequestId {
+        let id = self.next_id();
+        self.send(id, RequestKind::OpenUri(uri.into(), options));
         id
     }
 
@@ -823,6 +884,100 @@ mod tests {
         assert!(matches!(
             &evs[0],
             PlatformEvent::RequestFailed { error: PlatformError::Unavailable { .. }, .. }
+        ));
+    }
+
+    // ── 门户文件选择 / 打开 URI（tp-b6）：请求-事件映射 ──
+
+    use crate::portal::{FileDialogOptions, OpenUriOptions};
+
+    struct PortalBackend {
+        file: Result<Vec<String>, PlatformError>,
+        uri: Result<(), PlatformError>,
+    }
+
+    impl Backend for PortalBackend {
+        fn ping(&mut self, payload: String) -> Result<String, PlatformError> {
+            Ok(payload)
+        }
+        fn open_file(
+            &mut self,
+            _options: FileDialogOptions,
+        ) -> Result<Vec<String>, PlatformError> {
+            self.file.clone()
+        }
+        fn save_file(
+            &mut self,
+            _options: FileDialogOptions,
+        ) -> Result<Vec<String>, PlatformError> {
+            self.file.clone()
+        }
+        fn open_uri(&mut self, _uri: String, _options: OpenUriOptions) -> Result<(), PlatformError> {
+            self.uri.clone()
+        }
+    }
+
+    fn portal_platform(
+        file: Result<Vec<String>, PlatformError>,
+        uri: Result<(), PlatformError>,
+    ) -> Platform {
+        let backend = PortalBackend { file, uri };
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let waker = {
+            let n = wakes.clone();
+            Arc::new(move || {
+                n.fetch_add(1, Ordering::Relaxed);
+            }) as Arc<dyn Fn() + Send + Sync>
+        };
+        Platform::with_backend_factory(waker, Box::new(move || Box::new(backend)))
+    }
+
+    /// 打开 / 保存 → FileChosen；取消走 Err(Cancelled)。
+    #[test]
+    fn portal_file_results_map_to_events() {
+        let p = portal_platform(Ok(vec!["file:///tmp/a.png".into()]), Ok(()));
+        let open = p.open_file(FileDialogOptions::new());
+        let save = p.save_file(FileDialogOptions::new());
+        let evs = wait_events(&p, 2);
+        match (&evs[0], &evs[1]) {
+            (
+                PlatformEvent::FileChosen { id: a, result: Ok(a_uris) },
+                PlatformEvent::FileChosen { id: b, result: Ok(b_uris) },
+            ) => {
+                assert_eq!(a, &open);
+                assert_eq!(b, &save);
+                assert_eq!(a_uris, &vec!["file:///tmp/a.png".to_string()]);
+                assert_eq!(b_uris, a_uris);
+            }
+            other => panic!("意外事件 {other:?}"),
+        }
+
+        let p = portal_platform(Err(PlatformError::Cancelled), Ok(()));
+        p.open_file(FileDialogOptions::new());
+        let evs = wait_events(&p, 1);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::FileChosen { result: Err(PlatformError::Cancelled), .. }
+        ));
+    }
+
+    /// 打开 URI → UriOpened；无门户 → Err(Unavailable) 原样回事件。
+    #[test]
+    fn portal_uri_results_map_to_events() {
+        let p = portal_platform(Ok(Vec::new()), Ok(()));
+        p.open_uri("https://example.com", OpenUriOptions::new());
+        let evs = wait_events(&p, 1);
+        assert!(matches!(&evs[0], PlatformEvent::UriOpened { result: Ok(()), .. }));
+
+        let p = portal_platform(
+            Ok(Vec::new()),
+            Err(PlatformError::unavailable("no portal")),
+        );
+        p.open_uri("https://example.com", OpenUriOptions::new());
+        let evs = wait_events(&p, 1);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::UriOpened { result: Err(PlatformError::Unavailable { .. }), .. }
         ));
     }
 

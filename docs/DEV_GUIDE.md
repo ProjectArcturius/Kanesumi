@@ -844,6 +844,26 @@ platform.close_notification(server_id);
 - 手动验收：`cargo run -p kanesumi-gallery --example notify`（会真的弹通知；收到 Shown 后
   自动关闭并等 Closed）。
 
+### 5.12 文件选择与打开 URI（tp-b6）
+
+```rust
+let id = platform.open_file(
+    FileDialogOptions::new()
+        .with_title("选择文件")
+        .with_filter(FileFilter::new("图片").with_glob("*.png")),
+);
+let id = platform.save_file(FileDialogOptions::new().with_suggested_name("note.txt"));
+let id = platform.open_uri("https://example.com", OpenUriOptions::new());
+```
+
+- 事件：`FileChosen { id, result: Result<Vec<String>, PlatformError> }`、
+  `UriOpened { id, result }`；用户取消 → `Err(Cancelled)`，无门户 → `Err(Unavailable)`。
+- 走 `org.freedesktop.portal.FileChooser` / `OpenURI` 的 `Request.Response` 信号；
+  先订阅再调用，避免丢信号。`open_uri` 在门户不可用时退到 `xdg-open`（参数单独传）。
+- 已知限制：带交互的请求会阻塞平台服务线程到用户应答；`cancel(id)` 与 xdg-foreign
+  父窗口导出尚未接，`parent_window` 需调用方自己给（缺省空串）。
+- 手动验收：`cargo run -p kanesumi-gallery --example portal -- open|save|uri <url>`。
+
 ### 5.9 Ether 旧环境变量别名
 
 第三方桌面上不保证有 Ether 的配置；下表旧名仍然生效，但新代码优先读 `KANESUMI_*` 新名。

@@ -2030,13 +2030,17 @@ pub fn is_overridden(&self, key: &str) -> bool {
 pub fn keys(&self) -> impl Iterator<Item = &String> {
 pub fn layered(high: Self, low: Option<Self>) -> Self {
 pub fn list_or(&self, key: &str) -> Vec<String> {
+pub fn new() -> Self {
 pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
+pub fn new(name: impl Into<String>) -> Self {
 pub fn new(summary: impl Into<String>) -> Self {
 pub fn new(waker: Arc<dyn Fn() + Send + Sync>) -> Self {
 pub fn notification_capabilities(&self) -> RequestId {
 pub fn notify(&self, notification: crate::notify::Notification) -> RequestId {
 pub fn open(app_id: &str) -> Result<SettingsStore, crate::PlatformError> {
+pub fn open_file(&self, options: crate::portal::FileDialogOptions) -> RequestId {
 pub fn open_in(
+pub fn open_uri(&self, uri: impl Into<String>, options: crate::portal::OpenUriOptions) -> RequestId {
 pub fn overrides() -> AppearanceValues {
 pub fn overrides_from(mut get: impl FnMut(&str) -> Option<String>) -> AppearanceValues {
 pub fn parse(text: &str) -> Result<Doc, String> {
@@ -2054,6 +2058,7 @@ pub fn remove(&self, key: &str) -> bool {
 pub fn render(&self) -> String {
 pub fn resolve(inputs: &AppearanceInputs) -> Self {
 pub fn revert_to_default(&self, key: &str) -> bool {
+pub fn save_file(&self, options: crate::portal::FileDialogOptions) -> RequestId {
 pub fn set(&mut self, key: &str, value: Value) {
 pub fn set_bool(&self, key: &str, v: bool) {
 pub fn set_f64(&self, key: &str, v: f64) {
@@ -2069,25 +2074,38 @@ pub fn to_hex(self) -> u32 {
 pub fn values(
 pub fn watch_appearance(&self) -> RequestId {
 pub fn watch_notifications(&self) -> RequestId {
+pub fn with_accept_label(mut self, label: impl Into<String>) -> Self {
 pub fn with_action(mut self, key: impl Into<String>, label: impl Into<String>) -> Self {
 pub fn with_app_name(mut self, name: impl Into<String>) -> Self {
 pub fn with_body(mut self, body: impl Into<String>) -> Self {
 pub fn with_body_markup(mut self) -> Self {
 pub fn with_category(mut self, category: impl Into<String>) -> Self {
 pub fn with_desktop_entry(mut self, entry: impl Into<String>) -> Self {
+pub fn with_directory(mut self) -> Self {
+pub fn with_filter(mut self, filter: FileFilter) -> Self {
+pub fn with_glob(mut self, glob: impl Into<String>) -> Self {
 pub fn with_icon(mut self, icon: impl Into<String>) -> Self {
+pub fn with_mime(mut self, mime: impl Into<String>) -> Self {
+pub fn with_multiple(mut self) -> Self {
+pub fn with_parent_window(mut self, parent: impl Into<String>) -> Self {
 pub fn with_replaces(mut self, server_id: u32) -> Self {
+pub fn with_suggested_name(mut self, name: impl Into<String>) -> Self {
 pub fn with_timeout_ms(mut self, ms: i32) -> Self {
+pub fn with_title(mut self, title: impl Into<String>) -> Self {
 pub fn with_urgency(mut self, urgency: Urgency) -> Self {
+pub fn writable(mut self) -> Self {
 pub struct AccentColor {
 pub struct Appearance {
 pub struct AppearanceInputs {
 pub struct AppearanceValues {
 pub struct Doc {
+pub struct FileDialogOptions {
+pub struct FileFilter {
 pub struct IconFile {
 pub struct IconLookup;
 pub struct Notification {
 pub struct NotificationAction {
+pub struct OpenUriOptions {
 pub struct Platform {
 pub struct RequestId(pub u64);
 pub struct SettingsStore {
