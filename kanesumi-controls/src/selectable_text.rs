@@ -284,7 +284,7 @@ impl MetroSelectableText {
                 let x0 = body.origin.x + line.caret_x_at(a);
                 let x1 = body.origin.x + line.caret_x_at(b);
                 scene.fill_rect(
-                    theme.colors.selection_tint.with_alpha(0.6),
+                    theme.colors.selection_tint.with_alpha(theme.indication.base_medium),
                     Rect::new(x0.min(x1), y, (x1 - x0).abs(), self.layout.line_height),
                 );
             }

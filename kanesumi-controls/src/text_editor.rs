@@ -639,7 +639,7 @@ impl MetroTextEditor {
             let t = (self.scroll / max_scroll).clamp(0.0, 1.0);
             let y = track.origin.y + (track.size.height - thumb_h) * t;
             scene.fill_rounded_rect(
-                colors.on_surface_variant.with_alpha(0.6),
+                colors.on_surface_variant.with_alpha(theme.indication.base_medium),
                 Rect::new(track.origin.x, y, SCROLLBAR_W, thumb_h),
                 CornerRadius::Capsule,
             );
