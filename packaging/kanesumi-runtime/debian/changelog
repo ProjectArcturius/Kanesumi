@@ -1,0 +1,6 @@
+kanesumi-runtime (0.1.0) unstable; urgency=medium
+
+  * 首个运行时资源包：四语言 common.ftl、VERSION 版本标记与字体依赖声明。
+  * 资源根定为 /usr/share/kanesumi/，字体只声明依赖、不打包字体文件。
+
+ -- Project Arcturius <dev@arcturius.local>  Wed, 02 Dec 2026 12:00:00 +0800

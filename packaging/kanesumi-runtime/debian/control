@@ -1,0 +1,16 @@
+Source: kanesumi-runtime
+Section: misc
+Priority: optional
+Maintainer: Project Arcturius <dev@arcturius.local>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+
+Package: kanesumi-runtime
+Architecture: all
+# 字体只声明依赖，不打包字体文件（参 tp-d2 第 1 条）。
+Depends: ${misc:Depends}, fonts-noto-core, fonts-noto-cjk
+Description: Kanesumi runtime resources (data only)
+ Shared UI translations and version stamp for applications built on
+ Kanesumi. The package installs data under /usr/share/kanesumi/ and
+ does not ship font files: it depends on Noto Sans and Noto Sans CJK.
