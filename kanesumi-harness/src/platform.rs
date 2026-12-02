@@ -60,6 +60,10 @@ use wayland_client::{
 use wayland_protocols::xdg::activation::v1::client::{
     xdg_activation_token_v1::XdgActivationTokenV1, xdg_activation_v1::XdgActivationV1,
 };
+use wayland_protocols::xdg::foreign::zv2::client::{
+    zxdg_exported_v2::{Event as XdgExportedEvent, ZxdgExportedV2},
+    zxdg_exporter_v2::ZxdgExporterV2,
+};
 use wayland_protocols::xdg::shell::client::xdg_toplevel;
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1::{Shape as CursorShape, WpCursorShapeDeviceV1},
@@ -956,6 +960,10 @@ pub(crate) struct Shell {
     surface: wl_surface::WlSurface,
     window: Option<Window>,
     layer_surface: Option<LayerSurface>,
+    /// xdg-foreign 导出对象（tp-b6b）：`handle` 事件到达后写进平台服务的门户父窗口。
+    /// 必须保活 —— 导出对象 drop 即撤销导出，门户就解不出父窗口了。
+    #[allow(dead_code)]
+    xdg_exported: Option<ZxdgExportedV2>,
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
 
@@ -1596,6 +1604,8 @@ impl Shell {
         let mut xdg_shell = None;
         let mut window = None;
         let mut layer_surface = None;
+        // xdg-foreign 导出的主表面（tp-b6b）：只能从 xdg_toplevel 表面导出。
+        let mut xdg_exported = None;
 
         match role.surface_kind() {
             SurfaceKind::XdgShell => {
@@ -1626,6 +1636,18 @@ impl Shell {
                 win.commit();
                 window = Some(win);
                 xdg_shell = Some(shell);
+
+                // 门户父窗口（tp-b6b）：经 xdg-foreign 把主表面导出，handle 到达后交给
+                // 平台服务（`parent_window = "wayland:<handle>"`）。合成器不支持
+                // `zxdg_exporter_v2` 时不导出 —— 门户照常可用，只是对话框不挂在本窗口上。
+                match globals.bind::<ZxdgExporterV2, Self, ()>(qh, 1..=1, ()) {
+                    Ok(exporter) => {
+                        xdg_exported = Some(exporter.export_toplevel(&surface, qh, ()));
+                    }
+                    Err(e) => {
+                        log::info!("门户父窗口：合成器不支持 zxdg_exporter_v2（{e}），不导出");
+                    }
+                }
             }
             SurfaceKind::LayerBackground => {
                 // 外部布局：桌面/墙纸层表面。非窗口——无 SSD/关闭键，不受 Alt+F4。
@@ -1883,6 +1905,7 @@ impl Shell {
             surface,
             window,
             layer_surface,
+            xdg_exported,
             pointer: None,
             keyboard: None,
             renderer,
@@ -5439,6 +5462,37 @@ impl DmabufHandler for Shell {
 }
 
 // 无主用的 wl_region 事件（避免缺 Dispatch）。
+impl Dispatch<ZxdgExporterV2, ()> for Shell {
+    fn event(
+        _state: &mut Self,
+        _proxy: &ZxdgExporterV2,
+        _event: <ZxdgExporterV2 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+        // 导出器本身没有事件（只有请求）。
+    }
+}
+
+impl Dispatch<ZxdgExportedV2, ()> for Shell {
+    fn event(
+        _state: &mut Self,
+        _proxy: &ZxdgExportedV2,
+        event: <ZxdgExportedV2 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+        // 门户父窗口（tp-b6b）：只认 `wayland:<handle>` 形式，经平台服务的进程级默认值
+        // 传给后续门户请求（外壳与 `Platform` 不在同一条调用链上，见 portal 模块注释）。
+        if let XdgExportedEvent::Handle { handle } = event {
+            log::info!("门户父窗口：主表面已导出（handle 长度 {}）", handle.len());
+            kanesumi_platform::portal::set_default_parent_window(format!("wayland:{handle}"));
+        }
+    }
+}
+
 impl wayland_client::Dispatch<wayland_client::protocol::wl_region::WlRegion, ()> for Shell {
     fn event(
         _state: &mut Self,

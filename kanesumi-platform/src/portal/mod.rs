@@ -1,8 +1,15 @@
-// portal —— xdg-desktop-portal 的文件选择与打开 URI（tp-b6）。
+// portal —— xdg-desktop-portal 的文件选择与打开 URI（tp-b6 / tp-b6b）。
 //
 // 只定义跨平台的入参 / 结果类型；真正的 D-Bus 调用在 Linux 后端。
 // 规范：`org.freedesktop.portal.FileChooser` / `org.freedesktop.portal.OpenURI`
 // （xdg-desktop-portal 接口版本 1，本机 `/usr/share/dbus-1/interfaces/`）。
+//
+// 父窗口（tp-b6b）：门户只认 `wayland:<handle>`，handle 必须由主表面经
+// `zxdg_exporter_v2` 导出。导出方是外壳（它握着 Wayland 连接），而请求方是应用
+// 手里的 `Platform`，两者不在同一条调用链上 —— 故用进程级默认值传递，同
+// `settings_store::event_sink` 的先例（一个进程只有一个主表面与一个平台服务）。
+
+use std::sync::Mutex;
 
 /// 文件过滤器：glob 与 MIME 二选一或并存。portal 的线上结构是 `a(sa(us))`，
 /// 其中 `u`：0 = glob，1 = MIME。
@@ -35,6 +42,12 @@ impl FileFilter {
         rules.extend(self.mime_types.iter().map(|m| (1u32, m.clone())));
         (self.name.clone(), rules)
     }
+
+    /// 有没有匹配规则。只有名字、没有 glob / MIME 的过滤器对门户是**非法**的：
+    /// KDE 后端直接回 `InvalidArgument: invalid filter`，整个对话框都打不开（tp-b6b 实测）。
+    pub(crate) fn has_rules(&self) -> bool {
+        !self.globs.is_empty() || !self.mime_types.is_empty()
+    }
 }
 
 /// 打开 / 保存对话框选项。`#[non_exhaustive]` + `Default` + 链式构造。
@@ -48,7 +61,8 @@ pub struct FileDialogOptions {
     pub current_filter: Option<FileFilter>,
     pub multiple: bool,
     pub directory: bool,
-    /// URI（`file:///…`）；portal `current_folder` 是 `ay`，后端负责转字节。
+    /// 初始目录。portal `current_folder` 是文件系统路径的 `ay`（NUL 结尾）；
+    /// 这里可给裸路径或 `file://` URI，后端经 [`path_bytes`] 统一转字节。
     pub current_folder: Option<String>,
     pub suggested_name: Option<String>,
     /// `wayland:<handle>`；没有 xdg-foreign 导出时为空串。
@@ -90,6 +104,12 @@ impl FileDialogOptions {
         self
     }
 
+    /// 初始目录：裸路径或 `file://` URI 都行（后端统一转成 `ay`，参 [`path_bytes`]）。
+    pub fn with_current_folder(mut self, folder: impl Into<String>) -> Self {
+        self.current_folder = Some(folder.into());
+        self
+    }
+
     pub fn with_parent_window(mut self, parent: impl Into<String>) -> Self {
         self.parent_window = parent.into();
         self
@@ -121,6 +141,98 @@ impl OpenUriOptions {
     }
 }
 
+// ── 父窗口（tp-b6b）──────────────────────────────────────────────────────────
+
+/// 进程默认的父窗口标识（`wayland:<handle>`）。外壳经 xdg-foreign 导出主表面后写入；
+/// 请求方显式给了 [`FileDialogOptions::with_parent_window`] 时以调用方为准。
+static DEFAULT_PARENT_WINDOW: Mutex<Option<String>> = Mutex::new(None);
+
+/// 设置进程默认父窗口。空串等同于清除（合成器不支持 xdg-foreign 时外壳不调用，
+/// 缺省就是空串：门户照常可用，只是对话框不挂在应用窗口上）。
+pub fn set_default_parent_window(parent: impl Into<String>) {
+    let parent = parent.into();
+    let value = (!parent.is_empty()).then_some(parent);
+    match DEFAULT_PARENT_WINDOW.lock() {
+        Ok(mut slot) => *slot = value,
+        Err(poisoned) => *poisoned.into_inner() = value,
+    }
+}
+
+/// 清除进程默认父窗口（主表面消失 / 退出导出时用）。
+pub fn clear_default_parent_window() {
+    match DEFAULT_PARENT_WINDOW.lock() {
+        Ok(mut slot) => *slot = None,
+        Err(poisoned) => *poisoned.into_inner() = None,
+    }
+}
+
+/// 当前进程默认父窗口；`None` = 未导出（或已清除）。
+pub fn default_parent_window() -> Option<String> {
+    match DEFAULT_PARENT_WINDOW.lock() {
+        Ok(slot) => slot.clone(),
+        Err(poisoned) => poisoned.into_inner().clone(),
+    }
+}
+
+/// 一次请求实际用的父窗口：调用方显式给的优先，其次进程默认，最后空串。
+pub(crate) fn resolve_parent_window(explicit: &str) -> String {
+    if !explicit.is_empty() {
+        return explicit.to_string();
+    }
+    default_parent_window().unwrap_or_default()
+}
+
+// ── current_folder 的线上编码（tp-b6b）──────────────────────────────────────
+
+/// `current_folder` / `current_file` 的线上形态：`ay`，文件系统路径字节 + NUL 结尾。
+///
+/// 接口文档写的是「与文件系统同一编码的路径」，不是 URI；但调用方手里常有
+/// `file://` URI，故这里接受两种写法：`file://` 前缀去掉、百分号转义还原，
+/// 裸路径原样取字节。已带 NUL 的输入不重复补（幂等）。
+pub(crate) fn path_bytes(path: &str) -> Vec<u8> {
+    let raw = match path.strip_prefix("file://") {
+        // `file://host/path` 的 host 段不参与路径；本地文件只取第一个 `/` 起。
+        Some(rest) => match rest.find('/') {
+            Some(index) => &rest[index..],
+            None => "",
+        },
+        None => path,
+    };
+    let mut bytes = percent_decode(raw);
+    if !bytes.contains(&0) {
+        bytes.push(0);
+    }
+    bytes
+}
+
+fn percent_decode(input: &str) -> Vec<u8> {
+    let raw = input.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'%'
+            && i + 2 < raw.len()
+            && let (Some(high), Some(low)) = (hex_digit(raw[i + 1]), hex_digit(raw[i + 2]))
+        {
+            out.push(high * 16 + low);
+            i += 3;
+            continue;
+        }
+        out.push(raw[i]);
+        i += 1;
+    }
+    out
+}
+
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,5 +254,39 @@ mod tests {
             .with_filter(FileFilter::new("全部"));
         assert!(o.multiple && o.directory);
         assert_eq!(o.filters.len(), 1);
+    }
+
+    /// 父窗口优先级：调用方显式给的 > 进程默认（外壳导出）> 空串。
+    #[test]
+    fn parent_window_prefers_explicit_then_process_default() {
+        clear_default_parent_window();
+        assert_eq!(resolve_parent_window(""), "");
+        assert_eq!(resolve_parent_window("wayland:explicit"), "wayland:explicit");
+
+        set_default_parent_window("wayland:exported");
+        assert_eq!(resolve_parent_window(""), "wayland:exported", "缺省时用外壳导出的 handle");
+        assert_eq!(
+            resolve_parent_window("wayland:explicit"),
+            "wayland:explicit",
+            "调用方显式给的优先"
+        );
+
+        // 空串 = 撤销导出（合成器不支持 xdg-foreign 的情形）。
+        set_default_parent_window("");
+        assert_eq!(resolve_parent_window(""), "");
+        clear_default_parent_window();
+    }
+
+    /// `current_folder` 的线上形态：文件系统路径字节 + NUL；`file://` URI 还原成路径。
+    #[test]
+    fn current_folder_encodes_path_bytes_without_trailing_nul_dup() {
+        assert_eq!(path_bytes("/home/rain/图片"), b"/home/rain/\xe5\x9b\xbe\xe7\x89\x87\0");
+        assert_eq!(
+            path_bytes("file:///home/rain/a%20b"),
+            b"/home/rain/a b\0",
+            "URI 的百分号转义要还原，否则门户找不到目录"
+        );
+        assert_eq!(path_bytes("file://localhost/tmp"), b"/tmp\0", "host 段不进路径");
+        assert_eq!(path_bytes("/tmp\0"), b"/tmp\0", "已带 NUL 不重复补");
     }
 }

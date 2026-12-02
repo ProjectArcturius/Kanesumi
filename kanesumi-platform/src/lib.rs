@@ -153,22 +153,37 @@ pub(crate) trait Backend: Send {
         Err(PlatformError::unavailable("notifications not supported on this platform"))
     }
 
-    /// 文件选择（tp-b6）。返回选中的 URI 列表；用户取消回 `Cancelled`。
-    fn open_file(&mut self, options: crate::portal::FileDialogOptions) -> Result<Vec<String>, PlatformError> {
-        let _ = options;
+    /// 文件选择（tp-b6 / b6b）：请求交给后端后**立刻返回**（不等用户应答），
+    /// `Response` 到达时由后端调一次 `sink`。用户取消经 `Err(Cancelled)`。
+    /// 返回 `Err` 表示这次请求根本没发出去（服务线程立刻回失败事件）。
+    fn start_file_dialog(
+        &mut self,
+        id: RequestId,
+        method: FileDialogMethod,
+        options: crate::portal::FileDialogOptions,
+        sink: PortalSink,
+    ) -> Result<(), PlatformError> {
+        let _ = (id, method, options, sink);
         Err(PlatformError::unavailable("file chooser not supported on this platform"))
     }
 
-    /// 保存对话框（tp-b6），语义同 `open_file`。
-    fn save_file(&mut self, options: crate::portal::FileDialogOptions) -> Result<Vec<String>, PlatformError> {
-        let _ = options;
-        Err(PlatformError::unavailable("file chooser not supported on this platform"))
-    }
-
-    /// 用默认程序打开 URI（tp-b6）；无 portal 时后端退 `xdg-open`。
-    fn open_uri(&mut self, uri: String, options: crate::portal::OpenUriOptions) -> Result<(), PlatformError> {
-        let _ = (uri, options);
+    /// 用默认程序打开 URI（tp-b6 / b6b），语义同 [`Backend::start_file_dialog`]；
+    /// 无门户时后端退 `xdg-open` 并直接调 `sink`（成功带空载荷）。
+    fn start_open_uri(
+        &mut self,
+        id: RequestId,
+        uri: String,
+        options: crate::portal::OpenUriOptions,
+        sink: PortalSink,
+    ) -> Result<(), PlatformError> {
+        let _ = (id, uri, options, sink);
         Err(PlatformError::unavailable("open uri not supported on this platform"))
+    }
+
+    /// 取消仍在等待的门户请求（tp-b6b）：后端调 `Request.Close` 并让 `sink` 收到
+    /// `Err(Cancelled)`。未知 / 已结束的 id 静默忽略（写一行 debug 日志）。
+    fn cancel_request(&mut self, id: RequestId) {
+        log::debug!("kanesumi-platform：取消 {id:?} —— 该后端没有可取消的门户请求");
     }
 }
 
@@ -186,6 +201,28 @@ pub(crate) enum NotificationSignal {
 
 /// 通知信号回调：后端监听线程收到 `ActionInvoked` / `NotificationClosed` 后调用。
 pub(crate) type NotificationSink = Box<dyn FnMut(NotificationSignal) + Send>;
+
+/// 门户请求的结果回调（tp-b6b）：后端在 `Response` 到达（或取消）后调**一次**。
+///
+/// 载荷统一是选中项 URI 列表：打开 URI 成功没有载荷（空表），调用方按自己的请求类型取值。
+/// `FnOnce`：一个门户请求只有一个结果，后端取走回调即表示这条请求结束。
+pub(crate) type PortalSink = Box<dyn FnOnce(Result<Vec<String>, PlatformError>) + Send>;
+
+/// 文件选择门户的两个方法（共用同一套请求 / 结果通路）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FileDialogMethod {
+    Open,
+    Save,
+}
+
+impl FileDialogMethod {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            FileDialogMethod::Open => "OpenFile",
+            FileDialogMethod::Save => "SaveFile",
+        }
+    }
+}
 
 
 /// 非 Linux 平台的兜底后端：一切 D-Bus 服务立刻不可用（编得过、行为确定）。
@@ -222,8 +259,13 @@ fn default_backend() -> Box<dyn Backend> {
 }
 
 /// 服务线程收到的消息。`Shutdown` 只由最后一个句柄的 `Drop` 发。
+/// allow：请求种类里带对话框选项（约 240 字节），取消只带一个 id —— 差值是常态。
+/// 消息在 UI 线程与单条服务线程之间传递、每条请求只发一次，装箱反而多一次分配。
+#[allow(clippy::large_enum_variant)]
 enum Msg {
     Request { id: RequestId, kind: RequestKind },
+    /// 取消仍在等待的门户请求（tp-b6b，参 `Platform::cancel`）。
+    Cancel(RequestId),
     Shutdown,
 }
 
@@ -252,6 +294,38 @@ enum RequestKind {
 struct Shared {
     queue: Mutex<VecDeque<PlatformEvent>>,
     next_id: AtomicU64,
+}
+
+/// 把一条事件放进共享队列并唤醒主循环（服务线程与各后端的回调线程共用）。
+fn push_event(shared: &Arc<Shared>, waker: &Arc<dyn Fn() + Send + Sync>, event: PlatformEvent) {
+    if let Ok(mut q) = shared.queue.lock() {
+        q.push_back(event);
+    }
+    waker();
+}
+
+/// 文件选择的结果回调（tp-b6b）：后端拿到 `Response`（或被取消）后经它送 `FileChosen`。
+fn file_sink(
+    id: RequestId,
+    shared: Arc<Shared>,
+    waker: Arc<dyn Fn() + Send + Sync>,
+) -> PortalSink {
+    Box::new(move |result| push_event(&shared, &waker, PlatformEvent::FileChosen { id, result }))
+}
+
+/// 打开 URI 的结果回调：成功没有载荷（空表由后端给），事件只带成功 / 失败。
+fn uri_sink(
+    id: RequestId,
+    shared: Arc<Shared>,
+    waker: Arc<dyn Fn() + Send + Sync>,
+) -> PortalSink {
+    Box::new(move |result| {
+        push_event(
+            &shared,
+            &waker,
+            PlatformEvent::UriOpened { id, result: result.map(|_| ()) },
+        )
+    })
 }
 
 /// 平台服务句柄：UI 线程持有。发请求（各服务方法）、每轮 `poll_events` 取事件。
@@ -288,96 +362,142 @@ impl Platform {
                 let mut backend = factory();
                 // 请求串行处理 → 结果天然按到达顺序出队（架构 §4）。
                 while let Ok(msg) = rx.recv() {
-                    let msg = match msg {
+                    let (id, kind) = match msg {
                         Msg::Shutdown => break,
+                        // 取消不产生新事件：结果（Cancelled）由后端经原请求的 sink 交付，
+                        // 与 `Response` 到达走同一条路（tp-b6b）。
+                        Msg::Cancel(target) => {
+                            backend.cancel_request(target);
+                            continue;
+                        }
                         Msg::Request { id, kind } => (id, kind),
                     };
-                    let (id, kind) = msg;
-                    let event = match kind {
-                        RequestKind::Ping(payload) => match backend.ping(payload) {
+                    // `None` = 后端已把请求交给别的线程，结果稍后经 sink 到达（门户，tp-b6b）。
+                    let event: Option<PlatformEvent> = match kind {
+                        RequestKind::Ping(payload) => Some(match backend.ping(payload) {
                             Ok(reply) => PlatformEvent::Pong { id, payload: reply },
                             Err(error) => PlatformEvent::RequestFailed { id, error },
-                        },
-                        RequestKind::ReadAppearance => match backend.read_appearance() {
+                        }),
+                        RequestKind::ReadAppearance => Some(match backend.read_appearance() {
                             // 读到的值直接进队列（AppearanceChanged 语义是「变了」，这里用
                             // SettingStored 之外的专用变体会更贴切，但事件类型由订阅与读共用
                             // 一条队列：首次读也当作一次「外观值到达」处理，消费方合并即可。
                             Ok(values) => PlatformEvent::AppearanceChanged { values },
                             Err(error) => PlatformEvent::RequestFailed { id, error },
-                        },
+                        }),
                         RequestKind::WatchAppearance => {
-                            let shared = shared_thread.clone();
-                            let waker = waker.clone();
-                            let sink: AppearanceSink = Box::new(move |values| {
-                                // 门户只报变化项；带值会让「清空」与「未变」同形，故只报「变了」。
-                                let _ = values;
-                                if let Ok(mut q) = shared.queue.lock() {
-                                    q.push_back(PlatformEvent::AppearanceInvalidated);
+                            let sink: AppearanceSink = Box::new({
+                                let shared = shared_thread.clone();
+                                let waker = waker.clone();
+                                move |values| {
+                                    // 门户只报变化项；带值会让「清空」与「未变」同形，故只报「变了」。
+                                    let _ = values;
+                                    push_event(
+                                        &shared,
+                                        &waker,
+                                        PlatformEvent::AppearanceInvalidated,
+                                    );
                                 }
-                                waker();
                             });
-                            match backend.watch_appearance(sink) {
+                            Some(match backend.watch_appearance(sink) {
                                 Ok(()) => PlatformEvent::WatchStarted { id },
                                 Err(error) => PlatformEvent::RequestFailed { id, error },
-                            }
+                            })
                         }
-                        RequestKind::Notify(notification) => match backend.notify(notification) {
-                            Ok(server_id) => PlatformEvent::NotificationShown { id, server_id },
-                            Err(error) => PlatformEvent::RequestFailed { id, error },
-                        },
+                        RequestKind::Notify(notification) => {
+                            Some(match backend.notify(notification) {
+                                Ok(server_id) => PlatformEvent::NotificationShown { id, server_id },
+                                Err(error) => PlatformEvent::RequestFailed { id, error },
+                            })
+                        }
                         RequestKind::CloseNotification(server_id) => {
-                            match backend.close_notification(server_id) {
+                            Some(match backend.close_notification(server_id) {
                                 Ok(()) => PlatformEvent::RequestSucceeded { id },
                                 Err(error) => PlatformEvent::RequestFailed { id, error },
-                            }
+                            })
                         }
                         RequestKind::NotificationCapabilities => {
-                            match backend.notification_capabilities() {
+                            Some(match backend.notification_capabilities() {
                                 Ok(capabilities) => {
                                     PlatformEvent::NotificationCapabilities { id, capabilities }
                                 }
                                 Err(error) => PlatformEvent::RequestFailed { id, error },
-                            }
+                            })
                         }
                         RequestKind::WatchNotifications => {
-                            let shared = shared_thread.clone();
-                            let waker = waker.clone();
-                            let sink: NotificationSink = Box::new(move |signal| {
-                                let event = match signal {
-                                    NotificationSignal::Action { server_id, action_key } => {
-                                        PlatformEvent::NotificationAction { server_id, action_key }
-                                    }
-                                    NotificationSignal::Closed { server_id, reason } => {
-                                        PlatformEvent::NotificationClosed { server_id, reason }
-                                    }
-                                };
-                                if let Ok(mut q) = shared.queue.lock() {
-                                    q.push_back(event);
+                            let sink: NotificationSink = Box::new({
+                                let shared = shared_thread.clone();
+                                let waker = waker.clone();
+                                move |signal| {
+                                    let event = match signal {
+                                        NotificationSignal::Action { server_id, action_key } => {
+                                            PlatformEvent::NotificationAction {
+                                                server_id,
+                                                action_key,
+                                            }
+                                        }
+                                        NotificationSignal::Closed { server_id, reason } => {
+                                            PlatformEvent::NotificationClosed { server_id, reason }
+                                        }
+                                    };
+                                    push_event(&shared, &waker, event);
                                 }
-                                waker();
                             });
-                            match backend.watch_notifications(sink) {
+                            Some(match backend.watch_notifications(sink) {
                                 Ok(()) => PlatformEvent::NotificationWatchStarted { id },
                                 Err(error) => PlatformEvent::RequestFailed { id, error },
+                            })
+                        }
+                        // 门户三个请求都不在服务线程上等用户应答（tp-b6b）：后端把请求
+                        // 交给门户后立刻返回，`Response` 到达时经 sink 送结果。
+                        RequestKind::OpenFile(mut options) => {
+                            options.parent_window =
+                                crate::portal::resolve_parent_window(&options.parent_window);
+                            let sink = file_sink(id, shared_thread.clone(), waker.clone());
+                            match backend.start_file_dialog(
+                                id,
+                                FileDialogMethod::Open,
+                                options,
+                                sink,
+                            ) {
+                                Ok(()) => None,
+                                Err(error) => {
+                                    Some(PlatformEvent::FileChosen { id, result: Err(error) })
+                                }
                             }
                         }
-                        RequestKind::OpenFile(options) => match backend.open_file(options) {
-                            Ok(uris) => PlatformEvent::FileChosen { id, result: Ok(uris) },
-                            Err(error) => PlatformEvent::FileChosen { id, result: Err(error) },
-                        },
-                        RequestKind::SaveFile(options) => match backend.save_file(options) {
-                            Ok(uris) => PlatformEvent::FileChosen { id, result: Ok(uris) },
-                            Err(error) => PlatformEvent::FileChosen { id, result: Err(error) },
-                        },
-                        RequestKind::OpenUri(uri, options) => match backend.open_uri(uri, options) {
-                            Ok(()) => PlatformEvent::UriOpened { id, result: Ok(()) },
-                            Err(error) => PlatformEvent::UriOpened { id, result: Err(error) },
-                        },
+                        RequestKind::SaveFile(mut options) => {
+                            options.parent_window =
+                                crate::portal::resolve_parent_window(&options.parent_window);
+                            let sink = file_sink(id, shared_thread.clone(), waker.clone());
+                            match backend.start_file_dialog(
+                                id,
+                                FileDialogMethod::Save,
+                                options,
+                                sink,
+                            ) {
+                                Ok(()) => None,
+                                Err(error) => {
+                                    Some(PlatformEvent::FileChosen { id, result: Err(error) })
+                                }
+                            }
+                        }
+                        RequestKind::OpenUri(uri, mut options) => {
+                            options.parent_window =
+                                crate::portal::resolve_parent_window(&options.parent_window);
+                            let sink = uri_sink(id, shared_thread.clone(), waker.clone());
+                            match backend.start_open_uri(id, uri, options, sink) {
+                                Ok(()) => None,
+                                Err(error) => Some(PlatformEvent::UriOpened {
+                                    id,
+                                    result: Err(error),
+                                }),
+                            }
+                        }
                     };
-                    if let Ok(mut q) = shared_thread.queue.lock() {
-                        q.push_back(event);
+                    if let Some(event) = event {
+                        push_event(&shared_thread, &waker, event);
                     }
-                    waker();
                 }
                 let _ = done_tx.send(());
             })
@@ -474,6 +594,15 @@ impl Platform {
         let id = self.next_id();
         self.send(id, RequestKind::OpenUri(uri.into(), options));
         id
+    }
+
+    /// 取消一个仍在等待的门户请求（tp-b6b）：结果以 `FileChosen` / `UriOpened` 的
+    /// `Err(PlatformError::Cancelled)` 回来，事件带的是**原请求**的 id。
+    ///
+    /// 对已结束 / 未知 id 静默忽略（只写一行 debug 日志）；其他服务不受影响。
+    /// 这里不等结果：真实后端先 `Request.Close`，再在信号泵收尾，故可能在下一轮 poll 才见。
+    pub fn cancel(&self, id: RequestId) {
+        let _ = self.tx.send(Msg::Cancel(id));
     }
 
     /// 示例服务，不承诺保留：回声请求，结果经 [`PlatformEvent::Pong`] 回来，只为测通路。
@@ -889,41 +1018,71 @@ mod tests {
         ));
     }
 
-    // ── 门户文件选择 / 打开 URI（tp-b6）：请求-事件映射 ──
+    // ── 门户文件选择 / 打开 URI（tp-b6 / b6b）：请求-事件映射与不阻塞 ──
 
     use crate::portal::{FileDialogOptions, OpenUriOptions};
 
-    struct PortalBackend {
-        file: Result<Vec<String>, PlatformError>,
-        uri: Result<(), PlatformError>,
+    /// 非阻塞门户假后端：`start_*` 只把 sink 存下立刻返回，由用例决定何时回结果 ——
+    /// 与真实后端「请求交给门户后立刻返回、Response 到了再送事件」同形（tp-b6b）。
+    struct AsyncPortalBackend {
+        pending: Arc<Mutex<std::collections::HashMap<RequestId, PortalSink>>>,
+        /// 让 `start_*` 立刻失败（模拟门户不存在 / 代理创建失败）。
+        start_error: Option<PlatformError>,
     }
 
-    impl Backend for PortalBackend {
+    impl Backend for AsyncPortalBackend {
         fn ping(&mut self, payload: String) -> Result<String, PlatformError> {
             Ok(payload)
         }
-        fn open_file(
-            &mut self,
-            _options: FileDialogOptions,
-        ) -> Result<Vec<String>, PlatformError> {
-            self.file.clone()
+        fn read_appearance(&mut self) -> Result<AppearanceValues, PlatformError> {
+            Ok(AppearanceValues {
+                color_scheme: Some(ColorSchemePreference::Dark),
+                ..AppearanceValues::NONE
+            })
         }
-        fn save_file(
+        fn start_file_dialog(
             &mut self,
+            id: RequestId,
+            _method: FileDialogMethod,
             _options: FileDialogOptions,
-        ) -> Result<Vec<String>, PlatformError> {
-            self.file.clone()
+            sink: PortalSink,
+        ) -> Result<(), PlatformError> {
+            match &self.start_error {
+                Some(error) => Err(error.clone()),
+                None => {
+                    self.pending.lock().unwrap().insert(id, sink);
+                    Ok(())
+                }
+            }
         }
-        fn open_uri(&mut self, _uri: String, _options: OpenUriOptions) -> Result<(), PlatformError> {
-            self.uri.clone()
+        fn start_open_uri(
+            &mut self,
+            id: RequestId,
+            _uri: String,
+            _options: OpenUriOptions,
+            sink: PortalSink,
+        ) -> Result<(), PlatformError> {
+            match &self.start_error {
+                Some(error) => Err(error.clone()),
+                None => {
+                    self.pending.lock().unwrap().insert(id, sink);
+                    Ok(())
+                }
+            }
+        }
+        fn cancel_request(&mut self, id: RequestId) {
+            // 真实后端：先 Request.Close 再交付 Cancelled（Close 后门户不再发 Response）。
+            if let Some(sink) = self.pending.lock().unwrap().remove(&id) {
+                sink(Err(PlatformError::Cancelled));
+            }
         }
     }
 
-    fn portal_platform(
-        file: Result<Vec<String>, PlatformError>,
-        uri: Result<(), PlatformError>,
-    ) -> Platform {
-        let backend = PortalBackend { file, uri };
+    fn async_portal_platform(
+        start_error: Option<PlatformError>,
+    ) -> (Platform, Arc<Mutex<std::collections::HashMap<RequestId, PortalSink>>>) {
+        let pending = Arc::new(Mutex::new(std::collections::HashMap::new()));
+        let backend = AsyncPortalBackend { pending: pending.clone(), start_error };
         let wakes = Arc::new(AtomicUsize::new(0));
         let waker = {
             let n = wakes.clone();
@@ -931,15 +1090,47 @@ mod tests {
                 n.fetch_add(1, Ordering::Relaxed);
             }) as Arc<dyn Fn() + Send + Sync>
         };
-        Platform::with_backend_factory(waker, Box::new(move || Box::new(backend)))
+        let p = Platform::with_backend_factory(waker, Box::new(move || Box::new(backend)));
+        (p, pending)
     }
 
-    /// 打开 / 保存 → FileChosen；取消走 Err(Cancelled)。
+    /// 有界等待「请求已交给后端」，不用裸 sleep 当同步。
+    fn wait_pending(
+        pending: &Arc<Mutex<std::collections::HashMap<RequestId, PortalSink>>>,
+        n: usize,
+    ) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while pending.lock().unwrap().len() < n {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "等待后端接手门户请求超时（{}/{}）",
+                pending.lock().unwrap().len(),
+                n
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// 模拟门户 `Response` 到达：后端经 sink 交付结果。
+    fn complete(
+        pending: &Arc<Mutex<std::collections::HashMap<RequestId, PortalSink>>>,
+        id: RequestId,
+        result: Result<Vec<String>, PlatformError>,
+    ) {
+        let sink = pending.lock().unwrap().remove(&id).expect("请求应在等待中");
+        sink(result);
+    }
+
+    /// 打开 / 保存 → FileChosen；门户返回取消 → Err(Cancelled)。
     #[test]
     fn portal_file_results_map_to_events() {
-        let p = portal_platform(Ok(vec!["file:///tmp/a.png".into()]), Ok(()));
+        let (p, pending) = async_portal_platform(None);
         let open = p.open_file(FileDialogOptions::new());
         let save = p.save_file(FileDialogOptions::new());
+        wait_pending(&pending, 2);
+        assert!(p.poll_events().is_empty(), "结果没到之前不得冒出事件");
+        complete(&pending, open, Ok(vec!["file:///tmp/a.png".into()]));
+        complete(&pending, save, Ok(vec!["file:///tmp/b.png".into()]));
         let evs = wait_events(&p, 2);
         match (&evs[0], &evs[1]) {
             (
@@ -949,13 +1140,15 @@ mod tests {
                 assert_eq!(a, &open);
                 assert_eq!(b, &save);
                 assert_eq!(a_uris, &vec!["file:///tmp/a.png".to_string()]);
-                assert_eq!(b_uris, a_uris);
+                assert_eq!(b_uris, &vec!["file:///tmp/b.png".to_string()]);
             }
             other => panic!("意外事件 {other:?}"),
         }
 
-        let p = portal_platform(Err(PlatformError::Cancelled), Ok(()));
-        p.open_file(FileDialogOptions::new());
+        let (p, pending) = async_portal_platform(None);
+        let id = p.open_file(FileDialogOptions::new());
+        wait_pending(&pending, 1);
+        complete(&pending, id, Err(PlatformError::Cancelled));
         let evs = wait_events(&p, 1);
         assert!(matches!(
             &evs[0],
@@ -963,18 +1156,87 @@ mod tests {
         ));
     }
 
-    /// 打开 URI → UriOpened；无门户 → Err(Unavailable) 原样回事件。
+    /// **不阻塞**：文件选择进行中（用户还没应答），外观查询照常走同一服务线程并先回结果。
+    /// 这是 tp-b6b 的主验收点 —— 旧实现里外观查询会排在对话框后面。
+    #[test]
+    fn portal_interaction_does_not_block_other_requests() {
+        let (p, pending) = async_portal_platform(None);
+        let file = p.open_file(FileDialogOptions::new().with_title("选一个"));
+        wait_pending(&pending, 1);
+        // 对话框还开着，这时读外观。
+        p.read_appearance();
+        let evs = wait_events(&p, 1);
+        assert!(
+            matches!(&evs[0], PlatformEvent::AppearanceChanged { values }
+                if values.color_scheme == Some(ColorSchemePreference::Dark)),
+            "外观结果应先到，实际 {:?}",
+            evs[0]
+        );
+        // 文件请求仍挂在后端，结果只在 Response 到达时出现。
+        assert!(p.poll_events().is_empty());
+        complete(&pending, file, Ok(vec!["file:///tmp/a.png".into()]));
+        let evs = wait_events(&p, 1);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::FileChosen { id, result: Ok(uris) } if *id == file && uris.len() == 1
+        ));
+    }
+
+    /// `cancel(id)` → 原请求收到 `Err(Cancelled)`；未知 / 已结束的 id 静默忽略。
+    #[test]
+    fn portal_cancel_delivers_cancelled_and_ignores_stale_ids() {
+        let (p, pending) = async_portal_platform(None);
+        let file = p.open_file(FileDialogOptions::new());
+        wait_pending(&pending, 1);
+        p.cancel(file);
+        let evs = wait_events(&p, 1);
+        assert!(
+            matches!(
+                &evs[0],
+                PlatformEvent::FileChosen { id, result: Err(PlatformError::Cancelled) } if *id == file
+            ),
+            "取消应回原请求 id 的 Cancelled，实际 {:?}",
+            evs[0]
+        );
+
+        // 已结束的 id 再取消：无事件；未知 id 同理。用一次 ping 当队列探针。
+        p.cancel(file);
+        p.cancel(RequestId(99_999));
+        p.ping("probe");
+        let evs = wait_events(&p, 1);
+        assert!(
+            matches!(&evs[0], PlatformEvent::Pong { .. }),
+            "取消已结束 / 未知 id 不得产生事件，实际 {:?}",
+            evs[0]
+        );
+        assert!(p.poll_events().is_empty(), "队列里不应再有取消事件");
+    }
+
+    /// 后端没把请求发出去（门户不可用）：立刻回失败事件，不等任何回调。
+    #[test]
+    fn portal_start_failure_is_reported_immediately() {
+        let (p, _pending) =
+            async_portal_platform(Some(PlatformError::unavailable("no portal")));
+        p.open_file(FileDialogOptions::new());
+        let evs = wait_events(&p, 1);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::FileChosen { result: Err(PlatformError::Unavailable { .. }), .. }
+        ));
+    }
+
+    /// 打开 URI → UriOpened；门户不可用 / 根本没发出去 → Err(Unavailable) 原样回事件。
     #[test]
     fn portal_uri_results_map_to_events() {
-        let p = portal_platform(Ok(Vec::new()), Ok(()));
-        p.open_uri("https://example.com", OpenUriOptions::new());
+        let (p, pending) = async_portal_platform(None);
+        let id = p.open_uri("https://example.com", OpenUriOptions::new());
+        wait_pending(&pending, 1);
+        complete(&pending, id, Ok(Vec::new()));
         let evs = wait_events(&p, 1);
         assert!(matches!(&evs[0], PlatformEvent::UriOpened { result: Ok(()), .. }));
 
-        let p = portal_platform(
-            Ok(Vec::new()),
-            Err(PlatformError::unavailable("no portal")),
-        );
+        let (p, _pending) =
+            async_portal_platform(Some(PlatformError::unavailable("no portal")));
         p.open_uri("https://example.com", OpenUriOptions::new());
         let evs = wait_events(&p, 1);
         assert!(matches!(

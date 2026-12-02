@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::PlatformError;
 use crate::notify::OwnNotifications;
+use crate::{FileDialogMethod, PortalSink, RequestId};
 
 /// Linux 生产后端。只在平台服务线程上运行（单线程，无内部锁）。
 pub(super) struct LinuxBackend {
@@ -21,6 +22,19 @@ pub(super) struct LinuxBackend {
     notification_caps: Option<Vec<String>>,
     /// 本进程发出的通知 id；监听线程只转发这里的 id。
     own_notifications: Arc<Mutex<OwnNotifications>>,
+    /// 未完成的门户请求（tp-b6b）：`RequestId → 请求对象路径 + 结果回调`。
+    /// 服务线程（取消）与信号泵线程（`Response`）共享；两边在同一把锁上定胜负，
+    /// 先取走的一方交付结果，另一方什么也不做 —— 保证一个请求只出一条事件。
+    portal_pending: Arc<Mutex<HashMap<RequestId, PendingPortal>>>,
+    /// 信号泵线程是否已起：一次进程一次，且必须先订阅再发请求（规范要求，避免丢信号）。
+    portal_pump: bool,
+}
+
+/// 一条还在等 `Response` 的门户请求。
+struct PendingPortal {
+    /// 门户请求对象路径（`/org/freedesktop/portal/desktop/request/<发送者>/<token>`）。
+    path: String,
+    sink: PortalSink,
 }
 
 impl LinuxBackend {
@@ -30,6 +44,8 @@ impl LinuxBackend {
             conn_failed: None,
             notification_caps: None,
             own_notifications: Arc::new(Mutex::new(OwnNotifications::default())),
+            portal_pending: Arc::new(Mutex::new(HashMap::new())),
+            portal_pump: false,
         }
     }
 
@@ -154,19 +170,24 @@ fn owned_value(value: zvariant::Value<'_>) -> Option<zvariant::OwnedValue> {
     value.try_into().ok()
 }
 
-// ── 文件选择与打开 URI（tp-b6）────────────────────────────────────────────────
+// ── 文件选择与打开 URI（tp-b6 / b6b）─────────────────────────────────────────
 //
 // 规范：xdg-desktop-portal 接口 `org.freedesktop.portal.FileChooser` /
 // `org.freedesktop.portal.OpenURI`（接口版本 1）。结果经 `Request.Response` 信号：
 // 0 = 成功，1 = 用户取消，2 = 其他失败。请求对象路径按规范由「调用方唯一名 + handle_token」
 // 预测，必须先订阅再调用，避免丢信号。
 //
-// 已知限制：带交互的请求会在平台服务线程上阻塞到用户应答；取消（Request.Close）与
-// xdg-foreign 父窗口导出尚未接（参任务书 §契约）。
+// 平台服务线程不等用户应答（tp-b6b）：方法调用返回后请求就交给门户，`Response` 由一条
+// 常驻信号泵线程（`MessageIterator` + 匹配规则）路由回各自的回调。为什么用一条泵而不是
+// 每条请求一条线程：`Request.Close` 之后门户**不再**发 `Response`（Request 接口文档），
+// 一条阻塞在信号上的线程永远醒不了；泵线程只认路径、取消直接在服务线程交付结果，
+// 请求侧没有会卡住的线程。
 
 const PORTAL_REQUEST_IFACE: &str = "org.freedesktop.portal.Request";
 const FILECHOOSER_IFACE: &str = "org.freedesktop.portal.FileChooser";
 const OPENURI_IFACE: &str = "org.freedesktop.portal.OpenURI";
+/// 门户请求对象路径前缀（规范固定）。
+const PORTAL_REQUEST_NAMESPACE: &str = "/org/freedesktop/portal/desktop/request";
 
 fn portal_token() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -242,8 +263,20 @@ fn file_dialog_options(
     }
     put("multiple", zvariant::Value::Bool(options.multiple));
     put("directory", zvariant::Value::Bool(options.directory));
-    put("filters", filters_value(&options.filters));
-    if let Some(filter) = &options.current_filter {
+    // 只发有匹配规则的过滤器：只有名字的空过滤器会被 KDE 后端判成 `invalid filter`，
+    // 整个请求失败（2026-12-02 真机实测）。没有可用过滤器时干脆不发这个键。
+    let usable: Vec<crate::portal::FileFilter> = options
+        .filters
+        .iter()
+        .filter(|filter| filter.has_rules())
+        .cloned()
+        .collect();
+    if !usable.is_empty() {
+        put("filters", filters_value(&usable));
+    }
+    if let Some(filter) = &options.current_filter
+        && filter.has_rules()
+    {
         put(
             "current_filter",
             zvariant::Value::Structure(filter_structure(filter)),
@@ -251,6 +284,11 @@ fn file_dialog_options(
     }
     if let Some(name) = &options.suggested_name {
         put("current_name", zvariant::Value::from(name.clone()));
+    }
+    if let Some(folder) = &options.current_folder {
+        // `ay`：文件系统路径字节 + NUL（tp-b6b，参 portal::path_bytes）。
+        let bytes = crate::portal::path_bytes(folder);
+        put("current_folder", zvariant::Value::from(bytes));
     }
     if !options.parent_window.is_empty() {
         put("modal", zvariant::Value::Bool(true));
@@ -260,35 +298,10 @@ fn file_dialog_options(
 
 type PortalResponse = (u32, HashMap<String, zvariant::OwnedValue>);
 
-fn portal_request_with_response<F>(
-    conn: &zbus::blocking::Connection,
-    token: &str,
-    call: F,
-) -> Result<PortalResponse, PlatformError>
-where
-    F: FnOnce() -> Result<(), PlatformError>,
-{
-    let path = request_path(conn, token);
-    let request = zbus::blocking::Proxy::new_owned(
-        conn.clone(),
-        PORTAL_DEST,
-        path,
-        PORTAL_REQUEST_IFACE,
-    )
-    .map_err(|e| PlatformError::Failed { message: format!("门户 Request 代理失败：{e}") })?;
-    let mut signals = request
-        .receive_signal("Response")
-        .map_err(|e| PlatformError::Failed { message: format!("订阅门户 Response 失败：{e}") })?;
-    call()?;
-    let message = signals
-        .next()
-        .ok_or_else(|| PlatformError::Failed { message: "门户 Response 流结束".into() })?;
-    message
-        .body()
-        .deserialize::<PortalResponse>()
-        .map_err(|e| PlatformError::Failed { message: format!("门户 Response 解析失败：{e}") })
-}
-
+/// 从 `Response` 的 `results` 里取 `uris`（其余键忽略）。
+///
+/// 0 = 成功（没有 `uris` 键时给空表 —— `OpenURI` 的成功就长这样）；
+/// 1 = 用户取消；2 = 其他失败。
 fn uris_from_response(response: PortalResponse) -> Result<Vec<String>, PlatformError> {
     match response.0 {
         0 => {
@@ -330,25 +343,133 @@ fn xdg_open(uri: &str) -> Result<(), PlatformError> {
 }
 
 impl LinuxBackend {
+    /// 起常驻的信号泵（一次进程一次）：只认 `org.freedesktop.portal.Request.Response`，
+    /// 按对象路径把结果路由到登记的回调。匹配规则在返回前就装好，所以「先订阅再调用」
+    /// 的规范要求由调用顺序保证 —— 装规则失败时本函数返回错误，请求根本不会发出。
+    fn ensure_portal_pump(&mut self) -> Result<(), PlatformError> {
+        if self.portal_pump {
+            return Ok(());
+        }
+        let conn = self.ensure_conn()?.clone();
+        let pending = self.portal_pending.clone();
+        let rule = zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .interface(PORTAL_REQUEST_IFACE)
+            .expect("固定接口名")
+            .member("Response")
+            .expect("固定成员名")
+            .path_namespace(PORTAL_REQUEST_NAMESPACE)
+            .expect("固定路径前缀")
+            .build();
+        let mut signals = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, Some(64))
+            .map_err(|e| PlatformError::unavailable(format!("订阅门户 Response 失败：{e}")))?;
+        std::thread::Builder::new()
+            .name("kanesumi-portal-response".into())
+            .spawn(move || {
+                // 连接克隆留在这个线程里：请求代理与信号的匹配规则都挂在它上面。
+                let _keep_alive = conn;
+                for message in signals.by_ref() {
+                    let Ok(message) = message else { break };
+                    let Some(path) = message.header().path().map(|p| p.as_str().to_string())
+                    else {
+                        continue;
+                    };
+                    let entry = pending
+                        .lock()
+                        .ok()
+                        .and_then(|mut table| take_by_path(&mut table, &path));
+                    let Some(entry) = entry else {
+                        // 已取消 / 已交付 / 不是我们发的请求：丢弃（取消时已经交付过结果）。
+                        continue;
+                    };
+                    let result = message
+                        .body()
+                        .deserialize::<PortalResponse>()
+                        .map_err(|e| PlatformError::Failed {
+                            message: format!("门户 Response 解析失败：{e}"),
+                        })
+                        .and_then(uris_from_response);
+                    (entry.sink)(result);
+                }
+            })
+            .map_err(|e| PlatformError::Failed { message: format!("起门户信号泵失败：{e}") })?;
+        self.portal_pump = true;
+        Ok(())
+    }
+
+    fn register_pending(&mut self, id: RequestId, path: String, sink: PortalSink) {
+        if let Ok(mut table) = self.portal_pending.lock() {
+            table.insert(id, PendingPortal { path, sink });
+        }
+    }
+
+    /// 取走登记；`None` = 已被取消或 `Response` 已到（结果已交付）。
+    fn take_pending(&mut self, id: RequestId) -> Option<PendingPortal> {
+        self.portal_pending.lock().ok().and_then(|mut table| table.remove(&id))
+    }
+
+    /// 门户回的 handle 与预测路径不一致时改登记（规范建议以返回值校准）。
+    fn repath_pending(&mut self, id: RequestId, path: String) {
+        if let Ok(mut table) = self.portal_pending.lock()
+            && let Some(entry) = table.get_mut(&id)
+        {
+            entry.path = path;
+        }
+    }
+
+    /// 发文件选择 / 保存请求并**立刻返回**（tp-b6b）：结果由信号泵经 `sink` 送达。
     fn portal_file_dialog(
         &mut self,
+        id: RequestId,
+        method: FileDialogMethod,
         options: crate::portal::FileDialogOptions,
-        method: &'static str,
-    ) -> Result<Vec<String>, PlatformError> {
+        sink: PortalSink,
+    ) -> Result<(), PlatformError> {
         let conn = self.ensure_conn()?.clone();
+        self.ensure_portal_pump()?;
         let token = portal_token();
+        let path = request_path(&conn, &token);
         let dict = file_dialog_options(&options, &token);
         let title = options.title.clone().unwrap_or_default();
         let parent = options.parent_window.clone();
-        let response = portal_request_with_response(&conn, &token, || {
-            let proxy = portal_proxy(&conn, FILECHOOSER_IFACE)?;
-            let _: zvariant::OwnedObjectPath = proxy
-                .call(method, &(parent.as_str(), title.as_str(), dict))
-                .map_err(|e| PlatformError::Failed { message: format!("{method}: {e}") })?;
-            Ok(())
-        })?;
-        uris_from_response(response)
+        // 先登记再调用：门户可能在方法返回前就发 `Response`（立刻失败 / 用户已有唯一选择）。
+        self.register_pending(id, path.clone(), sink);
+        let call = portal_proxy(&conn, FILECHOOSER_IFACE).and_then(|proxy| {
+            let handle: zvariant::OwnedObjectPath = proxy
+                .call(method.as_str(), &(parent.as_str(), title.as_str(), dict))
+                .map_err(|e| PlatformError::Failed {
+                    message: format!("{}: {e}", method.as_str()),
+                })?;
+            Ok(handle)
+        });
+        match call {
+            Ok(handle) => {
+                let actual = handle.as_str().to_string();
+                if actual != path {
+                    log::warn!("kanesumi-platform：门户 handle 与预测路径不一致，已按返回值校准");
+                    self.repath_pending(id, actual);
+                }
+                Ok(())
+            }
+            Err(error) => {
+                // 竞态：调用失败的同时 `Response` 可能已到并交付了结果（登记已被取走）。
+                // 这时不能再回一条失败事件，否则一次请求出两条结果。
+                if self.take_pending(id).is_none() {
+                    return Ok(());
+                }
+                Err(error)
+            }
+        }
     }
+}
+
+/// 按对象路径取走登记（路径唯一：一个请求一个路径）。
+fn take_by_path(
+    table: &mut HashMap<RequestId, PendingPortal>,
+    path: &str,
+) -> Option<PendingPortal> {
+    let id = table.iter().find(|(_, e)| e.path == path).map(|(id, _)| *id)?;
+    table.remove(&id)
 }
 
 impl super::Backend for LinuxBackend {
@@ -575,27 +696,38 @@ impl super::Backend for LinuxBackend {
         Ok(())
     }
 
-    fn open_file(
+    fn start_file_dialog(
         &mut self,
+        id: RequestId,
+        method: FileDialogMethod,
         options: crate::portal::FileDialogOptions,
-    ) -> Result<Vec<String>, PlatformError> {
-        self.portal_file_dialog(options, "OpenFile")
+        sink: PortalSink,
+    ) -> Result<(), PlatformError> {
+        self.portal_file_dialog(id, method, options, sink)
     }
 
-    fn save_file(
+    fn start_open_uri(
         &mut self,
-        options: crate::portal::FileDialogOptions,
-    ) -> Result<Vec<String>, PlatformError> {
-        self.portal_file_dialog(options, "SaveFile")
-    }
-
-    fn open_uri(
-        &mut self,
+        id: RequestId,
         uri: String,
         options: crate::portal::OpenUriOptions,
+        sink: PortalSink,
     ) -> Result<(), PlatformError> {
         let conn = self.ensure_conn()?.clone();
+        // OpenURI 的“无门户”是**正常退化**：错误码只用来判别要不要换 xdg-open，
+        // 与文件选择（真失败）不同，故调用错误统一映射成 Unavailable。
+        if let Err(error) = self.ensure_portal_pump() {
+            return match error {
+                PlatformError::Unavailable { .. } => {
+                    xdg_open(&uri)?;
+                    sink(Ok(Vec::new()));
+                    Ok(())
+                }
+                other => Err(other),
+            };
+        }
         let token = portal_token();
+        let path = request_path(&conn, &token);
         let mut dict: HashMap<String, zvariant::OwnedValue> = HashMap::new();
         let mut put = |key: &str, value: zvariant::Value<'static>| {
             if let Ok(owned) = value.try_into() {
@@ -605,25 +737,61 @@ impl super::Backend for LinuxBackend {
         put("handle_token", zvariant::Value::from(token.clone()));
         put("writable", zvariant::Value::Bool(options.writable));
         let parent = options.parent_window.clone();
-        let result = portal_request_with_response(&conn, &token, || {
-            let proxy = portal_proxy(&conn, OPENURI_IFACE)?;
-            let _: zvariant::OwnedObjectPath = proxy
+        self.register_pending(id, path.clone(), sink);
+        let call = portal_proxy(&conn, OPENURI_IFACE).and_then(|proxy| {
+            let handle: zvariant::OwnedObjectPath = proxy
                 .call("OpenURI", &(parent.as_str(), uri.as_str(), dict))
-                .map_err(|e| PlatformError::Unavailable {
-                    reason: format!("OpenURI: {e}"),
-                })?;
-            Ok(())
+                .map_err(|e| PlatformError::Unavailable { reason: format!("OpenURI: {e}") })?;
+            Ok(handle)
         });
-        match result {
-            Ok(response) => match response.0 {
-                0 => Ok(()),
-                1 => Err(PlatformError::Cancelled),
-                code => Err(PlatformError::Failed { message: format!("OpenURI 返回 {code}") }),
-            },
-            // 门户不存在 / 未实现：退到 xdg-open（参数单独传，不经 shell）。
-            Err(PlatformError::Unavailable { .. }) => xdg_open(&uri),
-            Err(error) => Err(error),
+        match call {
+            Ok(handle) => {
+                let actual = handle.as_str().to_string();
+                if actual != path {
+                    self.repath_pending(id, actual);
+                }
+                Ok(())
+            }
+            Err(error) => {
+                // 先看 `Response` 是否已经交付；没交付才走 xdg-open 退化。
+                let Some(entry) = self.take_pending(id) else {
+                    return Ok(());
+                };
+                match error {
+                    PlatformError::Unavailable { .. } => {
+                        xdg_open(&uri)?;
+                        (entry.sink)(Ok(Vec::new()));
+                        Ok(())
+                    }
+                    other => Err(other),
+                }
+            }
         }
+    }
+
+    fn cancel_request(&mut self, id: RequestId) {
+        // 先取走登记再 Close：`Close` 之后门户不再发 `Response`（Request 接口文档），
+        // 结果必须由这里交付；取走也保证晚到的信号被丢弃，一个请求只出一条事件。
+        let Some(entry) = self.take_pending(id) else {
+            log::debug!("kanesumi-platform：取消 {id:?} —— 未知或已结束，忽略");
+            return;
+        };
+        let closed = self.ensure_conn().ok().and_then(|conn| {
+            let proxy = zbus::blocking::Proxy::new_owned(
+                conn.clone(),
+                PORTAL_DEST,
+                entry.path.clone(),
+                PORTAL_REQUEST_IFACE,
+            )
+            .ok()?;
+            let result: Result<(), _> = proxy.call("Close", &());
+            result.ok()
+        });
+        if closed.is_none() {
+            // 请求对象可能已随门户收尾消失：不是错误，结果照样按取消交付。
+            log::debug!("kanesumi-platform：取消 {id:?} 时 Request.Close 未成功，按已取消交付");
+        }
+        (entry.sink)(Err(PlatformError::Cancelled));
     }
 }
 
@@ -653,7 +821,7 @@ mod tests {
         let options = FileDialogOptions::new()
             .with_multiple()
             .with_directory()
-            .with_filter(FileFilter::new("全部"));
+            .with_filter(FileFilter::new("全部").with_glob("*"));
         let dict = file_dialog_options(&options, "tok");
         assert!(dict.contains_key("handle_token"));
         assert!(matches!(
@@ -668,6 +836,38 @@ mod tests {
             dict.get("filters").map(|v| v.value_signature().to_string()),
             Some("a(sa(us))".into())
         );
+    }
+
+    /// 只有名字、没有 glob / MIME 的过滤器不发：KDE 后端会以
+    /// `InvalidArgument: invalid filter` 拒绝整个打开请求（2026-12-02 真机实测）。
+    #[test]
+    fn filters_without_rules_are_omitted() {
+        let options = FileDialogOptions::new().with_filter(FileFilter::new("全部"));
+        let dict = file_dialog_options(&options, "tok");
+        assert!(!dict.contains_key("filters"), "空过滤器必须整条不发");
+    }
+
+    /// `current_folder` 必须序列化成 `ay` 且以 NUL 结尾（tp-b6b）：门户按 `ay` 解，
+    /// 给成 `s` 会被后端当未知键忽略，表现就是「初始目录不起作用」。
+    #[test]
+    fn current_folder_is_nul_terminated_byte_array() {
+        let options = FileDialogOptions::new().with_current_folder("file:///tmp/a%20b");
+        let dict = file_dialog_options(&options, "tok");
+        let value = dict.get("current_folder").expect("current_folder 应进选项");
+        assert_eq!(value.value_signature().to_string(), "ay");
+        match &**value {
+            zvariant::Value::Array(array) => {
+                let bytes: Vec<u8> = array
+                    .iter()
+                    .map(|v| match v {
+                        zvariant::Value::U8(b) => *b,
+                        other => panic!("ay 里出现非字节：{other:?}"),
+                    })
+                    .collect();
+                assert_eq!(bytes, b"/tmp/a b\0");
+            }
+            other => panic!("current_folder 应为字节数组：{other:?}"),
+        }
     }
 
     #[test]
