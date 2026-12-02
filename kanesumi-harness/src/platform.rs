@@ -57,6 +57,9 @@ use wayland_client::{
         wl_output, wl_pointer, wl_seat, wl_shm, wl_shm_pool, wl_surface,
     },
 };
+use wayland_protocols::xdg::activation::v1::client::{
+    xdg_activation_token_v1::XdgActivationTokenV1, xdg_activation_v1::XdgActivationV1,
+};
 use wayland_protocols::xdg::shell::client::xdg_toplevel;
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1::{Shape as CursorShape, WpCursorShapeDeviceV1},
@@ -490,6 +493,28 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
     crate::dmabuf::dmabuf_probe_entry();
     env_logger::init();
 
+    // 应用生命周期（tp-b5）：单实例占名要在建表面之前；拿不到名 = 已有实例，
+    // 参数已转发，直接以 0 退出（不建窗口）。缺省关，Ether 现有应用不受影响。
+    let launch_args: Vec<String> = std::env::args().skip(1).collect();
+    let single_instance = app.config().single_instance;
+    let lifecycle = if single_instance {
+        match kanesumi_platform::app::lifecycle::acquire_single_instance(
+            app.config().app_id,
+            &launch_args,
+            std::sync::Arc::new(crate::wake::request),
+        ) {
+            kanesumi_platform::app::lifecycle::AcquireOutcome::Primary(handle) => Some(handle),
+            kanesumi_platform::app::lifecycle::AcquireOutcome::Secondary => {
+                log::info!("已有实例在运行，参数已转发，本次退出");
+                std::process::exit(0);
+            }
+        }
+    } else {
+        None
+    };
+    // 读并清除 XDG_ACTIVATION_TOKEN；首帧提交后对主表面 activate。
+    let activation_token = kanesumi_platform::app::lifecycle::take_activation_token();
+
     let conn = Connection::connect_to_env()
         .map_err(|e| format!("Wayland 连接失败（确认 WAYLAND_DISPLAY）：{e}"))?;
     let (globals, event_queue) =
@@ -627,6 +652,14 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
     }
 
     let mut shell = Shell::new(app, engine, &conn, &globals, &qh, role)?;
+    shell.lifecycle = lifecycle;
+    shell.activation_token = activation_token;
+    if single_instance
+        && let Some(event) =
+            kanesumi_platform::app::lifecycle::initial_open(&launch_args)
+    {
+        shell.deliver_lifecycle(event);
+    }
     // 预载的 GPU 上下文交给外壳（None → 首个 configure 照旧惰性创建）。
     shell.gpu = preloaded_gpu;
     // 表面 / 角色 / 协议绑定完成，随即等首个 configure。
@@ -1108,6 +1141,13 @@ pub(crate) struct Shell {
     /// drop 后等异步读回：读回前收到 leave 也不能清接收目标。
     dnd_drop_pending: bool,
 
+    // ── 应用生命周期（tp-b5）──
+    lifecycle: Option<kanesumi_platform::app::lifecycle::LifecycleHandle>,
+    /// 启动时读到、待首帧提交后使用的激活令牌。
+    activation_token: Option<String>,
+    activation_done: bool,
+    xdg_activation: Option<XdgActivationV1>,
+
     // ── 帧耗时自记录（默认开启；每 10s 追加一行持久日志）参 crate::perf ─────
     /// 主表面三段耗时（render_into / raster / commit）环形样本。
     perf_main: crate::perf::SurfacePerf,
@@ -1526,6 +1566,9 @@ impl Shell {
         let primary_manager = globals
             .bind::<ZwpPrimarySelectionDeviceManagerV1, Self, ()>(qh, 1..=1, ())
             .ok();
+        let xdg_activation = globals
+            .bind::<XdgActivationV1, Self, ()>(qh, 1..=1, ())
+            .ok();
         if presentation.is_some() {
             log::info!("wp_presentation 协议已绑定");
         }
@@ -1933,6 +1976,10 @@ impl Shell {
             dnd_mimes: Vec::new(),
             dnd_pos: kanesumi_core::Point::new(0.0, 0.0),
             dnd_drop_pending: false,
+            lifecycle: None,
+            activation_token: None,
+            activation_done: false,
+            xdg_activation,
             cursor_shape_manager,
             cursor_shape_device: None,
             last_enter_serial: None,
@@ -2658,6 +2705,7 @@ impl Shell {
         }
         self.poll_primary_selection(qh);
         self.poll_dnd(qh);
+        self.poll_lifecycle();
     }
 
     /// 把文本设为系统选择（需要最近一次输入 serial）。
@@ -2677,6 +2725,58 @@ impl Shell {
         self.copy_text = Some(text.clone());
         self.copy_source = Some(source);
         self.clipboard_text = Some(text);
+    }
+
+    /// 应用生命周期（tp-b5）：每轮取走激活 / 打开事件并交给 App。
+    fn poll_lifecycle(&mut self) {
+        loop {
+            let event = self.lifecycle.as_ref().and_then(|h| h.try_recv());
+            let Some(event) = event else { break };
+            log::info!("生命周期事件：{event:?}");
+            self.deliver_lifecycle(event);
+        }
+    }
+
+    fn deliver_lifecycle(&mut self, event: kanesumi_platform::app::lifecycle::LifecycleEvent) {
+        use kanesumi_platform::app::lifecycle::LifecycleEvent as Ev;
+        match event {
+            Ev::Activated { platform_data } => {
+                if let Some(token) = platform_data.get("activation-token") {
+                    self.activation_token = Some(token.clone());
+                    self.activation_done = false;
+                }
+                self.app.on_activate(platform_data);
+            }
+            Ev::Opened { uris, platform_data } => {
+                if let Some(token) = platform_data.get("activation-token") {
+                    self.activation_token = Some(token.clone());
+                    self.activation_done = false;
+                }
+                self.app.on_open(uris, platform_data);
+            }
+        }
+    }
+
+    /// 首帧提交后把 xdg-activation 令牌交给合成器（只做一次；无协议 / 无令牌则静默）。
+    fn maybe_activate(&mut self, qh: &QueueHandle<Self>) {
+        if self.activation_done {
+            return;
+        }
+        let Some(token) = self.activation_token.take() else {
+            self.activation_done = true;
+            return;
+        };
+        let Some(manager) = self.xdg_activation.as_ref() else {
+            log::debug!("无 xdg_activation_v1，激活令牌丢弃");
+            self.activation_done = true;
+            return;
+        };
+        let t = manager.get_activation_token(qh, ());
+        t.set_surface(&self.surface);
+        t.commit();
+        manager.activate(token, &self.surface);
+        self.activation_done = true;
+        log::info!("xdg-activation：已对主表面提交激活令牌");
     }
 
     /// 拖放（tp-b2）：收取异步读回的拖入数据；下发 App 的拖出请求。
@@ -3327,6 +3427,8 @@ impl Shell {
             Instant::now(),
             self.frame_clock.current_predicted_present(),
         );
+        // 首帧提交后再交激活令牌：surface 已上屏，合成器可据此判定焦点来源。
+        self.maybe_activate(qh);
     }
 
     /// 掉帧计数：声明主表面与各浮层的「动画进行中」状态（App::needs_redraw 语义 = 内容脏 /
@@ -6429,6 +6531,30 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Shell {
                 popup.out.mark_released(proxy);
             }
         }
+    }
+}
+
+impl Dispatch<XdgActivationV1, ()> for Shell {
+    fn event(
+        _state: &mut Self,
+        _proxy: &XdgActivationV1,
+        _event: <XdgActivationV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<XdgActivationTokenV1, ()> for Shell {
+    fn event(
+        _state: &mut Self,
+        _proxy: &XdgActivationTokenV1,
+        _event: <XdgActivationTokenV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
     }
 }
 

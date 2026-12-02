@@ -59,7 +59,7 @@
 | 1 | b1 控件侧 | TextBox / PasswordBox 的 Ctrl+C/X/V、Shift+Insert；元素树剪贴板动作；`TreeHost` 拦截写入 | 单测 + Gallery 实机复制粘贴 | ✅ 2026-12-02（实机手测待补） |
 | 2 | b1 主选区 | `zwp_primary_selection_v1` 读写、选中即写、中键粘贴 | 与 GTK 应用互转 | ✅ 2026-12-02（图片 / uri-list 待补） |
 | 3 | b2 拖放 | 应用内 + 跨应用 `wl_data_device`、拖拽光标 | 与 GTK 应用互拖 | ✅ 2026-12-02（应用内协议闭环；外部文件管理器实拖待补） |
-| 4 | b5 生命周期 | 单实例、D-Bus 激活、打开文件、`xdg-activation` | 双开同一应用 / 文件关联 | 待 |
+| 4 | b5 生命周期 | 单实例、D-Bus 激活、打开文件、`xdg-activation` | 双开同一应用 / 文件关联 | ✅ 2026-12-02（双开与 gdbus Activate 实跑） |
 | 5 | a7 跨桌面门 | mutter / KWin / weston / sway 脚本 + 截图 + 帧耗时 | 四合成器各一次 | 待 |
 | 6 | P3 发布 | 公共面冻结、Sokuou 钉版本、MSRV、第三方模板、`kanesumi-runtime` | 仓外新项目三 DE 跑起来 | 待 |
 

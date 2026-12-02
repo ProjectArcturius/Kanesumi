@@ -463,7 +463,9 @@ impl GalleryApp {
                 EtherRole::Browser,
                 w,
                 h,
-            ),
+            )
+            // tp-b5 演示：第二次启动带文件参数 → 首实例收 Open，第二个进程退出。
+            .with_single_instance(),
             viewport: Size::new(w, h),
             page: initial_page,
             nav,
@@ -2641,6 +2643,22 @@ impl App for GalleryApp {
         let shown: String = text.chars().take(120).collect();
         self.command_result = Some(format!("拖入 {mime}: {shown}"));
         self.dirty = true;
+    }
+
+    fn on_activate(&mut self, _platform_data: kanesumi_platform::app::lifecycle::PlatformData) {
+        self.command_result = Some("激活（Activate）".into());
+        self.dirty = true;
+    }
+
+    fn on_open(
+        &mut self,
+        uris: Vec<String>,
+        _platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) {
+        if let Some(first) = uris.first() {
+            self.command_result = Some(format!("打开: {first}"));
+            self.dirty = true;
+        }
     }
 
     fn cursor_kind(&self, pos: Point) -> CursorKind {

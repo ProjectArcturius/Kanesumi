@@ -2025,10 +2025,12 @@ pub struct WallTile {
 pub trait ItemFactory: 'static {
 
 ## kanesumi-platform
+pub enum AcquireOutcome {
 pub enum CloseReason {
 pub enum ColorSchemePreference {
 pub enum ContrastPreference {
 pub enum IconKind {
+pub enum LifecycleEvent {
 pub enum PlatformError {
 pub enum PlatformEvent {
 pub enum ReloadOutcome {
@@ -2036,6 +2038,8 @@ pub enum SettingSource {
 pub enum Urgency {
 pub enum Value {
 pub fn accent(r: f64, g: f64, b: f64) -> Option<AccentColor> {
+pub fn acquire_single_instance(
+pub fn args_to_uris(args: &[String]) -> Vec<String> {
 pub fn as_bool(&self) -> Option<bool> {
 pub fn as_float(&self) -> Option<f64> {
 pub fn as_int(&self) -> Option<i64> {
@@ -2058,6 +2062,7 @@ pub fn get_f64(&self, key: &str, default: f64) -> f64 {
 pub fn get_i64(&self, key: &str, default: i64) -> i64 {
 pub fn get_string(&self, key: &str, default: &str) -> String {
 pub fn get_string_list(&self, key: &str, default: Vec<String>) -> Vec<String> {
+pub fn initial_open(args: &[String]) -> Option<LifecycleEvent> {
 pub fn is_dirty(&self) -> bool {
 pub fn is_overridden(&self, key: &str) -> bool {
 pub fn keys(&self) -> impl Iterator<Item = &String> {
@@ -2102,8 +2107,10 @@ pub fn set_theme(name: Option<String>) {
 pub fn str_or(&self, key: &str, default: &str) -> String {
 pub fn sync(&self) -> Result<(), crate::PlatformError> {
 pub fn sync_all() -> usize {
+pub fn take_activation_token() -> Option<String> {
 pub fn theme() -> String {
 pub fn to_hex(self) -> u32 {
+pub fn try_recv(&self) -> Option<LifecycleEvent> {
 pub fn values(
 pub fn watch_appearance(&self) -> RequestId {
 pub fn watch_notifications(&self) -> RequestId {
@@ -2136,6 +2143,7 @@ pub struct FileDialogOptions {
 pub struct FileFilter {
 pub struct IconFile {
 pub struct IconLookup;
+pub struct LifecycleHandle {
 pub struct Notification {
 pub struct NotificationAction {
 pub struct OpenUriOptions {
@@ -2151,6 +2159,7 @@ pub const fn new(
 pub const fn new() -> Self {
 pub const fn new(delay_ms: u32, rate: u32) -> Self {
 pub const fn with_min_size(mut self, width: f32, height: f32) -> Self {
+pub const fn with_single_instance(mut self) -> Self {
 pub const fn with_top_margin(mut self, margin: f32) -> Self {
 pub enum AnchorKind {
 pub enum BackdropTarget {

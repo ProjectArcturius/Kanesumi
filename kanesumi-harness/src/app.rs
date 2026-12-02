@@ -87,6 +87,8 @@ pub struct AppConfig {
     pub height: f32,
     pub min_width: f32,
     pub min_height: f32,
+    /// 单实例（tp-b5）：以 `app_id` 占会话总线名，后续实例转参数后退出。
+    pub single_instance: bool,
 }
 
 impl AppConfig {
@@ -105,6 +107,7 @@ impl AppConfig {
             height,
             min_width: width,
             min_height: height,
+            single_instance: false,
         }
     }
 
@@ -112,6 +115,12 @@ impl AppConfig {
     pub const fn with_min_size(mut self, width: f32, height: f32) -> Self {
         self.min_width = width;
         self.min_height = height;
+        self
+    }
+
+    /// 开启单实例（tp-b5）。缺省关 —— Ether 现有应用行为不变。
+    pub const fn with_single_instance(mut self) -> Self {
+        self.single_instance = true;
         self
     }
 }
@@ -440,6 +449,21 @@ pub trait App {
 
     /// 拖入数据已读回（在 `dnd_drop` 选中的 MIME）。
     fn dnd_data(&mut self, _mime: String, _bytes: Vec<u8>) {}
+
+    /// 另一个进程请求激活本应用（tp-b5）。`platform_data` 可能带激活令牌。
+    fn on_activate(
+        &mut self,
+        _platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) {
+    }
+
+    /// 请求打开一组 URI（tp-b5）：后续实例的 `Open` 与首启文件参数走同一入口。
+    fn on_open(
+        &mut self,
+        _uris: Vec<String>,
+        _platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) {
+    }
 
 
     /// 指针在内容区的语义形状（默认箭头）。外壳只在变化时下发。

@@ -869,7 +869,29 @@ Event::DropData { mime, bytes }              // 宿主异步读回，送到同�
   `dnd_drop` / `dnd_data` 均有默认实现；`TreeHost` 自动转给元素树。
 - 当前只接主表面；浮层 / 子弹层的拖入、拖动图标、`ask` 动作未做。
 
-### 5.12 系统通知（tp-b7）
+### 5.12 应用生命周期（tp-b5）
+
+```rust
+let config = AppConfig::new("org.example.app", "示例", EtherRole::Browser, 960.0, 600.0)
+    .with_single_instance();   // 缺省 false；Ether 现有应用行为不变
+```
+
+```rust
+fn on_activate(&mut self, platform_data: PlatformData);          // 另一进程 Activate
+fn on_open(&mut self, uris: Vec<String>, platform_data: PlatformData); // Open / 首启文件参数
+```
+
+- 首实例以 `app_id` 占会话总线名并导出 `org.freedesktop.Application`（`Activate` / `Open` /
+  `ActivateAction`，对象路径 `/org/freedesktop/Application`，签名照 Desktop Entry Specification）。
+  第二个实例把参数转成 `Open(uris)` / `Activate` 后**以 0 退出**，不建窗口；相对路径转绝对
+  `file://` URI。
+- 会话总线不可用 → 退化为不单实例，写一次诊断。
+- `XDG_ACTIVATION_TOKEN` 启动时读取并清除；首帧提交后经 `xdg_activation_v1.activate`
+  对主表面提交。`platform_data["activation-token"]` 同样处理。
+- 打包侧：`.desktop` 写 `DBusActivatable=true`，并安装
+  `~/.local/share/dbus-1/services/<app_id>.service`（`Exec=` 指向可执行文件）。这两项不在库内生成。
+
+### 5.13 系统通知（tp-b7）
 
 ```rust
 let id = platform.notify(

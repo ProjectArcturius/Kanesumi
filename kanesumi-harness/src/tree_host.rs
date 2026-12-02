@@ -98,6 +98,21 @@ pub trait TreeApp {
         None
     }
 
+    /// 另一个进程请求激活（tp-b5）。
+    fn on_activate(
+        &mut self,
+        _platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) {
+    }
+
+    /// 请求打开一组 URI（tp-b5）。
+    fn on_open(
+        &mut self,
+        _uris: Vec<String>,
+        _platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) {
+    }
+
     /// 指针在内容区的语义形状（默认箭头）。
     fn cursor_kind(&self, _pos: Point) -> CursorKind {
         CursorKind::Default
@@ -1186,6 +1201,21 @@ impl<A: TreeApp> App for TreeHost<A> {
 
     fn dnd_data(&mut self, mime: String, bytes: Vec<u8>) {
         self.tree.drag_data(mime, bytes);
+    }
+
+    fn on_activate(
+        &mut self,
+        platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) {
+        self.app.on_activate(platform_data);
+    }
+
+    fn on_open(
+        &mut self,
+        uris: Vec<String>,
+        platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) {
+        self.app.on_open(uris, platform_data);
     }
 
     fn cursor_kind(&self, pos: Point) -> CursorKind {

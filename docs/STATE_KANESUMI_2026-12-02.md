@@ -42,7 +42,7 @@
 
 - **P0 脱离 Ether**：a0/a1/a2/a3/a4/a5/a6 已合入；b3 光标已合入。剩 a2 的拖动 / 缩放系统级注入
   实拍、GNOME/weston 实机、分数缩放取整；a7 跨桌面门未开工。
-- **P1 标准对接**：b0/b3/b4/b8/b9 完成；b1 文本剪贴板与主选区完成（2026-12-02），图片 / `text/uri-list` 未做；b2 拖放完成（应用内协议闭环，外部实拖待补）；
+- **P1 标准对接**：b0/b3/b4/b8/b9 完成；b1 文本剪贴板与主选区完成（2026-12-02），图片 / `text/uri-list` 未做；b2 拖放完成（应用内协议闭环，外部实拖待补）；b5 生命周期完成（单实例 / D-Bus 激活 / 打开文件 / xdg-activation）；
   b6 门户文件选择 / 打开 URI 完成（取消、父窗口导出、真机弹窗待补）；b7 通知完成；b2 拖放、b5 生命周期未做。
 - **P2 文本**：多行编辑、只读可选文字、富文本展示完成；斜体 / 删除线 / 高亮 / 行内代码、跨 run 选区、
   与 GTK/Qt 的像素对拍、c4 栅格化调研未做。
@@ -54,7 +54,8 @@
    与 `wl-copy`/`wl-paste --primary` 双向实跑）。图片 / `text/uri-list` 另列。
 2. ~~b2 拖放~~：✅ 2026-12-02（`wl_data_device` 源/目标、4 px 阈值、`DragEnter/Over/Drop` +
    `DropData`；Gallery 应用内经协议拖放实跑）。外部文件管理器实拖、拖动图标、`ask` 动作待补。
-3. b5 生命周期：单实例、D-Bus 激活、打开文件、`xdg-activation`。
+3. ~~b5 生命周期~~：✅ 2026-12-02（双开同 app_id 第二实例退出 0、首实例收 Open；
+   `gdbus ... Activate` 实跑；`XDG_ACTIVATION_TOKEN` 首帧后提交）。
 4. a7 跨桌面门：mutter / KWin / weston / sway 脚本 + 截图 + 帧耗时。
 5. P3 发布：公共面冻结、Sokuou 钉版本、MSRV、模板、`kanesumi-runtime`。
 
