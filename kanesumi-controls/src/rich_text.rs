@@ -4,7 +4,8 @@
 // `SceneCommand::RichText`。链接片段带下划线，点击后向宿主发 `LinkActivated` 动作；
 // URL / 导航语义由应用自己映射（控件只回传 id）。
 //
-// 本期边界：只读、不支持跨 run 选区、键盘 Tab 聚焦链接与斜体/删除线未做。
+// 本期边界：只读、不支持跨 run 选区、键盘 Tab 聚焦链接未做；行内样式（斜体 /
+// 删除线 / 高亮 / 行内代码）由 `TextRun` 的链式构造携带，控件只透传给排版层。
 
 use kanesumi_canvas::{
     RichLinkSpan, Scene, TextAlign, TextOverflow, TextRun, measure_rich_text,
@@ -209,6 +210,27 @@ mod tests {
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].id, 9);
         assert!(links[0].rect.size.width > 0.0);
+    }
+
+    /// 四种行内样式可共存：量测为正尺寸，链接命中区仍只收集一条。
+    #[test]
+    fn measures_styled_runs() {
+        let style = TextStyle::new(15.0, 22.0, FontWeight::Normal);
+        let white = white();
+        let block = MetroRichTextBlock::new(vec![
+            TextRun::new("斜体 ", style, white).with_italic(true),
+            TextRun::new("删除线", style, white).with_strikethrough(true),
+            TextRun::new("高亮", style, white)
+                .with_highlight(kanesumi_core::Color::rgb(1.0, 0.9, 0.2).with_alpha(0.3)),
+            TextRun::new(" code ", style, white).with_code(true),
+            TextRun::new("链接", style, white).with_link(3),
+        ]);
+        let (h, id) = harness(block);
+        let rect = h.rect(id);
+        assert!(rect.size.width > 0.0 && rect.size.height >= 22.0, "{rect:?}");
+        let links = h.tree.get::<MetroRichTextBlock>(id).unwrap().links();
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].id, 3);
     }
 
     /// 点链接发 LinkActivated；点非链接文字不发。
