@@ -875,7 +875,39 @@ impl kanesumi_element::Widget for MetroTextBox {
                                 self.emit_changed(ctx);
                             }
                         }
+                        // 密码框（掩码）禁止复制 / 剪切；粘贴仍允许（与 Win10 PasswordBox 同）。
+                        Key::Char('c' | 'C') if self.field.mask().is_none() => {
+                            let text = self.field.selected_text();
+                            if !text.is_empty() {
+                                ctx.emit(kanesumi_element::ClipboardWrite(text));
+                            }
+                        }
+                        Key::Char('x' | 'X') if self.field.mask().is_none() => {
+                            if let Some(text) = self.field.cut_selection() {
+                                ctx.emit(kanesumi_element::ClipboardWrite(text));
+                                self.emit_changed(ctx);
+                            }
+                        }
+                        Key::Char('v' | 'V') => {
+                            if let Some(text) = ctx.clipboard_text()
+                                && self.field.insert_str(&text)
+                            {
+                                self.emit_changed(ctx);
+                            }
+                        }
                         _ => return,
+                    }
+                    self.reset_blink();
+                    ctx.invalidate_paint();
+                    ctx.set_handled();
+                    return;
+                }
+                // X11 惯例：Shift+Insert 粘贴。
+                if modifiers.shift && *key == Key::Insert {
+                    if let Some(text) = ctx.clipboard_text()
+                        && self.field.insert_str(&text)
+                    {
+                        self.emit_changed(ctx);
                     }
                     self.reset_blink();
                     ctx.invalidate_paint();
@@ -995,6 +1027,66 @@ mod tree_tests {
 
     fn text(h: &TestHarness, id: WidgetId) -> String {
         h.tree.get::<MetroTextBox>(id).unwrap().field.text()
+    }
+
+    #[test]
+    fn ctrl_c_emits_clipboard_write() {
+        let (mut h, id) = harness();
+        h.tab();
+        h.key(Key::Char('a'));
+        h.key(Key::Char('b'));
+        h.key_with(
+            Key::Char('a'),
+            Modifiers { ctrl: true, ..Modifiers::NONE },
+        );
+        h.key_with(
+            Key::Char('c'),
+            Modifiers { ctrl: true, ..Modifiers::NONE },
+        );
+        assert_eq!(
+            h.take::<kanesumi_element::ClipboardWrite>(),
+            vec![(id, kanesumi_element::ClipboardWrite("ab".into()))]
+        );
+    }
+
+    #[test]
+    fn ctrl_x_cuts_selection_and_emits_write() {
+        let (mut h, id) = harness();
+        h.tab();
+        h.key(Key::Char('a'));
+        h.key(Key::Char('b'));
+        h.key_with(
+            Key::Char('a'),
+            Modifiers { ctrl: true, ..Modifiers::NONE },
+        );
+        h.key_with(
+            Key::Char('x'),
+            Modifiers { ctrl: true, ..Modifiers::NONE },
+        );
+        assert_eq!(text(&h, id), "");
+        assert_eq!(
+            h.take::<kanesumi_element::ClipboardWrite>(),
+            vec![(id, kanesumi_element::ClipboardWrite("ab".into()))]
+        );
+    }
+
+    #[test]
+    fn ctrl_v_and_shift_insert_paste_tree_clipboard() {
+        let (mut h, id) = harness();
+        h.tab();
+        h.tree.set_clipboard_text("粘贴");
+        h.key_with(
+            Key::Char('v'),
+            Modifiers { ctrl: true, ..Modifiers::NONE },
+        );
+        assert_eq!(text(&h, id), "粘贴");
+
+        h.tree.set_clipboard_text("二");
+        h.key_with(
+            Key::Insert,
+            Modifiers { shift: true, ..Modifiers::NONE },
+        );
+        assert_eq!(text(&h, id), "粘贴二");
     }
 
     #[test]

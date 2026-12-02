@@ -454,6 +454,10 @@ pub struct TreeHost<A: TreeApp> {
     damage_full: bool,
     /// 最近指针位置（滚轮事件不带坐标，命中要用）。
     pointer: Point,
+    /// 最近一次系统剪贴板文本（宿主缓存；控件经 `EventCtx::clipboard_text` 读）。
+    clipboard_text: Option<String>,
+    /// 控件发出的待写入剪贴板文本；外壳 `take_clipboard_copy` 取走。
+    pending_clipboard: Option<String>,
     /// 弹层分离模式下需重画的弹层（key = `WidgetId::to_u64`）。
     popup_dirty: std::collections::HashSet<u64>,
     /// 各弹层上一帧的 Scene —— 逐条比对得出本帧真正变了的区域（参 `scene_damage`）。
@@ -521,6 +525,9 @@ impl<A: TreeApp> TreeHost<A> {
             kanesumi_element::set_composed_scroll_enabled(false);
         }
         let mut tree = Tree::new(app.theme());
+        if let Some(text) = app.clipboard_text() {
+            tree.set_clipboard_text(text);
+        }
         app.build(&mut tree);
         let floating = (0..app.floating_layers().len())
             .map(|i| {
@@ -539,6 +546,8 @@ impl<A: TreeApp> TreeHost<A> {
             damage: None,
             damage_full: true,
             pointer: Point::new(0.0, 0.0),
+            clipboard_text: None,
+            pending_clipboard: None,
             popup_dirty: std::collections::HashSet::new(),
             popup_scene: std::collections::HashMap::new(),
             popup_damage: std::collections::HashMap::new(),
@@ -816,6 +825,9 @@ impl<A: TreeApp> TreeHost<A> {
             }
             for (from, action) in actions {
                 let mut slot = Some(action);
+                if self.take_clipboard_command(&mut slot) {
+                    continue;
+                }
                 if self.take_context_command(from, &mut slot) {
                     continue;
                 }
@@ -826,6 +838,11 @@ impl<A: TreeApp> TreeHost<A> {
                 let actions = self.floating[i].tree.take_actions();
                 any |= !actions.is_empty();
                 for (from, action) in actions {
+                    let mut slot = Some(action);
+                    if Self::take_clipboard_action_into(&mut self.pending_clipboard, &mut slot) {
+                        continue;
+                    }
+                    let action = slot.expect("未拦截时动作必须在场");
                     self.app
                         .on_floating_action(i, &mut self.floating[i].tree, &mut self.tree, from, action);
                 }
@@ -835,6 +852,30 @@ impl<A: TreeApp> TreeHost<A> {
             }
         }
         log::error!("TreeHost: 动作链 16 轮仍未收敛，疑似控件间循环触发");
+    }
+
+    /// 控件剪贴板动作：写入交给外壳（`take_clipboard_copy` 取走），不再投给 App。
+    fn take_clipboard_command(&mut self, action: &mut Option<Action>) -> bool {
+        Self::take_clipboard_action_into(&mut self.pending_clipboard, action)
+    }
+
+    fn take_clipboard_action_into(
+        pending: &mut Option<String>,
+        action: &mut Option<Action>,
+    ) -> bool {
+        let Some(slot) = action.as_ref() else { return false };
+        if let Some(write) = slot.downcast_ref::<kanesumi_element::ClipboardWrite>() {
+            *pending = Some(write.0.clone());
+            *action = None;
+            return true;
+        }
+        // 旧的只读文字控件自己的复制动作（避免每个 App 都手写一遍落剪贴板）。
+        if let Some(copy) = slot.downcast_ref::<kanesumi_controls::CopyRequested>() {
+            *pending = Some(copy.0.clone());
+            *action = None;
+            return true;
+        }
+        false
     }
 
     /// harness 右键路由的选中动作：本弹层的 `MenuInvoked` → [`TreeApp::on_context_command`]。
@@ -1035,15 +1076,26 @@ impl<A: TreeApp> App for TreeHost<A> {
     }
 
     fn clipboard_text(&self) -> Option<String> {
-        self.app.clipboard_text()
+        self.clipboard_text
+            .clone()
+            .or_else(|| self.app.clipboard_text())
     }
 
     fn on_clipboard_text(&mut self, text: String) {
+        // 先注入树（控件下一帧就能读到），再交给 App 做自己的处理。
+        self.clipboard_text = Some(text.clone());
+        self.tree.set_clipboard_text(text.clone());
+        for floating in &mut self.floating {
+            floating.tree.set_clipboard_text(text.clone());
+        }
         self.app.on_clipboard_text(text);
     }
 
     fn take_clipboard_copy(&mut self) -> Option<String> {
-        self.app.take_clipboard_copy()
+        // 控件动作优先；App 自己的请求（旧路径）在后。
+        self.pending_clipboard
+            .take()
+            .or_else(|| self.app.take_clipboard_copy())
     }
 
     fn cursor_kind(&self, pos: Point) -> CursorKind {
@@ -2094,6 +2146,96 @@ mod tests {
             self.id = Some(tree.insert(tree.root(), TreeAnim { anim, kicked: false }));
         }
         fn on_action(&mut self, _: &mut Tree, _: WidgetId, _: Action) {}
+    }
+
+    /// 控件剪贴板动作被宿主拦截，不投给 App；`take_clipboard_copy` 取走。
+    #[test]
+    fn clipboard_write_action_is_taken_by_host() {
+        let app = AnimApp {
+            config: AppConfig::new("test", "t", EtherRole::Browser, 200.0, 100.0),
+            id: None,
+        };
+        let mut host = TreeHost::new(app);
+        let mut slot: Option<Action> = Some(Box::new(kanesumi_element::ClipboardWrite("剪贴".into())));
+        assert!(TreeHost::<AnimApp>::take_clipboard_action_into(
+            &mut host.pending_clipboard,
+            &mut slot
+        ));
+        assert!(slot.is_none(), "拦截后动作不得再投给 App");
+        assert_eq!(
+            crate::app::App::take_clipboard_copy(&mut host),
+            Some("剪贴".into())
+        );
+    }
+
+    struct ClipApp {
+        config: AppConfig,
+        id: Option<WidgetId>,
+    }
+
+    impl TreeApp for ClipApp {
+        fn config(&self) -> &AppConfig {
+            &self.config
+        }
+        fn build(&mut self, tree: &mut Tree) {
+            self.id = Some(tree.insert(tree.root(), kanesumi_controls::MetroTextBox::new()));
+        }
+        fn on_action(&mut self, _: &mut Tree, _: WidgetId, _: Action) {}
+    }
+
+    /// 端到端（无外壳）：TextBox 键入 → Ctrl+A/C 被宿主拦成剪贴板写入；注入后 Ctrl+V 粘贴。
+    #[test]
+    fn text_box_copy_paste_through_host() {
+        use kanesumi_element::{Key, Modifiers};
+        let mut host = TreeHost::new(ClipApp {
+            config: AppConfig::new("test", "t", EtherRole::Browser, 300.0, 100.0),
+            id: None,
+        });
+        let id = host.app().id.expect("TextBox 已建");
+        {
+            let (_, tree) = host.parts_mut();
+            tree.key_down(Key::Tab, Modifiers::NONE);
+            tree.key_down(Key::Char('a'), Modifiers::NONE);
+            tree.key_down(Key::Char('b'), Modifiers::NONE);
+            tree.key_down(Key::Char('a'), Modifiers { ctrl: true, ..Modifiers::NONE });
+            tree.key_down(Key::Char('c'), Modifiers { ctrl: true, ..Modifiers::NONE });
+        }
+        host.drain_actions();
+        assert_eq!(
+            crate::app::App::take_clipboard_copy(&mut host),
+            Some("ab".into())
+        );
+
+        crate::app::App::on_clipboard_text(&mut host, "粘贴".into());
+        {
+            let (_, tree) = host.parts_mut();
+            tree.key_down(Key::Char('v'), Modifiers { ctrl: true, ..Modifiers::NONE });
+        }
+        host.drain_actions();
+        assert_eq!(
+            host.tree()
+                .get::<kanesumi_controls::MetroTextBox>(id)
+                .unwrap()
+                .field
+                .text(),
+            "粘贴"
+        );
+    }
+
+    /// 外壳注入剪贴板后，树与 App 侧都能读到。
+    #[test]
+    fn clipboard_text_reaches_tree_and_host() {
+        let app = AnimApp {
+            config: AppConfig::new("test", "t", EtherRole::Browser, 200.0, 100.0),
+            id: None,
+        };
+        let mut host = TreeHost::new(app);
+        crate::app::App::on_clipboard_text(&mut host, "系统文本".into());
+        assert_eq!(host.tree().clipboard_text(), Some("系统文本"));
+        assert_eq!(
+            crate::app::App::clipboard_text(&host),
+            Some("系统文本".into())
+        );
     }
 
     struct LayoutProbe {

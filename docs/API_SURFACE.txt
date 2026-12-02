@@ -431,6 +431,8 @@ pub fn clear_children(&mut self, id: WidgetId) {
 pub fn clear_tooltip(&mut self, id: WidgetId) {
 pub fn click(&mut self, id: WidgetId) {
 pub fn click_at(&mut self, pos: Point) {
+pub fn clipboard_text(&self) -> Option<&str> {
+pub fn clipboard_text(&self) -> Option<String> {
 pub fn close_popup(&mut self, id: WidgetId) {
 pub fn close_popup(&mut self, popup: WidgetId) {
 pub fn close_popup_immediately(&mut self, popup: WidgetId) {
@@ -628,6 +630,7 @@ pub fn scroller_scroll_by(&mut self, delta: f32) -> bool {
 pub fn scroller_scroll_to(&mut self, target: f32, animate: bool) -> bool {
 pub fn scrolls_children(&self, id: WidgetId) -> bool {
 pub fn set_child_visible(&mut self, child: WidgetId, visible: bool) {
+pub fn set_clipboard_text(&mut self, text: impl Into<String>) {
 pub fn set_composed_scroll_enabled(on: bool) {
 pub fn set_content_motion(&mut self, popup: WidgetId, rows: u32) {
 pub fn set_damage_cull(&mut self, on: bool) {
@@ -706,6 +709,7 @@ pub struct AdaptiveStack {
 pub struct ArrangeCtx<'a> {
 pub struct Border {
 pub struct ClickTracker {
+pub struct ClipboardWrite(pub String);
 pub struct ContentFrameStats {
 pub struct ControlStates {
 pub struct EditCtx {
@@ -731,6 +735,7 @@ pub struct PlacementRequest {
 pub struct PopupDismissed;
 pub struct PopupMotionPlan {
 pub struct PopupSpec {
+pub struct PrimarySelectionWrite(pub String);
 pub struct RealizeCtx<'a> {
 pub struct SceneCommandKey {
 pub struct ScrollInput {
@@ -961,6 +966,7 @@ pub fn count(&self) -> usize {
 pub fn current_mode(&self) -> TwoPaneMode {
 pub fn cursor(&self) -> usize {
 pub fn cursor_byte(&self) -> usize {
+pub fn cut_selection(&mut self) -> Option<String> {
 pub fn cycle_size(&mut self, group: usize, index: usize, viewport: Rect) -> Option<TileWallSize> {
 pub fn damage(&self) -> Vec<Rect> {
 pub fn damage(&self, index: usize) -> Option<Rect> {

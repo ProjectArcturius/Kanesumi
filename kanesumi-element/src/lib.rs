@@ -11,6 +11,7 @@
 mod alloc_budget;
 
 pub mod access;
+pub mod clipboard;
 pub mod diagnostics;
 pub mod event;
 pub mod id;
@@ -33,6 +34,7 @@ pub use access::{
     AccessNode, AccessViolation, AccessViolationKind, check_access_contract, check_bounds_hit,
     check_disabled_state, check_focusable_named,
 };
+pub use clipboard::{ClipboardWrite, PrimarySelectionWrite};
 pub use event::{Event, Key, Modifiers, PointerButton, ScrollInput, ScrollPhase, ScrollSource};
 pub use id::WidgetId;
 pub use ime::{ImeContentHint, ImeContext};

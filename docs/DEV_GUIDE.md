@@ -823,6 +823,10 @@ fn take_clipboard_copy(&mut self) -> Option<String>; // 请求写入系统剪贴
 
 - 走 `wl_data_device`，优先 `text/plain;charset=utf-8`；selection 在后台线程读取，下一帧回灌。
 - 写入需要最近一次输入事件的 serial；没有输入时请求会保留到用户下一次按键 / 点击。
+- 控件侧：`MetroTextBox` / `MetroPasswordBox` 支持 Ctrl+C / Ctrl+X / Ctrl+V 与 Shift+Insert；
+  密码框禁止复制 / 剪切。控件发 `kanesumi_element::ClipboardWrite`，`TreeHost` 拦截后经
+  `take_clipboard_copy` 交给外壳写入；粘贴读 `EventCtx::clipboard_text()`，宿主经
+  `Tree::set_clipboard_text` 注入。`MetroSelectableText` 的 `CopyRequested` 也由宿主统一落剪贴板。
 - 目前只有文本（不含图片 / 富文本 / 主选区 / 拖放）。
 
 ### 5.11 系统通知（tp-b7）

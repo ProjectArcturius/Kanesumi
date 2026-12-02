@@ -442,6 +442,11 @@ impl EventCtx<'_> {
     pub fn state(&self) -> ControlStates {
         self.tree.states(self.id)
     }
+
+    /// 最近一次系统剪贴板文本（宿主每帧注入；没有内容时为 `None`）。
+    pub fn clipboard_text(&self) -> Option<String> {
+        self.tree.clipboard_text().map(str::to_string)
+    }
     pub fn theme(&self) -> &MetroTheme {
         self.tree.theme()
     }

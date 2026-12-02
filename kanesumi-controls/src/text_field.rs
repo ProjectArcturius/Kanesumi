@@ -130,6 +130,26 @@ impl TextField {
         self.anchor
     }
 
+    /// 选中文字（无选区 → 空串）。密码框调用方负责不要写系统剪贴板。
+    pub fn selected_text(&self) -> String {
+        self.selection()
+            .map(|(lo, hi)| self.text[lo..hi].iter().collect())
+            .unwrap_or_default()
+    }
+
+    /// 剪切选区：返回被剪文字并删除；无选区 → None。
+    pub fn cut_selection(&mut self) -> Option<String> {
+        let text = self.selected_text();
+        if text.is_empty() {
+            return None;
+        }
+        self.clear_preedit();
+        self.snapshot();
+        self.delete_selection();
+        self.cluster_boundaries_override = None;
+        Some(text)
+    }
+
     /// 规范选区区间 `(start, end)`（无选区 → None）。
     pub fn selection(&self) -> Option<(usize, usize)> {
         let a = self.anchor?;

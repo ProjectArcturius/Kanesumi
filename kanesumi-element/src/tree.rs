@@ -593,6 +593,8 @@ pub struct Tree {
     swallow_up: Option<PointerButton>,
     /// 等待解码完成的节点登记表（键 → 节点 id 列表，一对多）。参 SMOOTHNESS_PLAN §Ⅲ-3、裁定 §122。
     decode_waiters: std::collections::HashMap<DecodeKey, Vec<WidgetId>>,
+    /// 最近一次系统剪贴板文本（由宿主经 `set_clipboard_text` 注入；控件经 EventCtx 读）。
+    clipboard_text: Option<String>,
 }
 
 impl Tree {
@@ -658,6 +660,7 @@ impl Tree {
             tooltip_still: None,
             swallow_up: None,
             decode_waiters: std::collections::HashMap::new(),
+            clipboard_text: None,
         };
         tree.root = tree.alloc(Box::new(ZStack), None, LayoutProps::default());
         tree.overlay = tree.alloc(Box::new(OverlayRoot), None, LayoutProps::default());
@@ -676,6 +679,16 @@ impl Tree {
     pub fn request_full_repaint(&mut self) {
         self.full_repaint = true;
         self.mark_dirty();
+    }
+
+    /// 宿主注入最近一次系统剪贴板文本；控件在事件里经 `EventCtx::clipboard_text` 读。
+    pub fn set_clipboard_text(&mut self, text: impl Into<String>) {
+        self.clipboard_text = Some(text.into());
+    }
+
+    /// 最近一次系统剪贴板文本。
+    pub fn clipboard_text(&self) -> Option<&str> {
+        self.clipboard_text.as_deref()
     }
 
     /// 开关一帧分段计时（量测 / 排布 / 绘制 / 拼接）。缺省关。
