@@ -98,6 +98,18 @@ pub trait TreeApp {
         None
     }
 
+    /// 请求写入的多格式剪贴板数据（图片等，tp-b1b）；与 `take_clipboard_copy` 同时返回时
+    /// 本方法优先。读取经 `Platform::read_selection`，`SelectionData` 事件由
+    /// `TreeApp::on_platform_event` 交付。
+    fn take_clipboard_data(&mut self) -> Option<crate::clipboard::ClipboardData> {
+        None
+    }
+
+    /// 请求写入主选区的多格式数据（tp-b1b）。
+    fn take_primary_data(&mut self) -> Option<crate::clipboard::ClipboardData> {
+        None
+    }
+
     /// 另一个进程请求激活（tp-b5）。
     fn on_activate(
         &mut self,
@@ -1167,6 +1179,54 @@ impl<A: TreeApp> App for TreeHost<A> {
         self.pending_primary
             .take()
             .or_else(|| self.app.take_primary_copy())
+    }
+
+    fn take_clipboard_data(&mut self) -> Option<crate::clipboard::ClipboardData> {
+        // 多格式数据只可能来自 App；控件剪贴板动作仍只产出文本（pending_clipboard）。
+        self.app.take_clipboard_data()
+    }
+
+    fn take_primary_data(&mut self) -> Option<crate::clipboard::ClipboardData> {
+        self.app.take_primary_data()
+    }
+
+    /// 选择事件进平台队列（tp-b1b）：应用只认 `on_platform_event` 一条来源。
+    /// 没有平台句柄（纯元素树用例）时无法转成事件，记一行 debug 后丢弃。
+    fn on_selection_changed(
+        &mut self,
+        selection: kanesumi_platform::SelectionKind,
+        mimes: Vec<String>,
+    ) {
+        match self.platform.as_ref() {
+            Some(platform) => {
+                platform.publish(kanesumi_platform::PlatformEvent::SelectionChanged {
+                    selection,
+                    mimes,
+                });
+            }
+            None => log::debug!("选择区 MIME 变化（无平台句柄，未投递）：{selection:?} {mimes:?}"),
+        }
+    }
+
+    fn on_selection_data(
+        &mut self,
+        id: kanesumi_platform::RequestId,
+        selection: kanesumi_platform::SelectionKind,
+        mime: String,
+        result: Result<Vec<u8>, String>,
+    ) {
+        let result = result.map_err(|message| kanesumi_platform::PlatformError::Failed { message });
+        match self.platform.as_ref() {
+            Some(platform) => {
+                platform.publish(kanesumi_platform::PlatformEvent::SelectionData {
+                    id,
+                    selection,
+                    mime,
+                    result,
+                });
+            }
+            None => log::debug!("选择区读取结果（无平台句柄，未投递）：{selection:?} {mime} {result:?}"),
+        }
     }
 
     fn take_drag_start(&mut self) -> Option<kanesumi_element::DragStart> {

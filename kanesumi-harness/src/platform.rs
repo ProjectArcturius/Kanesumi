@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::Scene;
 use kanesumi_core::{MetroTheme, Rect, Size};
+use kanesumi_platform::{RequestId, SelectionKind};
 use smithay_client_toolkit::reexports::{
     calloop::EventLoop, calloop_wayland_source::WaylandSource,
 };
@@ -945,6 +946,10 @@ pub fn find_font() -> Option<std::path::PathBuf> {
 /// 由 platform::run 创建；`Shell` 对 dmabuf 子模块（QueueHandle 类型）可见。
 use smithay_client_toolkit::globals::GlobalData;
 
+/// 选择区按 MIME 读完的结果：(请求 id, 种类, MIME, 字节 / 失败原因)。
+/// 单独起名是为了让收发通道的字段可读（tp-b1b）。
+type SelectionReadResult = (RequestId, SelectionKind, String, Result<Vec<u8>, String>);
+
 pub(crate) struct Shell {
     app: &'static mut dyn App,
     engine: TextEngine,
@@ -1124,8 +1129,8 @@ pub(crate) struct Shell {
     clipboard_rx: std::sync::mpsc::Receiver<String>,
     /// 当前持有的选择源（必须存活，否则剪贴板立即失效）。
     copy_source: Option<CopyPasteSource>,
-    /// 本进程写入剪贴板的文本（send_request 时回写给请求方）。
-    copy_text: Option<String>,
+    /// 本进程写入剪贴板的多格式数据（send_request 时按 MIME 回写给请求方）。
+    copy_data: Option<crate::clipboard::ClipboardData>,
 
     // ── 主选区（Linux 中键粘贴，P1 / tp-b1）──
     primary_manager: Option<ZwpPrimarySelectionDeviceManagerV1>,
@@ -1136,7 +1141,14 @@ pub(crate) struct Shell {
     primary_tx: std::sync::mpsc::Sender<String>,
     primary_rx: std::sync::mpsc::Receiver<String>,
     primary_source: Option<ZwpPrimarySelectionSourceV1>,
-    primary_copy_text: Option<String>,
+    primary_data: Option<crate::clipboard::ClipboardData>,
+
+    // ── 选择区按 MIME 读（tp-b1b）：平台请求 → 本侧读 → 事件回来 ──
+    /// 平台服务（`Platform::read_selection`）经全局读取实现投进来的请求。
+    selection_req_rx: std::sync::mpsc::Receiver<(RequestId, SelectionKind, String)>,
+    /// 后台线程读完的字节；下一帧交给 App（App 不是 Send）。
+    selection_data_tx: std::sync::mpsc::Sender<SelectionReadResult>,
+    selection_data_rx: std::sync::mpsc::Receiver<SelectionReadResult>,
 
     // ── 拖放（tp-b2）──
     dnd_source: Option<DragSource>,
@@ -1552,6 +1564,20 @@ impl Shell {
         let (clipboard_tx, clipboard_rx) = std::sync::mpsc::channel();
         let (primary_tx, primary_rx) = std::sync::mpsc::channel();
         let (dnd_tx, dnd_rx) = std::sync::mpsc::channel();
+        let (selection_req_tx, selection_req_rx) = std::sync::mpsc::channel();
+        let (selection_data_tx, selection_data_rx) = std::sync::mpsc::channel();
+        // 平台侧的按 MIME 读请求投到本侧（tp-b1b）：读由本侧向合成器发，协议不跨层。
+        // last-wins：同进程只应有一个窗口壳，重复注册以后者为准。
+        {
+            let tx = selection_req_tx.clone();
+            kanesumi_platform::selection::set_reader(move |id, selection, mime| {
+                let ok = tx.send((id, selection, mime)).is_ok();
+                if ok {
+                    crate::wake::request();
+                }
+                ok
+            });
+        }
         let csd_policy = chrome::CsdPolicy::from_env();
         if csd_policy != chrome::CsdPolicy::Auto {
             log::info!("CSD 策略：{csd_policy:?}（外框接线在 M1.2，当前只记录）");
@@ -1982,7 +2008,7 @@ impl Shell {
             clipboard_tx,
             clipboard_rx,
             copy_source: None,
-            copy_text: None,
+            copy_data: None,
             primary_manager,
             primary_device: None,
             primary_offer: None,
@@ -1991,7 +2017,10 @@ impl Shell {
             primary_tx,
             primary_rx,
             primary_source: None,
-            primary_copy_text: None,
+            primary_data: None,
+            selection_req_rx,
+            selection_data_tx,
+            selection_data_rx,
             dnd_source: None,
             dnd_payload: std::collections::HashMap::new(),
             dnd_tx,
@@ -2714,25 +2743,37 @@ impl Shell {
         }
     }
 
-    /// 剪贴板：收取异步读到的 selection 文本；下发 App 的复制请求。
+    /// 剪贴板：收取异步读到的 selection 文本 / 多格式读取结果；下发 App 的写入请求。
     fn poll_clipboard(&mut self, qh: &QueueHandle<Self>) {
         while let Ok(text) = self.clipboard_rx.try_recv() {
             self.clipboard_text = Some(text.clone());
             self.app.on_clipboard_text(text);
         }
+        while let Ok((id, selection, mime, result)) = self.selection_data_rx.try_recv() {
+            self.app.on_selection_data(id, selection, mime, result);
+        }
+        while let Ok((id, selection, mime)) = self.selection_req_rx.try_recv() {
+            self.start_selection_read(id, selection, mime);
+        }
         // set_selection 需要最近一次输入 serial；没有就先留着请求，等用户按一下再发。
-        if self.last_input_serial.is_some()
-            && let Some(text) = self.app.take_clipboard_copy()
-        {
-            self.set_clipboard(qh, text);
+        if self.last_input_serial.is_some() {
+            // 多格式数据优先：文本只是其中一种 MIME。
+            if let Some(data) = self.app.take_clipboard_data() {
+                self.set_clipboard(qh, data);
+            } else if let Some(text) = self.app.take_clipboard_copy() {
+                self.set_clipboard(qh, crate::clipboard::ClipboardData::text(text));
+            }
         }
         self.poll_primary_selection(qh);
         self.poll_dnd(qh);
         self.poll_lifecycle();
     }
 
-    /// 把文本设为系统选择（需要最近一次输入 serial）。
-    fn set_clipboard(&mut self, qh: &QueueHandle<Self>, text: String) {
+    /// 把多格式数据设为系统选择（需要最近一次输入 serial）。
+    ///
+    /// 文本走 [`crate::ClipboardData::text`]：同一份 UTF-8 字节 offer 五种 MIME，
+    /// 老 X11 程序（经 Xwayland）才看得到（tp-b1b 任务书 §做什么-1）。
+    fn set_clipboard(&mut self, qh: &QueueHandle<Self>, data: crate::clipboard::ClipboardData) {
         let (Some(manager), Some(device), Some(serial)) = (
             self.data_device_manager.as_ref(),
             self.data_device.as_ref(),
@@ -2740,14 +2781,14 @@ impl Shell {
         ) else {
             return;
         };
-        let source = manager.create_copy_paste_source(
-            qh,
-            ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"],
-        );
+        if data.is_empty() {
+            return;
+        }
+        let source = manager.create_copy_paste_source(qh, data.mimes());
         source.set_selection(device, serial);
-        self.copy_text = Some(text.clone());
+        self.clipboard_text = data.text_utf8().map(str::to_string);
+        self.copy_data = Some(data);
         self.copy_source = Some(source);
-        self.clipboard_text = Some(text);
     }
 
     /// 应用生命周期（tp-b5）：每轮取走激活 / 打开事件并交给 App。
@@ -2867,16 +2908,26 @@ impl Shell {
             self.app.on_primary_text(text);
         }
         // set_selection 需要最近一次输入 serial；没有就先留着请求，等下一次输入。
-        if self.last_input_serial.is_some()
-            && let Some(text) = self.app.take_primary_copy()
-            && Some(&text) != self.primary_text.as_ref()
-        {
-            self.set_primary_selection(qh, text);
+        if self.last_input_serial.is_some() {
+            let data = self.app.take_primary_data().or_else(|| {
+                self.app
+                    .take_primary_copy()
+                    .map(crate::clipboard::ClipboardData::text)
+            });
+            if let Some(data) = data
+                && Some(&data) != self.primary_data.as_ref()
+            {
+                self.set_primary_selection(qh, data);
+            }
         }
     }
 
-    /// 把文本设为主选区；同时提供 UTF8_STRING / text/plain 兼容 X 程序。
-    fn set_primary_selection(&mut self, qh: &QueueHandle<Self>, text: String) {
+    /// 把多格式数据设为主选区；文本与剪贴板同款，一次 offer 五种 MIME。
+    fn set_primary_selection(
+        &mut self,
+        qh: &QueueHandle<Self>,
+        data: crate::clipboard::ClipboardData,
+    ) {
         let (Some(manager), Some(device), Some(serial)) = (
             self.primary_manager.as_ref(),
             self.primary_device.as_ref(),
@@ -2885,18 +2936,110 @@ impl Shell {
             log::warn!("主选区写入缺少 serial 或协议未绑定，本次请求丢弃");
             return;
         };
+        if data.is_empty() {
+            return;
+        }
         let source = manager.create_source(qh, ());
-        for mime in ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"] {
-            source.offer(mime.to_string());
+        for mime in data.mimes() {
+            source.offer(mime);
         }
         device.set_selection(Some(&source), serial);
-        self.primary_copy_text = Some(text.clone());
+        self.primary_text = data.text_utf8().map(str::to_string);
+        self.primary_data = Some(data);
         self.primary_source = Some(source);
-        self.primary_text = Some(text);
     }
 
-    /// 系统主选区变化：挑文本 mime，后台线程读进内存，下一帧交给 App。
+    /// 选择区按 MIME 读（tp-b1b）：向当前 offer 发 receive，后台线程读字节，下一帧回事件。
+    ///
+    /// 只按 **应用点名的 MIME** 读，不做隐式猜测；读到 0 字节按成功（空选择），
+    /// 协议失败给原因文本，由 `on_selection_data` 交回 App。
+    fn start_selection_read(&mut self, id: RequestId, selection: SelectionKind, mime: String) {
+        match selection {
+            SelectionKind::Clipboard => {
+                let Some(offer) = self
+                    .data_device
+                    .as_ref()
+                    .and_then(|d| d.data().selection_offer())
+                else {
+                    let _ = self.selection_data_tx.send((
+                        id,
+                        selection,
+                        mime,
+                        Err("剪贴板当前没有选择源".to_string()),
+                    ));
+                    return;
+                };
+                match offer.receive(mime.clone()) {
+                    Ok(mut pipe) => {
+                        let tx = self.selection_data_tx.clone();
+                        std::thread::spawn(move || {
+                            let mut bytes = Vec::new();
+                            let result = pipe
+                                .read_to_end(&mut bytes)
+                                .map(|_| bytes)
+                                .map_err(|e| format!("读取 {mime} 失败：{e}"));
+                            let _ = tx.send((id, selection, mime, result));
+                            crate::wake::request();
+                        });
+                    }
+                    Err(e) => {
+                        let _ = self.selection_data_tx.send((
+                            id,
+                            selection,
+                            mime.clone(),
+                            Err(format!("请求 {mime} 失败：{e}")),
+                        ));
+                    }
+                }
+            }
+            SelectionKind::Primary => {
+                let Some(offer) = self.primary_offer.clone() else {
+                    let _ = self.selection_data_tx.send((
+                        id,
+                        selection,
+                        mime,
+                        Err("主选区当前没有选择源".to_string()),
+                    ));
+                    return;
+                };
+                let (reader, writer) = match std::io::pipe() {
+                    Ok(pair) => pair,
+                    Err(e) => {
+                        let _ = self.selection_data_tx.send((
+                            id,
+                            selection,
+                            mime.clone(),
+                            Err(format!("主选区读管道创建失败：{e}")),
+                        ));
+                        return;
+                    }
+                };
+                offer.receive(mime.clone(), writer.as_fd());
+                drop(writer);
+                let tx = self.selection_data_tx.clone();
+                std::thread::spawn(move || {
+                    let mut reader = reader;
+                    let mut bytes = Vec::new();
+                    let result = reader
+                        .read_to_end(&mut bytes)
+                        .map(|_| bytes)
+                        .map_err(|e| format!("读取 {mime} 失败：{e}"));
+                    let _ = tx.send((id, selection, mime, result));
+                    crate::wake::request();
+                });
+            }
+            _ => {
+                let _ =
+                    self.selection_data_tx
+                        .send((id, selection, mime, Err("未知的选择区种类".to_string())));
+            }
+        }
+    }
+
+    /// 系统主选区变化：先把可用 MIME 推给 App（tp-b1b），再挑文本 mime 后台读进内存。
     fn read_primary_selection(&mut self) {
+        self.app
+            .on_selection_changed(SelectionKind::Primary, self.primary_mimes.clone());
         let Some(offer) = self.primary_offer.clone() else {
             return;
         };
@@ -5175,7 +5318,7 @@ impl DataDeviceHandler for Shell {
         self.apply_dnd_action(&offer, accepted, &self.dnd_mimes);
     }
 
-    /// 系统选择变化：挑文本 mime，后台线程读进内存，下一帧交给 App。
+    /// 系统选择变化：把可用 MIME 推给 App（tp-b1b），再挑文本 mime 后台读进内存。
     fn selection(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _device: &WlDataDevice) {
         let Some(offer) = self
             .data_device
@@ -5184,9 +5327,13 @@ impl DataDeviceHandler for Shell {
         else {
             // 选择被清空（源退出 / 显式清除）→ 本地缓存同步清掉。
             self.clipboard_text = None;
+            self.app
+                .on_selection_changed(SelectionKind::Clipboard, Vec::new());
             return;
         };
         let mimes = offer.with_mime_types(|m| m.to_vec());
+        self.app
+            .on_selection_changed(SelectionKind::Clipboard, mimes.clone());
         let Some(mime) = crate::clipboard::pick_text_mime(&mimes) else {
             return;
         };
@@ -5266,7 +5413,7 @@ impl DataSourceHandler for Shell {
     ) {
     }
 
-    /// 目标应用来取数据：拖出按 MIME 回写数据包；普通剪贴板回写文本。
+    /// 目标应用来取数据：拖出按 MIME 回写数据包；剪贴板按 MIME 回写多格式数据。
     fn send_request(
         &mut self,
         _conn: &Connection,
@@ -5287,13 +5434,11 @@ impl DataSourceHandler for Shell {
             }
             return;
         }
-        if !mime.to_ascii_lowercase().contains("text") {
-            return;
-        }
-        if let Some(text) = self.copy_text.as_ref() {
+        // 只回本进程确实 offer 过的 MIME（文本五种 / image/png 等）。
+        if let Some(bytes) = self.copy_data.as_ref().and_then(|d| d.get(&mime)) {
             let fd = OwnedFd::from(fd);
             let mut file = std::fs::File::from(fd);
-            let _ = file.write_all(text.as_bytes());
+            let _ = file.write_all(bytes);
         }
     }
 
@@ -5308,7 +5453,7 @@ impl DataSourceHandler for Shell {
             return;
         }
         self.copy_source = None;
-        self.copy_text = None;
+        self.copy_data = None;
     }
 
     fn dnd_dropped(
@@ -6654,6 +6799,9 @@ impl Dispatch<ZwpPrimarySelectionDeviceV1, ()> for Shell {
                     state.primary_mimes.clear();
                     state.primary_text = None;
                     state.app.on_primary_text(String::new());
+                    state
+                        .app
+                        .on_selection_changed(SelectionKind::Primary, Vec::new());
                 }
             },
             _ => {}
@@ -6687,17 +6835,19 @@ impl Dispatch<ZwpPrimarySelectionSourceV1, ()> for Shell {
     ) {
         match event {
             PrimarySourceEvent::Send { mime_type, fd } => {
-                // 只提供文本；图片 / uri-list 尚不支持（透传留给后续切片）。
-                if crate::clipboard::pick_text_mime(&[mime_type]).is_some()
-                    && let Some(text) = state.primary_copy_text.as_ref()
+                // 与剪贴板同款：按 offer 过的 MIME 回写原始字节（文本五种 / image/png）。
+                if let Some(bytes) = state
+                    .primary_data
+                    .as_ref()
+                    .and_then(|d| d.get(&mime_type))
                 {
                     let mut file = std::fs::File::from(fd);
-                    let _ = file.write_all(text.as_bytes());
+                    let _ = file.write_all(bytes);
                 }
             }
             PrimarySourceEvent::Cancelled => {
                 state.primary_source = None;
-                state.primary_copy_text = None;
+                state.primary_data = None;
             }
             _ => {}
         }

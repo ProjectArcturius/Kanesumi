@@ -414,6 +414,42 @@ pub trait App {
         None
     }
 
+    /// 应用的**多格式**剪贴板数据（图片等，tp-b1b）；外壳取走一次后清空。
+    ///
+    /// 文本仍可继续用 [`App::take_clipboard_copy`]；两者同时返回时本方法优先
+    /// （数据包可以同时含文本，`ClipboardData::text` 即五种文本 MIME）。
+    fn take_clipboard_data(&mut self) -> Option<crate::clipboard::ClipboardData> {
+        None
+    }
+
+    /// 应用要写入主选区的多格式数据（tp-b1b）；语义同 [`App::take_clipboard_data`]。
+    fn take_primary_data(&mut self) -> Option<crate::clipboard::ClipboardData> {
+        None
+    }
+
+    /// 选择区（剪贴板 / 主选区）的可用 MIME 列表变了（tp-b1b，订阅推送）。
+    ///
+    /// 应用据此决定能否粘贴、走哪种格式；具体字节按 MIME 发
+    /// `Platform::read_selection` 请求，结果走 [`App::on_selection_data`]。
+    fn on_selection_changed(
+        &mut self,
+        _selection: kanesumi_platform::SelectionKind,
+        _mimes: Vec<String>,
+    ) {
+    }
+
+    /// 按 MIME 读回的选择区原始字节（tp-b1b）。`result` 失败带原因文本。
+    ///
+    /// `text/uri-list` 用 [`crate::parse_uri_list`] 解析；图片不解码。
+    fn on_selection_data(
+        &mut self,
+        _id: kanesumi_platform::RequestId,
+        _selection: kanesumi_platform::SelectionKind,
+        _mime: String,
+        _result: Result<Vec<u8>, String>,
+    ) {
+    }
+
     /// 应用请求启动一次拖出（tp-b2）；外壳取走一次后清空。
     fn take_drag_start(&mut self) -> Option<kanesumi_element::DragStart> {
         None
