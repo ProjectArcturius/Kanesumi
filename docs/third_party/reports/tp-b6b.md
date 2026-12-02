@@ -16,7 +16,7 @@ NUL 结尾的 `ay`。五道门全绿；本机 Plasma 6 / KWin / xdg-desktop-port
 | 2 | `cargo test -p kanesumi-platform -- --test-threads=1` | 0 | `test result: ok. 60 passed; 0 failed; 1 ignored` ＋ 集成 18 / 文档 15 全过 |
 | 3 | `cargo test -p kanesumi-harness --lib -- --test-threads=1` | 0 | `test result: ok. 276 passed; 0 failed; 1 ignored` |
 | 4 | `cargo test -p kanesumi-element --test api_surface` | 0 | `test result: ok. 1 passed`（重生成后快照纯新增 5 行） |
-| 5 | `cargo clippy -p kanesumi-platform -p kanesumi-harness --all-targets` | 0 | 68 行既有告警，改动文件无新增（见下） |
+| 5 | `cargo clippy -p kanesumi-platform -p kanesumi-harness --all-targets` | 0 | 68 行 `warning` 输出（含各 crate 汇总行），逐条核对 `-->` 位置后无一条落在本次改动行 |
 
 门日志：`~/.local/state/kanesumi/tp-b6b/gates/{1-platform-lib,2-platform-all,3-harness,4-api,5-clippy}.log`。
 
