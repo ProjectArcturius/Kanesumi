@@ -483,8 +483,76 @@ pub trait App {
         None
     }
 
+    /// 放下（带最终动作，tp-b2b）：Ask 协商结束后，源 / 合成器选定的动作在这里到达；
+    /// 缺省转给 [`Self::dnd_drop`]，旧实现者不用改。
+    fn dnd_drop_with_action(
+        &mut self,
+        pos: kanesumi_core::Point,
+        mimes: Vec<String>,
+        _action: kanesumi_element::DndActions,
+    ) -> Option<String> {
+        self.dnd_drop(pos, mimes)
+    }
+
     /// 拖入数据已读回（在 `dnd_drop` 选中的 MIME）。
     fn dnd_data(&mut self, _mime: String, _bytes: Vec<u8>) {}
+
+    /// 源端收到 `ask`（tp-b2b）：目标选中了 Ask，源应用在这里决定最终动作。
+    /// 缺省在允许集合里优先 Copy，其次 Move；都不允许则 NONE（合成器按取消处理）。
+    fn dnd_ask_action(
+        &mut self,
+        allowed: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        use kanesumi_element::DndActions;
+        if allowed.contains(DndActions::COPY) {
+            DndActions::COPY
+        } else if allowed.contains(DndActions::MOVE) {
+            DndActions::MOVE
+        } else {
+            DndActions::NONE
+        }
+    }
+
+    // ── 浮层表面的拖入（tp-b2b）：与主表面同一套语义，`index` 对应 `floating_layers` ──
+
+    /// 拖动进入浮层：返回浮层树接受的动作；`NONE` = 不接收。
+    fn floating_dnd_enter(
+        &mut self,
+        _index: usize,
+        _pos: kanesumi_core::Point,
+        _mimes: Vec<String>,
+        _actions: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        kanesumi_element::DndActions::NONE
+    }
+
+    /// 拖动在浮层上移动：返回接受的动作。
+    fn floating_dnd_over(
+        &mut self,
+        _index: usize,
+        _pos: kanesumi_core::Point,
+        _mimes: Vec<String>,
+        _actions: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        kanesumi_element::DndActions::NONE
+    }
+
+    /// 拖动离开浮层。
+    fn floating_dnd_leave(&mut self, _index: usize) {}
+
+    /// 在浮层上放下：返回要异步读取的 MIME。
+    fn floating_dnd_drop_with_action(
+        &mut self,
+        _index: usize,
+        _pos: kanesumi_core::Point,
+        _mimes: Vec<String>,
+        _action: kanesumi_element::DndActions,
+    ) -> Option<String> {
+        None
+    }
+
+    /// 浮层的拖入数据已读回。
+    fn floating_dnd_data(&mut self, _index: usize, _mime: String, _bytes: Vec<u8>) {}
 
     /// 另一个进程请求激活本应用（tp-b5）。`platform_data` 可能带激活令牌。
     fn on_activate(

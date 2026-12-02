@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kanesumi_canvas::text::TextEngine;
-use kanesumi_canvas::Scene;
-use kanesumi_core::{MetroTheme, Rect, Size};
+use kanesumi_canvas::{Scene, TextAlign};
+use kanesumi_core::{FontWeight, MetroTheme, Rect, Size, TextStyle, TextVAlign};
 use kanesumi_platform::{RequestId, SelectionKind};
 use smithay_client_toolkit::reexports::{
     calloop::EventLoop, calloop_wayland_source::WaylandSource,
@@ -1202,6 +1202,18 @@ pub(crate) struct Shell {
     /// 当前拖入的 MIME / 位置（enter 时记，drop 时用）。
     dnd_mimes: Vec<String>,
     dnd_pos: kanesumi_core::Point,
+    /// 本次拖入落在哪个表面（主 / 浮层）；enter 时定，motion / drop / leave 沿用。
+    dnd_target: Option<DndTarget>,
+    /// 放下后读回数据要投给谁（异步读回时 `dnd_target` 可能已被 leave 清掉）。
+    dnd_data_target: Option<DndTarget>,
+    /// 合成器 / 源最终选定的动作（Ask 协商后经 `selected_action` 到达）。
+    dnd_selected_action: kanesumi_element::DndActions,
+    /// Ask 已交给应用决定的结果（一次拖入只问一次；之后仍报 ASK 的控件沿用此值）。
+    dnd_ask_decided: Option<kanesumi_element::DndActions>,
+    /// 本次拖出允许的动作（源端收到 `ask` 时据此给缺省决定）。
+    dnd_offered: kanesumi_element::DndActions,
+    /// 拖动图标表面（drop 之后仍有作用，直到 `dnd_finished` / `cancelled`）。
+    dnd_icon: Option<DndIconSurface>,
     /// drop 后等异步读回：读回前收到 leave 也不能清接收目标。
     dnd_drop_pending: bool,
 
@@ -1564,10 +1576,31 @@ impl Default for ShmBuffers {
     }
 }
 
+/// 拖入落点（tp-b2b）：主表面或某个浮层表面。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DndTarget {
+    Main,
+    Floating(usize),
+}
+
+/// 拖出跟手小图表面（tp-b2b）。
+///
+/// 协议要求图标表面在拖动期间存活；内容只在启动时交一次（静态小图，不逐帧重画）。
+struct DndIconSurface {
+    surface: wl_surface::WlSurface,
+    /// 缓冲必须保活到合成器释放；拖动结束后随表面一起销毁。
+    _out: ShmBuffers,
+}
+
+impl Drop for DndIconSurface {
+    fn drop(&mut self) {
+        self.surface.destroy();
+    }
+}
+
 /// 浮层表面 —— 独立 wl_surface + layer-shell + CPU 光栅化（透明底）。
 /// 内容由 `App::render_floating(idx)` 提供；输入按指针所在表面路由到 `floating_input`。
-struct FloatingSurface {
-    surface: wl_surface::WlSurface,
+struct FloatingSurface {    surface: wl_surface::WlSurface,
     layer_surface: LayerSurface,
     /// CPU 光栅化器（浮层走 layer-shell → SHM/dmabuf 提交）。与 `renderer` 二选一。
     cpu: Option<CpuRenderer>,
@@ -2071,6 +2104,12 @@ impl Shell {
             dnd_rx,
             dnd_mimes: Vec::new(),
             dnd_pos: kanesumi_core::Point::new(0.0, 0.0),
+            dnd_target: None,
+            dnd_data_target: None,
+            dnd_selected_action: kanesumi_element::DndActions::NONE,
+            dnd_ask_decided: None,
+            dnd_offered: kanesumi_element::DndActions::NONE,
+            dnd_icon: None,
             dnd_drop_pending: false,
             lifecycle: None,
             activation_token: None,
@@ -2890,43 +2929,111 @@ impl Shell {
     /// 拖放（tp-b2）：收取异步读回的拖入数据；下发 App 的拖出请求。
     fn poll_dnd(&mut self, qh: &QueueHandle<Self>) {
         while let Ok((mime, bytes)) = self.dnd_rx.try_recv() {
-            self.app.dnd_data(mime, bytes);
+            match self.dnd_data_target {
+                Some(DndTarget::Floating(i)) => self.app.floating_dnd_data(i, mime, bytes),
+                _ => self.app.dnd_data(mime, bytes),
+            }
             if self.dnd_drop_pending {
                 self.dnd_drop_pending = false;
-                self.app.dnd_leave();
+                match self.dnd_data_target.take() {
+                    Some(DndTarget::Floating(i)) => self.app.floating_dnd_leave(i),
+                    Some(DndTarget::Main) => self.app.dnd_leave(),
+                    None => {}
+                }
             }
         }
-        if self.last_input_serial.is_some()
-            && let Some(start) = self.app.take_drag_start()
-        {
-            self.start_drag(qh, start);
+        if let Some(start) = self.app.take_drag_start() {
+            match self.last_input_serial {
+                Some(_) => self.start_drag(qh, start),
+                // 没有 serial 就无法发 start_drag；记一次诊断，请求丢弃（下次按下会重新发起）。
+                None => log::warn!("拖出请求缺少输入 serial，本次丢弃"),
+            }
         }
     }
 
-    /// 启动一次 wl_data_device 拖出（图标暂不带；数据包 MIME 全量提供）。
+    /// 启动一次 wl_data_device 拖出（带跟手小图；数据包 MIME 全量提供）。
     fn start_drag(&mut self, qh: &QueueHandle<Self>, start: kanesumi_element::DragStart) {
-        let (Some(manager), Some(device), Some(serial)) = (
-            self.data_device_manager.as_ref(),
-            self.data_device.as_ref(),
-            self.last_input_serial,
-        ) else {
-            log::warn!("拖出缺少 serial 或 wl_data_device 未绑定，本次取消");
-            return;
-        };
         let mimes = start.data.mimes();
         if mimes.is_empty() {
             return;
         }
+        if self.data_device_manager.is_none() || self.data_device.is_none() {
+            log::warn!("拖出缺少 wl_data_device 绑定，本次取消");
+            return;
+        }
+        let Some(serial) = self.last_input_serial else {
+            log::warn!("拖出缺少 serial，本次取消");
+            return;
+        };
+        // 图标先建：它要用数据包里的首个文本项做缺省内容。
+        let icon = self.build_drag_icon(qh, &start);
+        let (manager, device) = (
+            self.data_device_manager.as_ref().expect("已检查"),
+            self.data_device.as_ref().expect("已检查"),
+        );
         let source = manager.create_drag_and_drop_source(
             qh,
             mimes.iter().cloned(),
             wl_dnd_action(start.data.actions),
         );
         self.dnd_payload = start.data.entries().iter().cloned().collect();
-        source.start_drag(device, &self.surface, None, serial);
+        self.dnd_offered = start.data.actions;
+        source.start_drag(
+            device,
+            &self.surface,
+            icon.as_ref().map(|i| &i.surface),
+            serial,
+        );
         self.dnd_source = Some(source);
+        self.dnd_icon = icon;
         self.dnd_drop_pending = false;
-        log::info!("拖出已启动：mimes={mimes:?}");
+        log::info!(
+            "拖出已启动：mimes={mimes:?} actions={:?} icon={}",
+            start.data.actions,
+            self.dnd_icon.is_some()
+        );
+    }
+
+    /// 建拖动图标表面（tp-b2b）：应用给的场景 / 文本，或按首个文本项生成缺省样式。
+    /// 与 CSD 子表面同法 —— CPU 光栅 + SHM 提交；尺寸上限见 T42。
+    fn build_drag_icon(
+        &mut self,
+        qh: &QueueHandle<Self>,
+        start: &kanesumi_element::DragStart,
+    ) -> Option<DndIconSurface> {
+        let shm = self.shm.as_ref()?;
+        let theme = self.system_theme;
+        let (scene, mut size) = match &start.icon {
+            Some(kanesumi_element::DragIcon::Scene { scene, size }) => (scene.clone(), *size),
+            Some(kanesumi_element::DragIcon::Text(text)) => drag_icon_default(theme, Some(text)),
+            // `DragIcon` 是 #[non_exhaustive]：未知变体按缺省图标处理，不 panic。
+            Some(_) | None => drag_icon_default(theme, first_drag_text(&start.data)),
+        };
+        size = Size::new(
+            size.width.clamp(1.0, DND_ICON_MAX_LOGICAL),
+            size.height.clamp(1.0, DND_ICON_MAX_LOGICAL),
+        );
+        let mut cpu = CpuRenderer::new(size.width, size.height, self.scale);
+        let rgba = cpu.render(&self.engine, &scene, None).to_vec();
+        let (pw, ph) = cpu.physical_size();
+        if pw == 0 || ph == 0 {
+            return None;
+        }
+        let surface = self.compositor_state.create_surface(qh);
+        let buffer_scale = self.scale.round().max(1.0) as i32;
+        surface.set_buffer_scale(buffer_scale);
+        let mut out = ShmBuffers::default();
+        if !commit_shm_buffers(shm, qh, &surface, &mut out, pw, ph, &rgba, self.scale, (None, false)) {
+            surface.destroy();
+            return None;
+        }
+        log::debug!(
+            "拖动图标已建：{:.0}x{:.0}（scale {}）",
+            size.width,
+            size.height,
+            buffer_scale
+        );
+        Some(DndIconSurface { surface, _out: out })
     }
 
     /// 把控件接受的动作回给源（v3 的 set_actions / accept 决定最终动作与数据可读性）。
@@ -2936,6 +3043,13 @@ impl Shell {
         accepted: kanesumi_element::DndActions,
         mimes: &[String],
     ) {
+        // Ask 只问应用一次：决定后控件仍返回 ASK 时沿用已定动作，否则每次 motion 都会把
+        // 协商打回 ask（源已定的 Copy / Move 被目标重新覆盖，最终无动作可完成）。
+        let accepted = if accepted.contains(kanesumi_element::DndActions::ASK) {
+            self.dnd_ask_decided.unwrap_or(accepted)
+        } else {
+            accepted
+        };
         let wl = wl_dnd_action(accepted);
         offer.set_actions(wl, wl);
         if accepted.is_empty() {
@@ -5277,6 +5391,9 @@ fn dnd_actions_from(wl: wayland_client::protocol::wl_data_device_manager::DndAct
     if wl.contains(Wl::Move) {
         out = kanesumi_element::DndActions::from_bits(out.bits() | kanesumi_element::DndActions::MOVE.bits());
     }
+    if wl.contains(Wl::Ask) {
+        out = kanesumi_element::DndActions::from_bits(out.bits() | kanesumi_element::DndActions::ASK.bits());
+    }
     out
 }
 
@@ -5289,7 +5406,72 @@ fn wl_dnd_action(a: kanesumi_element::DndActions) -> wayland_client::protocol::w
     if a.contains(kanesumi_element::DndActions::MOVE) {
         out |= Wl::Move;
     }
+    if a.contains(kanesumi_element::DndActions::ASK) {
+        out |= Wl::Ask;
+    }
     out
+}
+
+/// 拖动图标尺寸上限（逻辑像素，临时值 T42）：应用给再大也只画这么大。
+const DND_ICON_MAX_LOGICAL: f32 = 192.0;
+/// 缺省图标里保留的文本字数（临时值 T42）：拖动小图只做辨识，不铺满长文本。
+const DND_ICON_TEXT_CHARS: usize = 24;
+/// 缺省图标高（逻辑像素）。
+const DND_ICON_HEIGHT: f32 = 28.0;
+/// 缺省图标内边距。
+const DND_ICON_PADDING: f32 = 8.0;
+
+/// 拖出数据包里首个文本项（缺省图标用）。
+fn first_drag_text(data: &kanesumi_element::DragData) -> Option<&str> {
+    let mimes = data.mimes();
+    let mime = crate::clipboard::pick_text_mime(&mimes)?;
+    data.get(&mime).and_then(|b| std::str::from_utf8(b).ok())
+}
+
+/// 缺省拖动图标：强调色描边的直角小矩形 + 前若干字（tp-b2b）。
+/// 纯函数，便于单测；实际光栅由 `build_drag_icon` 走 CPU 路径。
+fn drag_icon_default(theme: MetroTheme, text: Option<&str>) -> (Scene, Size) {
+    let text: String = text
+        .map(|t| t.chars().take(DND_ICON_TEXT_CHARS).collect())
+        .unwrap_or_default();
+    let chars = text.chars().count() as f32;
+    // 7 px/字是按拉丁字面估的临时值（T42）；CJK 略窄，靠矩形留白兜住。
+    let width = (DND_ICON_PADDING * 2.0 + chars * 7.0).clamp(48.0, DND_ICON_MAX_LOGICAL);
+    let size = Size::new(width, DND_ICON_HEIGHT);
+    let rect = Rect::new(0.5, 0.5, width - 1.0, DND_ICON_HEIGHT - 1.0);
+    let mut scene = Scene::default();
+    scene.fill_rect(theme.colors.surface.with_alpha(1.0), rect);
+    scene.stroke_rect(theme.accent.base.with_alpha(1.0), rect, 1.5);
+    if !text.is_empty() {
+        let text_rect = Rect::new(
+            DND_ICON_PADDING,
+            0.0,
+            (width - DND_ICON_PADDING * 2.0).max(1.0),
+            DND_ICON_HEIGHT,
+        );
+        let style = TextStyle::new(14.0, DND_ICON_HEIGHT, FontWeight::Normal)
+            .with_v_align(TextVAlign::Center);
+        scene.label(
+            text,
+            text_rect,
+            theme.colors.on_surface.with_alpha(1.0),
+            style,
+            TextAlign::Left,
+        );
+    }
+    (scene, size)
+}
+
+/// 把一组动作收成单个（协议要求 preferred_action 只有一个位）。
+fn single_dnd_action(a: kanesumi_element::DndActions) -> kanesumi_element::DndActions {
+    use kanesumi_element::DndActions;
+    if a.contains(DndActions::COPY) {
+        DndActions::COPY
+    } else if a.contains(DndActions::MOVE) {
+        DndActions::MOVE
+    } else {
+        DndActions::NONE
+    }
 }
 
 /// 拖入时优先请求的 MIME：文件 URI 列表 → UTF-8 文本 → 第一个可用的。
@@ -5309,7 +5491,7 @@ fn pick_drop_mime(mimes: &[String]) -> Option<String> {
 }
 
 impl DataDeviceHandler for Shell {
-    /// 拖动进入：只接收主表面；把 MIME / 位置交给 App（TreeHost 命中 allow_drop 控件）。
+    /// 拖动进入：主表面或浮层表面按表面分流到对应元素树（tp-b2b 起浮层不再忽略）。
     fn enter(
         &mut self,
         _conn: &Connection,
@@ -5319,11 +5501,15 @@ impl DataDeviceHandler for Shell {
         y: f64,
         surface: &wl_surface::WlSurface,
     ) {
-        if *surface != self.surface {
-            // 浮层 / 子弹层的拖入暂不接（记一次诊断，不伪装成已支持）。
-            log::debug!("拖入表面不是主表面，忽略（浮层拖放未接线）");
+        let target = if *surface == self.surface {
+            Some(DndTarget::Main)
+        } else {
+            self.floating_idx(surface).map(DndTarget::Floating)
+        };
+        let Some(target) = target else {
+            log::debug!("拖入表面不是主表面 / 浮层，忽略（子弹层拖放未接线）");
             return;
-        }
+        };
         let Some(offer) = self.data_device.as_ref().and_then(|d| d.data().drag_offer()) else {
             return;
         };
@@ -5331,13 +5517,25 @@ impl DataDeviceHandler for Shell {
         let actions = dnd_actions_from(offer.source_actions);
         self.dnd_mimes = mimes.clone();
         self.dnd_pos = kanesumi_core::Point::new(x as f32, y as f32);
-        let accepted = self.app.dnd_enter(self.dnd_pos, mimes.clone(), actions);
+        self.dnd_target = Some(target);
+        self.dnd_selected_action = kanesumi_element::DndActions::NONE;
+        self.dnd_ask_decided = None;
+        let accepted = match target {
+            DndTarget::Main => self.app.dnd_enter(self.dnd_pos, mimes.clone(), actions),
+            DndTarget::Floating(i) => {
+                self.app.floating_dnd_enter(i, self.dnd_pos, mimes.clone(), actions)
+            }
+        };
         self.apply_dnd_action(&offer, accepted, &mimes);
     }
 
     fn leave(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _device: &WlDataDevice) {
         if !self.dnd_drop_pending {
-            self.app.dnd_leave();
+            match self.dnd_target.take() {
+                Some(DndTarget::Floating(i)) => self.app.floating_dnd_leave(i),
+                Some(DndTarget::Main) => self.app.dnd_leave(),
+                None => {}
+            }
         }
         self.dnd_mimes.clear();
     }
@@ -5358,7 +5556,13 @@ impl DataDeviceHandler for Shell {
         };
         self.dnd_pos = kanesumi_core::Point::new(x as f32, y as f32);
         let actions = dnd_actions_from(offer.source_actions);
-        let accepted = self.app.dnd_over(self.dnd_pos, self.dnd_mimes.clone(), actions);
+        let accepted = match self.dnd_target {
+            Some(DndTarget::Floating(i)) => {
+                self.app.floating_dnd_over(i, self.dnd_pos, self.dnd_mimes.clone(), actions)
+            }
+            Some(DndTarget::Main) => self.app.dnd_over(self.dnd_pos, self.dnd_mimes.clone(), actions),
+            None => kanesumi_element::DndActions::NONE,
+        };
         self.apply_dnd_action(&offer, accepted, &self.dnd_mimes);
     }
 
@@ -5392,7 +5596,7 @@ impl DataDeviceHandler for Shell {
         }
     }
 
-    /// 放下：问 App 要读的 MIME，异步读回后经 `poll_dnd` 交给同一控件。
+    /// 放下：问 App 要读的 MIME（带最终动作），异步读回后经 `poll_dnd` 交给同一控件。
     fn drop_performed(
         &mut self,
         _conn: &Connection,
@@ -5403,13 +5607,30 @@ impl DataDeviceHandler for Shell {
             return;
         };
         let mimes = std::mem::take(&mut self.dnd_mimes);
-        let Some(mime) = self.app.dnd_drop(self.dnd_pos, mimes) else {
-            self.app.dnd_leave();
+        let action = self.dnd_selected_action;
+        let target = self.dnd_target;
+        let mime = match target {
+            Some(DndTarget::Floating(i)) => self.app.floating_dnd_drop_with_action(
+                i,
+                self.dnd_pos,
+                mimes,
+                action,
+            ),
+            Some(DndTarget::Main) => self.app.dnd_drop_with_action(self.dnd_pos, mimes, action),
+            None => None,
+        };
+        let Some(mime) = mime else {
+            match target {
+                Some(DndTarget::Floating(i)) => self.app.floating_dnd_leave(i),
+                Some(DndTarget::Main) => self.app.dnd_leave(),
+                None => {}
+            }
             return;
         };
         match offer.receive(mime.clone()) {
             Ok(mut pipe) => {
                 offer.finish();
+                self.dnd_data_target = target;
                 self.dnd_drop_pending = true;
                 let tx = self.dnd_tx.clone();
                 std::thread::spawn(move || {
@@ -5421,7 +5642,11 @@ impl DataDeviceHandler for Shell {
             }
             Err(e) => {
                 log::warn!("拖入读取 {mime} 失败：{e}");
-                self.app.dnd_leave();
+                match target {
+                    Some(DndTarget::Floating(i)) => self.app.floating_dnd_leave(i),
+                    Some(DndTarget::Main) => self.app.dnd_leave(),
+                    None => {}
+                }
             }
         }
     }
@@ -5441,9 +5666,23 @@ impl DataOfferHandler for Shell {
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-        _offer: &mut DragOffer,
-        _actions: wayland_client::protocol::wl_data_device_manager::DndAction,
+        offer: &mut DragOffer,
+        actions: wayland_client::protocol::wl_data_device_manager::DndAction,
     ) {
+        // Ask 协商（tp-b2b）：目标选了 Ask，合成器把 ask 发回目标；按协议由目标应用
+        // 决定最终动作，然后重新 set_actions + accept，协商才算完成。
+        let selected = dnd_actions_from(actions);
+        if selected.contains(kanesumi_element::DndActions::ASK) && self.dnd_ask_decided.is_none() {
+            let allowed = dnd_actions_from(offer.source_actions);
+            let decided = single_dnd_action(self.app.dnd_ask_action(allowed));
+            log::info!("拖入收到 ask：允许 {allowed:?}，应用决定 {decided:?}");
+            self.dnd_ask_decided = Some(decided);
+            self.dnd_selected_action = decided;
+            self.apply_dnd_action(offer, decided, &self.dnd_mimes.clone());
+            return;
+        }
+        self.dnd_selected_action = selected;
+        log::debug!("拖入最终动作：{selected:?}");
     }
 }
 
@@ -5494,6 +5733,7 @@ impl DataSourceHandler for Shell {
         {
             self.dnd_source = None;
             self.dnd_payload.clear();
+            self.dnd_icon = None;
             return;
         }
         // 旧 source 的 cancelled 会晚于新 source 的 set_selection 到达（tp-a8 §5.2）：
@@ -5524,6 +5764,7 @@ impl DataSourceHandler for Shell {
         {
             self.dnd_source = None;
             self.dnd_payload.clear();
+            self.dnd_icon = None;
         }
     }
 
@@ -5531,9 +5772,25 @@ impl DataSourceHandler for Shell {
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-        _source: &WlDataSource,
-        _action: wayland_client::protocol::wl_data_device_manager::DndAction,
+        source: &WlDataSource,
+        action: wayland_client::protocol::wl_data_device_manager::DndAction,
     ) {
+        let ours = self
+            .dnd_source
+            .as_ref()
+            .is_some_and(|s| s.inner() == source);
+        if !ours {
+            return;
+        }
+        // Ask：目标把决定交给源应用（tp-b2b）。应用答一个 Copy / Move，再写回源。
+        if action.contains(wayland_client::protocol::wl_data_device_manager::DndAction::Ask) {
+            let allowed = self.dnd_offered;
+            let decided = self.app.dnd_ask_action(allowed);
+            log::info!("拖出收到 ask：允许 {allowed:?}，应用决定 {decided:?}");
+            if let Some(src) = self.dnd_source.as_ref() {
+                src.set_actions(wl_dnd_action(decided));
+            }
+        }
     }
 }
 
@@ -6986,6 +7243,55 @@ mod tests {
 
     fn r(x: f32, y: f32, w: f32, h: f32) -> Rect {
         Rect::new(x, y, w, h)
+    }
+
+    // ── 拖放收尾（tp-b2b）：Ask 动作位、图标上限与缺省样式 ──
+
+    #[test]
+    fn dnd_action_bits_roundtrip_includes_ask() {
+        use wayland_client::protocol::wl_data_device_manager::DndAction as Wl;
+        let all = kanesumi_element::DndActions::COPY
+            | kanesumi_element::DndActions::MOVE
+            | kanesumi_element::DndActions::ASK;
+        assert_eq!(all.bits(), 0b111, "三个动作位都要保留");
+        assert!(dnd_actions_from(Wl::Ask).contains(kanesumi_element::DndActions::ASK));
+        assert_eq!(wl_dnd_action(kanesumi_element::DndActions::ASK), Wl::Ask);
+        let round = dnd_actions_from(wl_dnd_action(all));
+        assert_eq!(round, all, "动作位经协议往返不得丢失");
+    }
+
+    #[test]
+    fn drag_icon_default_truncates_text_and_uses_accent_stroke() {
+        use kanesumi_canvas::scene::SceneCommand;
+        let theme = MetroTheme::ether_dark();
+        let long = "长".repeat(100);
+        let (scene, size) = drag_icon_default(theme, Some(&long));
+        assert!(size.width <= DND_ICON_MAX_LOGICAL, "宽度必须受 T42 上限约束");
+        assert!(size.height <= DND_ICON_MAX_LOGICAL);
+        let text = scene
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                SceneCommand::Text { content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .expect("缺省图标必须画出首个文本项");
+        assert_eq!(text.chars().count(), DND_ICON_TEXT_CHARS, "只留前若干字");
+        let stroke = scene.commands.iter().find_map(|c| match c {
+            SceneCommand::StrokeRect { color, .. } => Some(*color),
+            _ => None,
+        });
+        assert_eq!(stroke, Some(theme.accent.base.with_alpha(1.0)), "描边用强调色");
+    }
+
+    #[test]
+    fn drop_mime_prefers_uri_list() {
+        let mimes = vec![
+            "text/plain".to_string(),
+            "text/uri-list".to_string(),
+            "image/png".to_string(),
+        ];
+        assert_eq!(pick_drop_mime(&mimes).as_deref(), Some("text/uri-list"));
     }
 
     /// 局部帧 + 无历史 → 写区 = 本帧 damage。

@@ -1259,8 +1259,67 @@ impl<A: TreeApp> App for TreeHost<A> {
         self.tree.drag_drop(pos, mimes)
     }
 
+    fn dnd_drop_with_action(
+        &mut self,
+        pos: Point,
+        mimes: Vec<String>,
+        action: kanesumi_element::DndActions,
+    ) -> Option<String> {
+        self.tree.drag_drop_with_action(pos, mimes, action)
+    }
+
     fn dnd_data(&mut self, mime: String, bytes: Vec<u8>) {
         self.tree.drag_data(mime, bytes);
+    }
+
+    fn floating_dnd_enter(
+        &mut self,
+        index: usize,
+        pos: Point,
+        mimes: Vec<String>,
+        actions: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        self.floating
+            .get_mut(index)
+            .map(|f| f.tree.drag_enter(pos, mimes, actions))
+            .unwrap_or(kanesumi_element::DndActions::NONE)
+    }
+
+    fn floating_dnd_over(
+        &mut self,
+        index: usize,
+        pos: Point,
+        mimes: Vec<String>,
+        actions: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        self.floating
+            .get_mut(index)
+            .map(|f| f.tree.drag_over(pos, mimes, actions))
+            .unwrap_or(kanesumi_element::DndActions::NONE)
+    }
+
+    fn floating_dnd_leave(&mut self, index: usize) {
+        if let Some(f) = self.floating.get_mut(index) {
+            f.tree.drag_leave();
+        }
+    }
+
+    fn floating_dnd_drop_with_action(
+        &mut self,
+        index: usize,
+        pos: Point,
+        mimes: Vec<String>,
+        action: kanesumi_element::DndActions,
+    ) -> Option<String> {
+        self.floating
+            .get_mut(index)
+            .and_then(|f| f.tree.drag_drop_with_action(pos, mimes, action))
+    }
+
+    fn floating_dnd_data(&mut self, index: usize, mime: String, bytes: Vec<u8>) {
+        if let Some(f) = self.floating.get_mut(index) {
+            f.tree.drag_data(mime, bytes);
+        }
     }
 
     fn on_activate(
