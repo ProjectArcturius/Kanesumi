@@ -19,7 +19,7 @@ use crate::glyph_layout::{GlyphKey, TextRenderTuning, glyph_key, tune_glyph_bitm
 use crate::text::{FontStyle, GlyphMetrics, TextEngine};
 use crate::word_wrap::is_cjk;
 use crate::{TextAlign, TextOverflow, TextRun};
-use kanesumi_core::{Color, Rect, Size, TextStyle};
+use kanesumi_core::{Color, Point, Rect, Size, TextStyle};
 
 /// 行宽比较容差（与 `TextEngine` 排版器的 FIT_EPSILON 同量级）。
 const FIT_EPS: f32 = 0.01;
@@ -227,6 +227,240 @@ pub fn measure_rich_text(
         y += m.advance;
     }
     RichTextMetrics { size: Size::new(width, height), links }
+}
+
+/// 一行在选区坐标系里的位置：源文本字符区间与每个字符的左边界。
+///
+/// `start..=end` 是**源文本**（各 run 顺序拼接）的字符下标；软换行会让相邻两行的
+/// 区间不连续（换行符本身不属于任何一行）。`xs[i]` 是 `start + i` 处光标的行内 x。
+#[derive(Debug, Clone, PartialEq)]
+pub struct RichLineCarets {
+    pub start: usize,
+    pub end: usize,
+    pub y: f32,
+    pub height: f32,
+    pub xs: Vec<f32>,
+}
+
+/// 富文本选区几何：命中、垂直移动与高亮切片都只认这一份结果。
+///
+/// 与 `layout_rich_text` 共用同一次 `build_layout`（同一份断行与行盒），差别只在
+/// 这里不落字形位图，而把每个字符映射回源文本下标并累计光标位。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RichCaretMap {
+    pub lines: Vec<RichLineCarets>,
+    /// 源文本字符总数（各 run 之和）。
+    pub len: usize,
+}
+
+impl RichCaretMap {
+    /// 指针命中：先按 y 选行，再按 x 取最近的光标位。
+    pub fn hit(&self, point: Point) -> usize {
+        let Some(idx) = self.line_at_y(point.y) else {
+            return 0;
+        };
+        self.hit_in_line(idx, point.x)
+    }
+
+    fn line_at_y(&self, y: f32) -> Option<usize> {
+        if self.lines.is_empty() {
+            return None;
+        }
+        let mut idx = 0;
+        for (i, line) in self.lines.iter().enumerate() {
+            if y >= line.y {
+                idx = i;
+            }
+        }
+        Some(idx)
+    }
+
+    fn hit_in_line(&self, idx: usize, x: f32) -> usize {
+        let line = &self.lines[idx];
+        let mut best = 0;
+        let mut best_d = f32::INFINITY;
+        for (i, &cx) in line.xs.iter().enumerate() {
+            let d = (cx - x).abs();
+            if d < best_d {
+                best_d = d;
+                best = i;
+            }
+        }
+        line.start + best
+    }
+
+    /// 光标所在行下标（落在换行缝里时归属前一行）。
+    pub fn line_of(&self, pos: usize) -> Option<usize> {
+        if self.lines.is_empty() {
+            return None;
+        }
+        let mut idx = 0;
+        for (i, line) in self.lines.iter().enumerate() {
+            if line.start <= pos {
+                idx = i;
+            }
+        }
+        Some(idx)
+    }
+
+    /// 光标位：`(行下标, 行内 x)`。
+    pub fn caret_point(&self, pos: usize) -> Option<(usize, f32)> {
+        let idx = self.line_of(pos)?;
+        let line = &self.lines[idx];
+        let i = pos.saturating_sub(line.start).min(line.xs.len().saturating_sub(1));
+        Some((idx, line.xs.get(i).copied().unwrap_or(0.0)))
+    }
+
+    /// 上下移动：保持列位置，落到目标行的最近字符边界。
+    pub fn move_vertical(&self, pos: usize, delta: isize) -> usize {
+        let Some((idx, x)) = self.caret_point(pos) else {
+            return pos;
+        };
+        let target = (idx as isize + delta).clamp(0, self.lines.len() as isize - 1) as usize;
+        self.hit_in_line(target, x)
+    }
+
+    /// 选区高亮切片：每个视觉行一段（跨行自动断开）。
+    pub fn selection_rects(&self, lo: usize, hi: usize) -> Vec<Rect> {
+        let (lo, hi) = (lo.min(hi), lo.max(hi));
+        let mut out = Vec::new();
+        for line in &self.lines {
+            let a = lo.max(line.start);
+            let b = hi.min(line.end);
+            if a >= b {
+                continue;
+            }
+            let x0 = line.xs.get(a - line.start).copied().unwrap_or(0.0);
+            let x1 = line.xs.get(b - line.start).copied().unwrap_or(x0);
+            out.push(Rect::new(x0.min(x1), line.y, (x1 - x0).abs(), line.height));
+        }
+        out
+    }
+}
+
+/// 计算选区几何（坐标相对文本框左上角）。参数语义与 `measure_rich_text` 一致。
+pub fn rich_text_carets(
+    engine: &TextEngine,
+    runs: &[TextRun],
+    max_width: f32,
+    align: TextAlign,
+    wrap: bool,
+    max_lines: Option<usize>,
+    overflow: TextOverflow,
+) -> RichCaretMap {
+    let len = runs.iter().map(|r| r.text.chars().count()).sum();
+    let rect = Rect::new(0.0, 0.0, max_width, f32::INFINITY);
+    let (lines, metrics, _) = build_layout(engine, runs, rect, wrap, max_lines, overflow);
+    let mut starts = Vec::with_capacity(runs.len());
+    let mut acc = 0usize;
+    for run in runs {
+        starts.push(acc);
+        acc += run.text.chars().count();
+    }
+    // 每个 run 已映射到的字符下标（源文本全局下标）：片段按顺序消费，不会回退。
+    let mut cursor = starts.clone();
+    let mut out = Vec::with_capacity(lines.len());
+    let mut y = 0.0f32;
+    for (line, m) in lines.iter().zip(&metrics) {
+        let x0 = match align {
+            TextAlign::Left => 0.0,
+            TextAlign::Center => (max_width - line.width) / 2.0,
+            TextAlign::Right => max_width - line.width,
+        };
+        // 已消费的源字符总数 = 下一行的起点（未开始的 run 贡献 0）。
+        let start: usize = cursor.iter().zip(&starts).map(|(c, s)| c - s).sum();
+        let mut entries: Vec<(usize, f32)> = Vec::new();
+        let mut pen = x0;
+        let mut end_x = x0;
+        for piece in &line.pieces {
+            let run = &runs[piece.run];
+            let src: Vec<char> = run.text.chars().collect();
+            let bounds = piece_cluster_carets(engine, run, &piece.text);
+            let adv = bounds.last().map(|b| b.1).unwrap_or(0.0);
+            let mut local = cursor[piece.run] - starts[piece.run];
+            for (byte, ch) in piece.text.char_indices() {
+                // 被裁掉的空白与换行符不在任何一行里：在源文本里向后跳过它们。
+                let mut found = None;
+                while local < src.len() {
+                    let sc = src[local];
+                    if sc == ch || (sc.is_whitespace() && ch.is_whitespace()) {
+                        found = Some(local);
+                        break;
+                    }
+                    local += 1;
+                }
+                let Some(si) = found else { break };
+                entries.push((starts[piece.run] + si, pen + caret_in(&bounds, byte)));
+                end_x = pen + caret_in(&bounds, byte + ch.len_utf8());
+                local = si + 1;
+            }
+            cursor[piece.run] = starts[piece.run] + local;
+            pen += adv;
+        }
+        let end = entries.last().map(|e| e.0 + 1).unwrap_or(start);
+        // 每行补齐成连续的光标表：源文本里落在本行但没被映射的字符沿用前一光标位。
+        let mut xs = Vec::with_capacity(end.saturating_sub(start) + 1);
+        let mut last_x = entries.first().map(|e| e.1).unwrap_or(x0);
+        let mut next = 0usize;
+        for g in start..=end {
+            while next < entries.len() && entries[next].0 < g {
+                next += 1;
+            }
+            if g == end {
+                xs.push(end_x);
+                break;
+            }
+            if next < entries.len() && entries[next].0 == g {
+                last_x = entries[next].1;
+                next += 1;
+            }
+            xs.push(last_x);
+        }
+        out.push(RichLineCarets {
+            start,
+            end,
+            y,
+            height: m.advance,
+            xs,
+        });
+        y += m.advance;
+    }
+    RichCaretMap { lines: out, len }
+}
+
+/// 单个片段的簇光标表：`(片内字节偏移, 相对片段起点的 x)`，末项是片段终点。
+/// 与绘制同走 `shape_line_styled`，字距推进与字形位置同源。
+fn piece_cluster_carets(engine: &TextEngine, run: &TextRun, text: &str) -> Vec<(usize, f32)> {
+    let mut out: Vec<(usize, f32)> = Vec::new();
+    let mut pen = 0.0f32;
+    for g in engine.shape_line_styled(
+        text,
+        run.style.size,
+        run.style.letter_spacing_em,
+        run.style.weight,
+        run_font_style(run),
+    ) {
+        let b = g.cluster as usize;
+        if out.last().map(|e| e.0) != Some(b) {
+            out.push((b, pen));
+        }
+        pen += g.x_advance;
+    }
+    out.push((text.len(), pen));
+    out
+}
+
+/// 字节偏移处的行内光标位（落在簇中间时取前一个簇边界）。
+fn caret_in(bounds: &[(usize, f32)], byte: usize) -> f32 {
+    let mut x = 0.0;
+    for (b, cx) in bounds {
+        if *b <= byte {
+            x = *cx;
+        } else {
+            break;
+        }
+    }
+    x
 }
 
 fn build_layout(
@@ -1148,5 +1382,72 @@ mod tests {
         let bg = &code.backgrounds[0].rect;
         assert!(bg.size.width > code.size.width, "衬底应含左右内衬");
         assert!(bg.origin.x < 0.0, "左内衬延伸到文字起点之外");
+    }
+
+    fn carets(runs: &[TextRun], width: f32, wrap: bool) -> Option<RichCaretMap> {
+        let path = test_font_path()?;
+        let engine = TextEngine::load(path).unwrap();
+        Some(rich_text_carets(
+            &engine,
+            runs,
+            width,
+            TextAlign::Left,
+            wrap,
+            None,
+            TextOverflow::Clip,
+        ))
+    }
+
+    /// 选区几何：跨 run 的字符下标连续，段尾光标落在最后一段之后。
+    #[test]
+    fn caret_map_spans_runs() {
+        let white = Color::rgb(1.0, 1.0, 1.0);
+        let runs = [run("see ", 16.0, 20.0, white), run("this", 16.0, 20.0, white)];
+        let Some(map) = carets(&runs, 400.0, true) else { return };
+        assert_eq!(map.len, 8);
+        assert_eq!(map.lines.len(), 1);
+        let line = &map.lines[0];
+        assert_eq!((line.start, line.end), (0, 8));
+        assert_eq!(line.xs.len(), 9);
+        assert!(line.xs.windows(2).all(|w| w[0] <= w[1]), "光标位应单调");
+        assert_eq!(map.hit(Point::new(-10.0, 5.0)), 0, "行首左侧夹到 0");
+        assert_eq!(map.hit(Point::new(1e6, 5.0)), 8, "行尾右侧夹到末字之后");
+    }
+
+    /// 选区高亮按视觉行断开：跨行选区得到多段，且都落在各自行盒上。
+    #[test]
+    fn selection_rects_break_per_visual_line() {
+        let white = Color::rgb(1.0, 1.0, 1.0);
+        let runs = [run(
+            "hello world this text wraps across lines",
+            16.0,
+            20.0,
+            white,
+        )];
+        let Some(map) = carets(&runs, 60.0, true) else { return };
+        assert!(map.lines.len() > 1, "60 px 宽应换行: {}", map.lines.len());
+        let rects = map.selection_rects(0, map.len);
+        assert_eq!(rects.len(), map.lines.len(), "每个视觉行一段高亮");
+        for (r, line) in rects.iter().zip(&map.lines) {
+            assert_eq!(r.origin.y, line.y);
+            assert_eq!(r.size.height, line.height);
+            assert!(r.size.width > 0.0);
+        }
+    }
+
+    /// 垂直移动保持列位置，落在目标行的最近光标边界。
+    #[test]
+    fn vertical_move_keeps_column() {
+        let white = Color::rgb(1.0, 1.0, 1.0);
+        let runs = [run("hello world", 16.0, 20.0, white)];
+        let Some(map) = carets(&runs, 40.0, true) else { return };
+        assert!(map.lines.len() > 1, "40 px 宽应换行");
+        let pos = 2;
+        let down = map.move_vertical(pos, 1);
+        assert!(down > pos, "向下应落到后面的行");
+        assert!(
+            map.lines.iter().any(|l| down >= l.start && down <= l.end),
+            "落点应在某行的字符区间内"
+        );
     }
 }

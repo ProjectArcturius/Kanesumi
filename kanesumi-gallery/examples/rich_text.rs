@@ -3,6 +3,7 @@
 // 不写坐标：整页由 Stack + Border 排版；富文本块内部的多 run 换行由 canvas 统一处理。
 // 链接点击发 `LinkActivated`，应用自己映射动作（这里把 id 写进状态行）。
 // 第四张卡覆盖四种行内样式：斜体、删除线、背景高亮、行内代码。
+// 第二张卡同时演示选区（tp-c3c）：预选一段跨 run、跨视觉行的文字看高亮切片。
 //
 // 运行（Linux，任意支持 xdg-shell 的合成器）：
 //   cargo run -p kanesumi-gallery --example rich_text
@@ -93,38 +94,39 @@ impl TreeApp for RichTextPage {
             ]),
         );
 
-        // 卡片 2：换行 + 链接。
+        // 卡片 2：换行 + 链接，并演示跨 run / 跨行的选区（tp-c3c）。
+        // 预选一段：缺省不选——快照只是把「开启选区后长这样」拍下来，不是控件默认态。
         let card2 = tree.insert(
             col,
             Border::new()
                 .background(ThemeColor::Surface)
                 .padding(Insets::all(16.0)),
         );
+        let runs = vec![
+            kanesumi_canvas::TextRun::new(
+                "换行由排版器统一处理：CJK 逐字可断，西文按词换行，",
+                type_.body,
+                colors.on_surface,
+            ),
+            kanesumi_canvas::TextRun::new(
+                "a long english word stays together",
+                type_.body,
+                colors.on_surface_variant,
+            ),
+            kanesumi_canvas::TextRun::new(
+                "。点这里看链接动作：",
+                type_.body,
+                colors.on_surface,
+            ),
+            kanesumi_canvas::TextRun::new("示例链接", type_.body, colors.primary)
+                .with_link(42),
+        ];
+        let total: usize = runs.iter().map(|r| r.text.chars().count()).sum();
         tree.insert(
             card2,
-            MetroRichTextBlock::new(vec![
-                kanesumi_canvas::TextRun::new(
-                    "换行由排版器统一处理：CJK 逐字可断，西文按词换行，",
-                    type_.body,
-                    colors.on_surface,
-                ),
-                kanesumi_canvas::TextRun::new(
-                    "a long english word stays together",
-                    type_.body,
-                    colors.on_surface_variant,
-                ),
-                kanesumi_canvas::TextRun::new(
-                    "。点这里看链接动作：",
-                    type_.body,
-                    colors.on_surface,
-                ),
-                kanesumi_canvas::TextRun::new(
-                    "示例链接",
-                    type_.body,
-                    colors.primary,
-                )
-                .with_link(42),
-            ]),
+            MetroRichTextBlock::new(runs)
+                .with_selectable(true)
+                .with_selection(6, total - 2),
         );
 
         // 卡片 3：两行截断 + 省略号。

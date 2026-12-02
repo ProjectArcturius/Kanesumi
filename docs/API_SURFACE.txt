@@ -148,6 +148,7 @@ pub fn cache_cap_bytes(&self) -> u64 {
 pub fn cached_glyphs() -> usize {
 pub fn cached_pixels(name: GlyphName) -> Vec<u32> {
 pub fn caret_at_x(&self, x: f32) -> usize {
+pub fn caret_point(&self, pos: usize) -> Option<(usize, f32)> {
 pub fn caret_positions(&self) -> &[f32] {
 pub fn caret_x(&self, byte_offset: usize) -> f32 {
 pub fn caret_x(&self, char_index: usize) -> f32 {
@@ -221,6 +222,7 @@ pub fn has_monospace_face(&self) -> bool {
 pub fn has_ready_hook(&self) -> bool {
 pub fn has_ready_hook() -> bool {
 pub fn header(&self) -> &IndexHeader {
+pub fn hit(&self, point: Point) -> usize {
 pub fn hit_at(&self, pos: Point) -> Option<&L> {
 pub fn hit_test(&self, x: f32) -> usize {
 pub fn identity(&self) -> u64 {
@@ -247,6 +249,7 @@ pub fn len(&self) -> usize {
 pub fn line_box(&self, text: &str, style: TextStyle) -> LineBox {
 pub fn line_geometry(&self, text: &str, size: f32, letter_spacing_em: f32) -> TextLineGeometry {
 pub fn line_height(&self, size: f32) -> f32 {
+pub fn line_of(&self, pos: usize) -> Option<usize> {
 pub fn load(path: impl AsRef<Path>) -> Result<Self, TextLoadError> {
 pub fn load_stack(
 pub fn load_stack_with(
@@ -257,6 +260,7 @@ pub fn measure_rich_text(
 pub fn measure_with_spacing(&self, text: &str, size: f32, letter_spacing_em: f32) -> f32 {
 pub fn measure_with_spacing_styled(
 pub fn measure_with_spacing_weighted(
+pub fn move_vertical(&self, pos: usize, delta: isize) -> usize {
 pub fn new() -> Self {
 pub fn new(content: impl Into<String>, width: f32) -> Self {
 pub fn new(icon: Icon) -> Self {
@@ -295,10 +299,12 @@ pub fn request_bytes(self: &Arc<Self>, kind: ImageKind, data: Arc<[u8]>) -> Deco
 pub fn request_image(self: &Arc<Self>, path: impl Into<PathBuf>, target: Option<(u32, u32)>) {
 pub fn request_svg_longest(self: &Arc<Self>, path: impl Into<PathBuf>, px: u32) {
 pub fn rich_text(
+pub fn rich_text_carets(
 pub fn root(&self) -> usize {
 pub fn rounded_rect_polygon(rect: Rect, radius: f32, segs: usize) -> Vec<Point> {
 pub fn row(children: Vec<LayoutNode<L>>) -> Self {
 pub fn row_with(spacing: f32, cross: CrossAlign, children: Vec<LayoutNode<L>>) -> Self {
+pub fn selection_rects(&self, lo: usize, hi: usize) -> Vec<Rect> {
 pub fn selection_spans(&self, start: usize, end: usize) -> Vec<(f32, f32)> {
 pub fn selection_spans(&self, start_byte: usize, end_byte: usize) -> Vec<(f32, f32)> {
 pub fn set_cache_cap_bytes(&self, bytes: u64) {
@@ -374,7 +380,9 @@ pub struct OwnedCoverage {
 pub struct OwnedIndex {
 pub struct PlacedGlyph {
 pub struct RichBackground {
+pub struct RichCaretMap {
 pub struct RichGlyph {
+pub struct RichLineCarets {
 pub struct RichLinkSpan {
 pub struct RichStrikeout {
 pub struct RichTextLayout {
@@ -1078,6 +1086,7 @@ pub fn focus_next(&mut self, backward: bool) -> Option<FocusId> {
 pub fn focused(&self) -> Option<(usize, usize)> {
 pub fn focused(&self) -> Option<FocusId> {
 pub fn focused(&self) -> bool {
+pub fn focused_link(&self) -> Option<u32> {
 pub fn for_tree(owner: WidgetId, items: Vec<MenuItem>) -> Self {
 pub fn foreground(&self, theme: &MetroTheme) -> kanesumi_core::Color {
 pub fn fraction(&self) -> f32 {
@@ -1415,6 +1424,7 @@ pub fn place_context_menu(anchor: Point, panel_size: Size, screen: Rect) -> Rect
 pub fn place_popup(trigger: Rect, panel_size: Size, screen: Rect, gap: f32) -> PopupPlacement {
 pub fn place_submenu(parent: Rect, panel_size: Size, screen: Rect, gap: f32) -> Rect {
 pub fn place_teaching_tip(target: Rect, panel_h: f32, screen: Rect) -> TeachingTipPlacement {
+pub fn plain_text(&self) -> String {
 pub fn pointer_down(
 pub fn pointer_move(&mut self, rect: Rect, point: Point) {
 pub fn pointer_up(&mut self) {
@@ -1553,6 +1563,7 @@ pub fn select_at(&mut self, layout: CalendarFlyoutLayout, pos: Point) -> bool {
 pub fn select_item(&mut self, index: usize) -> Option<String> {
 pub fn select_only(&mut self, index: usize) {
 pub fn select_range(&mut self, from: usize, to: usize) {
+pub fn select_range(&mut self, lo: usize, hi: usize) {
 pub fn select_submenu(&mut self, path: MenuPath) -> bool {
 pub fn selected(&self) -> Option<Date> {
 pub fn selected_indices(&self) -> &[usize] {
@@ -1782,8 +1793,10 @@ pub fn with_plate_width(mut self, width: f32) -> Self {
 pub fn with_range(mut self, min: f64, max: f64) -> Self {
 pub fn with_ratio(mut self, ratio: f32) -> Self {
 pub fn with_scroll(mut self, scroll: [f32; 2]) -> Self {
+pub fn with_selectable(mut self, on: bool) -> Self {
 pub fn with_selected(mut self, date: Date) -> Self {
 pub fn with_selected(mut self, selected: bool) -> Self {
+pub fn with_selection(mut self, lo: usize, hi: usize) -> Self {
 pub fn with_shape(mut self, shape: SwitchShape) -> Self {
 pub fn with_shortcut(mut self, text: impl Into<String>) -> Self {
 pub fn with_size(mut self, pt: f32) -> Self {

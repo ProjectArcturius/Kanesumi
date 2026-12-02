@@ -98,6 +98,7 @@ pub mod text_box;
 pub mod text_editor;
 pub mod selectable_text;
 pub mod text_field;
+mod text_selection;
 pub mod tile_grid;
 pub mod title_bar;
 pub mod tooltip;
