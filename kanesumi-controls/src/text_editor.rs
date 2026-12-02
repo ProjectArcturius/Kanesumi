@@ -22,13 +22,13 @@ use crate::state::{ControlState, control_state};
 use crate::text_box::{CARET_BLINK_HALF_PERIOD, TextChanged};
 use crate::text_field::{TextInputKey, TextField};
 
-/// 编辑框最小高度（三行正文）。
-pub const TEXT_EDITOR_MIN_HEIGHT: f32 = 120.0;
+/// 编辑框最小高度（三行正文）。取值统一引用 `kanesumi_core::sizes`。
+pub const TEXT_EDITOR_MIN_HEIGHT: f32 = kanesumi_core::sizes::TEXT_EDITOR_MIN_HEIGHT;
 /// 内容内边距（左右 / 上下）。
-pub const TEXT_EDITOR_PAD_X: f32 = 10.0;
-pub const TEXT_EDITOR_PAD_Y: f32 = 6.0;
+pub const TEXT_EDITOR_PAD_X: f32 = kanesumi_core::sizes::TEXT_EDITOR_PAD_X;
+pub const TEXT_EDITOR_PAD_Y: f32 = kanesumi_core::sizes::TEXT_EDITOR_PAD_Y;
 /// 滚动条宽。
-const SCROLLBAR_W: f32 = 4.0;
+const SCROLLBAR_W: f32 = kanesumi_core::sizes::TEXT_EDITOR_SCROLLBAR_W;
 
 /// 一条视觉行（软换行或显式换行切出的行）。
 #[derive(Debug, Clone, PartialEq)]

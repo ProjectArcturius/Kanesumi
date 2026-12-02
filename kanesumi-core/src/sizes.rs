@@ -15,6 +15,16 @@
 /// 顶栏逻辑高。来源：`settings/src/topbar/mod.rs:87`（`pub const BAR_H: f32 = 30.0`，
 /// 盘点 `docs/research/refactor_census/REPORT_2026-11-03.md` N18 点名的第一处）。
 pub const TOPBAR_HEIGHT: f32 = 30.0;
+/// 多行编辑框最小高度（三行正文）。来源：`kanesumi-controls/src/text_editor.rs:26`
+/// （语义名保留在控件侧，取值统一引用本表；参 size_discipline 闸门）。
+pub const TEXT_EDITOR_MIN_HEIGHT: f32 = 120.0;
+/// 多行编辑框内容内距（左右）。来源：`kanesumi-controls/src/text_editor.rs:28`。
+pub const TEXT_EDITOR_PAD_X: f32 = 10.0;
+/// 多行编辑框内容内距（上下）。来源：`kanesumi-controls/src/text_editor.rs:29`。
+pub const TEXT_EDITOR_PAD_Y: f32 = 6.0;
+/// 多行编辑框滚动条宽。来源：`kanesumi-controls/src/text_editor.rs:31`。
+pub const TEXT_EDITOR_SCROLLBAR_W: f32 = 4.0;
+
 
 /// 顶栏 layer-shell 排他区。与顶栏高是**同一个 30 的两份硬编码**（盘点 N18：
 /// `compositor/src/state/layer_shell.rs:55` `set_external_top_exclusion(30)`），
