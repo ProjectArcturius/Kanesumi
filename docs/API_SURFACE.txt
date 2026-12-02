@@ -2046,10 +2046,13 @@ pub fn as_int(&self) -> Option<i64> {
 pub fn as_list(&self) -> Option<&[String]> {
 pub fn as_str(&self) -> Option<&str> {
 pub fn as_str(self) -> &'static str {
+pub fn cancel(&self, id: RequestId) {
 pub fn clear_cache() {
+pub fn clear_default_parent_window() {
 pub fn close_notification(&self, server_id: u32) -> RequestId {
 pub fn color_scheme(value: u32) -> Option<ColorSchemePreference> {
 pub fn contrast(value: u32) -> Option<ContrastPreference> {
+pub fn default_parent_window() -> Option<String> {
 pub fn defaults_path(&self) -> Option<PathBuf> {
 pub fn escape_body(body: &str) -> String {
 pub fn find(name: &str, size_pt: f32, scale: f32) -> Option<IconFile> {
@@ -2099,6 +2102,7 @@ pub fn revert_to_default(&self, key: &str) -> bool {
 pub fn save_file(&self, options: crate::portal::FileDialogOptions) -> RequestId {
 pub fn set(&mut self, key: &str, value: Value) {
 pub fn set_bool(&self, key: &str, v: bool) {
+pub fn set_default_parent_window(parent: impl Into<String>) {
 pub fn set_f64(&self, key: &str, v: f64) {
 pub fn set_i64(&self, key: &str, v: i64) {
 pub fn set_string(&self, key: &str, v: impl Into<String>) {
@@ -2120,6 +2124,7 @@ pub fn with_app_name(mut self, name: impl Into<String>) -> Self {
 pub fn with_body(mut self, body: impl Into<String>) -> Self {
 pub fn with_body_markup(mut self) -> Self {
 pub fn with_category(mut self, category: impl Into<String>) -> Self {
+pub fn with_current_folder(mut self, folder: impl Into<String>) -> Self {
 pub fn with_desktop_entry(mut self, entry: impl Into<String>) -> Self {
 pub fn with_directory(mut self) -> Self {
 pub fn with_filter(mut self, filter: FileFilter) -> Self {
