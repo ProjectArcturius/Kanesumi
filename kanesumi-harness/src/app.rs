@@ -379,6 +379,19 @@ pub trait App {
         None
     }
 
+    /// 最近一次系统剪贴板文本（外壳在 selection 事件后异步读取并缓存）。
+    fn clipboard_text(&self) -> Option<String> {
+        None
+    }
+
+    /// 系统剪贴板出现新文本（selection 变化）。异步到达，可能在任意帧。
+    fn on_clipboard_text(&mut self, _text: String) {}
+
+    /// 应用请求把文本放进系统剪贴板；外壳取走一次后清空。
+    fn take_clipboard_copy(&mut self) -> Option<String> {
+        None
+    }
+
     /// 指针在内容区的语义形状（默认箭头）。外壳只在变化时下发。
     fn cursor_kind(&self, _pos: Point) -> CursorKind {
         CursorKind::Default

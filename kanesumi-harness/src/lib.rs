@@ -19,6 +19,7 @@ pub mod input_config;
 pub mod key_repeat;
 pub mod layers;
 pub mod perf;
+mod clipboard;
 mod window_state;
 #[cfg(any(target_os = "linux", test))]
 mod pixel_copy;

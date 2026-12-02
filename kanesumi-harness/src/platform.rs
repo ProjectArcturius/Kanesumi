@@ -5,6 +5,8 @@
 // 职责：连 Wayland → 按 `EtherRole::surface_kind()` 建表面（xdg-shell / layer-shell）→
 // wgpu 附着 → frame callback 驱动 `App::update(dt)` / `App::render(engine, size)` → 光栅化 Scene。
 
+use std::io::{Read, Write};
+use std::os::unix::io::OwnedFd;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -16,6 +18,13 @@ use smithay_client_toolkit::reexports::{
 };
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
+    data_device_manager::{
+        data_device::{DataDevice, DataDeviceHandler},
+        data_offer::{DataOfferHandler, DragOffer},
+        data_source::{CopyPasteSource, DataSourceHandler},
+        DataDeviceManagerState, WritePipe,
+    },
+    delegate_data_device,
     delegate_compositor, delegate_dmabuf, delegate_keyboard, delegate_layer, delegate_output,
     delegate_pointer, delegate_registry, delegate_seat, delegate_xdg_shell, delegate_xdg_window,
     dmabuf::{DmabufHandler, DmabufState},
@@ -43,7 +52,10 @@ use smithay_client_toolkit::{
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle,
     globals::registry_queue_init,
-    protocol::{wl_buffer, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_shm_pool, wl_surface},
+    protocol::{
+        wl_buffer, wl_data_device::WlDataDevice, wl_data_source::WlDataSource, wl_keyboard,
+        wl_output, wl_pointer, wl_seat, wl_shm, wl_shm_pool, wl_surface,
+    },
 };
 use wayland_protocols::xdg::shell::client::xdg_toplevel;
 use wayland_protocols::wp::cursor_shape::v1::client::{
@@ -1053,6 +1065,17 @@ pub(crate) struct Shell {
     /// 最近一次 pointer enter 的 serial（set_shape 必须带它）。
     last_enter_serial: Option<u32>,
 
+    // ── 系统剪贴板（P1 / tp-b1）──
+    data_device_manager: Option<DataDeviceManagerState>,
+    data_device: Option<DataDevice>,
+    clipboard_text: Option<String>,
+    clipboard_tx: std::sync::mpsc::Sender<String>,
+    clipboard_rx: std::sync::mpsc::Receiver<String>,
+    /// 当前持有的选择源（必须存活，否则剪贴板立即失效）。
+    copy_source: Option<CopyPasteSource>,
+    /// 本进程写入剪贴板的文本（send_request 时回写给请求方）。
+    copy_text: Option<String>,
+
     // ── 帧耗时自记录（默认开启；每 10s 追加一行持久日志）参 crate::perf ─────
     /// 主表面三段耗时（render_into / raster / commit）环形样本。
     perf_main: crate::perf::SurfacePerf,
@@ -1446,6 +1469,7 @@ impl Shell {
         let seat_state = SeatState::new(globals, qh);
 
         let cfg = app.config();
+        let (clipboard_tx, clipboard_rx) = std::sync::mpsc::channel();
         let csd_policy = chrome::CsdPolicy::from_env();
         if csd_policy != chrome::CsdPolicy::Auto {
             log::info!("CSD 策略：{csd_policy:?}（外框接线在 M1.2，当前只记录）");
@@ -1464,6 +1488,7 @@ impl Shell {
         let cursor_shape_manager = globals
             .bind::<WpCursorShapeManagerV1, Self, ()>(qh, 1..=2, ())
             .ok();
+        let data_device_manager = DataDeviceManagerState::bind(globals, qh).ok();
         if presentation.is_some() {
             log::info!("wp_presentation 协议已绑定");
         }
@@ -1848,6 +1873,13 @@ impl Shell {
             chrome: None,
             window_sync: crate::window_state::WindowSync::default(),
             last_cursor: CursorKind::Default,
+            data_device_manager,
+            data_device: None,
+            clipboard_text: None,
+            clipboard_tx,
+            clipboard_rx,
+            copy_source: None,
+            copy_text: None,
             cursor_shape_manager,
             cursor_shape_device: None,
             last_enter_serial: None,
@@ -2559,6 +2591,39 @@ impl Shell {
         }
     }
 
+    /// 剪贴板：收取异步读到的 selection 文本；下发 App 的复制请求。
+    fn poll_clipboard(&mut self, qh: &QueueHandle<Self>) {
+        while let Ok(text) = self.clipboard_rx.try_recv() {
+            self.clipboard_text = Some(text.clone());
+            self.app.on_clipboard_text(text);
+        }
+        // set_selection 需要最近一次输入 serial；没有就先留着请求，等用户按一下再发。
+        if self.last_input_serial.is_some()
+            && let Some(text) = self.app.take_clipboard_copy()
+        {
+            self.set_clipboard(qh, text);
+        }
+    }
+
+    /// 把文本设为系统选择（需要最近一次输入 serial）。
+    fn set_clipboard(&mut self, qh: &QueueHandle<Self>, text: String) {
+        let (Some(manager), Some(device), Some(serial)) = (
+            self.data_device_manager.as_ref(),
+            self.data_device.as_ref(),
+            self.last_input_serial,
+        ) else {
+            return;
+        };
+        let source = manager.create_copy_paste_source(
+            qh,
+            ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"],
+        );
+        source.set_selection(device, serial);
+        self.copy_text = Some(text.clone());
+        self.copy_source = Some(source);
+        self.clipboard_text = Some(text);
+    }
+
     /// 窗口属性下发（M2）：标题 / 尺寸约束 / 状态请求 / 最小化。
     /// 只在变化时调用 xdg 请求；位置与 CSS 无关，重复调用安全。
     fn sync_window_props(&mut self) {
@@ -2629,8 +2694,9 @@ impl Shell {
                 .map(|t| t.can_render(now, self.app.floating_needs_redraw(i)).0)
                 .unwrap_or(true)
         });
-        // 窗口属性不依赖出帧：空闲时也要把上一次 update 里设的请求下发。
+        // 窗口属性 / 剪贴板不依赖出帧：空闲时也要把上一次 update 里的请求下发。
         self.sync_window_props();
+        self.poll_clipboard(qh);
         if !can_render_main && !can_render_floating {
             return;
         }
@@ -2673,6 +2739,7 @@ impl Shell {
 
         // 窗口属性（标题 / 尺寸 / 状态 / 最小化）：与出帧解耦。
         self.sync_window_props();
+        self.poll_clipboard(qh);
         // 动态高度同步：App update 后可能请求展开/收起（TopBar 面板）。
         self.sync_preferred_height();
         self.sync_floating_heights();
@@ -4065,6 +4132,11 @@ impl SeatHandler for Shell {
         if self.seat.is_none() {
             self.seat = Some(seat.clone());
         }
+        if self.data_device.is_none()
+            && let Some(manager) = self.data_device_manager.as_ref()
+        {
+            self.data_device = Some(manager.get_data_device(qh, &seat));
+        }
         if capability == Capability::Pointer && self.pointer.is_none() {
             let pointer = self
                 .seat_state
@@ -4702,6 +4774,147 @@ pub(crate) fn map_key(keysym: Keysym, utf8: Option<String>) -> Key {
 }
 
 // ── 委派宏 ───────────────────────────────────────────────────────────────
+
+impl DataDeviceHandler for Shell {
+    fn enter(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _device: &WlDataDevice,
+        _x: f64,
+        _y: f64,
+        _surface: &wl_surface::WlSurface,
+    ) {
+    }
+
+    fn leave(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _device: &WlDataDevice) {}
+
+    fn motion(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _device: &WlDataDevice,
+        _x: f64,
+        _y: f64,
+    ) {
+    }
+
+    /// 系统选择变化：挑文本 mime，后台线程读进内存，下一帧交给 App。
+    fn selection(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _device: &WlDataDevice) {
+        let Some(offer) = self
+            .data_device
+            .as_ref()
+            .and_then(|d| d.data().selection_offer())
+        else {
+            // 选择被清空（源退出 / 显式清除）→ 本地缓存同步清掉。
+            self.clipboard_text = None;
+            return;
+        };
+        let mimes = offer.with_mime_types(|m| m.to_vec());
+        let Some(mime) = crate::clipboard::pick_text_mime(&mimes) else {
+            return;
+        };
+        if let Ok(mut pipe) = offer.receive(mime) {
+            let tx = self.clipboard_tx.clone();
+            std::thread::spawn(move || {
+                let mut text = String::new();
+                if pipe.read_to_string(&mut text).is_ok() && !text.is_empty() {
+                    let _ = tx.send(text);
+                }
+            });
+        }
+    }
+
+    fn drop_performed(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _device: &WlDataDevice,
+    ) {
+    }
+}
+
+impl DataOfferHandler for Shell {
+    fn source_actions(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _offer: &mut DragOffer,
+        _actions: wayland_client::protocol::wl_data_device_manager::DndAction,
+    ) {
+    }
+
+    fn selected_action(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _offer: &mut DragOffer,
+        _actions: wayland_client::protocol::wl_data_device_manager::DndAction,
+    ) {
+    }
+}
+
+impl DataSourceHandler for Shell {
+    fn accept_mime(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _source: &WlDataSource,
+        _mime: Option<String>,
+    ) {
+    }
+
+    /// 目标应用来取数据：把本进程写入的文本回写。
+    fn send_request(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _source: &WlDataSource,
+        mime: String,
+        fd: WritePipe,
+    ) {
+        if !mime.to_ascii_lowercase().contains("text") {
+            return;
+        }
+        if let Some(text) = self.copy_text.as_ref() {
+            let fd = OwnedFd::from(fd);
+            let mut file = std::fs::File::from(fd);
+            let _ = file.write_all(text.as_bytes());
+        }
+    }
+
+    fn cancelled(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _source: &WlDataSource) {
+        self.copy_source = None;
+        self.copy_text = None;
+    }
+
+    fn dnd_dropped(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _source: &WlDataSource,
+    ) {
+    }
+
+    fn dnd_finished(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _source: &WlDataSource,
+    ) {
+    }
+
+    fn action(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _source: &WlDataSource,
+        _action: wayland_client::protocol::wl_data_device_manager::DndAction,
+    ) {
+    }
+}
+
+delegate_data_device!(Shell);
 
 delegate_compositor!(Shell);
 delegate_output!(Shell);

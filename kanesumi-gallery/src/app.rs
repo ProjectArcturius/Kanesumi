@@ -294,6 +294,11 @@ pub struct GalleryApp {
     /// 掉帧不拉长总时长。测试直接调 `update(dt)` 时为 `None`，回退用传入 dt。
     anim_dt: Option<f64>,
 
+    /// 系统剪贴板最近文本（外壳 selection 事件异步送来）。
+    system_clipboard: Option<String>,
+    /// 待写入系统剪贴板的文本（外壳下一帧取走）。
+    pending_copy: Option<String>,
+
     // 输入状态
     hovered: Option<Target>,
     pressed: Option<Target>,
@@ -584,6 +589,8 @@ impl GalleryApp {
             pressed: None,
             pointer: Point::ORIGIN,
             clipboard: String::new(),
+            system_clipboard: None,
+            pending_copy: None,
             dialog_result: None,
             tiles: demo_tiles(),
             tile_slots: demo_tile_slots(),
@@ -624,6 +631,17 @@ impl GalleryApp {
         }
         .apply_visual_audit_state()
         .apply_editor_focus_state()
+        .apply_clipboard_start_state()
+    }
+
+    /// 实拍钩子：`KANESUMI_GALLERY_COPY_AT_START=<text>` 启动后请求写入系统剪贴板。
+    fn apply_clipboard_start_state(mut self) -> Self {
+        if let Ok(text) = std::env::var("KANESUMI_GALLERY_COPY_AT_START")
+            && !text.is_empty()
+        {
+            self.pending_copy = Some(text);
+        }
+        self
     }
 
     /// 实拍钩子：`KANESUMI_GALLERY_EDITOR_FOCUS=1` 时聚焦多行编辑框（无法注入指针时验光标 / 聚焦边框）。
@@ -2414,8 +2432,13 @@ impl GalleryApp {
     fn render_page_editor(&mut self, engine: &TextEngine, content: Rect, scene: &mut Scene) {
         let colors = &self.theme.colors;
         let caption = self.theme.typography.caption;
+        let clip: String = self
+            .system_clipboard
+            .as_deref()
+            .map(|t| t.chars().take(24).collect())
+            .unwrap_or_else(|| "（空）".into());
         scene.text(
-            "多行文本 · 回车换行 · 超宽自动折行 · 上下键按视觉行移动".into(),
+            format!("多行文本 · 回车换行 · 超宽自动折行 · 系统剪贴板：{clip}"),
             Rect::new(
                 content.origin.x + 32.0,
                 content.origin.y + 20.0,
@@ -2477,6 +2500,18 @@ impl GalleryApp {
 impl App for GalleryApp {
     fn config(&self) -> &AppConfig {
         &self.config
+    }
+
+    fn clipboard_text(&self) -> Option<String> {
+        self.system_clipboard.clone()
+    }
+
+    fn on_clipboard_text(&mut self, text: String) {
+        self.system_clipboard = Some(text);
+    }
+
+    fn take_clipboard_copy(&mut self) -> Option<String> {
+        self.pending_copy.take()
     }
 
     fn cursor_kind(&self, pos: Point) -> CursorKind {
@@ -2776,6 +2811,7 @@ impl App for GalleryApp {
                 // Editor 页：只读文字优先（选中复制），其次多行编辑框。
                 if self.page == GalleryPage::Editor && self.selectable.focused {
                     if let Some(req) = self.selectable.handle_key(key, &modifiers) {
+                        self.pending_copy = Some(req.0.clone());
                         self.clipboard = req.0;
                     }
                     self.dirty = true;
@@ -2798,11 +2834,15 @@ impl App for GalleryApp {
                                     let t = self.editor.field.text();
                                     let sel: String =
                                         t.chars().skip(s0).take(e0.saturating_sub(s0)).collect();
+                                    self.pending_copy = Some(sel.clone());
                                     self.clipboard = sel;
                                 }
                             }
                             HarnessKey::Char('v') | HarnessKey::Char('V') => {
-                                let text = self.clipboard.clone();
+                                let text = self
+                                    .system_clipboard
+                                    .clone()
+                                    .unwrap_or_else(|| self.clipboard.clone());
                                 if !text.is_empty() {
                                     self.editor.field.insert_str(&text);
                                     self.editor.after_edit();
@@ -2867,12 +2907,16 @@ impl App for GalleryApp {
                                 let t = f.text();
                                 let sel: String =
                                     t.chars().skip(s).take(e.saturating_sub(s)).collect();
+                                self.pending_copy = Some(sel.clone());
                                 self.clipboard = sel;
                             }
                             return;
                         }
                         HarnessKey::Char('v') | HarnessKey::Char('V') => {
-                            let text = self.clipboard.clone();
+                            let text = self
+                                .system_clipboard
+                                .clone()
+                                .unwrap_or_else(|| self.clipboard.clone());
                             if let Some(f) = self.focused_field_mut()
                                 && !text.is_empty()
                             {
@@ -3207,6 +3251,45 @@ mod tests {
         g.set_page(crate::GalleryPage::Input);
         assert_eq!(g.cursor_kind(g.textbox_rect().center()), CursorKind::Text);
         assert_eq!(g.cursor_kind(Point::new(2.0, 2.0)), CursorKind::Default);
+    }
+
+    /// 系统剪贴板：收到新文本后 Ctrl+V 插入；Ctrl+C 产生复制请求。
+    #[test]
+    fn clipboard_paste_and_copy_requests() {
+        use kanesumi_harness::{Key as HarnessKey, Modifiers as HarnessModifiers};
+        let mut g = app();
+        g.set_page(crate::GalleryPage::Editor);
+        let rect = g.editor_rect(g.content_rect());
+        click(&mut g, rect);
+        g.editor.set_text("");
+        g.editor.after_edit();
+        g.on_clipboard_text("系统文本".into());
+        g.handle_input(InputEvent::KeyPressed {
+            key: HarnessKey::Char('v'),
+            modifiers: HarnessModifiers {
+                ctrl: true,
+                ..HarnessModifiers::NONE
+            },
+            repeat: false,
+        });
+        assert_eq!(g.editor.text(), "系统文本");
+        g.handle_input(InputEvent::KeyPressed {
+            key: HarnessKey::Char('a'),
+            modifiers: HarnessModifiers {
+                ctrl: true,
+                ..HarnessModifiers::NONE
+            },
+            repeat: false,
+        });
+        g.handle_input(InputEvent::KeyPressed {
+            key: HarnessKey::Char('c'),
+            modifiers: HarnessModifiers {
+                ctrl: true,
+                ..HarnessModifiers::NONE
+            },
+            repeat: false,
+        });
+        assert_eq!(g.take_clipboard_copy().as_deref(), Some("系统文本"));
     }
 
     #[test]

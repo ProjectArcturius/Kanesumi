@@ -811,6 +811,20 @@ fn on_window_state(&mut self, state: WindowState);      // 合成器 configure �
 - 诊断开关：`KANESUMI_WINDOW_START=maximized|fullscreen`（壳层直发）、
   `KANESUMI_GALLERY_WINDOW=maximized|fullscreen`（走 App 请求路径）。
 
+### 5.10 系统剪贴板（文本）
+
+元素树应用与旧 `App` 同名默认方法：
+
+```rust
+fn clipboard_text(&self) -> Option<String>;          // 最近一次系统选择文本（异步缓存）
+fn on_clipboard_text(&mut self, text: String);       // selection 变化回调
+fn take_clipboard_copy(&mut self) -> Option<String>; // 请求写入系统剪贴板（取走一次）
+```
+
+- 走 `wl_data_device`，优先 `text/plain;charset=utf-8`；selection 在后台线程读取，下一帧回灌。
+- 写入需要最近一次输入事件的 serial；没有输入时请求会保留到用户下一次按键 / 点击。
+- 目前只有文本（不含图片 / 富文本 / 主选区 / 拖放）。
+
 ### 5.9 Ether 旧环境变量别名
 
 第三方桌面上不保证有 Ether 的配置；下表旧名仍然生效，但新代码优先读 `KANESUMI_*` 新名。

@@ -72,6 +72,19 @@ pub trait TreeApp {
         None
     }
 
+    /// 最近一次系统剪贴板文本。
+    fn clipboard_text(&self) -> Option<String> {
+        None
+    }
+
+    /// 系统剪贴板新文本。
+    fn on_clipboard_text(&mut self, _text: String) {}
+
+    /// 请求复制到系统剪贴板。
+    fn take_clipboard_copy(&mut self) -> Option<String> {
+        None
+    }
+
     /// 指针在内容区的语义形状（默认箭头）。
     fn cursor_kind(&self, _pos: Point) -> CursorKind {
         CursorKind::Default
@@ -1019,6 +1032,18 @@ impl<A: TreeApp> App for TreeHost<A> {
 
     fn preferred_height(&self) -> Option<f32> {
         self.app.preferred_height()
+    }
+
+    fn clipboard_text(&self) -> Option<String> {
+        self.app.clipboard_text()
+    }
+
+    fn on_clipboard_text(&mut self, text: String) {
+        self.app.on_clipboard_text(text);
+    }
+
+    fn take_clipboard_copy(&mut self) -> Option<String> {
+        self.app.take_clipboard_copy()
     }
 
     fn cursor_kind(&self, pos: Point) -> CursorKind {
