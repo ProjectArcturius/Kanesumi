@@ -306,6 +306,8 @@ pub struct GalleryApp {
     drag_arm: Option<(Point, String)>,
     /// 待外壳取走的拖出请求。
     pending_drag: Option<kanesumi_harness::element::DragStart>,
+    /// 本次拖入的最终动作（Ask 协商后随 Drop 到达，tp-b2b）。
+    dnd_action: Option<kanesumi_harness::element::DndActions>,
 
     // 输入状态
     hovered: Option<Target>,
@@ -605,6 +607,7 @@ impl GalleryApp {
             pending_primary: None,
             drag_arm: None,
             pending_drag: None,
+            dnd_action: None,
             dialog_result: None,
             tiles: demo_tiles(),
             tile_slots: demo_tile_slots(),
@@ -2610,8 +2613,12 @@ impl App for GalleryApp {
         _mimes: Vec<String>,
         actions: kanesumi_harness::element::DndActions,
     ) -> kanesumi_harness::element::DndActions {
-        // 演示：整个内容区都可接收；只接受复制。
-        if actions.contains(kanesumi_harness::element::DndActions::COPY) {
+        // 演示：整个内容区都可接收。源允许 Ask 时交给源应用决定（tp-b2b）；
+        // 否则按复制接收。
+        let dnd = kanesumi_harness::element::DndActions::ASK;
+        if actions.contains(dnd) {
+            dnd
+        } else if actions.contains(kanesumi_harness::element::DndActions::COPY) {
             kanesumi_harness::element::DndActions::COPY
         } else {
             kanesumi_harness::element::DndActions::NONE
@@ -2638,10 +2645,37 @@ impl App for GalleryApp {
         mimes.first().cloned()
     }
 
+    /// tp-b2b：Ask 协商后的最终动作随 Drop 到达；状态行同时显示动作。
+    fn dnd_drop_with_action(
+        &mut self,
+        pos: Point,
+        mimes: Vec<String>,
+        action: kanesumi_harness::element::DndActions,
+    ) -> Option<String> {
+        self.dnd_action = Some(action);
+        self.dnd_drop(pos, mimes)
+    }
+
     fn dnd_data(&mut self, mime: String, bytes: Vec<u8>) {
-        let text = String::from_utf8_lossy(&bytes);
-        let shown: String = text.chars().take(120).collect();
-        self.command_result = Some(format!("拖入 {mime}: {shown}"));
+        // tp-b1b 的 uri-list 解析复用：拖入文件列表时显示每条 URI，而不是原始字节。
+        let shown = if mime.eq_ignore_ascii_case("text/uri-list") {
+            let uris = kanesumi_harness::parse_uri_list(&bytes);
+            if uris.is_empty() {
+                "（空 uri-list）".to_string()
+            } else {
+                uris.join("、")
+            }
+        } else {
+            let text = String::from_utf8_lossy(&bytes);
+            text.chars().take(120).collect()
+        };
+        let action = self
+            .dnd_action
+            .filter(|a| !a.is_empty())
+            .map(|a| format!(" [{a:?}]"))
+            .unwrap_or_default();
+        self.command_result = Some(format!("拖入 {mime}{action}: {shown}"));
+        self.dnd_action = None;
         self.dirty = true;
     }
 
@@ -2918,10 +2952,16 @@ impl App for GalleryApp {
                         >= kanesumi_core::interaction::DRAG_THRESHOLD_PX
                     {
                         let mut data = kanesumi_harness::element::DragData::new(
-                            kanesumi_harness::element::DndActions::COPY,
+                            kanesumi_harness::element::DndActions::COPY
+                                | kanesumi_harness::element::DndActions::ASK,
                         );
                         data.set("text/plain;charset=utf-8", text.into_bytes());
                         self.pending_drag = Some(kanesumi_harness::element::DragStart::new(data));
+                        // 拖出请求要等下一轮 poll_dnd 下发；主循环空闲时阻塞在 dispatch，
+                        // 不置脏 + 不唤醒就要等到下一次输入事件（无头验收实测卡在松开之后）。
+                        log::debug!("拖出候选已就绪，等外壳下一轮取走");
+                        self.dirty = true;
+                        kanesumi_harness::wake::request();
                     } else {
                         self.drag_arm = Some((start, text));
                     }
