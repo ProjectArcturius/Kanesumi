@@ -827,7 +827,21 @@ fn take_clipboard_copy(&mut self) -> Option<String>; // 请求写入系统剪贴
   密码框禁止复制 / 剪切。控件发 `kanesumi_element::ClipboardWrite`，`TreeHost` 拦截后经
   `take_clipboard_copy` 交给外壳写入；粘贴读 `EventCtx::clipboard_text()`，宿主经
   `Tree::set_clipboard_text` 注入。`MetroSelectableText` 的 `CopyRequested` 也由宿主统一落剪贴板。
-- 目前只有文本（不含图片 / 富文本 / 主选区 / 拖放）。
+- 目前只有文本（不含图片 / 富文本 / 拖放）。主选区见下。
+
+**主选区（Linux 中键粘贴）**：
+
+```rust
+fn primary_text(&self) -> Option<String>;          // 最近一次主选区文本
+fn on_primary_text(&mut self, text: String);       // 主选区变化回调
+fn take_primary_copy(&mut self) -> Option<String>; // 请求写入主选区（取走一次）
+```
+
+- 走 `zwp_primary_selection_device_manager_v1`（协议缺失时静默退化为无主选区）。
+- 控件侧：`MetroTextBox` / `MetroTextEditor` / `MetroSelectableText` 选中即写主选区
+  （发 `PrimarySelectionWrite`，`TreeHost` 拦截）；`MetroTextBox`（含密码框）中键在指针处
+  粘贴主选区。密码框禁止写主选区。
+- 写出同样需要输入 serial；读取在后台线程，下一帧经 `on_primary_text` 回灌。
 
 ### 5.11 系统通知（tp-b7）
 

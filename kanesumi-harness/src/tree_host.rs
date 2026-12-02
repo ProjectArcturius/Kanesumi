@@ -85,6 +85,19 @@ pub trait TreeApp {
         None
     }
 
+    /// 最近一次主选区文本（Linux 中键粘贴）。
+    fn primary_text(&self) -> Option<String> {
+        None
+    }
+
+    /// 主选区新文本。
+    fn on_primary_text(&mut self, _text: String) {}
+
+    /// 请求写入主选区。
+    fn take_primary_copy(&mut self) -> Option<String> {
+        None
+    }
+
     /// 指针在内容区的语义形状（默认箭头）。
     fn cursor_kind(&self, _pos: Point) -> CursorKind {
         CursorKind::Default
@@ -458,6 +471,10 @@ pub struct TreeHost<A: TreeApp> {
     clipboard_text: Option<String>,
     /// 控件发出的待写入剪贴板文本；外壳 `take_clipboard_copy` 取走。
     pending_clipboard: Option<String>,
+    /// 最近一次主选区文本（Linux 中键粘贴；控件经 `EventCtx::primary_text` 读）。
+    primary_text: Option<String>,
+    /// 控件发出的待写入主选区文本；外壳 `take_primary_copy` 取走。
+    pending_primary: Option<String>,
     /// 弹层分离模式下需重画的弹层（key = `WidgetId::to_u64`）。
     popup_dirty: std::collections::HashSet<u64>,
     /// 各弹层上一帧的 Scene —— 逐条比对得出本帧真正变了的区域（参 `scene_damage`）。
@@ -548,6 +565,8 @@ impl<A: TreeApp> TreeHost<A> {
             pointer: Point::new(0.0, 0.0),
             clipboard_text: None,
             pending_clipboard: None,
+            primary_text: None,
+            pending_primary: None,
             popup_dirty: std::collections::HashSet::new(),
             popup_scene: std::collections::HashMap::new(),
             popup_damage: std::collections::HashMap::new(),
@@ -839,7 +858,11 @@ impl<A: TreeApp> TreeHost<A> {
                 any |= !actions.is_empty();
                 for (from, action) in actions {
                     let mut slot = Some(action);
-                    if Self::take_clipboard_action_into(&mut self.pending_clipboard, &mut slot) {
+                    if Self::take_clipboard_action_into(
+                        &mut self.pending_clipboard,
+                        &mut self.pending_primary,
+                        &mut slot,
+                    ) {
                         continue;
                     }
                     let action = slot.expect("未拦截时动作必须在场");
@@ -854,18 +877,29 @@ impl<A: TreeApp> TreeHost<A> {
         log::error!("TreeHost: 动作链 16 轮仍未收敛，疑似控件间循环触发");
     }
 
-    /// 控件剪贴板动作：写入交给外壳（`take_clipboard_copy` 取走），不再投给 App。
+    /// 控件剪贴板动作：写入交给外壳（`take_clipboard_copy` / `take_primary_copy` 取走），
+    /// 不再投给 App。
     fn take_clipboard_command(&mut self, action: &mut Option<Action>) -> bool {
-        Self::take_clipboard_action_into(&mut self.pending_clipboard, action)
+        Self::take_clipboard_action_into(
+            &mut self.pending_clipboard,
+            &mut self.pending_primary,
+            action,
+        )
     }
 
     fn take_clipboard_action_into(
         pending: &mut Option<String>,
+        pending_primary: &mut Option<String>,
         action: &mut Option<Action>,
     ) -> bool {
         let Some(slot) = action.as_ref() else { return false };
         if let Some(write) = slot.downcast_ref::<kanesumi_element::ClipboardWrite>() {
             *pending = Some(write.0.clone());
+            *action = None;
+            return true;
+        }
+        if let Some(write) = slot.downcast_ref::<kanesumi_element::PrimarySelectionWrite>() {
+            *pending_primary = Some(write.0.clone());
             *action = None;
             return true;
         }
@@ -1096,6 +1130,28 @@ impl<A: TreeApp> App for TreeHost<A> {
         self.pending_clipboard
             .take()
             .or_else(|| self.app.take_clipboard_copy())
+    }
+
+    fn primary_text(&self) -> Option<String> {
+        self.primary_text
+            .clone()
+            .or_else(|| self.app.primary_text())
+    }
+
+    fn on_primary_text(&mut self, text: String) {
+        // 与剪贴板同款：先注入树，再交给 App 处理。
+        self.primary_text = Some(text.clone());
+        self.tree.set_primary_text(text.clone());
+        for floating in &mut self.floating {
+            floating.tree.set_primary_text(text.clone());
+        }
+        self.app.on_primary_text(text);
+    }
+
+    fn take_primary_copy(&mut self) -> Option<String> {
+        self.pending_primary
+            .take()
+            .or_else(|| self.app.take_primary_copy())
     }
 
     fn cursor_kind(&self, pos: Point) -> CursorKind {
@@ -2159,12 +2215,36 @@ mod tests {
         let mut slot: Option<Action> = Some(Box::new(kanesumi_element::ClipboardWrite("剪贴".into())));
         assert!(TreeHost::<AnimApp>::take_clipboard_action_into(
             &mut host.pending_clipboard,
+            &mut host.pending_primary,
             &mut slot
         ));
         assert!(slot.is_none(), "拦截后动作不得再投给 App");
         assert_eq!(
             crate::app::App::take_clipboard_copy(&mut host),
             Some("剪贴".into())
+        );
+    }
+
+    /// 控件主选区动作被宿主拦截；`take_primary_copy` 取走，不投给 App。
+    #[test]
+    fn primary_write_action_is_taken_by_host() {
+        let app = AnimApp {
+            config: AppConfig::new("test", "t", EtherRole::Browser, 200.0, 100.0),
+            id: None,
+        };
+        let mut host = TreeHost::new(app);
+        let mut slot: Option<Action> = Some(Box::new(
+            kanesumi_element::PrimarySelectionWrite("主选区".into()),
+        ));
+        assert!(TreeHost::<AnimApp>::take_clipboard_action_into(
+            &mut host.pending_clipboard,
+            &mut host.pending_primary,
+            &mut slot
+        ));
+        assert!(slot.is_none(), "拦截后动作不得再投给 App");
+        assert_eq!(
+            crate::app::App::take_primary_copy(&mut host),
+            Some("主选区".into())
         );
     }
 

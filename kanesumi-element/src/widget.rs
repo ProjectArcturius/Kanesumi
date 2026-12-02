@@ -447,6 +447,10 @@ impl EventCtx<'_> {
     pub fn clipboard_text(&self) -> Option<String> {
         self.tree.clipboard_text().map(str::to_string)
     }
+    /// 最近一次主选区文本（Linux 中键粘贴；宿主每帧注入）。
+    pub fn primary_text(&self) -> Option<String> {
+        self.tree.primary_text().map(str::to_string)
+    }
     pub fn theme(&self) -> &MetroTheme {
         self.tree.theme()
     }

@@ -6,7 +6,7 @@
 // wgpu 附着 → frame callback 驱动 `App::update(dt)` / `App::render(engine, size)` → 光栅化 Scene。
 
 use std::io::{Read, Write};
-use std::os::unix::io::OwnedFd;
+use std::os::unix::io::{AsFd, OwnedFd};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -61,6 +61,16 @@ use wayland_protocols::xdg::shell::client::xdg_toplevel;
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1::{Shape as CursorShape, WpCursorShapeDeviceV1},
     wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+};
+use wayland_protocols::wp::primary_selection::zv1::client::{
+    zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
+    zwp_primary_selection_device_v1::{
+        Event as PrimaryDeviceEvent, ZwpPrimarySelectionDeviceV1,
+    },
+    zwp_primary_selection_offer_v1::{Event as PrimaryOfferEvent, ZwpPrimarySelectionOfferV1},
+    zwp_primary_selection_source_v1::{
+        Event as PrimarySourceEvent, ZwpPrimarySelectionSourceV1,
+    },
 };
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
@@ -1076,6 +1086,17 @@ pub(crate) struct Shell {
     /// 本进程写入剪贴板的文本（send_request 时回写给请求方）。
     copy_text: Option<String>,
 
+    // ── 主选区（Linux 中键粘贴，P1 / tp-b1）──
+    primary_manager: Option<ZwpPrimarySelectionDeviceManagerV1>,
+    primary_device: Option<ZwpPrimarySelectionDeviceV1>,
+    primary_offer: Option<ZwpPrimarySelectionOfferV1>,
+    primary_mimes: Vec<String>,
+    primary_text: Option<String>,
+    primary_tx: std::sync::mpsc::Sender<String>,
+    primary_rx: std::sync::mpsc::Receiver<String>,
+    primary_source: Option<ZwpPrimarySelectionSourceV1>,
+    primary_copy_text: Option<String>,
+
     // ── 帧耗时自记录（默认开启；每 10s 追加一行持久日志）参 crate::perf ─────
     /// 主表面三段耗时（render_into / raster / commit）环形样本。
     perf_main: crate::perf::SurfacePerf,
@@ -1470,6 +1491,7 @@ impl Shell {
 
         let cfg = app.config();
         let (clipboard_tx, clipboard_rx) = std::sync::mpsc::channel();
+        let (primary_tx, primary_rx) = std::sync::mpsc::channel();
         let csd_policy = chrome::CsdPolicy::from_env();
         if csd_policy != chrome::CsdPolicy::Auto {
             log::info!("CSD 策略：{csd_policy:?}（外框接线在 M1.2，当前只记录）");
@@ -1489,6 +1511,9 @@ impl Shell {
             .bind::<WpCursorShapeManagerV1, Self, ()>(qh, 1..=2, ())
             .ok();
         let data_device_manager = DataDeviceManagerState::bind(globals, qh).ok();
+        let primary_manager = globals
+            .bind::<ZwpPrimarySelectionDeviceManagerV1, Self, ()>(qh, 1..=1, ())
+            .ok();
         if presentation.is_some() {
             log::info!("wp_presentation 协议已绑定");
         }
@@ -1880,6 +1905,15 @@ impl Shell {
             clipboard_rx,
             copy_source: None,
             copy_text: None,
+            primary_manager,
+            primary_device: None,
+            primary_offer: None,
+            primary_mimes: Vec::new(),
+            primary_text: None,
+            primary_tx,
+            primary_rx,
+            primary_source: None,
+            primary_copy_text: None,
             cursor_shape_manager,
             cursor_shape_device: None,
             last_enter_serial: None,
@@ -2603,6 +2637,7 @@ impl Shell {
         {
             self.set_clipboard(qh, text);
         }
+        self.poll_primary_selection(qh);
     }
 
     /// 把文本设为系统选择（需要最近一次输入 serial）。
@@ -2622,6 +2657,68 @@ impl Shell {
         self.copy_text = Some(text.clone());
         self.copy_source = Some(source);
         self.clipboard_text = Some(text);
+    }
+
+    /// 主选区：收取异步读到的文本；下发 App 的写入请求（Linux 中键粘贴，tp-b1）。
+    fn poll_primary_selection(&mut self, qh: &QueueHandle<Self>) {
+        while let Ok(text) = self.primary_rx.try_recv() {
+            self.primary_text = Some(text.clone());
+            self.app.on_primary_text(text);
+        }
+        // set_selection 需要最近一次输入 serial；没有就先留着请求，等下一次输入。
+        if self.last_input_serial.is_some()
+            && let Some(text) = self.app.take_primary_copy()
+            && Some(&text) != self.primary_text.as_ref()
+        {
+            self.set_primary_selection(qh, text);
+        }
+    }
+
+    /// 把文本设为主选区；同时提供 UTF8_STRING / text/plain 兼容 X 程序。
+    fn set_primary_selection(&mut self, qh: &QueueHandle<Self>, text: String) {
+        let (Some(manager), Some(device), Some(serial)) = (
+            self.primary_manager.as_ref(),
+            self.primary_device.as_ref(),
+            self.last_input_serial,
+        ) else {
+            log::warn!("主选区写入缺少 serial 或协议未绑定，本次请求丢弃");
+            return;
+        };
+        let source = manager.create_source(qh, ());
+        for mime in ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"] {
+            source.offer(mime.to_string());
+        }
+        device.set_selection(Some(&source), serial);
+        self.primary_copy_text = Some(text.clone());
+        self.primary_source = Some(source);
+        self.primary_text = Some(text);
+    }
+
+    /// 系统主选区变化：挑文本 mime，后台线程读进内存，下一帧交给 App。
+    fn read_primary_selection(&mut self) {
+        let Some(offer) = self.primary_offer.clone() else {
+            return;
+        };
+        let Some(mime) = crate::clipboard::pick_text_mime(&self.primary_mimes) else {
+            return;
+        };
+        let (reader, writer) = match std::io::pipe() {
+            Ok(pair) => pair,
+            Err(e) => {
+                log::warn!("主选区读管道创建失败：{e}");
+                return;
+            }
+        };
+        offer.receive(mime, writer.as_fd());
+        drop(writer);
+        let tx = self.primary_tx.clone();
+        std::thread::spawn(move || {
+            let mut reader = reader;
+            let mut text = String::new();
+            if reader.read_to_string(&mut text).is_ok() && !text.is_empty() {
+                let _ = tx.send(text);
+            }
+        });
     }
 
     /// 窗口属性下发（M2）：标题 / 尺寸约束 / 状态请求 / 最小化。
@@ -4136,6 +4233,11 @@ impl SeatHandler for Shell {
             && let Some(manager) = self.data_device_manager.as_ref()
         {
             self.data_device = Some(manager.get_data_device(qh, &seat));
+        }
+        if self.primary_device.is_none()
+            && let Some(manager) = self.primary_manager.as_ref()
+        {
+            self.primary_device = Some(manager.get_device(&seat, qh, ()));
         }
         if capability == Capability::Pointer && self.pointer.is_none() {
             let pointer = self
@@ -6126,6 +6228,110 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Shell {
     }
 }
 
+impl Dispatch<ZwpPrimarySelectionDeviceManagerV1, ()> for Shell {
+    fn event(
+        _state: &mut Self,
+        _proxy: &ZwpPrimarySelectionDeviceManagerV1,
+        _event: <ZwpPrimarySelectionDeviceManagerV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<ZwpPrimarySelectionDeviceV1, ()> for Shell {
+    wayland_client::event_created_child!(Shell, ZwpPrimarySelectionDeviceV1, [
+        wayland_protocols::wp::primary_selection::zv1::client::zwp_primary_selection_device_v1::EVT_DATA_OFFER_OPCODE
+            => (ZwpPrimarySelectionOfferV1, ()),
+    ]);
+
+    fn event(
+        state: &mut Self,
+        _proxy: &ZwpPrimarySelectionDeviceV1,
+        event: <ZwpPrimarySelectionDeviceV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+        match event {
+            PrimaryDeviceEvent::DataOffer { offer } => {
+                state.primary_mimes.clear();
+                state.primary_offer = Some(offer);
+            }
+            PrimaryDeviceEvent::Selection { id } => match id {
+                Some(offer) => {
+                    state.primary_offer = Some(offer);
+                    state.read_primary_selection();
+                }
+                None => {
+                    // 主选区被清空（源退出）→ 本地缓存同步清掉；不清别的应用的选择。
+                    state.primary_offer = None;
+                    state.primary_mimes.clear();
+                    state.primary_text = None;
+                    state.app.on_primary_text(String::new());
+                }
+            },
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ZwpPrimarySelectionOfferV1, ()> for Shell {
+    fn event(
+        state: &mut Self,
+        _proxy: &ZwpPrimarySelectionOfferV1,
+        event: <ZwpPrimarySelectionOfferV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+        if let PrimaryOfferEvent::Offer { mime_type } = event {
+            state.primary_mimes.push(mime_type);
+        }
+    }
+}
+
+impl Dispatch<ZwpPrimarySelectionSourceV1, ()> for Shell {
+    fn event(
+        state: &mut Self,
+        _proxy: &ZwpPrimarySelectionSourceV1,
+        event: <ZwpPrimarySelectionSourceV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+        match event {
+            PrimarySourceEvent::Send { mime_type, fd } => {
+                // 只提供文本；图片 / uri-list 尚不支持（透传留给后续切片）。
+                if crate::clipboard::pick_text_mime(&[mime_type]).is_some()
+                    && let Some(text) = state.primary_copy_text.as_ref()
+                {
+                    let mut file = std::fs::File::from(fd);
+                    let _ = file.write_all(text.as_bytes());
+                }
+            }
+            PrimarySourceEvent::Cancelled => {
+                state.primary_source = None;
+                state.primary_copy_text = None;
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<WpCursorShapeManagerV1, ()> for Shell {
+    fn event(
+        _state: &mut Self,
+        _proxy: &WpCursorShapeManagerV1,
+        _event: <WpCursorShapeManagerV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6570,14 +6776,3 @@ mod tests {
     }
 }
 
-impl Dispatch<WpCursorShapeManagerV1, ()> for Shell {
-    fn event(
-        _state: &mut Self,
-        _proxy: &WpCursorShapeManagerV1,
-        _event: <WpCursorShapeManagerV1 as Proxy>::Event,
-        _data: &(),
-        _conn: &Connection,
-        _qh: &QueueHandle<Self>,
-    ) {
-    }
-}

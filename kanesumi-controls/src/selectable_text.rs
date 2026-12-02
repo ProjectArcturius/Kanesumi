@@ -302,47 +302,8 @@ impl MetroSelectableText {
     }
 }
 
-impl Widget for MetroSelectableText {
-    fn measure(&mut self, _ctx: &mut MeasureCtx, available: kanesumi_core::Size) -> kanesumi_core::Size {
-        let w = if available.width.is_finite() {
-            available.width.max(120.0)
-        } else {
-            320.0
-        };
-        let h = if available.height.is_finite() {
-            available.height.max(48.0)
-        } else {
-            96.0
-        };
-        kanesumi_core::Size::new(w, h)
-    }
-
-    fn paint(&mut self, ctx: &mut PaintCtx, scene: &mut Scene) {
-        let state = ctx.state();
-        self.state = if state.disabled {
-            ControlState::Disabled
-        } else if state.focused {
-            ControlState::Focused
-        } else {
-            control_state(state)
-        };
-        self.focused = state.focused;
-        let rect = ctx.rect();
-        let theme = *ctx.theme();
-        let style = self.style_of(&theme);
-        let body = Self::body_rect(&theme, rect);
-        self.viewport_h = body.size.height;
-        {
-            let engine = ctx.engine();
-            self.ensure_layout(engine, body.size.width, style.size, style.line_height);
-        }
-        self.clamp_scroll();
-        self.render(&theme, rect, scene);
-    }
-
-    fn update(&mut self, _ctx: &mut UpdateCtx, _dt: f64) {}
-
-    fn event(&mut self, ctx: &mut EventCtx, event: &Event) {
+impl MetroSelectableText {
+    fn event_impl(&mut self, ctx: &mut EventCtx, event: &Event) {
         match event {
             Event::PointerDown {
                 pos,
@@ -384,6 +345,66 @@ impl Widget for MetroSelectableText {
             _ => {}
         }
     }
+
+}
+
+impl Widget for MetroSelectableText {
+    fn measure(&mut self, _ctx: &mut MeasureCtx, available: kanesumi_core::Size) -> kanesumi_core::Size {
+        let w = if available.width.is_finite() {
+            available.width.max(120.0)
+        } else {
+            320.0
+        };
+        let h = if available.height.is_finite() {
+            available.height.max(48.0)
+        } else {
+            96.0
+        };
+        kanesumi_core::Size::new(w, h)
+    }
+
+    fn paint(&mut self, ctx: &mut PaintCtx, scene: &mut Scene) {
+        let state = ctx.state();
+        self.state = if state.disabled {
+            ControlState::Disabled
+        } else if state.focused {
+            ControlState::Focused
+        } else {
+            control_state(state)
+        };
+        self.focused = state.focused;
+        let rect = ctx.rect();
+        let theme = *ctx.theme();
+        let style = self.style_of(&theme);
+        let body = Self::body_rect(&theme, rect);
+        self.viewport_h = body.size.height;
+        {
+            let engine = ctx.engine();
+            self.ensure_layout(engine, body.size.width, style.size, style.line_height);
+        }
+        self.clamp_scroll();
+        self.render(&theme, rect, scene);
+    }
+
+    fn update(&mut self, _ctx: &mut UpdateCtx, _dt: f64) {}
+
+    fn event(&mut self, ctx: &mut EventCtx, event: &Event) {
+        self.event_impl(ctx, event);
+        // 选中即写主选区（Linux 中键粘贴）；只读文字不消费中键。
+        if matches!(
+            event,
+            Event::PointerUp {
+                button: kanesumi_element::PointerButton::Left,
+                ..
+            } | Event::KeyDown { .. }
+        ) {
+            let text = self.selected_text();
+            if !text.is_empty() {
+                ctx.emit(kanesumi_element::PrimarySelectionWrite(text));
+            }
+        }
+    }
+
 
     fn focusable(&self) -> bool {
         true

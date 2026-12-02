@@ -392,6 +392,19 @@ pub trait App {
         None
     }
 
+    /// 最近一次主选区文本（Linux 中键粘贴；外壳在 selection 事件后异步读取并缓存）。
+    fn primary_text(&self) -> Option<String> {
+        None
+    }
+
+    /// 主选区出现新文本（Linux 中键粘贴）。异步到达，可能在任意帧。
+    fn on_primary_text(&mut self, _text: String) {}
+
+    /// 应用请求把文本放进主选区；外壳取走一次后清空。
+    fn take_primary_copy(&mut self) -> Option<String> {
+        None
+    }
+
     /// 指针在内容区的语义形状（默认箭头）。外壳只在变化时下发。
     fn cursor_kind(&self, _pos: Point) -> CursorKind {
         CursorKind::Default

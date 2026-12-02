@@ -595,6 +595,8 @@ pub struct Tree {
     decode_waiters: std::collections::HashMap<DecodeKey, Vec<WidgetId>>,
     /// 最近一次系统剪贴板文本（由宿主经 `set_clipboard_text` 注入；控件经 EventCtx 读）。
     clipboard_text: Option<String>,
+    /// 最近一次主选区文本（Linux 中键粘贴；由宿主经 `set_primary_text` 注入）。
+    primary_text: Option<String>,
 }
 
 impl Tree {
@@ -661,6 +663,7 @@ impl Tree {
             swallow_up: None,
             decode_waiters: std::collections::HashMap::new(),
             clipboard_text: None,
+            primary_text: None,
         };
         tree.root = tree.alloc(Box::new(ZStack), None, LayoutProps::default());
         tree.overlay = tree.alloc(Box::new(OverlayRoot), None, LayoutProps::default());
@@ -689,6 +692,16 @@ impl Tree {
     /// 最近一次系统剪贴板文本。
     pub fn clipboard_text(&self) -> Option<&str> {
         self.clipboard_text.as_deref()
+    }
+
+    /// 宿主注入最近一次主选区文本；控件在事件里经 `EventCtx::primary_text` 读。
+    pub fn set_primary_text(&mut self, text: impl Into<String>) {
+        self.primary_text = Some(text.into());
+    }
+
+    /// 最近一次主选区文本（Linux 中键粘贴）。
+    pub fn primary_text(&self) -> Option<&str> {
+        self.primary_text.as_deref()
     }
 
     /// 开关一帧分段计时（量测 / 排布 / 绘制 / 拼接）。缺省关。

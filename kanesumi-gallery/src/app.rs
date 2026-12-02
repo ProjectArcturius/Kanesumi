@@ -298,6 +298,10 @@ pub struct GalleryApp {
     system_clipboard: Option<String>,
     /// 待写入系统剪贴板的文本（外壳下一帧取走）。
     pending_copy: Option<String>,
+    /// 最近一次主选区文本（外壳异步送来；中键粘贴用）。
+    system_primary: Option<String>,
+    /// 待写入主选区的文本（外壳下一帧取走）。
+    pending_primary: Option<String>,
 
     // 输入状态
     hovered: Option<Target>,
@@ -591,6 +595,8 @@ impl GalleryApp {
             clipboard: String::new(),
             system_clipboard: None,
             pending_copy: None,
+            system_primary: None,
+            pending_primary: None,
             dialog_result: None,
             tiles: demo_tiles(),
             tile_slots: demo_tile_slots(),
@@ -2542,6 +2548,21 @@ impl GalleryApp {
 
 // Gallery 暂留旧模型，迁移另立任务。
 #[allow(deprecated)]
+impl GalleryApp {
+    /// 旧 App 路径的「选中即写主选区」：控件事件不经 TreeHost，故在此统一同步。
+    fn sync_primary_selection(&mut self) {
+        let text = match self.page {
+            GalleryPage::Input => self.textbox.field.selected_text(),
+            GalleryPage::Editor if self.selectable.focused => self.selectable.selected_text(),
+            GalleryPage::Editor if self.editor.focused => self.editor.field.selected_text(),
+            _ => String::new(),
+        };
+        if !text.is_empty() {
+            self.pending_primary = Some(text);
+        }
+    }
+}
+
 impl App for GalleryApp {
     fn config(&self) -> &AppConfig {
         &self.config
@@ -2557,6 +2578,18 @@ impl App for GalleryApp {
 
     fn take_clipboard_copy(&mut self) -> Option<String> {
         self.pending_copy.take()
+    }
+
+    fn primary_text(&self) -> Option<String> {
+        self.system_primary.clone()
+    }
+
+    fn on_primary_text(&mut self, text: String) {
+        self.system_primary = Some(text);
+    }
+
+    fn take_primary_copy(&mut self) -> Option<String> {
+        self.pending_primary.take()
     }
 
     fn cursor_kind(&self, pos: Point) -> CursorKind {
@@ -2795,6 +2828,9 @@ impl App for GalleryApp {
         self.virtual_list.update(dt);
         // S3 按需重绘：弹层打开期间持续置脏（开/关动画逐帧呈现）。
         self.mark_animating();
+        // 旧 App 路径的「选中即写主选区」：handle_input 有早退分支，放在每帧 update
+        // 收口，任何路径的选区变化都能同步到系统 primary。
+        self.sync_primary_selection();
     }
 
     fn handle_input(&mut self, event: InputEvent) {
@@ -2807,6 +2843,15 @@ impl App for GalleryApp {
         match event {
             InputEvent::PointerMoved { x, y } => self.update_hover(Point::new(x, y)),
             InputEvent::PointerPressed { x, y, button, .. } => {
+                if button == PointerButton::Middle
+                    && self.page == GalleryPage::Input
+                    && self.textbox_rect().contains(Point::new(x, y))
+                    && let Some(text) = self.system_primary.clone()
+                {
+                    // Linux 惯例：中键把主选区插到当前光标。
+                    self.textbox.field.insert_str(&text);
+                    self.dirty = true;
+                }
                 if button == PointerButton::Left {
                     self.press(Point::new(x, y));
                 }

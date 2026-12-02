@@ -771,62 +771,34 @@ impl MetroTextBox {
     }
 }
 
-impl kanesumi_element::Widget for MetroTextBox {
-    /// 宽 = max(MinWidth 64, 占位 / 标题宽 + Padding 16 + 删除键 34)；
-    /// 高 = 标题行 + max(MinHeight 32, 行高 + 上下 Padding 11 + 边框 2)。
-    fn measure(
-        &mut self,
-        ctx: &mut kanesumi_element::MeasureCtx,
-        _available: kanesumi_core::Size,
-    ) -> kanesumi_core::Size {
-        let style = ctx.theme().typography.body;
-        let engine = ctx.engine();
-        let content_w = engine
-            .measure(&self.placeholder, style.size)
-            .max(engine.measure_with_spacing_weighted(&self.header, style.size, style.letter_spacing_em, style.weight));
-        let width = (content_w + 16.0 + TEXTBOX_DELETE_BUTTON_W).max(64.0);
-        let header_h = if self.header.is_empty() {
-            0.0
-        } else {
-            style.line_height + 4.0
-        };
-        let body_h = (style.line_height + 11.0 + 2.0).max(Self::min_height());
-        kanesumi_core::Size::new(width, header_h + body_h)
-    }
-
-    fn paint(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut Scene) {
-        let s = ctx.state();
-        self.state = if s.disabled {
-            ControlState::Disabled
-        } else if s.focused {
-            ControlState::Focused
-        } else {
-            crate::state::control_state(s)
-        };
-        // UWP ButtonStates：有内容且聚焦时显示删除键。
-        self.show_delete = s.focused && !self.field.is_empty();
-        let rect = ctx.rect();
-        let theme = *ctx.theme();
-        self.render(&theme, ctx.engine(), rect, scene);
-    }
-
-    fn update(&mut self, ctx: &mut kanesumi_element::UpdateCtx, dt: f64) {
-        if !self.focused {
-            return;
-        }
-        let before = self.caret_visible();
-        MetroTextBox::update(self, dt);
-        if self.caret_visible() != before {
-            ctx.invalidate_paint();
-        }
-        // 下次翻转时再唤醒（等待期间不占帧；聚焦的输入框不再让外壳逐帧重画）。
-        let half = CARET_BLINK_HALF_PERIOD;
-        ctx.request_timer((half - self.blink_phase % half).max(0.01) as f64);
-    }
-
-    fn event(&mut self, ctx: &mut kanesumi_element::EventCtx, event: &kanesumi_element::Event) {
+impl MetroTextBox {
+    fn event_impl(&mut self, ctx: &mut kanesumi_element::EventCtx, event: &kanesumi_element::Event) {
         use kanesumi_element::{Event, Key, PointerButton};
         match event {
+            Event::PointerDown {
+                pos,
+                button: PointerButton::Middle,
+                ..
+            } => {
+                // Linux 惯例：中键在本控件内粘贴主选区（密码框同样允许粘贴）。
+                if let Some(text) = ctx.primary_text()
+                    && !text.is_empty()
+                {
+                    let rect = ctx.rect();
+                    let theme = *ctx.theme();
+                    let body = self.body_rect(&theme, rect);
+                    if let Some(engine) = ctx.engine().cloned() {
+                        self.sync_cluster_boundaries(&theme, &engine);
+                        self.place_caret_at(&theme, &engine, body, *pos);
+                    }
+                    self.reset_blink();
+                    if self.field.insert_str(&text) {
+                        self.emit_changed(ctx);
+                        ctx.invalidate_paint();
+                    }
+                }
+                ctx.set_handled();
+            }
             Event::FocusIn { .. } => {
                 self.focus();
                 ctx.invalidate_paint();
@@ -970,6 +942,82 @@ impl kanesumi_element::Widget for MetroTextBox {
         }
     }
 
+}
+
+impl kanesumi_element::Widget for MetroTextBox {
+    /// 宽 = max(MinWidth 64, 占位 / 标题宽 + Padding 16 + 删除键 34)；
+    /// 高 = 标题行 + max(MinHeight 32, 行高 + 上下 Padding 11 + 边框 2)。
+    fn measure(
+        &mut self,
+        ctx: &mut kanesumi_element::MeasureCtx,
+        _available: kanesumi_core::Size,
+    ) -> kanesumi_core::Size {
+        let style = ctx.theme().typography.body;
+        let engine = ctx.engine();
+        let content_w = engine
+            .measure(&self.placeholder, style.size)
+            .max(engine.measure_with_spacing_weighted(&self.header, style.size, style.letter_spacing_em, style.weight));
+        let width = (content_w + 16.0 + TEXTBOX_DELETE_BUTTON_W).max(64.0);
+        let header_h = if self.header.is_empty() {
+            0.0
+        } else {
+            style.line_height + 4.0
+        };
+        let body_h = (style.line_height + 11.0 + 2.0).max(Self::min_height());
+        kanesumi_core::Size::new(width, header_h + body_h)
+    }
+
+    fn paint(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut Scene) {
+        let s = ctx.state();
+        self.state = if s.disabled {
+            ControlState::Disabled
+        } else if s.focused {
+            ControlState::Focused
+        } else {
+            crate::state::control_state(s)
+        };
+        // UWP ButtonStates：有内容且聚焦时显示删除键。
+        self.show_delete = s.focused && !self.field.is_empty();
+        let rect = ctx.rect();
+        let theme = *ctx.theme();
+        self.render(&theme, ctx.engine(), rect, scene);
+    }
+
+    fn update(&mut self, ctx: &mut kanesumi_element::UpdateCtx, dt: f64) {
+        if !self.focused {
+            return;
+        }
+        let before = self.caret_visible();
+        MetroTextBox::update(self, dt);
+        if self.caret_visible() != before {
+            ctx.invalidate_paint();
+        }
+        // 下次翻转时再唤醒（等待期间不占帧；聚焦的输入框不再让外壳逐帧重画）。
+        let half = CARET_BLINK_HALF_PERIOD;
+        ctx.request_timer((half - self.blink_phase % half).max(0.01) as f64);
+    }
+
+    fn event(&mut self, ctx: &mut kanesumi_element::EventCtx, event: &kanesumi_element::Event) {
+        self.event_impl(ctx, event);
+        // 选中即写主选区（Linux 中键粘贴）；密码框（掩码）不写。只在可能改变选区的
+        // 事件上发，且空选区不清全局主选区（X11 惯例：primary 保留到下一次选中）。
+        if self.field.mask().is_none()
+            && matches!(
+                event,
+                kanesumi_element::Event::PointerUp {
+                    button: kanesumi_element::PointerButton::Left,
+                    ..
+                } | kanesumi_element::Event::KeyDown { .. }
+            )
+        {
+            let text = self.field.selected_text();
+            if !text.is_empty() {
+                ctx.emit(kanesumi_element::PrimarySelectionWrite(text));
+            }
+        }
+    }
+
+
     fn focusable(&self) -> bool {
         true
     }
@@ -1027,6 +1075,31 @@ mod tree_tests {
 
     fn text(h: &TestHarness, id: WidgetId) -> String {
         h.tree.get::<MetroTextBox>(id).unwrap().field.text()
+    }
+
+    #[test]
+    fn shift_selection_writes_primary() {
+        let (mut h, id) = harness();
+        h.tab();
+        h.key(Key::Char('a'));
+        h.key(Key::Char('b'));
+        h.key_with(Key::Left, Modifiers { shift: true, ..Modifiers::NONE });
+        assert_eq!(
+            h.take::<kanesumi_element::PrimarySelectionWrite>(),
+            vec![(id, kanesumi_element::PrimarySelectionWrite("b".into()))],
+            "选中即写主选区"
+        );
+    }
+
+    #[test]
+    fn middle_click_pastes_primary_at_pointer() {
+        let (mut h, id) = harness();
+        h.tab();
+        h.tree.set_primary_text("中键");
+        let pos = h.center(id);
+        h.press_at(pos, kanesumi_element::PointerButton::Middle);
+        h.frame();
+        assert_eq!(text(&h, id), "中键", "中键应把主选区插到点击处");
     }
 
     #[test]

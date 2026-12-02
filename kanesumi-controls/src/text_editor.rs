@@ -668,56 +668,34 @@ impl MetroTextEditor {
 
 // ── 元素树接入 ────────────────────────────────────────────────────────────────
 
-impl Widget for MetroTextEditor {
-    fn measure(&mut self, _ctx: &mut MeasureCtx, available: kanesumi_core::Size) -> kanesumi_core::Size {
-        let w = if available.width.is_finite() {
-            available.width.max(240.0)
-        } else {
-            480.0
-        };
-        let h = if available.height.is_finite() {
-            available.height.max(TEXT_EDITOR_MIN_HEIGHT)
-        } else {
-            TEXT_EDITOR_MIN_HEIGHT
-        };
-        kanesumi_core::Size::new(w, h)
-    }
-
-    fn paint(&mut self, ctx: &mut PaintCtx, scene: &mut Scene) {
-        let state = ctx.state();
-        self.state = if state.disabled {
-            ControlState::Disabled
-        } else if state.focused {
-            ControlState::Focused
-        } else {
-            control_state(state)
-        };
-        let rect = ctx.rect();
-        let theme = *ctx.theme();
-        let style = Self::style(&theme);
-        let inner = Self::body_rect(&theme, rect);
-        self.viewport_h = inner.size.height;
-        {
-            let engine = ctx.engine();
-            self.ensure_layout(engine, inner.size.width, style.size, style.line_height);
-        }
-        self.clamp_scroll();
-        self.render(&theme, ctx.engine(), rect, scene);
-    }
-
-    fn update(&mut self, ctx: &mut UpdateCtx, dt: f64) {
-        if !self.focused {
-            return;
-        }
-        if MetroTextEditor::update(self, dt) {
-            ctx.invalidate_paint();
-        }
-        let half = CARET_BLINK_HALF_PERIOD as f64;
-        ctx.request_timer((half - self.blink_phase % half).max(0.01));
-    }
-
-    fn event(&mut self, ctx: &mut EventCtx, event: &Event) {
+impl MetroTextEditor {
+    fn event_impl(&mut self, ctx: &mut EventCtx, event: &Event) {
         match event {
+            Event::PointerDown {
+                pos,
+                button: PointerButton::Middle,
+                ..
+            } => {
+                // Linux 惯例：中键粘贴主选区（插到点击处）。
+                if let Some(text) = ctx.primary_text()
+                    && !text.is_empty()
+                {
+                    let engine = ctx.engine().cloned();
+                    if let Some(engine) = engine {
+                        let theme = *ctx.theme();
+                        let style = Self::style(&theme);
+                        let inner = Self::body_rect(&theme, ctx.rect());
+                        self.ensure_layout(&engine, inner.size.width, style.size, style.line_height);
+                        self.place_caret_at(ctx.rect(), *pos, false);
+                        if self.field.insert_str(&text) {
+                            self.layout_dirty = true;
+                            ctx.emit(TextChanged(self.field.text()));
+                        }
+                        self.mark_typed_invalidated(ctx);
+                    }
+                }
+                ctx.set_handled();
+            }
             Event::FocusIn { .. } => {
                 self.focus();
                 ctx.invalidate_paint();
@@ -870,6 +848,74 @@ impl Widget for MetroTextEditor {
             _ => {}
         }
     }
+
+}
+
+impl Widget for MetroTextEditor {
+    fn measure(&mut self, _ctx: &mut MeasureCtx, available: kanesumi_core::Size) -> kanesumi_core::Size {
+        let w = if available.width.is_finite() {
+            available.width.max(240.0)
+        } else {
+            480.0
+        };
+        let h = if available.height.is_finite() {
+            available.height.max(TEXT_EDITOR_MIN_HEIGHT)
+        } else {
+            TEXT_EDITOR_MIN_HEIGHT
+        };
+        kanesumi_core::Size::new(w, h)
+    }
+
+    fn paint(&mut self, ctx: &mut PaintCtx, scene: &mut Scene) {
+        let state = ctx.state();
+        self.state = if state.disabled {
+            ControlState::Disabled
+        } else if state.focused {
+            ControlState::Focused
+        } else {
+            control_state(state)
+        };
+        let rect = ctx.rect();
+        let theme = *ctx.theme();
+        let style = Self::style(&theme);
+        let inner = Self::body_rect(&theme, rect);
+        self.viewport_h = inner.size.height;
+        {
+            let engine = ctx.engine();
+            self.ensure_layout(engine, inner.size.width, style.size, style.line_height);
+        }
+        self.clamp_scroll();
+        self.render(&theme, ctx.engine(), rect, scene);
+    }
+
+    fn update(&mut self, ctx: &mut UpdateCtx, dt: f64) {
+        if !self.focused {
+            return;
+        }
+        if MetroTextEditor::update(self, dt) {
+            ctx.invalidate_paint();
+        }
+        let half = CARET_BLINK_HALF_PERIOD as f64;
+        ctx.request_timer((half - self.blink_phase % half).max(0.01));
+    }
+
+    fn event(&mut self, ctx: &mut EventCtx, event: &Event) {
+        self.event_impl(ctx, event);
+        // 选中即写主选区（Linux 中键粘贴）；空选区不清全局 primary。
+        if matches!(
+            event,
+            Event::PointerUp {
+                button: PointerButton::Left,
+                ..
+            } | Event::KeyDown { .. }
+        ) {
+            let text = self.field.selected_text();
+            if !text.is_empty() {
+                ctx.emit(kanesumi_element::PrimarySelectionWrite(text));
+            }
+        }
+    }
+
 
     fn focusable(&self) -> bool {
         true

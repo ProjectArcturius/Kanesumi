@@ -265,6 +265,22 @@ mod tree_tests {
     }
 
     #[test]
+    fn password_selection_does_not_write_primary() {
+        let (mut h, _id) = harness(LayoutProps::default());
+        h.tab();
+        h.key(Key::Char('a'));
+        h.key(Key::Char('b'));
+        h.key_with(
+            Key::Left,
+            kanesumi_element::Modifiers { shift: true, ..kanesumi_element::Modifiers::NONE },
+        );
+        assert!(
+            h.take::<kanesumi_element::PrimarySelectionWrite>().is_empty(),
+            "密码框选中不得写主选区"
+        );
+    }
+
+    #[test]
     fn tab_focus_masks_and_typing_reports_changed() {
         let (mut h, id) = harness(LayoutProps {
             width: Some(240.0),
