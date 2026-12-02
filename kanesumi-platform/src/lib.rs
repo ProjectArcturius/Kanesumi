@@ -25,6 +25,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+pub use selection::SelectionKind;
+
 /// 请求句柄：发请求时返回，结果事件带同值。跨克隆唯一（原子计数）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RequestId(pub u64);
@@ -74,6 +76,21 @@ pub enum PlatformEvent {
     NotificationWatchStarted { id: RequestId },
     /// 无返回值的请求成功（如关闭通知，tp-b7）。
     RequestSucceeded { id: RequestId },
+    /// 选择区（剪贴板 / 主选区）的可用 MIME 列表变了（tp-b1b，订阅推送）。
+    ///
+    /// 应用据此决定「粘贴按钮是否可用 / 走哪种格式」；具体字节要按 MIME 读，
+    /// 经 [`Platform::read_selection`] 发请求，结果从 [`PlatformEvent::SelectionData`] 回来。
+    SelectionChanged {
+        selection: SelectionKind,
+        mimes: Vec<String>,
+    },
+    /// 按 MIME 读回的选择区数据（tp-b1b）：`result` 是原始字节，图片不解码。
+    SelectionData {
+        id: RequestId,
+        selection: SelectionKind,
+        mime: String,
+        result: Result<Vec<u8>, PlatformError>,
+    },
     /// 门户通知「外观变了，请重读」（订阅推送，tp-a4）。
     ///
     /// 为什么不直接带新值：门户一次只报一个键，而「这项变成无偏好」在
@@ -242,6 +259,7 @@ mod linux_backend;
 pub mod icons;
 pub mod notify;
 pub mod portal;
+pub mod selection;
 pub mod settings;
 pub mod settings_store;
 pub mod toml_lite;
@@ -337,6 +355,8 @@ pub struct Platform {
     shared: Arc<Shared>,
     tx: Sender<Msg>,
     done: Arc<Mutex<Receiver<()>>>,
+    /// 唤醒主循环（订阅推送与外壳注入事件都要用它）。
+    waker: Arc<dyn Fn() + Send + Sync>,
     _not_send: PhantomData<*const ()>,
 }
 
@@ -356,6 +376,7 @@ impl Platform {
         let (done_tx, done_rx) = mpsc::channel();
         let shared = Arc::new(Shared { queue: Mutex::new(VecDeque::new()), next_id: AtomicU64::new(1) });
         let shared_thread = shared.clone();
+        let waker_handle = waker.clone();
         std::thread::Builder::new()
             .name("kanesumi-platform".into())
             .spawn(move || {
@@ -505,13 +526,46 @@ impl Platform {
         // 平台内的事件汇注册（last-wins）：SettingsStore 等无句柄来源的变化经它进队列。
         // 与请求-事件同一队列、同一 poll（架构 §4：订阅型数据按到达顺序）。
         crate::settings_store::event_sink().lock().expect("event sink").replace(shared.clone());
-        Self { shared, tx, done: Arc::new(Mutex::new(done_rx)), _not_send: PhantomData }
+        Self { shared, tx, done: Arc::new(Mutex::new(done_rx)), waker: waker_handle, _not_send: PhantomData }
     }
 
     /// 每轮主循环取走全部已到达事件（按到达顺序）。与请求结果同一队列。
     pub fn poll_events(&self) -> Vec<PlatformEvent> {
         let mut q = self.shared.queue.lock().expect("kanesumi-platform 事件队列");
         q.drain(..).collect()
+    }
+
+    /// 把外壳侧的协议事件放进同一条队列并唤醒主循环（tp-b1b）。
+    ///
+    /// 为什么需要它：选择区事件由 Wayland 协议产生，发生在窗口壳（harness）里，
+    /// `kanesumi-platform` 不碰协议；而应用只认这一条事件队列。故给外壳一个注入点，
+    /// **应用不应调用**（应用只发 [`Self::read_selection`] 请求）。
+    pub fn publish(&self, event: PlatformEvent) {
+        push_event(&self.shared, &self.waker, event);
+    }
+
+    /// 按 MIME 读一次选择区（tp-b1b）：结果经 [`PlatformEvent::SelectionData`] 回来。
+    ///
+    /// 外壳未接入（无 Wayland 连接 / 无选择源）时立刻回 `Unavailable`，不等。
+    /// 不提供同步阻塞读：字节来自另一进程，必须异步（架构 §4）。
+    pub fn read_selection(
+        &self,
+        selection: SelectionKind,
+        mime: impl Into<String>,
+    ) -> RequestId {
+        let id = self.next_id();
+        let mime = mime.into();
+        if !crate::selection::dispatch_read(id, selection, mime.clone()) {
+            self.publish(PlatformEvent::SelectionData {
+                id,
+                selection,
+                mime,
+                result: Err(PlatformError::unavailable(
+                    "外壳未接入选择区读取（无 Wayland 连接 / 无选择源）",
+                )),
+            });
+        }
+        id
     }
 
     fn next_id(&self) -> RequestId {
@@ -1245,9 +1299,76 @@ mod tests {
         ));
     }
 
+    // ── 选择区（tp-b1b）：按 MIME 请求 → 事件 ──
+
+    /// 读实现的注册是进程级 last-wins：这几个用例串行跑，结束时清掉，不污染别的用例。
+    static SELECTION_SLOT: Mutex<()> = Mutex::new(());
+
     #[test]
-    fn clone_keeps_service_thread_alive_and_last_drop_shuts_down() {
+    fn selection_read_without_shell_reports_unavailable() {
+        let _guard = SELECTION_SLOT.lock().unwrap();
+        crate::selection::clear_reader();
         let (p, _w) = test_platform(Box::new(EchoBackend));
+        let id = p.read_selection(SelectionKind::Clipboard, "image/png");
+        let evs = wait_events(&p, 1);
+        match &evs[0] {
+            PlatformEvent::SelectionData { id: got, selection, mime, result } => {
+                assert_eq!(*got, id);
+                assert_eq!(*selection, SelectionKind::Clipboard);
+                assert_eq!(mime, "image/png");
+                assert!(matches!(result, Err(PlatformError::Unavailable { .. })));
+            }
+            other => panic!("意外事件 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn selection_read_is_dispatched_to_registered_shell() {
+        let _guard = SELECTION_SLOT.lock().unwrap();
+        let (tx, rx) = mpsc::channel::<(RequestId, SelectionKind, String)>();
+        crate::selection::set_reader(move |id, selection, mime| {
+            tx.send((id, selection, mime)).is_ok()
+        });
+        let (p, _w) = test_platform(Box::new(EchoBackend));
+        let id = p.read_selection(SelectionKind::Primary, "text/uri-list");
+        let (got, selection, mime) = rx.recv_timeout(Duration::from_secs(3)).expect("外壳应收到请求");
+        assert_eq!(got, id);
+        assert_eq!(selection, SelectionKind::Primary);
+        assert_eq!(mime, "text/uri-list");
+        // 外壳读完好经 publish 把数据放进同一队列。
+        p.publish(PlatformEvent::SelectionData {
+            id,
+            selection,
+            mime,
+            result: Ok(b"file:///etc/hosts\r\n".to_vec()),
+        });
+        let evs = wait_events(&p, 1);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::SelectionData { result: Ok(bytes), .. }
+                if bytes == b"file:///etc/hosts\r\n"
+        ));
+        crate::selection::clear_reader();
+    }
+
+    #[test]
+    fn selection_changed_round_trips_through_queue() {
+        let (p, wakes) = test_platform(Box::new(EchoBackend));
+        p.publish(PlatformEvent::SelectionChanged {
+            selection: SelectionKind::Clipboard,
+            mimes: vec!["text/plain".into(), "image/png".into()],
+        });
+        assert_eq!(wakes.load(Ordering::Relaxed), 1, "注入事件要唤醒主循环");
+        let evs = wait_events(&p, 1);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::SelectionChanged { selection: SelectionKind::Clipboard, mimes }
+                if mimes == &vec!["text/plain".to_string(), "image/png".to_string()]
+        ));
+    }
+
+    #[test]
+    fn clone_keeps_service_thread_alive_and_last_drop_shuts_down() {        let (p, _w) = test_platform(Box::new(EchoBackend));
         let q = p.clone();
         drop(q);
         // 中间克隆的 Drop 不得关线程：存活句柄仍能发请求并收到结果。
