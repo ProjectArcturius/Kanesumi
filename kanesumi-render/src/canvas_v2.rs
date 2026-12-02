@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use kanesumi_canvas::{Scene, SceneCommand, TextAlign, layout_rich_text};
+use kanesumi_canvas::{RichTextLayout, Scene, SceneCommand, TextAlign, layout_rich_text};
 use kanesumi_core::{Color, Rect, TextStyle};
 
 use crate::glyph_layout::{GlyphKey, TextRenderTuning, layout_text_glyphs_tuned};
@@ -295,6 +295,8 @@ pub struct CanvasV2 {
     dummy_r8: wgpu::TextureView,
     /// 排版 LRU（含相对放置）。
     text_cache: TextLayoutCache,
+    /// 富文本布局缓存（键 = 内容指纹 + 约束）：命中不重排。
+    rich_cache: RichTextCache,
     /// 字形位图 CPU 缓存（与 v1 同款；miss 才光栅化）。
     glyph_bitmaps: HashMap<GlyphKey, (kanesumi_canvas::text::GlyphMetrics, Vec<u8>)>,
     text_tuning: TextRenderTuning,
@@ -812,6 +814,7 @@ fn encode_scene(
             own_views: HashMap::new(),
             dummy_r8,
             text_cache: TextLayoutCache::new(4096),
+            rich_cache: RichTextCache::default(),
             glyph_bitmaps: HashMap::new(),
             text_tuning,
             inst_buf,
@@ -1098,6 +1101,200 @@ fn layout_cache_key(
     layout_key(&parts)
 }
 
+/// 富文本布局缓存键：内容指纹 + 全部约束。
+///
+/// 内容侧用 64 位 FNV-1a 指纹而不是 `Vec<TextRun>` 精确比较：CanvasV2 的富文本
+/// 段落短、条目上限 128，撞车概率可忽略；而真正决定几何的约束（文本框宽高、
+/// 对齐、换行、行数、溢出、缩放、引擎身份）逐字段进键，缩放或换宽必失效。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct RichCacheKey {
+    fingerprint: u64,
+    width_bits: u32,
+    height_bits: u32,
+    align: u8,
+    wrap: bool,
+    /// `max_lines + 1`（0 = 不限）。
+    max_lines: u32,
+    overflow: u8,
+    scale_bits: u32,
+    engine_id: u64,
+}
+
+/// 富文本布局缓存（CanvasV2）：同一内容与约束命中即复用整条排版结果，不再重排。
+///
+/// 与 v1 CPU 路径的 `rich_cache` 语义一致（内容不变 → 零重排），差别只在键的
+/// 表达：CPU 用精确比较换内存，这里用指纹换常数时间。`misses` 供单测断言
+/// 「命中不重排」——它是缓存行为的唯一计数出口。
+#[derive(Default)]
+struct RichTextCache {
+    entries: HashMap<RichCacheKey, RichTextLayout>,
+    misses: u64,
+    hits: u64,
+}
+
+impl RichTextCache {
+    /// 条目上限：富文本段落每帧至多几十条，128 足够热集；超出整体清空。
+    const CAP: usize = 128;
+
+    /// 未命中（真正重排）次数 —— 单测断言的计数出口。
+    #[cfg(test)]
+    fn misses(&self) -> u64 {
+        self.misses
+    }
+
+    #[cfg(test)]
+    fn hits(&self) -> u64 {
+        self.hits
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// 取或排版。返回的引用只在本缓存上有效；调用方若还要 `&mut` 其它字段，
+    /// 先把需要的几何抄进局部变量再释放借用（`encode_rich_text` 即如此）。
+    #[allow(clippy::too_many_arguments)]
+    fn layout(
+        &mut self,
+        engine: &kanesumi_canvas::text::TextEngine,
+        glyph_bitmaps: &mut HashMap<GlyphKey, (kanesumi_canvas::text::GlyphMetrics, Vec<u8>)>,
+        runs: &[kanesumi_canvas::TextRun],
+        rect: kanesumi_core::Rect,
+        align: TextAlign,
+        wrap: bool,
+        max_lines: Option<usize>,
+        overflow: kanesumi_canvas::TextOverflow,
+        scale: f32,
+        tuning: TextRenderTuning,
+    ) -> &RichTextLayout {
+        let key = rich_cache_key(engine.identity(), runs, rect, align, wrap, max_lines, overflow, scale);
+        if !self.entries.contains_key(&key) {
+            if self.entries.len() >= Self::CAP {
+                self.entries.clear();
+            }
+            let layout = layout_rich_text(
+                engine,
+                glyph_bitmaps,
+                runs,
+                rect,
+                align,
+                wrap,
+                max_lines,
+                overflow,
+                scale,
+                tuning,
+            );
+            self.misses += 1;
+            self.entries.insert(key, layout);
+        } else {
+            self.hits += 1;
+        }
+        self.entries.get(&key).expect("刚写入或命中的缓存条目")
+    }
+}
+
+/// 富文本缓存键：FNV-1a 扫过 runs 的全部几何相关字段（含装饰与颜色）。
+#[allow(clippy::too_many_arguments)]
+fn rich_cache_key(
+    engine_id: u64,
+    runs: &[kanesumi_canvas::TextRun],
+    rect: kanesumi_core::Rect,
+    align: TextAlign,
+    wrap: bool,
+    max_lines: Option<usize>,
+    overflow: kanesumi_canvas::TextOverflow,
+    scale: f32,
+) -> RichCacheKey {
+    const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+    let mut h = FNV_OFFSET;
+    let mut feed = |bytes: &[u8]| {
+        for b in bytes {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(FNV_PRIME);
+        }
+    };
+    for r in runs {
+        feed(r.text.as_bytes());
+        feed(&r.style.size.to_bits().to_le_bytes());
+        feed(&r.style.line_height.to_bits().to_le_bytes());
+        feed(&r.style.letter_spacing_em.to_bits().to_le_bytes());
+        feed(&[r.style.weight as u8]);
+        feed(&r.color.r.to_bits().to_le_bytes());
+        feed(&r.color.g.to_bits().to_le_bytes());
+        feed(&r.color.b.to_bits().to_le_bytes());
+        feed(&r.color.a.to_bits().to_le_bytes());
+        feed(&[
+            u8::from(r.underline),
+            u8::from(r.italic),
+            u8::from(r.strikethrough),
+            u8::from(r.code),
+        ]);
+        feed(&r.link.unwrap_or(u32::MAX).to_le_bytes());
+        match r.highlight {
+            Some(c) => {
+                feed(&[1]);
+                feed(&c.r.to_bits().to_le_bytes());
+                feed(&c.g.to_bits().to_le_bytes());
+                feed(&c.b.to_bits().to_le_bytes());
+                feed(&c.a.to_bits().to_le_bytes());
+            }
+            None => feed(&[0]),
+        }
+    }
+    let align_id = match align {
+        TextAlign::Left => 0u8,
+        TextAlign::Center => 1,
+        TextAlign::Right => 2,
+    };
+    let overflow_id = match overflow {
+        kanesumi_canvas::TextOverflow::Clip => 0u8,
+        kanesumi_canvas::TextOverflow::Ellipsis => 1,
+    };
+    RichCacheKey {
+        fingerprint: h,
+        width_bits: rect.size.width.to_bits(),
+        height_bits: rect.size.height.to_bits(),
+        align: align_id,
+        wrap,
+        max_lines: max_lines.map_or(0, |n| n as u32 + 1),
+        overflow: overflow_id,
+        scale_bits: scale.to_bits(),
+        engine_id,
+    }
+}
+
+/// 富文本底色 / 装饰线的实例入队（逻辑矩形 → 物理实例）。
+fn push_rule_inst(
+    insts: &mut Vec<Inst>,
+    rect: kanesumi_core::Rect,
+    color: Color,
+    scale: f32,
+    clip: [f32; 4],
+    cull: Option<[f32; 4]>,
+) {
+    push_inst(
+        insts,
+        Inst {
+            kind: KIND_FILL_RRECT,
+            flags: 0,
+            rect: [
+                rect.origin.x * scale,
+                rect.origin.y * scale,
+                rect.size.width * scale,
+                rect.size.height * scale,
+            ],
+            p: [0.0; 4],
+            q: [0.0; 4],
+            color: [color.r, color.g, color.b, color.a],
+            clip,
+            _pad: [0.0; 2],
+        },
+        cull,
+    );
+}
+
 impl CanvasV2 {
     /// 编码一条 Text 命令：排版缓存命中 → 平移出实例；未命中 → 排版入库。
     /// 字形图集未命中同步上传（与 v1 `ensure_glyph` 同时机，只是换成图集条目）。
@@ -1192,8 +1389,7 @@ impl CanvasV2 {
         }
     }
 
-    /// 编码富文本命令：下划线先画（衬在字下面），再按 run 颜色逐个字形入队。
-    /// 本期不做布局缓存；富文本段落通常短于整屏正文，先保正确性。
+    /// 编码富文本命令：底色 → 装饰线 → 字形；排版走 `RichTextCache`，命中不重排。
     fn encode_rich_text(
         &mut self,
         engine: &kanesumi_canvas::text::TextEngine,
@@ -1216,46 +1412,50 @@ impl CanvasV2 {
         if rect.is_empty() {
             return;
         }
-        let layout = layout_rich_text(
-            engine,
-            &mut self.glyph_bitmaps,
-            runs,
-            *rect,
-            *align,
-            *wrap,
-            *max_lines,
-            *overflow,
-            self.scale,
-            self.text_tuning,
-        );
         let s = self.scale;
-        for u in &layout.underlines {
-            push_inst(
-                insts,
-                Inst {
-                    kind: KIND_FILL_RRECT,
-                    flags: 0,
-                    rect: [
-                        u.rect.origin.x * s,
-                        u.rect.origin.y * s,
-                        u.rect.size.width * s,
-                        u.rect.size.height * s,
-                    ],
-                    p: [0.0; 4],
-                    q: [0.0; 4],
-                    color: [u.color.r, u.color.g, u.color.b, u.color.a],
-                    clip,
-                    _pad: [0.0; 2],
-                },
-                cull,
+        // 先把排版里用到的几何抄到局部表，再释放 `rich_cache` 的借用：
+        // 后面逐字形查图集需要 `&mut self.glyphs`，与缓存借用不能同时存在。
+        let mut glyph_spans: Vec<(GlyphKey, f32, f32, f32, f32, [f32; 4])> = Vec::new();
+        {
+            let layout = self.rich_cache.layout(
+                engine,
+                &mut self.glyph_bitmaps,
+                runs,
+                *rect,
+                *align,
+                *wrap,
+                *max_lines,
+                *overflow,
+                s,
+                self.text_tuning,
             );
+            // 底色（高亮 / 行内代码衬底）先入队，再装饰线，再字形。
+            for b in &layout.backgrounds {
+                push_rule_inst(insts, b.rect, b.color, s, clip, cull);
+            }
+            for u in &layout.underlines {
+                push_rule_inst(insts, u.rect, u.color, s, clip, cull);
+            }
+            for u in &layout.strikeouts {
+                push_rule_inst(insts, u.rect, u.color, s, clip, cull);
+            }
+            for g in &layout.glyphs {
+                glyph_spans.push((
+                    g.key,
+                    g.x,
+                    g.y,
+                    g.w,
+                    g.h,
+                    [g.color.r, g.color.g, g.color.b, g.color.a],
+                ));
+            }
         }
-        for g in &layout.glyphs {
-            let Some((ax, ay, bw, bh)) = self.glyph_slot(g.key) else {
+        for (key, x, y, w, h, color) in glyph_spans {
+            let Some((ax, ay, bw, bh)) = self.glyph_slot(key) else {
                 continue;
             };
-            let (x0, y0) = ((g.x * s).round(), (g.y * s).round());
-            let (gw, gh) = ((g.w * s).round(), (g.h * s).round());
+            let (x0, y0) = ((x * s).round(), (y * s).round());
+            let (gw, gh) = ((w * s).round(), (h * s).round());
             let (pw, ph) = (
                 self.glyphs.page.atlas.width() as f32,
                 self.glyphs.page.atlas.height() as f32,
@@ -1273,7 +1473,7 @@ impl CanvasV2 {
                         (ax + bw) as f32 / pw,
                         (ay + bh) as f32 / ph,
                     ],
-                    color: [g.color.r, g.color.g, g.color.b, g.color.a],
+                    color,
                     clip,
                     _pad: [0.0; 2],
                 },
@@ -2174,6 +2374,8 @@ impl CanvasV2 {
         }
         self.text_tuning = tuning;
         self.text_cache.clear();
+        // 富文本缓存也持有字形键：字形位图清空后旧布局无法上传，必须同清。
+        self.rich_cache.entries.clear();
         self.glyph_bitmaps.clear();
         self.glyphs.slots.clear();
         self.glyphs.page.atlas.reset();
@@ -2815,6 +3017,72 @@ mod tests {
         // 7. 交换链重建（Lost / Outdated / configure）
         s.recreate_swapchain();
         assert!(!s.target_valid, "交换链重建必须置 false");
+    }
+
+    /// 富文本布局缓存：同内容 + 同约束命中不重排（计数断言）；换宽必重排。
+    #[test]
+    fn rich_cache_hit_does_not_relayout() {
+        let font = std::path::PathBuf::from("/usr/share/fonts/TTF/DejaVuSans.ttf");
+        if !font.exists() {
+            return;
+        }
+        let engine = kanesumi_canvas::text::TextEngine::load(&font).expect("字体加载失败");
+        let mut cache = RichTextCache::default();
+        let mut bitmaps = HashMap::new();
+        let runs = vec![kanesumi_canvas::TextRun::new(
+            "cache hit must not relayout",
+            TextStyle::new(16.0, 20.0, kanesumi_core::FontWeight::Normal),
+            Color::rgb(1.0, 1.0, 1.0),
+        )];
+        let rect = Rect::new(0.0, 0.0, 200.0, 100.0);
+        let tuning = TextRenderTuning::default();
+        let a = cache
+            .layout(
+                &engine,
+                &mut bitmaps,
+                &runs,
+                rect,
+                TextAlign::Left,
+                true,
+                None,
+                kanesumi_canvas::TextOverflow::Clip,
+                1.0,
+                tuning,
+            )
+            .clone();
+        let b = cache
+            .layout(
+                &engine,
+                &mut bitmaps,
+                &runs,
+                rect,
+                TextAlign::Left,
+                true,
+                None,
+                kanesumi_canvas::TextOverflow::Clip,
+                1.0,
+                tuning,
+            )
+            .clone();
+        assert_eq!(cache.misses(), 1, "第二次必须命中、不重排");
+        assert_eq!(cache.hits(), 1);
+        assert_eq!(a, b, "命中应返回同一条排版结果");
+        assert_eq!(cache.len(), 1);
+
+        // 约束宽度变了 → 键变 → 重排。
+        cache.layout(
+            &engine,
+            &mut bitmaps,
+            &runs,
+            Rect::new(0.0, 0.0, 80.0, 100.0),
+            TextAlign::Left,
+            true,
+            None,
+            kanesumi_canvas::TextOverflow::Clip,
+            1.0,
+            tuning,
+        );
+        assert_eq!(cache.misses(), 2, "约束宽度变化必须重排");
     }
 }
 
