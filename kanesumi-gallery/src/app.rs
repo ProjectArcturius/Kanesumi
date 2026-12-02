@@ -302,6 +302,10 @@ pub struct GalleryApp {
     system_primary: Option<String>,
     /// 待写入主选区的文本（外壳下一帧取走）。
     pending_primary: Option<String>,
+    /// 拖出：按下点与候选文本（移动超过阈值才启动）。
+    drag_arm: Option<(Point, String)>,
+    /// 待外壳取走的拖出请求。
+    pending_drag: Option<kanesumi_harness::element::DragStart>,
 
     // 输入状态
     hovered: Option<Target>,
@@ -597,6 +601,8 @@ impl GalleryApp {
             pending_copy: None,
             system_primary: None,
             pending_primary: None,
+            drag_arm: None,
+            pending_drag: None,
             dialog_result: None,
             tiles: demo_tiles(),
             tile_slots: demo_tile_slots(),
@@ -2592,6 +2598,51 @@ impl App for GalleryApp {
         self.pending_primary.take()
     }
 
+    fn take_drag_start(&mut self) -> Option<kanesumi_harness::element::DragStart> {
+        self.pending_drag.take()
+    }
+
+    fn dnd_enter(
+        &mut self,
+        _pos: Point,
+        _mimes: Vec<String>,
+        actions: kanesumi_harness::element::DndActions,
+    ) -> kanesumi_harness::element::DndActions {
+        // 演示：整个内容区都可接收；只接受复制。
+        if actions.contains(kanesumi_harness::element::DndActions::COPY) {
+            kanesumi_harness::element::DndActions::COPY
+        } else {
+            kanesumi_harness::element::DndActions::NONE
+        }
+    }
+
+    fn dnd_over(
+        &mut self,
+        pos: Point,
+        mimes: Vec<String>,
+        actions: kanesumi_harness::element::DndActions,
+    ) -> kanesumi_harness::element::DndActions {
+        self.dnd_enter(pos, mimes, actions)
+    }
+
+    fn dnd_leave(&mut self) {}
+
+    fn dnd_drop(&mut self, _pos: Point, mimes: Vec<String>) -> Option<String> {
+        for want in ["text/uri-list", "text/plain;charset=utf-8", "UTF8_STRING", "text/plain"] {
+            if let Some(m) = mimes.iter().find(|m| m.eq_ignore_ascii_case(want)) {
+                return Some(m.clone());
+            }
+        }
+        mimes.first().cloned()
+    }
+
+    fn dnd_data(&mut self, mime: String, bytes: Vec<u8>) {
+        let text = String::from_utf8_lossy(&bytes);
+        let shown: String = text.chars().take(120).collect();
+        self.command_result = Some(format!("拖入 {mime}: {shown}"));
+        self.dirty = true;
+    }
+
     fn cursor_kind(&self, pos: Point) -> CursorKind {
         if self.page == GalleryPage::Editor {
             let content = self.content_rect();
@@ -2841,7 +2892,23 @@ impl App for GalleryApp {
         // 旧 Scroll 是即时像素增量；带来源的 ScrollInput 才交平滑滚动器。
         let legacy_scroll = matches!(&event, InputEvent::Scroll { .. });
         match event {
-            InputEvent::PointerMoved { x, y } => self.update_hover(Point::new(x, y)),
+            InputEvent::PointerMoved { x, y } => {
+                self.update_hover(Point::new(x, y));
+                if let Some((start, text)) = self.drag_arm.take() {
+                    let p = Point::new(x, y);
+                    if (p.x - start.x).hypot(p.y - start.y)
+                        >= kanesumi_core::interaction::DRAG_THRESHOLD_PX
+                    {
+                        let mut data = kanesumi_harness::element::DragData::new(
+                            kanesumi_harness::element::DndActions::COPY,
+                        );
+                        data.set("text/plain;charset=utf-8", text.into_bytes());
+                        self.pending_drag = Some(kanesumi_harness::element::DragStart { data });
+                    } else {
+                        self.drag_arm = Some((start, text));
+                    }
+                }
+            }
             InputEvent::PointerPressed { x, y, button, .. } => {
                 if button == PointerButton::Middle
                     && self.page == GalleryPage::Input
@@ -2853,12 +2920,21 @@ impl App for GalleryApp {
                     self.dirty = true;
                 }
                 if button == PointerButton::Left {
-                    self.press(Point::new(x, y));
+                    let p = Point::new(x, y);
+                    self.press(p);
+                    // 按下在文本框内且已有文本 → 记候选，移动超过阈值后拖出。
+                    if self.page == GalleryPage::Input
+                        && self.textbox_rect().contains(p)
+                        && !self.textbox.field.text().is_empty()
+                    {
+                        self.drag_arm = Some((p, self.textbox.field.text()));
+                    }
                 }
             }
             InputEvent::PointerReleased { x, y, button, .. } => {
                 if button == PointerButton::Left {
                     self.release(Point::new(x, y));
+                    self.drag_arm = None;
                 }
             }
             InputEvent::Scroll { y, .. } | InputEvent::ScrollInput(ScrollInput { dy: y, .. }) => {

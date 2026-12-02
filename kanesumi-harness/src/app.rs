@@ -405,6 +405,43 @@ pub trait App {
         None
     }
 
+    /// 应用请求启动一次拖出（tp-b2）；外壳取走一次后清空。
+    fn take_drag_start(&mut self) -> Option<kanesumi_element::DragStart> {
+        None
+    }
+
+    /// 拖动进入（tp-b2）：返回本应用接受的动作；`NONE` = 不接收。
+    fn dnd_enter(
+        &mut self,
+        _pos: kanesumi_core::Point,
+        _mimes: Vec<String>,
+        _actions: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        kanesumi_element::DndActions::NONE
+    }
+
+    /// 拖动移动：返回接受的动作。
+    fn dnd_over(
+        &mut self,
+        _pos: kanesumi_core::Point,
+        _mimes: Vec<String>,
+        _actions: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        kanesumi_element::DndActions::NONE
+    }
+
+    /// 拖动离开。
+    fn dnd_leave(&mut self) {}
+
+    /// 放下：返回要异步读取的 MIME（`None` = 不读）。
+    fn dnd_drop(&mut self, _pos: kanesumi_core::Point, _mimes: Vec<String>) -> Option<String> {
+        None
+    }
+
+    /// 拖入数据已读回（在 `dnd_drop` 选中的 MIME）。
+    fn dnd_data(&mut self, _mime: String, _bytes: Vec<u8>) {}
+
+
     /// 指针在内容区的语义形状（默认箭头）。外壳只在变化时下发。
     fn cursor_kind(&self, _pos: Point) -> CursorKind {
         CursorKind::Default

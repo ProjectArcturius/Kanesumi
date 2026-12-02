@@ -1154,6 +1154,40 @@ impl<A: TreeApp> App for TreeHost<A> {
             .or_else(|| self.app.take_primary_copy())
     }
 
+    fn take_drag_start(&mut self) -> Option<kanesumi_element::DragStart> {
+        self.tree.take_drag_start()
+    }
+
+    fn dnd_enter(
+        &mut self,
+        pos: Point,
+        mimes: Vec<String>,
+        actions: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        self.tree.drag_enter(pos, mimes, actions)
+    }
+
+    fn dnd_over(
+        &mut self,
+        pos: Point,
+        mimes: Vec<String>,
+        actions: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        self.tree.drag_over(pos, mimes, actions)
+    }
+
+    fn dnd_leave(&mut self) {
+        self.tree.drag_leave();
+    }
+
+    fn dnd_drop(&mut self, pos: Point, mimes: Vec<String>) -> Option<String> {
+        self.tree.drag_drop(pos, mimes)
+    }
+
+    fn dnd_data(&mut self, mime: String, bytes: Vec<u8>) {
+        self.tree.drag_data(mime, bytes);
+    }
+
     fn cursor_kind(&self, pos: Point) -> CursorKind {
         self.app.cursor_kind(pos)
     }

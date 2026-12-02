@@ -843,7 +843,33 @@ fn take_primary_copy(&mut self) -> Option<String>; // 请求写入主选区（�
   粘贴主选区。密码框禁止写主选区。
 - 写出同样需要输入 serial；读取在后台线程，下一帧经 `on_primary_text` 回灌。
 
-### 5.11 系统通知（tp-b7）
+### 5.11 拖放（tp-b2）
+
+控件声明能力（默认 false，零开销）：
+
+```rust
+fn can_drag(&self) -> bool;   // 按住后移动超过 DRAG_THRESHOLD_PX 可拖出
+fn allow_drop(&self) -> bool; // 可接收拖入
+```
+
+事件（元素树命中后直接投给控件，不冒泡）：
+
+```rust
+Event::DragStarting { pos }                  // ctx.begin_drag(actions) + ctx.set_drag_data(mime, bytes)
+Event::DragEnter { pos, mimes, actions }     // ctx.accept_drop(DndActions::COPY)
+Event::DragOver { pos, actions }
+Event::DragLeave
+Event::Drop { pos, mimes }                   // ctx.request_drop(mime)
+Event::DropData { mime, bytes }              // 宿主异步读回，送到同一控件
+```
+
+- 应用内拖放同样走 `wl_data_device`，不做进程内捷径；阈值取自
+  `kanesumi_core::interaction::DRAG_THRESHOLD_PX`（4 px）。
+- 旧 `App` / `TreeHost` 通道：`take_drag_start` / `dnd_enter` / `dnd_over` / `dnd_leave` /
+  `dnd_drop` / `dnd_data` 均有默认实现；`TreeHost` 自动转给元素树。
+- 当前只接主表面；浮层 / 子弹层的拖入、拖动图标、`ask` 动作未做。
+
+### 5.12 系统通知（tp-b7）
 
 ```rust
 let id = platform.notify(

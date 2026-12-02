@@ -190,6 +190,16 @@ pub trait Widget: Any {
         rect.contains(pos)
     }
 
+    /// 可拖出（tp-b2）。默认 false —— 不参与拖动阈值的任何额外开销。
+    fn can_drag(&self) -> bool {
+        false
+    }
+
+    /// 可接收拖入（tp-b2）。默认 false。
+    fn allow_drop(&self) -> bool {
+        false
+    }
+
     /// 悬停区域默认与点击相同。级联菜单可让面板间隙保持悬停。
     fn hover_hit_test(&self, rect: Rect, pos: Point) -> bool {
         self.hit_test(rect, pos)
@@ -450,6 +460,26 @@ impl EventCtx<'_> {
     /// 最近一次主选区文本（Linux 中键粘贴；宿主每帧注入）。
     pub fn primary_text(&self) -> Option<String> {
         self.tree.primary_text().map(str::to_string)
+    }
+
+    /// `DragStarting` 里开始填数据包：设置允许的动作，并清空上一次残留。
+    pub fn begin_drag(&mut self, actions: crate::drag::DndActions) {
+        self.tree.begin_drag(actions);
+    }
+
+    /// `DragStarting` 里追加一条 MIME 数据。至少一条才会启动拖动。
+    pub fn set_drag_data(&mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) {
+        self.tree.set_drag_data(mime, bytes);
+    }
+
+    /// `DragEnter` / `DragOver`：接受源允许动作中的某一项（不在允许集合内会被宿主拒绝）。
+    pub fn accept_drop(&mut self, actions: crate::drag::DndActions) {
+        self.tree.accept_drop(actions);
+    }
+
+    /// `Drop`：选择要异步读取的 MIME；宿主读回后以 `DropData` 送到同一控件。
+    pub fn request_drop(&mut self, mime: impl Into<String>) {
+        self.tree.request_drop(mime);
     }
     pub fn theme(&self) -> &MetroTheme {
         self.tree.theme()

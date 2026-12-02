@@ -13,6 +13,7 @@ mod alloc_budget;
 pub mod access;
 pub mod clipboard;
 pub mod diagnostics;
+pub mod drag;
 pub mod event;
 pub mod id;
 pub mod ime;
@@ -35,6 +36,7 @@ pub use access::{
     check_disabled_state, check_focusable_named,
 };
 pub use clipboard::{ClipboardWrite, PrimarySelectionWrite};
+pub use drag::{DndActions, DragData, DragStart};
 pub use event::{Event, Key, Modifiers, PointerButton, ScrollInput, ScrollPhase, ScrollSource};
 pub use id::WidgetId;
 pub use ime::{ImeContentHint, ImeContext};

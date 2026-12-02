@@ -1777,3 +1777,110 @@ fn closing_popup_restores_focus_or_clears_when_anchor_not_focusable() {
         "锚点不可聚焦时焦点退到最近可聚焦祖先"
     );
 }
+
+// ── 拖放（tp-b2）─────────────────────────────────────────────────────────────
+
+use std::cell::RefCell;
+
+use kanesumi_element::drag::DndActions;
+
+/// 可拖出 / 可接收的探针控件：拖出 text/plain，接收后记录读回的字节。
+struct DragProbe {
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl Widget for DragProbe {
+    fn measure(&mut self, _ctx: &mut MeasureCtx, _available: Size) -> Size {
+        Size::new(120.0, 40.0)
+    }
+    fn paint(&mut self, _ctx: &mut PaintCtx, _scene: &mut Scene) {}
+    fn can_drag(&self) -> bool {
+        true
+    }
+    fn allow_drop(&self) -> bool {
+        true
+    }
+    fn event(&mut self, ctx: &mut EventCtx, event: &Event) {
+        match event {
+            Event::DragStarting { .. } => {
+                ctx.begin_drag(DndActions::COPY);
+                ctx.set_drag_data("text/plain", b"drag me".to_vec());
+            }
+            Event::DragEnter { actions, .. } => {
+                assert!(actions.contains(DndActions::COPY));
+                ctx.accept_drop(DndActions::COPY);
+            }
+            Event::Drop { .. } => ctx.request_drop("text/plain"),
+            Event::DropData { mime, bytes } => {
+                self.log
+                    .borrow_mut()
+                    .push(format!("{mime}:{}", String::from_utf8_lossy(bytes)));
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn drag_starts_only_after_threshold() {
+    let mut h = TestHarness::new(400.0, 200.0);
+    let id = h.tree.insert_with(
+        h.root(),
+        DragProbe { log: Rc::new(RefCell::new(Vec::new())) },
+        fixed(120.0, 40.0),
+    );
+    h.frame();
+    let c = h.center(id);
+    h.press_at(c, PointerButton::Left);
+    h.move_to(Point::new(c.x + 3.0, c.y));
+    assert!(h.tree.take_drag_start().is_none(), "阈值内不得启动拖动");
+    h.move_to(Point::new(c.x + 5.0, c.y));
+    let start = h.tree.take_drag_start().expect("超过 4 px 必须启动拖动");
+    assert_eq!(start.data.get("text/plain"), Some(b"drag me".as_slice()));
+    assert_eq!(start.data.actions, DndActions::COPY);
+    h.release_at(Point::new(c.x + 5.0, c.y), PointerButton::Left);
+}
+
+#[test]
+fn drop_routes_to_accepting_widget_and_reads_data() {
+    let mut h = TestHarness::new(400.0, 200.0);
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let id = h.tree.insert_with(
+        h.root(),
+        DragProbe { log: log.clone() },
+        fixed(120.0, 40.0),
+    );
+    h.frame();
+    let c = h.center(id);
+    let accepted = h.tree.drag_enter(
+        c,
+        vec!["text/plain".into()],
+        DndActions::COPY,
+    );
+    assert_eq!(accepted, DndActions::COPY, "控件接受的动作要回给宿主");
+    let mime = h
+        .tree
+        .drag_drop(c, vec!["text/plain".into()])
+        .expect("Drop 必须请求读数据");
+    assert_eq!(mime, "text/plain");
+    h.tree.drag_data(mime, b"from outside".to_vec());
+    assert_eq!(log.borrow().as_slice(), ["text/plain:from outside"]);
+}
+
+#[test]
+fn drag_leave_clears_target_without_drop() {
+    let mut h = TestHarness::new(400.0, 200.0);
+    let id = h.tree.insert_with(
+        h.root(),
+        DragProbe { log: Rc::new(RefCell::new(Vec::new())) },
+        fixed(120.0, 40.0),
+    );
+    h.frame();
+    let c = h.center(id);
+    h.tree.drag_enter(c, vec!["text/plain".into()], DndActions::COPY);
+    h.tree.drag_leave();
+    assert!(
+        h.tree.drag_drop(c, vec!["text/plain".into()]).is_none(),
+        "离开后不得再向旧目标投 Drop"
+    );
+}

@@ -597,6 +597,24 @@ pub struct Tree {
     clipboard_text: Option<String>,
     /// 最近一次主选区文本（Linux 中键粘贴；由宿主经 `set_primary_text` 注入）。
     primary_text: Option<String>,
+
+    // ── 拖放（tp-b2）──
+    /// 左键按下点：拖动阈值以此计算（松开即清）。
+    press_pos: Option<Point>,
+    /// 按下命中链上可拖出的控件（按下时定一次，避免移动中命中漂移）。
+    drag_candidate: Option<WidgetId>,
+    /// 本次按下是否已尝试启动拖动（阈值后只试一次，避免每次 move 重复投递）。
+    drag_attempted: bool,
+    /// 控件在 `DragStarting` 里填的数据包（框架与控件之间的临时槽）。
+    drag_build: Option<crate::drag::DragData>,
+    /// 已生成、等宿主取走的拖出请求。
+    drag_start: Option<crate::drag::DragStart>,
+    /// 本次按下是否真的启动了拖动（松开时抑制 Click）。
+    drag_started: bool,
+    /// 当前接收拖入的控件与它回答的动作 / 要读的 MIME。
+    drop_target: Option<WidgetId>,
+    drop_actions: crate::drag::DndActions,
+    drop_request: Option<String>,
 }
 
 impl Tree {
@@ -664,6 +682,15 @@ impl Tree {
             decode_waiters: std::collections::HashMap::new(),
             clipboard_text: None,
             primary_text: None,
+            press_pos: None,
+            drag_candidate: None,
+            drag_attempted: false,
+            drag_build: None,
+            drag_start: None,
+            drag_started: false,
+            drop_target: None,
+            drop_actions: crate::drag::DndActions::NONE,
+            drop_request: None,
         };
         tree.root = tree.alloc(Box::new(ZStack), None, LayoutProps::default());
         tree.overlay = tree.alloc(Box::new(OverlayRoot), None, LayoutProps::default());
@@ -702,6 +729,118 @@ impl Tree {
     /// 最近一次主选区文本（Linux 中键粘贴）。
     pub fn primary_text(&self) -> Option<&str> {
         self.primary_text.as_deref()
+    }
+
+    // ── 拖放（tp-b2） ───────────────────────────────────────────────────
+
+    pub(crate) fn begin_drag(&mut self, actions: crate::drag::DndActions) {
+        self.drag_build = Some(crate::drag::DragData::new(actions));
+    }
+
+    pub(crate) fn set_drag_data(&mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) {
+        let actions = self
+            .drag_build
+            .as_ref()
+            .map(|d| d.actions)
+            .unwrap_or(crate::drag::DndActions::NONE);
+        let mut data = self
+            .drag_build
+            .take()
+            .unwrap_or_else(|| crate::drag::DragData::new(actions));
+        data.set(mime, bytes);
+        self.drag_build = Some(data);
+    }
+
+    pub(crate) fn accept_drop(&mut self, actions: crate::drag::DndActions) {
+        self.drop_actions = actions;
+    }
+
+    pub(crate) fn request_drop(&mut self, mime: impl Into<String>) {
+        self.drop_request = Some(mime.into());
+    }
+
+    /// 宿主每帧取走一次拖出请求（已取走即清）。
+    pub fn take_drag_start(&mut self) -> Option<crate::drag::DragStart> {
+        self.drag_start.take()
+    }
+
+    /// 命中链上最近的「可接收拖入」控件。
+    fn drop_target_at(&self, pos: Point) -> Option<WidgetId> {
+        let hit = self.hit(pos)?;
+        self.ancestors_inclusive(hit).into_iter().find(|id| {
+            self.node(*id)
+                .and_then(|n| n.widget.as_ref())
+                .is_some_and(|w| w.allow_drop())
+        })
+    }
+
+    /// 拖动进入：找到接收控件并投递 `DragEnter`；返回控件接受的动作。
+    pub fn drag_enter(
+        &mut self,
+        pos: Point,
+        mimes: Vec<String>,
+        actions: crate::drag::DndActions,
+    ) -> crate::drag::DndActions {
+        self.drag_leave();
+        self.drop_actions = crate::drag::DndActions::NONE;
+        self.drop_request = None;
+        let Some(target) = self.drop_target_at(pos) else {
+            return crate::drag::DndActions::NONE;
+        };
+        self.drop_target = Some(target);
+        self.deliver(
+            target,
+            &Event::DragEnter {
+                pos,
+                mimes,
+                actions,
+            },
+        );
+        self.drop_actions
+    }
+
+    /// 拖动移动：目标不变时投 `DragOver`，变了则先离开再进入。
+    pub fn drag_over(
+        &mut self,
+        pos: Point,
+        mimes: Vec<String>,
+        actions: crate::drag::DndActions,
+    ) -> crate::drag::DndActions {
+        let target = self.drop_target_at(pos);
+        if target != self.drop_target {
+            return self.drag_enter(pos, mimes, actions);
+        }
+        let Some(target) = target else {
+            return crate::drag::DndActions::NONE;
+        };
+        self.drop_actions = crate::drag::DndActions::NONE;
+        self.deliver(target, &Event::DragOver { pos, actions });
+        self.drop_actions
+    }
+
+    /// 拖动离开 / 取消。清空接收目标。
+    pub fn drag_leave(&mut self) {
+        if let Some(target) = self.drop_target.take() {
+            self.deliver(target, &Event::DragLeave);
+        }
+        self.drop_actions = crate::drag::DndActions::NONE;
+        self.drop_request = None;
+    }
+
+    /// 放下：向接收控件投 `Drop`；返回控件要读的 MIME（交给宿主异步读）。
+    pub fn drag_drop(&mut self, pos: Point, mimes: Vec<String>) -> Option<String> {
+        // Drop 只投给当前接收目标：没有 enter/motion 就没有 drop（协议语义）。
+        let target = self.drop_target?;
+        self.drop_request = None;
+        self.deliver(target, &Event::Drop { pos, mimes });
+        self.drop_request.take()
+    }
+
+    /// 宿主读回拖入数据：送到收到 `Drop` 的同一控件，然后结束本次拖入。
+    pub fn drag_data(&mut self, mime: String, bytes: Vec<u8>) {
+        if let Some(target) = self.drop_target.take() {
+            self.deliver(target, &Event::DropData { mime, bytes });
+        }
     }
 
     /// 开关一帧分段计时（量测 / 排布 / 绘制 / 拼接）。缺省关。
@@ -2212,6 +2351,25 @@ impl Tree {
                 .is_some_and(|h| self.is_ancestor_or_self(p, h));
             self.set_state(p, |s| s.pressed = inside);
         }
+        // 拖动阈值：超过 4 px（正典 `DRAG_THRESHOLD_PX`）才问控件要不要拖出。
+        if let (Some(start), Some(candidate)) = (self.press_pos, self.drag_candidate)
+            && !self.drag_attempted
+            && (pos.x - start.x).hypot(pos.y - start.y)
+                >= kanesumi_core::interaction::DRAG_THRESHOLD_PX
+        {
+            self.drag_attempted = true;
+            self.drag_build = None;
+            self.deliver(candidate, &Event::DragStarting { pos });
+            if let Some(mut data) = self.drag_build.take()
+                && !data.is_empty()
+            {
+                if data.actions.is_empty() {
+                    data.set_actions(crate::drag::DndActions::COPY);
+                }
+                self.drag_start = Some(crate::drag::DragStart { data });
+                self.drag_started = true;
+            }
+        }
         if let Some(t) = self.captured.or_else(|| self.hit(pos)) {
             self.last_hit = Some(t);
             self.deliver(t, &Event::PointerMove { pos });
@@ -2241,6 +2399,18 @@ impl Tree {
         let Some(target) = self.hit(pos) else { return };
         self.last_hit = Some(target);
         self.captured = Some(target);
+        // 拖出候选在按下时定一次（拖动阈值只在左键 + can_drag 的命中链上生效）。
+        self.drag_start = None;
+        self.press_pos = (button == PointerButton::Left).then_some(pos);
+        self.drag_attempted = false;
+        self.drag_started = false;
+        self.drag_candidate = (button == PointerButton::Left).then(|| {
+            self.ancestors_inclusive(target).into_iter().find(|id| {
+                self.node(*id)
+                    .and_then(|n| n.widget.as_ref())
+                    .is_some_and(|w| w.can_drag())
+            })
+        }).flatten();
         if let Some(f) = self
             .ancestors_inclusive(target)
             .into_iter()
@@ -2278,6 +2448,11 @@ impl Tree {
     pub fn pointer_up(&mut self, pos: Point, button: PointerButton, modifiers: Modifiers) {
         self.diagnose_empty_hit_table("pointer_up");
         self.pointer = Some(pos);
+        let was_drag = self.drag_started;
+        self.press_pos = None;
+        self.drag_candidate = None;
+        self.drag_attempted = false;
+        self.drag_started = false;
         // 轻量关闭吞掉的那次释放：不投递、不合成 Click，只更新悬停。
         if self.swallow_up == Some(button) {
             self.swallow_up = None;
@@ -2309,7 +2484,7 @@ impl Tree {
             let inside = self
                 .hit(pos)
                 .is_some_and(|h| self.is_ancestor_or_self(p, h));
-            if inside && self.contains(p) {
+            if inside && self.contains(p) && !was_drag {
                 self.deliver(p, &Event::Click);
             }
         }

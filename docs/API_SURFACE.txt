@@ -400,6 +400,7 @@ pub enum ScrollSource {
 pub enum ScrollerRequest {
 pub enum Stretch {
 pub enum Transition {
+pub fn accept_drop(&mut self, actions: crate::drag::DndActions) {
 pub fn access_snapshot(&self) -> crate::access::AccessNode {
 pub fn align(mut self, align: TextAlign) -> Self {
 pub fn all_ids(&self) -> Vec<WidgetId> {
@@ -414,6 +415,8 @@ pub fn assert_contained(&self) {
 pub fn assert_no_hit_outside(&self, id: WidgetId) {
 pub fn assert_paint_within(&self, id: WidgetId, extra: crate::props::Insets) {
 pub fn background(mut self, c: impl Into<Brush>) -> Self {
+pub fn begin_drag(&mut self, actions: crate::drag::DndActions) {
+pub fn bits(self) -> u8 {
 pub fn bring_into_view(&mut self, id: WidgetId) {
 pub fn bubbles(&self) -> bool {
 pub fn cell_width(&self) -> f32 {
@@ -445,6 +448,7 @@ pub fn command_is_finite(cmd: &SceneCommand) -> bool {
 pub fn commit(&mut self, text: String) -> bool {
 pub fn composed_scroll_enabled() -> bool {
 pub fn contains(&self, id: WidgetId) -> bool {
+pub fn contains(self, other: Self) -> bool {
 pub fn content_motion_rows(&self, popup: WidgetId) -> Option<u32> {
 pub fn content_ready(&self, id: WidgetId) -> bool {
 pub fn content_row_delay(index: usize) -> u32 {
@@ -460,6 +464,11 @@ pub fn detached_popups(&self) -> bool {
 pub fn disable_all_scrollers(&mut self) {
 pub fn dismiss_popups(&mut self) {
 pub fn double_click_at(&mut self, pos: Point) {
+pub fn drag_data(&mut self, mime: String, bytes: Vec<u8>) {
+pub fn drag_drop(&mut self, pos: Point, mimes: Vec<String>) -> Option<String> {
+pub fn drag_enter(
+pub fn drag_leave(&mut self) {
+pub fn drag_over(
 pub fn drive(&mut self, on: bool, ctx: &mut PaintCtx) -> f32 {
 pub fn edit<T: Widget, R>(
 pub fn edit_child_paint<T: Widget>(&mut self, child: WidgetId, edit: impl FnOnce(&mut T) -> bool) {
@@ -467,6 +476,7 @@ pub fn emit<A: Any>(&mut self, action: A) {
 pub fn end(source: ScrollSource, modifiers: Modifiers) -> Self {
 pub fn engine(&self) -> &TextEngine {
 pub fn engine(&self) -> Option<&TextEngine> {
+pub fn entries(&self) -> &[(String, Vec<u8>)] {
 pub fn find(&self, id: WidgetId) -> Option<&AccessNode> {
 pub fn find_item(&self, name: &str) -> Option<&AccessItem> {
 pub fn find_test_font() -> Option<PathBuf> {
@@ -490,7 +500,9 @@ pub fn frame_phases(&self) -> FramePhases {
 pub fn frame_with_layout(
 pub fn frame_with_layout(&mut self, after_layout: impl FnOnce(&mut Tree)) -> &FrameOutput {
 pub fn frame_with_layout_into(
+pub fn from_bits(bits: u8) -> Self {
 pub fn from_evdev(button: u32) -> Self {
+pub fn get(&self, mime: &str) -> Option<&[u8]> {
 pub fn get<T: Widget>(&self, id: WidgetId) -> Option<&T> {
 pub fn grid(columns: usize) -> Self {
 pub fn grow(self, size: Size) -> Size {
@@ -524,6 +536,8 @@ pub fn invalidate_paint(&mut self, id: WidgetId) {
 pub fn invalidate_realize(&mut self) {
 pub fn invalidate_realize(&mut self, id: WidgetId) {
 pub fn is_ancestor_or_self(&self, ancestor: WidgetId, id: WidgetId) -> bool {
+pub fn is_empty(&self) -> bool {
+pub fn is_empty(self) -> bool {
 pub fn is_enabled(&self, id: WidgetId) -> bool {
 pub fn is_focus_related(&self, node: WidgetId) -> bool {
 pub fn is_gliding(&self) -> bool {
@@ -542,11 +556,13 @@ pub fn label(self) -> &'static str {
 pub fn last_hit(&self) -> Option<WidgetId> {
 pub fn max_offset(&self) -> f32 {
 pub fn measure_child(&mut self, child: WidgetId, available: Size) -> Size {
+pub fn mimes(&self) -> Vec<String> {
 pub fn min_width(props: &LayoutProps) -> f32 {
 pub fn move_to(&mut self, pos: Point) {
 pub fn needs_frame(&self) -> bool {
 pub fn new(
 pub fn new() -> Self {
+pub fn new(actions: DndActions) -> Self {
 pub fn new(anchor: Rect, size: Size, bounds: Rect) -> Self {
 pub fn new(enter_secs: f64, exit_secs: f64) -> Self {
 pub fn new(max_offset: f32) -> Self {
@@ -614,6 +630,7 @@ pub fn remove_child(&mut self, child: WidgetId) {
 pub fn report_compositor_content_committed(&mut self, id: WidgetId) -> Vec<WidgetId> {
 pub fn report_content_committed(&mut self, painted: &[WidgetId]) -> Vec<WidgetId> {
 pub fn request_anim_frame(&mut self) {
+pub fn request_drop(&mut self, mime: impl Into<String>) {
 pub fn request_focus(&mut self, keyboard: bool) {
 pub fn request_full_repaint(&mut self) {
 pub fn request_timer(&mut self, secs: f64) {
@@ -631,12 +648,15 @@ pub fn scroller_realized_window(offset: f32, viewport_h: f32, content_h: f32) ->
 pub fn scroller_scroll_by(&mut self, delta: f32) -> bool {
 pub fn scroller_scroll_to(&mut self, target: f32, animate: bool) -> bool {
 pub fn scrolls_children(&self, id: WidgetId) -> bool {
+pub fn set(&mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) {
+pub fn set_actions(&mut self, actions: DndActions) {
 pub fn set_child_visible(&mut self, child: WidgetId, visible: bool) {
 pub fn set_clipboard_text(&mut self, text: impl Into<String>) {
 pub fn set_composed_scroll_enabled(on: bool) {
 pub fn set_content_motion(&mut self, popup: WidgetId, rows: u32) {
 pub fn set_damage_cull(&mut self, on: bool) {
 pub fn set_detached_popups(&mut self, on: bool) {
+pub fn set_drag_data(&mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) {
 pub fn set_enabled(&mut self, id: WidgetId, enabled: bool) {
 pub fn set_focus_group(&mut self, id: WidgetId, spec: Option<FocusGroupSpec>) {
 pub fn set_handled(&mut self) {
@@ -669,6 +689,7 @@ pub fn svg(path: impl Into<PathBuf>) -> Self {
 pub fn tab(&mut self) {
 pub fn take<A: 'static>(&mut self) -> Vec<(WidgetId, A)> {
 pub fn take_actions(&mut self) -> Vec<(WidgetId, Action)> {
+pub fn take_drag_start(&mut self) -> Option<crate::drag::DragStart> {
 pub fn take_layer_ops(&mut self) -> Vec<LayerOp> {
 pub fn test_engine() -> TextEngine {
 pub fn text(&self) -> &str {
@@ -715,6 +736,9 @@ pub struct ClickTracker {
 pub struct ClipboardWrite(pub String);
 pub struct ContentFrameStats {
 pub struct ControlStates {
+pub struct DndActions(u8);
+pub struct DragData {
+pub struct DragStart {
 pub struct EditCtx {
 pub struct EventCtx<'a> {
 pub struct FocusGroupSpec {

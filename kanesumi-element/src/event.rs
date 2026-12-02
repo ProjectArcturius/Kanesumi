@@ -222,6 +222,20 @@ pub enum Event {
     /// 获得 / 失去焦点（不冒泡）。`keyboard` = 由 Tab 等键盘操作获得（决定是否画焦点视觉）。
     FocusIn { keyboard: bool },
     FocusOut,
+
+    // ── 拖放（tp-b2；均不冒泡，由框架命中到具体控件） ──────────────────────
+    /// 按住后移动超过拖动阈值：控件往数据包里填 MIME 与动作；不填即取消。
+    DragStarting { pos: Point },
+    /// 外部拖动进入可接收区域。`actions` 为源允许的动作。
+    DragEnter { pos: Point, mimes: Vec<String>, actions: crate::drag::DndActions },
+    /// 拖动在区域内移动。
+    DragOver { pos: Point, actions: crate::drag::DndActions },
+    /// 拖动离开（未放下）。
+    DragLeave,
+    /// 在本控件上放下；控件可经 `EventCtx::request_drop` 选择要读的 MIME。
+    Drop { pos: Point, mimes: Vec<String> },
+    /// 宿主异步读回的拖入数据（送到收到 `Drop` 的同一控件）。
+    DropData { mime: String, bytes: Vec<u8> },
 }
 
 impl Event {
@@ -234,6 +248,12 @@ impl Event {
                 | Event::FocusIn { .. }
                 | Event::FocusOut
                 | Event::PopupClosed { .. }
+                | Event::DragStarting { .. }
+                | Event::DragEnter { .. }
+                | Event::DragOver { .. }
+                | Event::DragLeave
+                | Event::Drop { .. }
+                | Event::DropData { .. }
         )
     }
 }

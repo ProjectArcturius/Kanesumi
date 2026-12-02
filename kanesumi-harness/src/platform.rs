@@ -21,7 +21,7 @@ use smithay_client_toolkit::{
     data_device_manager::{
         data_device::{DataDevice, DataDeviceHandler},
         data_offer::{DataOfferHandler, DragOffer},
-        data_source::{CopyPasteSource, DataSourceHandler},
+        data_source::{CopyPasteSource, DataSourceHandler, DragSource},
         DataDeviceManagerState, WritePipe,
     },
     delegate_data_device,
@@ -1097,6 +1097,17 @@ pub(crate) struct Shell {
     primary_source: Option<ZwpPrimarySelectionSourceV1>,
     primary_copy_text: Option<String>,
 
+    // ── 拖放（tp-b2）──
+    dnd_source: Option<DragSource>,
+    dnd_payload: std::collections::HashMap<String, Vec<u8>>,
+    dnd_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
+    dnd_rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>,
+    /// 当前拖入的 MIME / 位置（enter 时记，drop 时用）。
+    dnd_mimes: Vec<String>,
+    dnd_pos: kanesumi_core::Point,
+    /// drop 后等异步读回：读回前收到 leave 也不能清接收目标。
+    dnd_drop_pending: bool,
+
     // ── 帧耗时自记录（默认开启；每 10s 追加一行持久日志）参 crate::perf ─────
     /// 主表面三段耗时（render_into / raster / commit）环形样本。
     perf_main: crate::perf::SurfacePerf,
@@ -1492,6 +1503,7 @@ impl Shell {
         let cfg = app.config();
         let (clipboard_tx, clipboard_rx) = std::sync::mpsc::channel();
         let (primary_tx, primary_rx) = std::sync::mpsc::channel();
+        let (dnd_tx, dnd_rx) = std::sync::mpsc::channel();
         let csd_policy = chrome::CsdPolicy::from_env();
         if csd_policy != chrome::CsdPolicy::Auto {
             log::info!("CSD 策略：{csd_policy:?}（外框接线在 M1.2，当前只记录）");
@@ -1914,6 +1926,13 @@ impl Shell {
             primary_rx,
             primary_source: None,
             primary_copy_text: None,
+            dnd_source: None,
+            dnd_payload: std::collections::HashMap::new(),
+            dnd_tx,
+            dnd_rx,
+            dnd_mimes: Vec::new(),
+            dnd_pos: kanesumi_core::Point::new(0.0, 0.0),
+            dnd_drop_pending: false,
             cursor_shape_manager,
             cursor_shape_device: None,
             last_enter_serial: None,
@@ -2638,6 +2657,7 @@ impl Shell {
             self.set_clipboard(qh, text);
         }
         self.poll_primary_selection(qh);
+        self.poll_dnd(qh);
     }
 
     /// 把文本设为系统选择（需要最近一次输入 serial）。
@@ -2657,6 +2677,64 @@ impl Shell {
         self.copy_text = Some(text.clone());
         self.copy_source = Some(source);
         self.clipboard_text = Some(text);
+    }
+
+    /// 拖放（tp-b2）：收取异步读回的拖入数据；下发 App 的拖出请求。
+    fn poll_dnd(&mut self, qh: &QueueHandle<Self>) {
+        while let Ok((mime, bytes)) = self.dnd_rx.try_recv() {
+            self.app.dnd_data(mime, bytes);
+            if self.dnd_drop_pending {
+                self.dnd_drop_pending = false;
+                self.app.dnd_leave();
+            }
+        }
+        if self.last_input_serial.is_some()
+            && let Some(start) = self.app.take_drag_start()
+        {
+            self.start_drag(qh, start);
+        }
+    }
+
+    /// 启动一次 wl_data_device 拖出（图标暂不带；数据包 MIME 全量提供）。
+    fn start_drag(&mut self, qh: &QueueHandle<Self>, start: kanesumi_element::DragStart) {
+        let (Some(manager), Some(device), Some(serial)) = (
+            self.data_device_manager.as_ref(),
+            self.data_device.as_ref(),
+            self.last_input_serial,
+        ) else {
+            log::warn!("拖出缺少 serial 或 wl_data_device 未绑定，本次取消");
+            return;
+        };
+        let mimes = start.data.mimes();
+        if mimes.is_empty() {
+            return;
+        }
+        let source = manager.create_drag_and_drop_source(
+            qh,
+            mimes.iter().cloned(),
+            wl_dnd_action(start.data.actions),
+        );
+        self.dnd_payload = start.data.entries().iter().cloned().collect();
+        source.start_drag(device, &self.surface, None, serial);
+        self.dnd_source = Some(source);
+        self.dnd_drop_pending = false;
+        log::info!("拖出已启动：mimes={mimes:?}");
+    }
+
+    /// 把控件接受的动作回给源（v3 的 set_actions / accept 决定最终动作与数据可读性）。
+    fn apply_dnd_action(
+        &self,
+        offer: &DragOffer,
+        accepted: kanesumi_element::DndActions,
+        mimes: &[String],
+    ) {
+        let wl = wl_dnd_action(accepted);
+        offer.set_actions(wl, wl);
+        if accepted.is_empty() {
+            offer.accept_mime_type(offer.serial, None);
+        } else if let Some(mime) = pick_drop_mime(mimes) {
+            offer.accept_mime_type(offer.serial, Some(mime));
+        }
     }
 
     /// 主选区：收取异步读到的文本；下发 App 的写入请求（Linux 中键粘贴，tp-b1）。
@@ -4877,28 +4955,99 @@ pub(crate) fn map_key(keysym: Keysym, utf8: Option<String>) -> Key {
 
 // ── 委派宏 ───────────────────────────────────────────────────────────────
 
+/// 元素树动作位 ↔ Wayland 拖放动作位。
+fn dnd_actions_from(wl: wayland_client::protocol::wl_data_device_manager::DndAction) -> kanesumi_element::DndActions {
+    use wayland_client::protocol::wl_data_device_manager::DndAction as Wl;
+    let mut out = kanesumi_element::DndActions::NONE;
+    if wl.contains(Wl::Copy) {
+        out = kanesumi_element::DndActions::from_bits(out.bits() | kanesumi_element::DndActions::COPY.bits());
+    }
+    if wl.contains(Wl::Move) {
+        out = kanesumi_element::DndActions::from_bits(out.bits() | kanesumi_element::DndActions::MOVE.bits());
+    }
+    out
+}
+
+fn wl_dnd_action(a: kanesumi_element::DndActions) -> wayland_client::protocol::wl_data_device_manager::DndAction {
+    use wayland_client::protocol::wl_data_device_manager::DndAction as Wl;
+    let mut out = Wl::None;
+    if a.contains(kanesumi_element::DndActions::COPY) {
+        out |= Wl::Copy;
+    }
+    if a.contains(kanesumi_element::DndActions::MOVE) {
+        out |= Wl::Move;
+    }
+    out
+}
+
+/// 拖入时优先请求的 MIME：文件 URI 列表 → UTF-8 文本 → 第一个可用的。
+fn pick_drop_mime(mimes: &[String]) -> Option<String> {
+    const PREFERRED: [&str; 4] = [
+        "text/uri-list",
+        "text/plain;charset=utf-8",
+        "UTF8_STRING",
+        "text/plain",
+    ];
+    for want in PREFERRED {
+        if let Some(m) = mimes.iter().find(|m| m.eq_ignore_ascii_case(want)) {
+            return Some(m.clone());
+        }
+    }
+    mimes.first().cloned()
+}
+
 impl DataDeviceHandler for Shell {
+    /// 拖动进入：只接收主表面；把 MIME / 位置交给 App（TreeHost 命中 allow_drop 控件）。
     fn enter(
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
         _device: &WlDataDevice,
-        _x: f64,
-        _y: f64,
-        _surface: &wl_surface::WlSurface,
+        x: f64,
+        y: f64,
+        surface: &wl_surface::WlSurface,
     ) {
+        if *surface != self.surface {
+            // 浮层 / 子弹层的拖入暂不接（记一次诊断，不伪装成已支持）。
+            log::debug!("拖入表面不是主表面，忽略（浮层拖放未接线）");
+            return;
+        }
+        let Some(offer) = self.data_device.as_ref().and_then(|d| d.data().drag_offer()) else {
+            return;
+        };
+        let mimes = offer.with_mime_types(|m| m.to_vec());
+        let actions = dnd_actions_from(offer.source_actions);
+        self.dnd_mimes = mimes.clone();
+        self.dnd_pos = kanesumi_core::Point::new(x as f32, y as f32);
+        let accepted = self.app.dnd_enter(self.dnd_pos, mimes.clone(), actions);
+        self.apply_dnd_action(&offer, accepted, &mimes);
     }
 
-    fn leave(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _device: &WlDataDevice) {}
+    fn leave(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _device: &WlDataDevice) {
+        if !self.dnd_drop_pending {
+            self.app.dnd_leave();
+        }
+        self.dnd_mimes.clear();
+    }
 
     fn motion(
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
         _device: &WlDataDevice,
-        _x: f64,
-        _y: f64,
+        x: f64,
+        y: f64,
     ) {
+        if self.dnd_mimes.is_empty() {
+            return;
+        }
+        let Some(offer) = self.data_device.as_ref().and_then(|d| d.data().drag_offer()) else {
+            return;
+        };
+        self.dnd_pos = kanesumi_core::Point::new(x as f32, y as f32);
+        let actions = dnd_actions_from(offer.source_actions);
+        let accepted = self.app.dnd_over(self.dnd_pos, self.dnd_mimes.clone(), actions);
+        self.apply_dnd_action(&offer, accepted, &self.dnd_mimes);
     }
 
     /// 系统选择变化：挑文本 mime，后台线程读进内存，下一帧交给 App。
@@ -4927,12 +5076,38 @@ impl DataDeviceHandler for Shell {
         }
     }
 
+    /// 放下：问 App 要读的 MIME，异步读回后经 `poll_dnd` 交给同一控件。
     fn drop_performed(
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
         _device: &WlDataDevice,
     ) {
+        let Some(offer) = self.data_device.as_ref().and_then(|d| d.data().drag_offer()) else {
+            return;
+        };
+        let mimes = std::mem::take(&mut self.dnd_mimes);
+        let Some(mime) = self.app.dnd_drop(self.dnd_pos, mimes) else {
+            self.app.dnd_leave();
+            return;
+        };
+        match offer.receive(mime.clone()) {
+            Ok(mut pipe) => {
+                offer.finish();
+                self.dnd_drop_pending = true;
+                let tx = self.dnd_tx.clone();
+                std::thread::spawn(move || {
+                    let mut bytes = Vec::new();
+                    if pipe.read_to_end(&mut bytes).is_ok() {
+                        let _ = tx.send((mime, bytes));
+                    }
+                });
+            }
+            Err(e) => {
+                log::warn!("拖入读取 {mime} 失败：{e}");
+                self.app.dnd_leave();
+            }
+        }
     }
 }
 
@@ -4966,15 +5141,27 @@ impl DataSourceHandler for Shell {
     ) {
     }
 
-    /// 目标应用来取数据：把本进程写入的文本回写。
+    /// 目标应用来取数据：拖出按 MIME 回写数据包；普通剪贴板回写文本。
     fn send_request(
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-        _source: &WlDataSource,
+        source: &WlDataSource,
         mime: String,
         fd: WritePipe,
     ) {
+        let is_dnd = self
+            .dnd_source
+            .as_ref()
+            .is_some_and(|s| s.inner() == source);
+        if is_dnd {
+            if let Some(bytes) = self.dnd_payload.get(&mime) {
+                let fd = OwnedFd::from(fd);
+                let mut file = std::fs::File::from(fd);
+                let _ = file.write_all(bytes);
+            }
+            return;
+        }
         if !mime.to_ascii_lowercase().contains("text") {
             return;
         }
@@ -4985,7 +5172,16 @@ impl DataSourceHandler for Shell {
         }
     }
 
-    fn cancelled(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _source: &WlDataSource) {
+    fn cancelled(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, source: &WlDataSource) {
+        if self
+            .dnd_source
+            .as_ref()
+            .is_some_and(|s| s.inner() == source)
+        {
+            self.dnd_source = None;
+            self.dnd_payload.clear();
+            return;
+        }
         self.copy_source = None;
         self.copy_text = None;
     }
@@ -5002,8 +5198,16 @@ impl DataSourceHandler for Shell {
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-        _source: &WlDataSource,
+        source: &WlDataSource,
     ) {
+        if self
+            .dnd_source
+            .as_ref()
+            .is_some_and(|s| s.inner() == source)
+        {
+            self.dnd_source = None;
+            self.dnd_payload.clear();
+        }
     }
 
     fn action(
