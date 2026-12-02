@@ -52,6 +52,7 @@ use smithay_client_toolkit::{
 };
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle,
+    backend::ObjectId,
     globals::registry_queue_init,
     protocol::{
         wl_buffer, wl_data_device::WlDataDevice, wl_data_source::WlDataSource, wl_keyboard,
@@ -950,6 +951,48 @@ use smithay_client_toolkit::globals::GlobalData;
 /// 单独起名是为了让收发通道的字段可读（tp-b1b）。
 type SelectionReadResult = (RequestId, SelectionKind, String, Result<Vec<u8>, String>);
 
+/// 当前选择源登记：代次键 + 可回写的数据（tp-a8 §5.2）。
+///
+/// 为什么不能只存 `Option<数据>`：合成器在新 `set_selection` 之后才把**旧** source 的
+/// `cancelled` 发来；若旧 source 的取消无条件清数据，紧接着的 `send` 就写出 0 字节。
+/// 故每次写入登记新 source 的对象 id，只有 id 对得上的取消才允许清。
+struct SelectionSource<K, D> {
+    key: Option<K>,
+    data: Option<D>,
+}
+
+impl<K, D> Default for SelectionSource<K, D> {
+    fn default() -> Self {
+        Self { key: None, data: None }
+    }
+}
+
+impl<K: PartialEq, D> SelectionSource<K, D> {
+    /// 登记一个新 source 及其数据（覆盖旧的；旧 source 之后的 `cancelled` 会被忽略）。
+    fn set(&mut self, key: K, data: D) {
+        self.key = Some(key);
+        self.data = Some(data);
+    }
+
+    /// 当前可回写的数据（`send` / 去重比较用）。
+    fn data(&self) -> Option<&D> {
+        self.data.as_ref()
+    }
+
+    /// 被取消的是不是当前 source；是才清数据并返回 true。
+    ///
+    /// 返回值同时是「要不要把保活句柄也置空」的判据 —— 旧 source 的取消不得动新 source。
+    fn cancelled(&mut self, key: &K) -> bool {
+        if self.key.as_ref() == Some(key) {
+            self.key = None;
+            self.data = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
 pub(crate) struct Shell {
     app: &'static mut dyn App,
     engine: TextEngine,
@@ -1129,8 +1172,8 @@ pub(crate) struct Shell {
     clipboard_rx: std::sync::mpsc::Receiver<String>,
     /// 当前持有的选择源（必须存活，否则剪贴板立即失效）。
     copy_source: Option<CopyPasteSource>,
-    /// 本进程写入剪贴板的多格式数据（send_request 时按 MIME 回写给请求方）。
-    copy_data: Option<crate::clipboard::ClipboardData>,
+    /// 本进程写入剪贴板的多格式数据 + 当前 source 的 id（只有当前源取消才清，tp-a8 §5.2）。
+    copy_owner: SelectionSource<ObjectId, crate::clipboard::ClipboardData>,
 
     // ── 主选区（Linux 中键粘贴，P1 / tp-b1）──
     primary_manager: Option<ZwpPrimarySelectionDeviceManagerV1>,
@@ -1141,7 +1184,8 @@ pub(crate) struct Shell {
     primary_tx: std::sync::mpsc::Sender<String>,
     primary_rx: std::sync::mpsc::Receiver<String>,
     primary_source: Option<ZwpPrimarySelectionSourceV1>,
-    primary_data: Option<crate::clipboard::ClipboardData>,
+    /// 主选区的数据 + 当前 source 的 id（与剪贴板同款，tp-a8 §5.2）。
+    primary_owner: SelectionSource<ObjectId, crate::clipboard::ClipboardData>,
 
     // ── 选择区按 MIME 读（tp-b1b）：平台请求 → 本侧读 → 事件回来 ──
     /// 平台服务（`Platform::read_selection`）经全局读取实现投进来的请求。
@@ -2008,7 +2052,7 @@ impl Shell {
             clipboard_tx,
             clipboard_rx,
             copy_source: None,
-            copy_data: None,
+            copy_owner: SelectionSource::default(),
             primary_manager,
             primary_device: None,
             primary_offer: None,
@@ -2017,7 +2061,7 @@ impl Shell {
             primary_tx,
             primary_rx,
             primary_source: None,
-            primary_data: None,
+            primary_owner: SelectionSource::default(),
             selection_req_rx,
             selection_data_tx,
             selection_data_rx,
@@ -2787,7 +2831,7 @@ impl Shell {
         let source = manager.create_copy_paste_source(qh, data.mimes());
         source.set_selection(device, serial);
         self.clipboard_text = data.text_utf8().map(str::to_string);
-        self.copy_data = Some(data);
+        self.copy_owner.set(source.inner().id(), data);
         self.copy_source = Some(source);
     }
 
@@ -2915,7 +2959,7 @@ impl Shell {
                     .map(crate::clipboard::ClipboardData::text)
             });
             if let Some(data) = data
-                && Some(&data) != self.primary_data.as_ref()
+                && Some(&data) != self.primary_owner.data()
             {
                 self.set_primary_selection(qh, data);
             }
@@ -2945,7 +2989,7 @@ impl Shell {
         }
         device.set_selection(Some(&source), serial);
         self.primary_text = data.text_utf8().map(str::to_string);
-        self.primary_data = Some(data);
+        self.primary_owner.set(source.id(), data);
         self.primary_source = Some(source);
     }
 
@@ -5435,7 +5479,7 @@ impl DataSourceHandler for Shell {
             return;
         }
         // 只回本进程确实 offer 过的 MIME（文本五种 / image/png 等）。
-        if let Some(bytes) = self.copy_data.as_ref().and_then(|d| d.get(&mime)) {
+        if let Some(bytes) = self.copy_owner.data().and_then(|d| d.get(&mime)) {
             let fd = OwnedFd::from(fd);
             let mut file = std::fs::File::from(fd);
             let _ = file.write_all(bytes);
@@ -5452,8 +5496,11 @@ impl DataSourceHandler for Shell {
             self.dnd_payload.clear();
             return;
         }
-        self.copy_source = None;
-        self.copy_data = None;
+        // 旧 source 的 cancelled 会晚于新 source 的 set_selection 到达（tp-a8 §5.2）：
+        // 只有当前 source 的取消才清数据，否则会把新内容一起清掉。
+        if self.copy_owner.cancelled(&source.id()) {
+            self.copy_source = None;
+        }
     }
 
     fn dnd_dropped(
@@ -6837,8 +6884,8 @@ impl Dispatch<ZwpPrimarySelectionSourceV1, ()> for Shell {
             PrimarySourceEvent::Send { mime_type, fd } => {
                 // 与剪贴板同款：按 offer 过的 MIME 回写原始字节（文本五种 / image/png）。
                 if let Some(bytes) = state
-                    .primary_data
-                    .as_ref()
+                    .primary_owner
+                    .data()
                     .and_then(|d| d.get(&mime_type))
                 {
                     let mut file = std::fs::File::from(fd);
@@ -6846,8 +6893,10 @@ impl Dispatch<ZwpPrimarySelectionSourceV1, ()> for Shell {
                 }
             }
             PrimarySourceEvent::Cancelled => {
-                state.primary_source = None;
-                state.primary_data = None;
+                // 只有当前 source 的取消才清（旧 source 的取消会晚到，tp-a8 §5.2）。
+                if state.primary_owner.cancelled(&_proxy.id()) {
+                    state.primary_source = None;
+                }
             }
             _ => {}
         }
@@ -6884,9 +6933,47 @@ mod tests {
         assert_eq!(effective_raster_scale(f32::NAN, true), 1.0);
     }
 
+    // ── 选择源生命周期（tp-a8 §5.2）：旧 source 的 cancelled 不得清新内容 ──
+
+    /// 主选区：A 写入 → B 写入新文本 → 投递 A 的 cancelled，读回必须仍是 B 的文本。
+    ///
+    /// 原缺陷：`ZwpPrimarySelectionSourceV1` 的 `Cancelled` 无条件清数据；合成器在新
+    /// `set_selection` 之后才发旧 source 的 `cancelled`，于是紧接着的 `send` 写 0 字节
+    ///（tp-a8 报告 §5.2 的 WAYLAND_DEBUG）。
     #[test]
-    fn sparse_initial_write_uses_zeroes_but_never_trusts_an_old_slot() {
-        let damage = Some(r(10.0, 20.0, 30.0, 40.0));
+    fn stale_primary_source_cancelled_keeps_second_write() {
+        let mut owner = SelectionSource::default();
+        owner.set(1u64, "第一次写入".to_string()); // source A
+        owner.set(2u64, "第二次写入".to_string()); // source B（当前）
+        assert!(!owner.cancelled(&1), "旧 source 的 cancelled 必须被忽略");
+        assert_eq!(
+            owner.data().map(String::as_str),
+            Some("第二次写入"),
+            "旧 source 的取消不得清掉 B 的文本"
+        );
+        assert!(owner.cancelled(&2), "当前 source 的 cancelled 才允许清");
+        assert_eq!(owner.data(), None);
+    }
+
+    /// 普通剪贴板：同款路径（`wl_data_source` 的 `cancelled` 原先只比了拖放源）。
+    #[test]
+    fn stale_clipboard_source_cancelled_keeps_new_payload() {
+        let png = vec![0x89, b'P', b'N', b'G'];
+        let mut owner = SelectionSource::default();
+        owner.set(10u64, crate::clipboard::ClipboardData::text("旧内容"));
+        owner.set(11u64, crate::clipboard::ClipboardData::image_png(png.clone()));
+        assert!(!owner.cancelled(&10), "旧剪贴板 source 的取消必须被忽略");
+        assert_eq!(
+            owner.data().and_then(|d| d.get("image/png")),
+            Some(png.as_slice()),
+            "读回必须仍是新 source 的数据"
+        );
+        assert!(owner.cancelled(&11), "当前剪贴板 source 的取消才允许清");
+        assert_eq!(owner.data(), None);
+    }
+
+    #[test]
+    fn sparse_initial_write_uses_zeroes_but_never_trusts_an_old_slot() {        let damage = Some(r(10.0, 20.0, 30.0, 40.0));
         assert_eq!(sparse_write_region(true, true, true, true, damage, None), damage);
         assert_eq!(sparse_write_region(false, true, false, true, damage, None), None,
             "已写过且整体过期的槽仍必须全量回补");

@@ -17,7 +17,7 @@
 
 | 命令 | 退出码 | 汇总行 |
 |---|---|---|
-| `cargo test -p kanesumi-harness --lib -- --test-threads=1` | 0 | `test result: ok. 282 passed; 0 failed; 1 ignored`（新增 8 条剪贴板用例；连跑两次同结果，未见与其他道日志串扰） |
+| `cargo test -p kanesumi-harness --lib -- --test-threads=1` | 0 | `test result: ok. 284 passed; 0 failed; 1 ignored`（8 条剪贴板格式用例 + 2 条 a8 回归用例；未见与其他道日志串扰） |
 | `cargo test -p kanesumi-platform --lib` | 0 | `test result: ok. 63 passed; 0 failed; 1 ignored`（新增 3 条选择区事件用例） |
 | `cargo test -p kanesumi-element --test api_surface` | 0 | `test result: ok. 1 passed; 0 failed`（重新生成快照，新增 13 行 / 移除 0 行） |
 | `cargo clippy -p kanesumi-harness -p kanesumi-platform --all-targets` | 0 | 57 条既有 warning 输出行（`UnsupportedBackend` 死码、`layer_shell`/`appmenu` 未读、dmabuf/errors 等既有 lint）；本次新增行零告警 |
@@ -75,3 +75,59 @@
   `received-uri-list.bin`、`received-image.png`、`received-image-writeback.png`、`png-*.sha256`、`ether.log`。
 - 单测位置：`kanesumi-harness/src/clipboard.rs`（uri-list / MIME 优先级 / PNG 往返）、
   `kanesumi-platform/src/lib.rs`（选择区请求与事件）。
+
+
+## 6. tp-a8 实机缺陷修复（2026-12-02）
+
+### 6.1 根因
+
+合成器在新 `set_selection` 之后才把**旧** source 的 `cancelled` 发给客户端。原实现里
+`impl Dispatch<ZwpPrimarySelectionSourceV1>` 的 `Cancelled` 分支无条件
+`primary_source = None; primary_data = None;`（修复前字段名 `primary_copy_text`），旧 source 的
+取消事件把刚写入的新文本清掉，紧随其后的 `send` 于是写出 0 字节。a8 的 `WAYLAND_DEBUG`
+（`reports/tp-a8.md` §5.2）就是这条时序：`set_selection(#63)` → 旧 `#64.cancelled()` → `#63.send` 空。
+
+### 6.2 改动（`kanesumi-harness/src/platform.rs`）
+
+- 新增 `SelectionSource<K, D>`：登记「当前 source 的对象 id + 数据」，`cancelled(key)` 只在
+  id 对得上时清数据并返回 true。剪贴板与主选区各持一份（`copy_owner` / `primary_owner`），
+  `send` 与去重比较都从它取数据。
+- `ZwpPrimarySelectionSourceV1::Cancelled`：先比 `_proxy.id()` 是否为当前 source，是才清保活句柄与数据。
+- `wl_data_source::Cancelled`（普通剪贴板）：原先只比了拖放源，之后无条件清 copy source；
+  现在同样经 `copy_owner.cancelled(&source.id())` 判定，旧 copy source 的取消不再动新内容。
+- 保活句柄 `copy_source` / `primary_source` 也只在当前 source 被取消时置空。
+
+### 6.3 回归用例
+
+- `platform::tests::stale_primary_source_cancelled_keeps_second_write`：A 写入 → B 写入新文本 →
+  投递 A 的 `Cancelled` → 断言读回仍是 B 的文本；再投递 B 的取消才清空。
+- `platform::tests::stale_clipboard_source_cancelled_keeps_new_payload`：剪贴板同款路径
+  （旧 source 提供文本、新 source 提供 `image/png`，旧取消后仍取得到新字节）。
+- 两条用例走生产同款 `SelectionSource::cancelled`，既有断言未删未改。
+
+### 6.4 修复后实跑（Ether headless + wl-clipboard）
+
+探针在 t≈6 s 写第一次、t≈9 s 写第二次（剪贴板与主选区同时），外部 `wl-paste` 各读一次：
+
+| 时点 | 主选区 | 剪贴板 |
+|---|---|---|
+| 第一次写后 | `Kanesumi b1b 主选区` | `Kanesumi b1b 剪贴板` |
+| 第二次写后 | `Kanesumi b1b 主选区二` | `Kanesumi b1b 剪贴板二` |
+
+证据：`~/.local/state/kanesumi/b1b-e2e/second-write/`（`probe.log`、`primary-first.txt`、
+`primary-second.txt`、`clipboard-first.txt`、`clipboard-second.txt`、`run.log`、`ether.log`）；
+脚本 `/tmp/opencode/b1b-second.sh`，探针源码 `/tmp/opencode/b1b-probe/`，均不入仓。
+
+反向对照：临时把两处 `Cancelled` 改回「无条件清数据」重跑同一场景（不改任何测试），
+主选区第二次读回空串、剪贴板仍可读（与 a8 §3.4 的现象一致）；恢复修复后两条都读到第二次内容。
+`scripts/field/run_all.sh <dir> --only b1` 未运行 —— 该脚本在 `tp/a8` 分支，本分支没有；
+本节的探针实跑等价覆盖 `b1-primary-second-write` 的判据（第二次写后读回必须非空且等于新内容）。
+
+### 6.5 修复后门
+
+| 命令 | 退出码 | 汇总行 |
+|---|---|---|
+| `cargo test -p kanesumi-harness --lib -- --test-threads=1` | 0 | `test result: ok. 284 passed; 0 failed; 1 ignored` |
+| `cargo test -p kanesumi-platform --lib` | 0 | `test result: ok. 63 passed; 0 failed; 1 ignored` |
+| `cargo test -p kanesumi-element --test api_surface` | 0 | `test result: ok. 1 passed; 0 failed`（公共表面未变） |
+| `cargo clippy -p kanesumi-harness -p kanesumi-platform --all-targets` | 0 | 既有 warning 输出行不变；本次修改行零告警 |
