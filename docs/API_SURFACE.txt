@@ -120,8 +120,11 @@ pub const fn loose(max: Size) -> Self {
 pub const fn needs_glyph_tuning(&self) -> bool {
 pub const fn new(blur: f32, offset_y: f32, alpha_dark: f32, alpha_light: f32) -> Self {
 pub const fn new(min: Size, max: Size) -> Self {
+pub const fn plain() -> Self {
 pub const fn tight(size: Size) -> Self {
 pub const fn unbounded() -> Self {
+pub const fn with_italic(mut self, italic: bool) -> Self {
+pub const fn with_monospace(mut self, monospace: bool) -> Self {
 pub enum CrossAlign {
 pub enum Event {
 pub enum GlyphName {
@@ -190,6 +193,8 @@ pub fn entry_index_by_hash(&self, hash: u64, collection_index: u32) -> Option<us
 pub fn extra_bold_is_variable(&self) -> bool {
 pub fn face_build(bytes: &[u8], collection_index: u32) -> Option<FaceBuild> {
 pub fn face_build_tagged(bytes: &[u8], collection_tag: Option<&str>) -> Option<(u32, FaceBuild)> {
+pub fn face_is_italic(&self, font_id: u32) -> bool {
+pub fn face_is_monospace(&self, font_id: u32) -> bool {
 pub fn face_parse_calls() -> u64 {
 pub fn faces_in_file(bytes: &[u8]) -> u32 {
 pub fn family_str(&self) -> Option<&'a str> {
@@ -211,6 +216,8 @@ pub fn glyph_key(engine_id: u64, font_id: u32, glyph_id: u16, size_px: f32) -> G
 pub fn glyph_metrics(&self, c: char, size: f32) -> GlyphMetrics {
 pub fn grapheme_char_boundaries(text: &str) -> Vec<usize> {
 pub fn has(&self, c: char) -> bool {
+pub fn has_italic_face(&self) -> bool {
+pub fn has_monospace_face(&self) -> bool {
 pub fn has_ready_hook(&self) -> bool {
 pub fn has_ready_hook() -> bool {
 pub fn header(&self) -> &IndexHeader {
@@ -248,6 +255,7 @@ pub fn load_with_fallbacks(
 pub fn measure(&self, text: &str, size: f32) -> f32 {
 pub fn measure_rich_text(
 pub fn measure_with_spacing(&self, text: &str, size: f32, letter_spacing_em: f32) -> f32 {
+pub fn measure_with_spacing_styled(
 pub fn measure_with_spacing_weighted(
 pub fn new() -> Self {
 pub fn new(content: impl Into<String>, width: f32) -> Self {
@@ -299,11 +307,13 @@ pub fn set_ready_hook(hook: Box<dyn Fn() + Send + Sync>) {
 pub fn set_surface_scale(scale: f32) {
 pub fn shadow(&mut self, color: Color, rect: Rect, corner: CornerRadius, blur: f32) {
 pub fn shape_line(&self, text: &str, size: f32, letter_spacing_em: f32) -> Vec<ShapedGlyph> {
+pub fn shape_line_styled(
 pub fn shape_line_weighted(
 pub fn size(&self) -> kanesumi_core::Size {
 pub fn spacer(grow: f32) -> Self {
 pub fn stats(&self) -> DecodeStats {
 pub fn stem_darken_for_size(&self, size_px: f32) -> f32 {
+pub fn strikeout_position(&self, size: f32) -> f32 {
 pub fn stroke_rect(&mut self, color: Color, rect: Rect, thickness: f32) {
 pub fn stroke_rounded_rect(
 pub fn surface_scale() -> f32 {
@@ -325,8 +335,12 @@ pub fn triangulate_stroke(rect: Rect, radius: f32, thickness: f32) -> Vec<Triang
 pub fn tune_coverage(&self, cov: f32, color: [f32; 4]) -> f32 {
 pub fn wait_idle(&self, timeout: Duration) -> bool {
 pub fn wght_axis(bytes: &[u8], collection_index: u32) -> Option<(f32, f32)> {
+pub fn with_code(mut self, code: bool) -> Self {
+pub fn with_highlight(mut self, color: Color) -> Self {
+pub fn with_italic(mut self, italic: bool) -> Self {
 pub fn with_link(mut self, id: u32) -> Self {
 pub fn with_source(icon: Icon, width: u32, height: u32) -> Self {
+pub fn with_strikethrough(mut self, strikethrough: bool) -> Self {
 pub fn with_underline(mut self, underline: bool) -> Self {
 pub fn wrap_words_with_width(
 pub fn wrapped(max_width: f32, max_height: f32, line_height: f32) -> Self {
@@ -345,6 +359,7 @@ pub struct Elevation {
 pub struct FaceBuild {
 pub struct FontEntry<'a> {
 pub struct FontSource {
+pub struct FontStyle {
 pub struct GlyphKey {
 pub struct GlyphMetrics {
 pub struct Icon {
@@ -358,8 +373,10 @@ pub struct LineBox {
 pub struct OwnedCoverage {
 pub struct OwnedIndex {
 pub struct PlacedGlyph {
+pub struct RichBackground {
 pub struct RichGlyph {
 pub struct RichLinkSpan {
+pub struct RichStrikeout {
 pub struct RichTextLayout {
 pub struct RichTextMetrics {
 pub struct RichUnderline {

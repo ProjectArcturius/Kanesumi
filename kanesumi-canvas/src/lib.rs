@@ -37,13 +37,13 @@ pub use layout::{
     Constraints, CrossAlign, LaidKind, LaidNode, LaidTree, LayoutLeaf, LayoutNode, layout,
 };
 pub use rich_text::{
-    RichGlyph, RichLinkSpan, RichTextLayout, RichTextMetrics, RichUnderline, layout_rich_text,
-    measure_rich_text,
+    RichBackground, RichGlyph, RichLinkSpan, RichStrikeout, RichTextLayout, RichTextMetrics,
+    RichUnderline, layout_rich_text, measure_rich_text,
 };
 pub use scene::{Scene, SceneCommand, TextAlign, TextRun};
 pub use text::{
-    Line, LineBox, ShapedGlyph, TextEngine, TextLayout, TextLayoutOptions, TextLineGeometry,
-    TextLoadError, TextOverflow,
+    FontStyle, Line, LineBox, ShapedGlyph, TextEngine, TextLayout, TextLayoutOptions,
+    TextLineGeometry, TextLoadError, TextOverflow,
 };
 /// 再导出 rustybuzz 自带的 ttf-parser：依赖方（如 `ether-font-index` 读回对拍）
 /// 无需新增外部依赖即可独立复核覆盖判定。零实现代码。

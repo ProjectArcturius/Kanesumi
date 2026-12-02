@@ -1,26 +1,44 @@
-// rich_text.rs —— 富文本排版：多 run 连续换行、行内样式与颜色、链接命中、下划线。
+// rich_text.rs —— 富文本排版：多 run 连续换行、行内样式与颜色、链接命中、装饰线。
 //
 // 与纯文本共用同一套字形缓存与放置约定（`glyph_key` / `tune_glyph_bitmap`），
 // 差别只在「一行由多个样式片段组成」：换行按 token 贪心填充，行盒取该行最大
 // 字号的行高，所有片段共享同一基线。
 //
 // 本期边界（参 docs/THIRD_PARTY_PLAN.md §Ⅲ P2）：
-// - 只读展示；斜体 / 删除线 / 背景高亮 / 行内代码未做。
-// - 段落方向按 LTR 排版；RTL 段落与跨 run 选区留待后续。
-// - 下划线几何是临时值，已登记 docs/CANON_VS_TEMPORARY.md。
+// - 只读展示；跨 run 选区与富文本编辑未做。
+// - 斜体：字体栈有真斜体面就用（`TextEngine::shape_line_styled`），没有则按
+//   `OBLIQUE_SHEAR` 合成斜切；等宽：栈内有等宽面就用，否则回落主字面（报告里划线）。
+// - 段落方向按 LTR 排版；RTL 段落留待后续。
+// - 下划线 / 删除线 / 行内代码内衬是临时值，已登记 docs/CANON_VS_TEMPORARY.md。
 
 use std::collections::HashMap;
 
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::glyph_layout::{GlyphKey, TextRenderTuning, glyph_key, tune_glyph_bitmap};
-use crate::text::{GlyphMetrics, TextEngine};
+use crate::text::{FontStyle, GlyphMetrics, TextEngine};
 use crate::word_wrap::is_cjk;
 use crate::{TextAlign, TextOverflow, TextRun};
 use kanesumi_core::{Color, Rect, Size, TextStyle};
 
 /// 行宽比较容差（与 `TextEngine` 排版器的 FIT_EPSILON 同量级）。
 const FIT_EPS: f32 = 0.01;
+
+/// 合成斜切斜率（tan θ ≈ 12°）。字体栈里没有真斜体面时的通用做法（GTK / Qt 的
+/// 合成 oblique 同量级）；取值登记 `docs/CANON_VS_TEMPORARY.md` T50。
+const OBLIQUE_SHEAR: f32 = 0.21;
+
+/// 合成斜切在缓存键的判别位：置在 `font_id` 最高位。字形位图缓存（`GlyphKey`）
+/// 不区分「斜切与否」就无法让同一字同时出现在正体与斜体 run 里；而真实字体下标
+/// 远小于 1<<31，置位不会撞车。渲染端只用该键查位图，不据此回查字体。
+const SYNTHETIC_ITALIC_BIT: u32 = 1 << 31;
+
+/// 行内代码左右内衬（逻辑像素）。临时值，登记 T52。
+const CODE_PADDING: f32 = 2.0;
+
+/// 行内代码底色不透明度：由文字色派生，深底浅字出浅底、浅底深字出深底，
+/// 不引入新的主题令牌。临时值，登记 T52。
+const CODE_BG_ALPHA: f32 = 0.12;
 
 /// 一个已放置的富文本字形（逻辑坐标 + 自己的颜色）。
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +58,20 @@ pub struct RichUnderline {
     pub color: Color,
 }
 
+/// 删除线（与下划线共用 `rule_geometry` 与 `rule_rect`，只有线位不同）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct RichStrikeout {
+    pub rect: Rect,
+    pub color: Color,
+}
+
+/// 背景色块（高亮 / 行内代码衬底）。先画它再画字，与字形同属一条排版结果。
+#[derive(Debug, Clone, PartialEq)]
+pub struct RichBackground {
+    pub rect: Rect,
+    pub color: Color,
+}
+
 /// 链接命中区（同一行内相邻的同 id 片段已合并）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct RichLinkSpan {
@@ -48,10 +80,15 @@ pub struct RichLinkSpan {
 }
 
 /// 富文本排版结果：字形、装饰、链接命中区与内容尺寸。
+///
+/// 绘制顺序是契约：`backgrounds` → `underlines` / `strikeouts` → `glyphs`。
+/// 三条渲染路径（CPU 光栅 / GPU v1 / CanvasV2）都按这个序消费同一条结果。
 #[derive(Debug, Clone, PartialEq)]
 pub struct RichTextLayout {
     pub glyphs: Vec<RichGlyph>,
     pub underlines: Vec<RichUnderline>,
+    pub strikeouts: Vec<RichStrikeout>,
+    pub backgrounds: Vec<RichBackground>,
     pub links: Vec<RichLinkSpan>,
     pub size: Size,
     pub truncated: bool,
@@ -95,6 +132,8 @@ pub fn layout_rich_text(
         return RichTextLayout {
             glyphs: Vec::new(),
             underlines: Vec::new(),
+            strikeouts: Vec::new(),
+            backgrounds: Vec::new(),
             links: Vec::new(),
             size: Size::new(0.0, 0.0),
             truncated: false,
@@ -105,6 +144,8 @@ pub fn layout_rich_text(
         return RichTextLayout {
             glyphs: Vec::new(),
             underlines: Vec::new(),
+            strikeouts: Vec::new(),
+            backgrounds: Vec::new(),
             links: Vec::new(),
             size: Size::new(0.0, 0.0),
             truncated,
@@ -157,11 +198,12 @@ pub fn measure_rich_text(
         let mut pen = x0;
         for piece in &line.pieces {
             let run = &runs[piece.run];
-            let pw = engine.measure_with_spacing_weighted(
+            let pw = engine.measure_with_spacing_styled(
                 &piece.text,
                 run.style.size,
                 run.style.letter_spacing_em,
                 run.style.weight,
+                run_font_style(run),
             );
             if let Some(id) = run.link {
                 let span = Rect::new(pen, y, pw, m.advance);
@@ -207,12 +249,13 @@ fn build_layout(
     for line in &mut lines {
         line.width = 0.0;
         for piece in &line.pieces {
-            let style = runs[piece.run].style;
-            line.width += engine.measure_with_spacing_weighted(
+            let run = &runs[piece.run];
+            line.width += engine.measure_with_spacing_styled(
                 &piece.text,
-                style.size,
-                style.letter_spacing_em,
-                style.weight,
+                run.style.size,
+                run.style.letter_spacing_em,
+                run.style.weight,
+                run_font_style(run),
             );
         }
     }
@@ -299,7 +342,7 @@ fn atomize(
                 push_atom(engine, runs, run_idx, &mut space, true, widths, para);
                 let mut text = String::new();
                 text.push(ch);
-                let width = measure(engine, &run.style, &text, run_idx, widths);
+                let width = measure(engine, runs, &text, run_idx, widths);
                 para.push(Atom { run: run_idx, text, width, space: false });
             } else {
                 let para = paragraphs.last_mut().expect("段落表非空");
@@ -327,23 +370,40 @@ fn push_atom(
         return;
     }
     let text = std::mem::take(buf);
-    let width = measure(engine, &runs[run].style, &text, run, widths);
+    let width = measure(engine, runs, &text, run, widths);
     out.push(Atom { run, text, width, space });
 }
 
 /// 量测缓存：外层按 run 分表，内层用 `&str` 查询，重复 CJK 字不反复分配。
 type Widths = HashMap<usize, HashMap<String, f32>>;
 
-fn measure(engine: &TextEngine, style: &TextStyle, text: &str, run: usize, widths: &mut Widths) -> f32 {
+/// run 的面偏好：斜体与行内代码（等宽）都走 `TextEngine` 的同一条选面规则。
+fn run_font_style(run: &TextRun) -> FontStyle {
+    FontStyle::plain()
+        .with_italic(run.italic)
+        .with_monospace(run.code)
+}
+
+/// 单段宽度（含该 run 的斜体 / 等宽面偏好）。量测与落字必须同源，否则斜体链接
+/// 的命中区会与字形错位。
+fn measure(
+    engine: &TextEngine,
+    runs: &[TextRun],
+    text: &str,
+    run: usize,
+    widths: &mut Widths,
+) -> f32 {
     let table = widths.entry(run).or_default();
     if let Some(w) = table.get(text) {
         return *w;
     }
-    let w = engine.measure_with_spacing_weighted(
+    let style = runs[run].style;
+    let w = engine.measure_with_spacing_styled(
         text,
         style.size,
         style.letter_spacing_em,
         style.weight,
+        run_font_style(&runs[run]),
     );
     table.insert(text.to_string(), w);
     w
@@ -425,9 +485,8 @@ fn hard_break_atom(
     lines: &mut Vec<Line>,
     line: &mut Line,
 ) {
-    let style = &runs[atom.run].style;
     for g in atom.text.graphemes(true) {
-        let w = measure(engine, style, g, atom.run, widths);
+        let w = measure(engine, runs, g, atom.run, widths);
         if !line.pieces.is_empty() && line.width + w > max_w + FIT_EPS {
             trim_trailing_space(line);
             lines.push(std::mem::take(line));
@@ -490,8 +549,7 @@ fn ellipsize(
     widths: &mut Widths,
 ) {
     let run = line.pieces.last().map(|p| p.run).unwrap_or(0);
-    let style = &runs[run].style;
-    let ellipsis_w = measure(engine, style, "…", run, widths);
+    let ellipsis_w = measure(engine, runs, "…", run, widths);
     while line.width + ellipsis_w > max_w + FIT_EPS {
         let Some(last) = line.pieces.last_mut() else { break };
         let Some((idx, _)) = last.text.grapheme_indices(true).next_back() else {
@@ -499,7 +557,7 @@ fn ellipsize(
             continue;
         };
         let g = last.text[idx..].to_string();
-        let w = measure(engine, &runs[last.run].style, &g, last.run, widths);
+        let w = measure(engine, runs, &g, last.run, widths);
         last.text.truncate(idx);
         line.width -= w;
         if last.text.is_empty() {
@@ -532,6 +590,8 @@ fn place(
     let inv = 1.0 / scale;
     let mut glyphs = Vec::new();
     let mut underlines = Vec::new();
+    let mut strikeouts = Vec::new();
+    let mut backgrounds: Vec<RichBackground> = Vec::new();
     let mut links: Vec<RichLinkSpan> = Vec::new();
     let mut y = rect.origin.y;
     let mut max_w = 0.0f32;
@@ -547,14 +607,23 @@ fn place(
         for piece in &line.pieces {
             let run = &runs[piece.run];
             let start = pen;
-            for g in engine.shape_line_weighted(
+            for g in engine.shape_line_styled(
                 &piece.text,
                 run.style.size,
                 run.style.letter_spacing_em,
                 run.style.weight,
+                run_font_style(run),
             ) {
                 let size_phys = run.style.size * scale;
-                let key = glyph_key(engine.identity(), g.font_id, g.glyph_id, size_phys);
+                // 斜体面缺失 → 合成斜切。位图在排版期切一次、进字形缓存，三条渲染
+                // 路径读同一份（与「同一 layout_rich_text 结果」的契约一致）。
+                let synthetic = run.italic && !engine.face_is_italic(g.font_id);
+                let font_bits = if synthetic {
+                    g.font_id | SYNTHETIC_ITALIC_BIT
+                } else {
+                    g.font_id
+                };
+                let key = glyph_key(engine.identity(), font_bits, g.glyph_id, size_phys);
                 let gm = glyph_metrics(
                     engine,
                     glyph_bitmaps,
@@ -563,6 +632,7 @@ fn place(
                     g.glyph_id,
                     size_phys,
                     tuning,
+                    synthetic,
                 );
                 if gm.width > 0 && gm.height > 0 {
                     glyphs.push(RichGlyph {
@@ -579,11 +649,32 @@ fn place(
                 }
                 pen += g.x_advance;
             }
+            // 背景：高亮 / 行内代码衬底。piece 本身就落在单个视觉行上，跨行断开
+            // 是「每行一段」的直接结果，不需要额外切分。
+            let bg = if run.code {
+                Some(run.color.with_alpha(CODE_BG_ALPHA))
+            } else {
+                run.highlight
+            };
+            if let Some(color) = bg {
+                let pad = if run.code { CODE_PADDING } else { 0.0 };
+                backgrounds.push(RichBackground {
+                    rect: Rect::new(start - pad, y, (pen - start) + pad * 2.0, m.advance),
+                    color,
+                });
+            }
+            let geom = rule_geometry(engine, run.style.size, m.descent);
             if run.underline || run.link.is_some() {
-                let thickness = (run.style.size * 0.06).max(1.0);
-                let offset = (m.descent * 0.55).max(1.0);
                 underlines.push(RichUnderline {
-                    rect: Rect::new(start, baseline + offset, pen - start, thickness),
+                    rect: rule_rect(start, pen, baseline, geom.underline_top, geom.thickness),
+                    color: run.color,
+                });
+            }
+            if run.strikethrough {
+                // 删除线以字体 strikeout 度量为线中心；矩形顶边再上推半个线粗。
+                let top = -geom.strike_center - geom.thickness * 0.5;
+                strikeouts.push(RichStrikeout {
+                    rect: rule_rect(start, pen, baseline, top, geom.thickness),
                     color: run.color,
                 });
             }
@@ -610,13 +701,93 @@ fn place(
     RichTextLayout {
         glyphs,
         underlines,
+        strikeouts,
+        backgrounds,
         links,
         size: Size::new(max_w, y - rect.origin.y),
         truncated,
     }
 }
 
+/// 下划线与删除线共用的几何：**唯一来源**。粗细走同一条 `size × 0.06` 曲线，
+/// 下划线线位沿用 T32 的视觉取值，删除线线位取字体 strikeout 度量。若两条线
+/// 各自算几何，同一段字在 CPU 与 GPU 路径上迟早会出现粗细 / 错位不一致。
+struct RuleGeometry {
+    thickness: f32,
+    /// 下划线顶边相对基线的距离（基线下方为正）。
+    underline_top: f32,
+    /// 删除线中心相对基线的距离（基线上方为正）。
+    strike_center: f32,
+}
+
+fn rule_geometry(engine: &TextEngine, size: f32, descent: f32) -> RuleGeometry {
+    RuleGeometry {
+        thickness: (size * 0.06).max(1.0),
+        underline_top: (descent * 0.55).max(1.0),
+        strike_center: engine.strikeout_position(size),
+    }
+}
+
+/// 装饰线矩形：`top` 为相对基线的顶边偏移（下方为正）。下划线与删除线共用。
+fn rule_rect(start: f32, end: f32, baseline: f32, top: f32, thickness: f32) -> Rect {
+    Rect::new(start, baseline + top, (end - start).max(0.0), thickness)
+}
+
+/// 合成斜切：按 `OBLIQUE_SHEAR` 绕基线剪切覆盖率位图，并同步修正 `xmin` / 宽度。
+///
+/// 剪切在排版期做一次、结果进字形缓存：CPU blit、GPU v1 图集与 CanvasV2 图集
+/// 都读同一份位图，三条路径自然同源。按行做线性重采样（相邻两列加权），
+/// 代价只在首个斜体字形光栅化时付一次。
+fn oblique_glyph(m: GlyphMetrics, bitmap: Vec<u8>) -> (GlyphMetrics, Vec<u8>) {
+    let (w, h) = (m.width, m.height);
+    if w == 0 || h == 0 || bitmap.len() < w * h {
+        return (m, bitmap);
+    }
+    let ymin = m.ymin as f32;
+    // 位图第 r 行的中心高度（Y+ 向上，相对基线）。
+    let row_y = |r: usize| ymin + (h - r) as f32 - 0.5;
+    let max_s = OBLIQUE_SHEAR * row_y(0).max(0.0);
+    let min_s = OBLIQUE_SHEAR * row_y(h - 1).min(0.0);
+    let right = max_s.ceil().max(0.0) as usize;
+    let left = (-min_s).ceil().max(0.0) as usize;
+    let nw = w + left + right;
+    let mut out = vec![0u8; nw * h];
+    for r in 0..h {
+        let s = OBLIQUE_SHEAR * row_y(r);
+        let src_row = &bitmap[r * w..(r + 1) * w];
+        let dst = &mut out[r * nw..(r + 1) * nw];
+        for (c, slot) in dst.iter_mut().enumerate() {
+            // 输出列 c 的中心（含左扩展）减去该行剪切量 → 源列左边界下标。
+            let x = c as f32 + 0.5 - left as f32 - s;
+            let i0 = x.floor();
+            let t = x - i0;
+            let a = sample_row(src_row, i0 as isize);
+            let b = sample_row(src_row, i0 as isize + 1);
+            *slot = (a as f32 * (1.0 - t) + b as f32 * t).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+    (
+        GlyphMetrics {
+            xmin: m.xmin - left as i32,
+            ymin: m.ymin,
+            width: nw,
+            height: h,
+            advance_width: m.advance_width,
+        },
+        out,
+    )
+}
+
+fn sample_row(row: &[u8], i: isize) -> u8 {
+    if i < 0 || i as usize >= row.len() {
+        0
+    } else {
+        row[i as usize]
+    }
+}
+
 /// 字形位图缓存（与纯文本共用同一张表）：miss 才光栅化。
+#[allow(clippy::too_many_arguments)]
 fn glyph_metrics(
     engine: &TextEngine,
     glyph_bitmaps: &mut HashMap<GlyphKey, (GlyphMetrics, Vec<u8>)>,
@@ -625,6 +796,7 @@ fn glyph_metrics(
     glyph_id: u16,
     size_phys: f32,
     tuning: TextRenderTuning,
+    synthetic_italic: bool,
 ) -> GlyphMetrics {
     if let Some((m, _)) = glyph_bitmaps.get(&key) {
         return *m;
@@ -632,6 +804,11 @@ fn glyph_metrics(
     let embolden = tuning.outline_embolden_for_size(size_phys);
     let (m, b) = engine.rasterize_glyph_emboldened(font_id, glyph_id, size_phys, embolden);
     let (m, b) = tune_glyph_bitmap(m, b, size_phys, tuning);
+    let (m, b) = if synthetic_italic {
+        oblique_glyph(m, b)
+    } else {
+        (m, b)
+    };
     if m.width > 0 && m.height > 0 {
         glyph_bitmaps.insert(key, (m, b));
     }
@@ -778,5 +955,198 @@ mod tests {
         );
         let right = out.glyphs.iter().map(|g| g.x + g.w).fold(0.0f32, f32::max);
         assert!(right > 90.0, "右对齐末端 {:?}", Point::new(right, 0.0));
+    }
+
+    // ── 四种行内样式（tp-c3b）──
+
+    /// 带额外字面的测试引擎（真实系统字体，缺失即跳过）。
+    fn test_engine_extra(extra: &[&str]) -> Option<TextEngine> {
+        use crate::text::FontSource;
+        let primary = std::path::PathBuf::from("/usr/share/fonts/TTF/DejaVuSans.ttf");
+        if !primary.exists() {
+            return None;
+        }
+        let extras: Vec<FontSource> = extra
+            .iter()
+            .filter(|p| std::path::Path::new(p).exists())
+            .map(|p| FontSource { path: std::path::PathBuf::from(p), collection_tag: None })
+            .collect();
+        TextEngine::load_stack(
+            &FontSource { path: primary, collection_tag: None },
+            &extras,
+        )
+        .ok()
+    }
+
+    fn body(text: &str) -> TextRun {
+        run(text, 16.0, 20.0, Color::rgb(1.0, 1.0, 1.0))
+    }
+
+    /// 背景高亮按视觉行断开：一行一个矩形，纵向互不重叠。
+    #[test]
+    fn highlight_breaks_per_visual_line() {
+        let Some(engine) = test_engine_extra(&[]) else { return };
+        let mut bitmaps = HashMap::new();
+        let runs = [body("one two three four five six seven eight nine ten")
+            .with_highlight(Color::rgb(1.0, 0.9, 0.2).with_alpha(0.35))];
+        let out = layout_rich_text(
+            &engine,
+            &mut bitmaps,
+            &runs,
+            Rect::new(0.0, 0.0, 120.0, 400.0),
+            TextAlign::Left,
+            true,
+            None,
+            TextOverflow::Clip,
+            1.0,
+            TextRenderTuning::default(),
+        );
+        assert!(out.backgrounds.len() >= 2, "窄框应把高亮断成多行: {:?}", out.size);
+        for b in &out.backgrounds {
+            assert!(b.rect.size.width > 0.0 && b.rect.size.height > 0.0);
+        }
+        // 每行一条：纵向起点两两不同。
+        let mut ys: Vec<f32> = out.backgrounds.iter().map(|b| b.rect.origin.y).collect();
+        ys.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        ys.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+        assert_eq!(ys.len(), out.backgrounds.len(), "同一行不应出现两块高亮");
+    }
+
+    /// 删除线与下划线几何同源：同粗、同 x / 同宽；删除线在基线上方、下划线在下方。
+    #[test]
+    fn strikeout_and_underline_share_geometry() {
+        let Some(engine) = test_engine_extra(&[]) else { return };
+        let mut bitmaps = HashMap::new();
+        let runs = [body("both").with_underline(true).with_strikethrough(true)];
+        let out = layout_rich_text(
+            &engine,
+            &mut bitmaps,
+            &runs,
+            Rect::new(0.0, 0.0, 200.0, 40.0),
+            TextAlign::Left,
+            false,
+            None,
+            TextOverflow::Clip,
+            1.0,
+            TextRenderTuning::default(),
+        );
+        assert_eq!(out.underlines.len(), 1);
+        assert_eq!(out.strikeouts.len(), 1);
+        let u = &out.underlines[0].rect;
+        let s = &out.strikeouts[0].rect;
+        assert!((u.size.height - s.size.height).abs() < 1e-4, "线粗不同源");
+        assert!((u.size.width - s.size.width).abs() < 1e-4, "线长不同源");
+        assert!((u.origin.x - s.origin.x).abs() < 1e-4, "起点不同源");
+        let strike_center = s.origin.y + s.size.height / 2.0;
+        assert!(strike_center < u.origin.y, "删除线必须在基线上方、下划线下方");
+    }
+
+    /// 无斜体面时合成斜切：位图变宽（上缘右移），而且与正体用不同的缓存键。
+    #[test]
+    fn synthetic_italic_shears_without_italic_face() {
+        let Some(engine) = test_engine_extra(&[]) else { return };
+        if engine.has_italic_face() {
+            return; // 字体栈自带斜体面时走真字面，另有用例覆盖
+        }
+        let mut bitmaps = HashMap::new();
+        let upright = layout_rich_text(
+            &engine,
+            &mut bitmaps,
+            &[body("H")],
+            Rect::new(0.0, 0.0, 200.0, 40.0),
+            TextAlign::Left,
+            false,
+            None,
+            TextOverflow::Clip,
+            1.0,
+            TextRenderTuning::default(),
+        );
+        let italic = layout_rich_text(
+            &engine,
+            &mut bitmaps,
+            &[body("H").with_italic(true)],
+            Rect::new(0.0, 0.0, 200.0, 40.0),
+            TextAlign::Left,
+            false,
+            None,
+            TextOverflow::Clip,
+            1.0,
+            TextRenderTuning::default(),
+        );
+        let (a, b) = (&upright.glyphs[0], &italic.glyphs[0]);
+        assert_ne!(a.key, b.key, "斜切位图必须与正体分键缓存");
+        assert!(
+            b.key.font_id & SYNTHETIC_ITALIC_BIT != 0,
+            "合成斜切应在缓存键上置判别位"
+        );
+        assert!(b.w > a.w, "斜切后位图应更宽: {} vs {}", b.w, a.w);
+    }
+
+    /// 字体栈里有真斜体面时优先用真面（不合成、不置位）。
+    #[test]
+    fn real_italic_face_is_preferred() {
+        let Some(engine) =
+            test_engine_extra(&["/usr/share/fonts/TTF/DejaVuSans-Oblique.ttf"])
+        else {
+            return;
+        };
+        assert!(engine.has_italic_face(), "测试字体栈应含斜体面");
+        let mut bitmaps = HashMap::new();
+        let out = layout_rich_text(
+            &engine,
+            &mut bitmaps,
+            &[body("H").with_italic(true)],
+            Rect::new(0.0, 0.0, 200.0, 40.0),
+            TextAlign::Left,
+            false,
+            None,
+            TextOverflow::Clip,
+            1.0,
+            TextRenderTuning::default(),
+        );
+        let g = &out.glyphs[0];
+        assert_eq!(g.key.font_id & SYNTHETIC_ITALIC_BIT, 0, "不该合成斜切");
+        assert!(engine.face_is_italic(g.key.font_id), "应落在真斜体面");
+    }
+
+    /// 行内代码走等宽链：有等宽面时同一串字比正体更宽；衬底左右各留内衬。
+    #[test]
+    fn code_uses_monospace_chain_and_padded_background() {
+        let Some(engine) =
+            test_engine_extra(&["/usr/share/fonts/TTF/DejaVuSansMono.ttf"])
+        else {
+            return;
+        };
+        assert!(engine.has_monospace_face(), "测试字体栈应含等宽面");
+        let mut bitmaps = HashMap::new();
+        let plain = layout_rich_text(
+            &engine,
+            &mut bitmaps,
+            &[body("iiii")],
+            Rect::new(0.0, 0.0, 400.0, 40.0),
+            TextAlign::Left,
+            false,
+            None,
+            TextOverflow::Clip,
+            1.0,
+            TextRenderTuning::default(),
+        );
+        let code = layout_rich_text(
+            &engine,
+            &mut bitmaps,
+            &[body("iiii").with_code(true)],
+            Rect::new(0.0, 0.0, 400.0, 40.0),
+            TextAlign::Left,
+            false,
+            None,
+            TextOverflow::Clip,
+            1.0,
+            TextRenderTuning::default(),
+        );
+        assert!(code.size.width > plain.size.width, "等宽面应比正体 i 更宽");
+        assert_eq!(code.backgrounds.len(), 1);
+        let bg = &code.backgrounds[0].rect;
+        assert!(bg.size.width > code.size.width, "衬底应含左右内衬");
+        assert!(bg.origin.x < 0.0, "左内衬延伸到文字起点之外");
     }
 }

@@ -18,17 +18,28 @@ pub enum TextAlign {
 ///
 /// 同一段落内多个 run 连续排版；换行、对齐、行高由 `layout_rich_text` 统一处理。
 /// `link` 是应用层给的链接 id（命中后原样回传），不是 URL；URL 由应用自己映射。
-/// 链接片段默认带下划线（参 `with_link`），`underline` 可单独设置用于非链接文字。
+/// 一个富文本片段：文字 + 样式 + 颜色 + 行内装饰。
 ///
-/// 本期只读展示；run 不携带斜体 / 删除线 / 背景色，等排版记录定稿后再扩。
-/// 参 `docs/THIRD_PARTY_PLAN.md` §Ⅲ P2。
+/// 装饰字段默认全关，构造用 `new` + 链式 `with_*`。`#[non_exhaustive]` 是刻意的：
+/// 行内样式还会长（上标 / 下标 / 小型大写已排队），下游必须走构造函数，加字段才不
+/// 变成一次全仓返工（与 `SceneCommand` 同一理由，参 `docs/API_STABILITY.md` §三）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TextRun {
     pub text: String,
     pub style: TextStyle,
     pub color: Color,
+    /// 整段带下划线（链接另由 `with_link` 自动置位）。
     pub underline: bool,
     pub link: Option<u32>,
+    /// 斜体：字体栈有真斜体面就用真面，没有则由排版层合成斜切（斜率登记 T50）。
+    pub italic: bool,
+    /// 删除线：线位取字体 strikeout 度量，与下划线共用同一条粗细曲线。
+    pub strikethrough: bool,
+    /// 背景高亮：按视觉行逐行画底色，跨行自动断开。
+    pub highlight: Option<Color>,
+    /// 行内代码：等宽字体链 + 浅底色 + 左右内衬（T52），基线与其他 run 对齐。
+    pub code: bool,
 }
 
 impl TextRun {
@@ -39,6 +50,10 @@ impl TextRun {
             color,
             underline: false,
             link: None,
+            italic: false,
+            strikethrough: false,
+            highlight: None,
+            code: false,
         }
     }
 
@@ -51,6 +66,30 @@ impl TextRun {
     pub fn with_link(mut self, id: u32) -> Self {
         self.link = Some(id);
         self.underline = true;
+        self
+    }
+
+    /// 斜体（真字面优先，缺面合成斜切）。
+    pub fn with_italic(mut self, italic: bool) -> Self {
+        self.italic = italic;
+        self
+    }
+
+    /// 删除线。
+    pub fn with_strikethrough(mut self, strikethrough: bool) -> Self {
+        self.strikethrough = strikethrough;
+        self
+    }
+
+    /// 背景高亮色。颜色由调用方给（主题令牌或强调色的低透明档），排版层不改它的取值。
+    pub fn with_highlight(mut self, color: Color) -> Self {
+        self.highlight = Some(color);
+        self
+    }
+
+    /// 行内代码：等宽字体链 + 浅底色 + 内衬，基线与其他文字对齐。
+    pub fn with_code(mut self, code: bool) -> Self {
+        self.code = code;
         self
     }
 }

@@ -206,6 +206,42 @@ pub struct ShapedGlyph {
     pub y_offset: f32,
 }
 
+/// run 级的字体面偏好：斜体 / 等宽。
+///
+/// 为什么按「面属性」而不是按字体名：`TextEngine` 的字体栈是一张平表（主字面、
+/// 字重字面、脚本回退），没有 CSS 那种「族 + 样式」层级。斜体与等宽的语义因此
+/// 收敛为「在已载入的栈里找带该属性的面，找不到再退」—— 这样既不新增字体族假设，
+/// 也让真实斜体面（如 DejaVu Sans Oblique）与合成斜切可以逐字形混合。
+/// 空值 = 既有选面规则（字重 → 覆盖链），与 `shape_line_weighted` 逐字段等价。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct FontStyle {
+    pub italic: bool,
+    pub monospace: bool,
+}
+
+impl FontStyle {
+    /// 无偏好（既有行为）。
+    pub const fn plain() -> Self {
+        Self { italic: false, monospace: false }
+    }
+
+    pub const fn with_italic(mut self, italic: bool) -> Self {
+        self.italic = italic;
+        self
+    }
+
+    pub const fn with_monospace(mut self, monospace: bool) -> Self {
+        self.monospace = monospace;
+        self
+    }
+
+    /// 塑形缓存键的判别位。
+    const fn bits(self) -> u8 {
+        (self.italic as u8) | ((self.monospace as u8) << 1)
+    }
+}
+
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct VisualCluster {
     char_start: usize,
@@ -518,6 +554,12 @@ struct FontFace {
     /// 可变字体的 `wght` 轴坐标；`None` = 静态字面 / 不设轴（T7 原路径）。
     /// 塑形与光栅都据此把同一实例化面喂给 rustybuzz / ttf-parser，二者必须同值。
     wght: Option<f32>,
+    /// 字体自身是否声明斜体（OS/2 `fsSelection` / `head.macStyle`，由 ttf-parser 归一）。
+    /// 富文本斜体优先选真字面；整条栈都没有可用斜体面时，调用方改走合成斜切
+    /// （参 `rich_text.rs` 的 `OBLIQUE_SHEAR`）。这里只记事实，不做任何近似。
+    italic: bool,
+    /// `post.isFixedPitch` —— 行内代码的等宽链按它选面；无等宽面时调用方回落主字面。
+    monospace: bool,
     /// 码点覆盖表（cmap 压缩区间）。A3.1 惰性：索引命中时不建，首次非索引用途
     ///（索引未命中 / 诊断统计）才建；同源多字重实例共享同一份 `Arc<OnceLock<..>>`。
     coverage: Arc<std::sync::OnceLock<Arc<CoverageTable>>>,
@@ -627,12 +669,17 @@ impl FontFace {
         if !skip_coverage {
             let _ = coverage.set(Arc::new(CoverageTable::from_face(&face)));
         }
+        // 面属性先取出再移交 `bytes`：ttf-parser 的 `face` 借用着整份字节。
+        let italic = face.is_italic();
+        let monospace = face.is_monospaced();
         Ok(Self {
             bytes,
             collection_index,
             units_per_em,
             weight,
             wght: None,
+            italic,
+            monospace,
             coverage: Arc::new(coverage),
             index_cov: std::sync::OnceLock::new(),
             content_hash: Arc::new(std::sync::OnceLock::new()),
@@ -1195,6 +1242,8 @@ struct ShapeKey {
     spacing_bits: u32,
     /// 请求字重（判别值即可，选字面在实算路径）。
     weight: u8,
+    /// 斜体 / 等宽面偏好（判别位即可）。
+    style: u8,
 }
 
 /// 排版缓存键 —— 覆盖 `layout_box` 全部输入（文本 + 字号 + 字重 + 换行选项）。
@@ -1541,7 +1590,78 @@ impl TextEngine {
             .unwrap_or(0)
     }
 
-    /// ExtraBold(800) 是否由可变字体精确实例化。`false` = 无可变字体，静态回退到
+    /// 逐字素选面：面属性（斜体 / 等宽）优先，其次才是字重面与覆盖链。
+    ///
+    /// 属性不满足时的落点故意是**原有规则**而不是「报错」：衬线斜体面不覆盖 CJK 时，
+    /// 该字素仍要有字可画；合成斜切与主字面回落都由调用方补。
+    fn face_for_grapheme(&self, grapheme: &str, weight_face: usize, style: FontStyle) -> usize {
+        if style != FontStyle::plain() {
+            let fits = |f: &FontFace| {
+                (!style.italic || f.italic) && (!style.monospace || f.monospace)
+            };
+            if fits(&self.fonts[weight_face]) && self.fonts[weight_face].grapheme_covered(grapheme)
+            {
+                return weight_face;
+            }
+            if let Some(i) = self
+                .fonts
+                .iter()
+                .position(|f| fits(f) && f.grapheme_covered(grapheme))
+            {
+                return i;
+            }
+        }
+        if self.fonts[weight_face].grapheme_covered(grapheme) {
+            weight_face
+        } else {
+            self.font_for_grapheme(grapheme)
+        }
+    }
+
+    /// 某字面是否为真斜体（不含合成斜切）。渲染层据此决定要不要切斜。
+    pub fn face_is_italic(&self, font_id: u32) -> bool {
+        self.fonts.get(font_id as usize).is_some_and(|f| f.italic)
+    }
+
+    /// 某字面是否为等宽（诊断与测试用）。
+    pub fn face_is_monospace(&self, font_id: u32) -> bool {
+        self.fonts.get(font_id as usize).is_some_and(|f| f.monospace)
+    }
+
+    /// 栈内是否存在真斜体面 / 等宽面（字体栈能力探询，测试与诊断用）。
+    pub fn has_italic_face(&self) -> bool {
+        self.fonts.iter().any(|f| f.italic)
+    }
+
+    pub fn has_monospace_face(&self) -> bool {
+        self.fonts.iter().any(|f| f.monospace)
+    }
+
+    /// 字体 strikeout 度量换算到逻辑像素：返**基线上方**的线中心距（正值向上）。
+    ///
+    /// 取 OS/2 `yStrikeoutPosition`（ttf-parser 已归一成「相对基线向上为正」）。
+    /// 缺失时按 x-height 一半；字面连 x-height 也没有时退字号 0.35 —— 最后这档是
+    /// 视觉取值，已登记 `docs/CANON_VS_TEMPORARY.md` T51。线粗不从这里取：下划线与
+    /// 删除线共用同一条粗细曲线（`rich_text.rs` 的 `rule_geometry`）。
+    pub fn strikeout_position(&self, size: f32) -> f32 {
+        let Some(face) = self.fonts.first() else {
+            return size * 0.35;
+        };
+        let scale = size / face.units_per_em.max(1.0);
+        let parser = face.parser();
+        if let Some(m) = parser.strikeout_metrics()
+            && m.position > 0
+        {
+            return f32::from(m.position) * scale;
+        }
+        parser
+            .x_height()
+            .filter(|h| *h > 0)
+            .map(|h| f32::from(h) * scale * 0.5)
+            .unwrap_or(size * 0.35)
+    }
+
+
     /// Bold 700 / 最近档；平台层据此在 `~/.local/state/ether/` 的字体诊断日志落一行（§112）。
     pub fn extra_bold_is_variable(&self) -> bool {
         let target = weight_target(FontWeight::ExtraBold);
@@ -1583,6 +1703,22 @@ impl TextEngine {
         letter_spacing_em: f32,
         weight: FontWeight,
     ) -> Vec<ShapedGlyph> {
+        self.shape_line_styled(text, size, letter_spacing_em, weight, FontStyle::plain())
+    }
+
+    /// 同 `shape_line_weighted`，另按 run 的面偏好选字面（斜体 / 等宽）。
+    ///
+    /// 选面顺序：带该属性的字重面 → 栈内首个带该属性且覆盖该字素的面 → 既有规则
+    /// （字重面 → 覆盖链）。缺属性面时不报错也不伪造字形：真字面的缺失由调用方
+    /// 用合成斜切补齐（`rich_text.rs`），等宽回落到主字面并在报告里划清边界。
+    pub fn shape_line_styled(
+        &self,
+        text: &str,
+        size: f32,
+        letter_spacing_em: f32,
+        weight: FontWeight,
+        style: FontStyle,
+    ) -> Vec<ShapedGlyph> {
         if text.is_empty() || size <= 0.0 || !size.is_finite() {
             return Vec::new();
         }
@@ -1593,6 +1729,7 @@ impl TextEngine {
             size_bits: size.to_bits(),
             spacing_bits: letter_spacing_em.to_bits(),
             weight: weight as u8,
+            style: style.bits(),
         };
         if let Some(hit) = self.shape_cache.lock().expect("塑形缓存锁中毒").get(&key) {
             return hit.as_ref().clone();
@@ -1611,12 +1748,8 @@ impl TextEngine {
             let run_text = &text[run.clone()];
             let mut font_runs = Vec::<(usize, usize, usize)>::new();
             for (local, grapheme) in run_text.grapheme_indices(true) {
-                // 优先请求字重的字面；缺字再走覆盖链（脚本回退 / 主字面）。
-                let font_id = if self.fonts[weight_face].grapheme_covered(grapheme) {
-                    weight_face
-                } else {
-                    self.font_for_grapheme(grapheme)
-                };
+                // 优先请求面属性 + 字重字面；缺字再走覆盖链（脚本回退 / 主字面）。
+                let font_id = self.face_for_grapheme(grapheme, weight_face, style);
                 let start = run.start + local;
                 let end = start + grapheme.len();
                 match font_runs.last_mut() {
@@ -1766,7 +1899,20 @@ impl TextEngine {
         letter_spacing_em: f32,
         weight: FontWeight,
     ) -> f32 {
-        self.shape_line_weighted(text, size, letter_spacing_em, weight)
+        self.measure_with_spacing_styled(text, size, letter_spacing_em, weight, FontStyle::plain())
+    }
+
+    /// 同 `measure_with_spacing_weighted`，另按 run 的面偏好选字面（斜体 / 等宽）。
+    /// 量测与绘制必须走同一条塑形路径，否则斜体 / 等宽的推进量会与落字不一致。
+    pub fn measure_with_spacing_styled(
+        &self,
+        text: &str,
+        size: f32,
+        letter_spacing_em: f32,
+        weight: FontWeight,
+        style: FontStyle,
+    ) -> f32 {
+        self.shape_line_styled(text, size, letter_spacing_em, weight, style)
             .iter()
             .map(|glyph| glyph.x_advance)
             .sum::<f32>()
