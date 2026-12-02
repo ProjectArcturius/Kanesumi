@@ -11,6 +11,9 @@ keywords = ["rendering", "wgpu", "gpu", "2d"]
 categories = ["rendering", "graphics", "gui"]
 rust-version = "1.88"
 include = ["src/**", "Cargo.toml", "README.md"]
+# 不发布（用户 2026-12-02 拍板）：render 是外壳内部实现，无应用侧契约；harness 已包装
+# CpuRenderer / CanvasV2 供应用使用。参 docs/third_party/reports/tp-d4.md F2。
+publish = false
 
 [dependencies]
 kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
