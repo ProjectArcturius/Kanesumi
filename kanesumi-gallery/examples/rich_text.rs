@@ -1,0 +1,199 @@
+// rich_text —— 富文本块演示（P2 / tp-c3）。
+//
+// 不写坐标：整页由 Stack + Border 排版；富文本块内部的多 run 换行由 canvas 统一处理。
+// 链接点击发 `LinkActivated`，应用自己映射动作（这里把 id 写进状态行）。
+//
+// 运行（Linux，任意支持 xdg-shell 的合成器）：
+//   cargo run -p kanesumi-gallery --example rich_text
+// 出快照 PNG（任意平台）：
+//   cargo run -p kanesumi-gallery --example rich_text -- --snapshot out.png 1
+
+use kanesumi_controls::{LinkActivated, MetroRichTextBlock};
+use kanesumi_core::{MetroTheme, ThemeColor};
+use kanesumi_harness::element::widgets::{Border, Label, Stack};
+use kanesumi_harness::element::{Action, Insets, Tree, WidgetId};
+use kanesumi_harness::{AppConfig, EtherRole, TreeApp};
+
+const PAGE_W: f32 = 640.0;
+const PAGE_H: f32 = 420.0;
+
+struct RichTextPage {
+    config: AppConfig,
+    theme: MetroTheme,
+    last_link: Option<u32>,
+    status: Option<WidgetId>,
+}
+
+impl RichTextPage {
+    fn new() -> Self {
+        Self {
+            config: AppConfig::new(
+                "org.ether.kanesumi.rich-text",
+                "富文本",
+                EtherRole::Browser,
+                PAGE_W,
+                PAGE_H,
+            ),
+            theme: MetroTheme::ether_dark(),
+            last_link: None,
+            status: None,
+        }
+    }
+}
+
+impl TreeApp for RichTextPage {
+    fn config(&self) -> &AppConfig {
+        &self.config
+    }
+
+    fn theme(&self) -> MetroTheme {
+        self.theme
+    }
+
+    fn build(&mut self, tree: &mut Tree) {
+        let colors = self.theme.colors;
+        let type_ = self.theme.typography;
+        let page = tree.insert(
+            tree.root(),
+            Border::new()
+                .background(ThemeColor::Background)
+                .padding(Insets::all(24.0)),
+        );
+        let col = tree.insert(page, Stack::column().with_spacing(16.0));
+        tree.insert(col, Label::new("富文本块").style(type_.title));
+
+        // 卡片 1：同段混排 + 链接。
+        let card = tree.insert(
+            col,
+            Border::new()
+                .background(ThemeColor::Surface)
+                .padding(Insets::all(16.0)),
+        );
+        tree.insert(
+            card,
+            MetroRichTextBlock::new(vec![
+                kanesumi_canvas::TextRun::new(
+                    "Kanesumi 富文本：",
+                    type_.body,
+                    colors.on_surface,
+                ),
+                kanesumi_canvas::TextRun::new(
+                    "同一段落里可以混用字号、字重与颜色",
+                    type_.subtitle,
+                    colors.primary,
+                ),
+                kanesumi_canvas::TextRun::new(
+                    "，链接会带下划线并且可以点击。",
+                    type_.body,
+                    colors.on_surface,
+                ),
+            ]),
+        );
+
+        // 卡片 2：换行 + 链接。
+        let card2 = tree.insert(
+            col,
+            Border::new()
+                .background(ThemeColor::Surface)
+                .padding(Insets::all(16.0)),
+        );
+        tree.insert(
+            card2,
+            MetroRichTextBlock::new(vec![
+                kanesumi_canvas::TextRun::new(
+                    "换行由排版器统一处理：CJK 逐字可断，西文按词换行，",
+                    type_.body,
+                    colors.on_surface,
+                ),
+                kanesumi_canvas::TextRun::new(
+                    "a long english word stays together",
+                    type_.body,
+                    colors.on_surface_variant,
+                ),
+                kanesumi_canvas::TextRun::new(
+                    "。点这里看链接动作：",
+                    type_.body,
+                    colors.on_surface,
+                ),
+                kanesumi_canvas::TextRun::new(
+                    "示例链接",
+                    type_.body,
+                    colors.primary,
+                )
+                .with_link(42),
+            ]),
+        );
+
+        // 卡片 3：两行截断 + 省略号。
+        let card3 = tree.insert(
+            col,
+            Border::new()
+                .background(ThemeColor::Surface)
+                .padding(Insets::all(16.0)),
+        );
+        tree.insert(
+            card3,
+            MetroRichTextBlock::new(vec![kanesumi_canvas::TextRun::new(
+                "最多两行：这段文字故意写得很长，用来说明超出 max_lines 后会在末尾加省略号，\
+                 而不是把最后一行硬裁成半个字。富文本与纯文本共用同一条省略规则；\
+                 再补一句确保真的越过两行，这样省略号才会出现。",
+                type_.body,
+                colors.on_surface,
+            )])
+            .with_max_lines(2)
+                .with_overflow(kanesumi_canvas::TextOverflow::Ellipsis),
+        );
+
+        self.status = Some(tree.insert(
+            col,
+            Label::new(match self.last_link {
+                Some(id) => format!("最近点击的链接：{id}"),
+                None => "尚未点击链接".to_string(),
+            })
+            .color(ThemeColor::OnSurfaceVariant),
+        ));
+    }
+
+    fn on_action(&mut self, tree: &mut Tree, _from: WidgetId, action: Action) {
+        if let Some(LinkActivated(id)) = action.downcast_ref::<LinkActivated>() {
+            self.last_link = Some(*id);
+            if let Some(status) = self.status {
+                tree.edit::<Label, _>(status, |l, _| {
+                    l.text = format!("最近点击的链接：{id}");
+                });
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn main() {
+    let app = RichTextPage::new();
+    let mut host = kanesumi_harness::TreeHost::new(app);
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--snapshot") {
+        let out = args.get(i + 1).expect("--snapshot 需要输出路径");
+        let scale = args.get(i + 2).and_then(|s| s.parse().ok()).unwrap_or(1.0);
+        let font = kanesumi_harness::platform::find_font().expect("未找到字体");
+        let engine = kanesumi_canvas::text::TextEngine::load(&font).expect("字体加载失败");
+        let (w, h) = kanesumi_harness::snapshot::render_png(
+            &mut host,
+            &engine,
+            kanesumi_core::Size::new(PAGE_W, PAGE_H),
+            scale,
+            3,
+            std::path::Path::new(out),
+        )
+        .expect("快照失败");
+        println!("snapshot {out} {w}x{h} font={}", font.display());
+        return;
+    }
+    host.enable_platform();
+    kanesumi_harness::platform::run(Box::leak(Box::new(host)));
+}
+
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    let _ = RichTextPage::new();
+    println!("rich_text 实时窗口需要 Linux Wayland 会话；用 --snapshot <out.png> [scale] 出图。");
+}

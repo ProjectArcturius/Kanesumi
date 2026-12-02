@@ -3942,6 +3942,7 @@ fn rect_fingerprint(scene: &Scene) -> u64 {
             SceneCommand::FillRect { rect, .. } => (3, *rect),
             SceneCommand::StrokeRect { rect, .. } => (4, *rect),
             SceneCommand::Text { rect, .. } => (5, *rect),
+            SceneCommand::RichText { rect, .. } => (9, *rect),
             SceneCommand::Image { rect, .. } => (6, *rect),
             SceneCommand::Arc { center, .. } => (7, Rect::new(center.x, center.y, 0.0, 0.0)),
             SceneCommand::Triangle { p0, p1, p2, .. } => (

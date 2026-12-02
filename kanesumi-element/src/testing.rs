@@ -299,6 +299,7 @@ impl TestHarness {
                 SceneCommand::FillRect { rect, .. }
                 | SceneCommand::StrokeRect { rect, .. }
                 | SceneCommand::Text { rect, .. }
+                | SceneCommand::RichText { rect, .. }
                 | SceneCommand::Image { rect, .. } => *rect,
                 SceneCommand::Arc {
                     center,

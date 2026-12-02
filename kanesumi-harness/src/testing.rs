@@ -726,6 +726,12 @@ fn shift(cmd: &SceneCommand, dx: f32, dy: f32, opacity: f32) -> SceneCommand {
             *rect = mv(rect);
             *color = fade(color);
         }
+        SceneCommand::RichText { rect, runs, .. } => {
+            *rect = mv(rect);
+            for r in runs.iter_mut() {
+                r.color = fade(&r.color);
+            }
+        }
         SceneCommand::Arc { center, color, .. } => {
             *center = pt(center);
             *color = fade(color);

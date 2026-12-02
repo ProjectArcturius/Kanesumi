@@ -599,7 +599,7 @@ fn backdrop_scene_damage(previous: Option<&Scene>, next: &Scene, size: kanesumi_
 fn cmd_bounds(c: &kanesumi_canvas::SceneCommand) -> Option<Rect> {
     use kanesumi_canvas::SceneCommand as C;
     match c {
-        C::FillRect { rect, .. } | C::StrokeRect { rect, .. } | C::Text { rect, .. } | C::Image { rect, .. } => Some(*rect),
+        C::FillRect { rect, .. } | C::StrokeRect { rect, .. } | C::Text { rect, .. } | C::RichText { rect, .. } | C::Image { rect, .. } => Some(*rect),
         C::Shadow { rect, blur, .. } => {
             let pad = blur * 0.5 + 1.0;
             Some(Rect::new(

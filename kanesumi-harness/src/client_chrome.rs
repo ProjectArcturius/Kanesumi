@@ -729,6 +729,9 @@ mod tests {
             SceneCommand::Text { content, rect, color, style, align, wrap, max_lines, overflow } => {
                 SceneCommand::Text { content, rect: t(rect), color, style, align, wrap, max_lines, overflow }
             }
+            SceneCommand::RichText { runs, rect, align, wrap, max_lines, overflow } => {
+                SceneCommand::RichText { runs: runs.clone(), rect: t(rect), align, wrap, max_lines, overflow }
+            }
             SceneCommand::Arc { center, radius, thickness, color, start_deg, end_deg } => {
                 SceneCommand::Arc { center: p(center), radius, thickness, color, start_deg, end_deg }
             }

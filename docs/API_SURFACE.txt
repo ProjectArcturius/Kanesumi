@@ -229,6 +229,7 @@ pub fn label(
 pub fn layout(&self, text: &str, size: f32, max_width: f32) -> Vec<Line> {
 pub fn layout<L: LayoutLeaf>(
 pub fn layout_box(&self, text: &str, size: f32, options: TextLayoutOptions) -> Arc<TextLayout> {
+pub fn layout_rich_text(
 pub fn layout_text_glyphs(
 pub fn layout_text_glyphs_tuned(
 pub fn layout_with_spacing(
@@ -245,12 +246,14 @@ pub fn load_stack_with(
 pub fn load_svg(path: impl AsRef<Path>, target_size: u32) -> Option<Self> {
 pub fn load_with_fallbacks(
 pub fn measure(&self, text: &str, size: f32) -> f32 {
+pub fn measure_rich_text(
 pub fn measure_with_spacing(&self, text: &str, size: f32, letter_spacing_em: f32) -> f32 {
 pub fn measure_with_spacing_weighted(
 pub fn new() -> Self {
 pub fn new(content: impl Into<String>, width: f32) -> Self {
 pub fn new(icon: Icon) -> Self {
 pub fn new(p0: Point, p1: Point, p2: Point) -> Self {
+pub fn new(text: impl Into<String>, style: TextStyle, color: Color) -> Self {
 pub fn nodes(&self) -> &[LaidNode<L>] {
 pub fn normalized(self) -> Self {
 pub fn open(path: &std::path::Path) -> Result<Self, OpenError> {
@@ -283,6 +286,7 @@ pub fn request(self: &Arc<Self>, key: DecodeKey, job: Job) {
 pub fn request_bytes(self: &Arc<Self>, kind: ImageKind, data: Arc<[u8]>) -> DecodeKey {
 pub fn request_image(self: &Arc<Self>, path: impl Into<PathBuf>, target: Option<(u32, u32)>) {
 pub fn request_svg_longest(self: &Arc<Self>, path: impl Into<PathBuf>, px: u32) {
+pub fn rich_text(
 pub fn root(&self) -> usize {
 pub fn rounded_rect_polygon(rect: Rect, radius: f32, segs: usize) -> Vec<Point> {
 pub fn row(children: Vec<LayoutNode<L>>) -> Self {
@@ -321,7 +325,9 @@ pub fn triangulate_stroke(rect: Rect, radius: f32, thickness: f32) -> Vec<Triang
 pub fn tune_coverage(&self, cov: f32, color: [f32; 4]) -> f32 {
 pub fn wait_idle(&self, timeout: Duration) -> bool {
 pub fn wght_axis(bytes: &[u8], collection_index: u32) -> Option<(f32, f32)> {
+pub fn with_link(mut self, id: u32) -> Self {
 pub fn with_source(icon: Icon, width: u32, height: u32) -> Self {
+pub fn with_underline(mut self, underline: bool) -> Self {
 pub fn wrap_words_with_width(
 pub fn wrapped(max_width: f32, max_height: f32, line_height: f32) -> Self {
 pub fn write_index(
@@ -352,6 +358,11 @@ pub struct LineBox {
 pub struct OwnedCoverage {
 pub struct OwnedIndex {
 pub struct PlacedGlyph {
+pub struct RichGlyph {
+pub struct RichLinkSpan {
+pub struct RichTextLayout {
+pub struct RichTextMetrics {
+pub struct RichUnderline {
 pub struct Scene {
 pub struct ShapedGlyph {
 pub struct TextEngine {
@@ -359,6 +370,7 @@ pub struct TextLayout {
 pub struct TextLayoutOptions {
 pub struct TextLineGeometry {
 pub struct TextRenderTuning {
+pub struct TextRun {
 pub struct Triangle {
 pub trait LayoutLeaf: Clone + PartialEq {
 
@@ -1194,6 +1206,7 @@ pub fn line_of(&self, cursor: usize, chars: &[char]) -> usize {
 pub fn line_rect(&self, theme: &MetroTheme, body: Rect) -> Rect {
 pub fn line_rect(area: Rect, line_height: f32) -> Rect {
 pub fn link(&mut self, tree: &mut Tree, text: &str, target: &str) -> WidgetId {
+pub fn links(&self) -> &[RichLinkSpan] {
 pub fn list_item(
 pub fn list_window(
 pub fn mask(&self) -> Option<char> {
@@ -1279,6 +1292,7 @@ pub fn new(root: TreeViewNode) -> Self {
 pub fn new(row: PanelRow) -> Self {
 pub fn new(rows: Vec<String>) -> Self {
 pub fn new(rows: usize, cols: usize) -> Self {
+pub fn new(runs: Vec<TextRun>) -> Self {
 pub fn new(slot: DialogButton, label: impl Into<String>) -> Self {
 pub fn new(tabs: Vec<MetroTab>) -> Self {
 pub fn new(tabs: Vec<String>) -> Self {
@@ -1801,6 +1815,7 @@ pub struct IconButtonClicked;
 pub struct InfoBarClosed;
 pub struct ItemsRepeater {
 pub struct KeyOutcome {
+pub struct LinkActivated(pub u32);
 pub struct ListRowMeta {
 pub struct ListSelection {
 pub struct ListSelectionChanged(pub usize);
@@ -1853,6 +1868,7 @@ pub struct MetroProgressRing {
 pub struct MetroRadioButtons {
 pub struct MetroRatingControl {
 pub struct MetroRepeater {
+pub struct MetroRichTextBlock {
 pub struct MetroRowButton {
 pub struct MetroScrollView {
 pub struct MetroSectionHeader {

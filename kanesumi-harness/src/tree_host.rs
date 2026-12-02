@@ -1728,6 +1728,7 @@ fn cmd_rect4(cmd: &SceneCommand) -> Option<[f32; 4]> {
         C::FillRect { rect, .. }
         | C::StrokeRect { rect, .. }
         | C::Text { rect, .. }
+        | C::RichText { rect, .. }
         | C::Image { rect, .. } => *rect,
         C::Arc { center, radius, .. } => {
             Rect::new(center.x - radius, center.y - radius, radius * 2.0, radius * 2.0)
