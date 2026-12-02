@@ -31,14 +31,22 @@
 
 ## 2. 验收命令与结果
 
+**本道用独立 target（`/home/rain/kt/target-l3`），必须先给二进制** —— 脚本按 `--app` >
+`$CARGO_TARGET_DIR/release/kanesumi-gallery` > `<仓根>/target/release/kanesumi-gallery` 解析，
+独立 target 下前两项缺一不可，否则以「应用不存在」退出 2：
+
 ```text
+export CARGO_TARGET_DIR=/home/rain/kt/target-l3                    # 或者每步加 --app <二进制>
 bash scripts/cross_de_gate.sh ~/.local/state/kanesumi/tp-a7/gate     # 退出码 0，用时约 5–6 分钟
 python3 scripts/cross_de_gate.py ~/.local/state/kanesumi/tp-a7/gate  # 退出码 0
+# 等价的显式写法：
+# bash scripts/cross_de_gate.sh <OUT> --app /home/rain/kt/target-l3/release/kanesumi-gallery
 ```
 
 | 命令 | 退出码 | 汇总行 |
 |---|---|---|
-| `bash scripts/cross_de_gate.sh <OUT>` | 0 | `[gate] 完成；判门：…`；4 个合成器 × 5 个案例（1 shots + 4 perf）全部 `status=ok` |
+| `export CARGO_TARGET_DIR=…; bash scripts/cross_de_gate.sh <OUT>` | 0 | `[gate] 完成；判门：…`；4 个合成器 × 5 个案例（1 shots + 4 perf）全部 `status=ok` |
+| `bash scripts/cross_de_gate.sh <OUT> --app <二进制>` | 0 | 同上（`--app` 优先于 `$CARGO_TARGET_DIR`） |
 | `python3 scripts/cross_de_gate.py <OUT>` | 0 | `✓ 通过（含上面逐条列出的已声明跳过项）`；16 条 perf、6 步截图矩阵、4 条 skipped |
 | `python3 scripts/cross_de_gate.py <OUT> --strict` | 1 | 同一条跳过在 strict 下算失败（给「一步都不许缺」的读法用） |
 

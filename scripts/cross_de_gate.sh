@@ -7,13 +7,19 @@
 #   不碰在用会话；应用进程一律 `env -i`，只给本案例自己的 HOME / XDG_* / WAYLAND_DISPLAY
 #   —— 否则会继承在用 Plasma 会话的 WAYLAND_DISPLAY 与 D-Bus，把窗口开进用户桌面。
 # - 剧本每步各起一次应用，用 gallery 既有实拍钩子（`KANESUMI_GALLERY_THEME` /
-#   `KANESUMI_DEMO_STATE` / `KANESUMI_GALLERY_WINDOW`）落到目标状态；无头合成器里只有
-#   weston 有可用指针注入（XTEST），故「悬停关闭键」只在 weston 实拍，其余登记 skipped。
+#   `KANESUMI_DEMO_STATE` / `KANESUMI_GALLERY_WINDOW`）落到目标状态。
+# - 「悬停关闭键」在**四个无头跑法里都做不到**，一律登记 skipped 并逐条写原因：本机没有
+#   可用且不需要 root 的指针注入口（weston x11 后端收不到 XTEST、swaymsg seat cursor 到不了
+#   客户端、KWin --virtual 与 gnome-shell --headless 无注入口）。真会话步骤见报告 §3.4。
 # - 帧负载（滚动长列表）由 gallery 的 `KANESUMI_GALLERY_DRIVE=scroll` 自行注入同一串滚轮
 #   事件，四个合成器输入源一致，p95 才可比。
 #
 # 用法：bash scripts/cross_de_gate.sh <输出目录> [--app <二进制>] [--only a,b]
 #         [--renderers gpu,cpu] [--scales 1,2] [--no-shots] [--no-perf] [--perf-secs N]
+#
+# 应用二进制的解析顺序：`--app` > `$CARGO_TARGET_DIR/release/kanesumi-gallery` >
+# `<仓根>/target/release/kanesumi-gallery`。**用独立 target 时必须 `export CARGO_TARGET_DIR=…`
+# 或给 `--app`**，否则会以「应用不存在」退出 2（本仓各道都用独立 target，这是最常见的跑错）。
 set -uo pipefail
 
 SELF=$(readlink -f "$0")
@@ -31,7 +37,7 @@ PERF_SECS=12
 PHYS_W1=1100
 PHYS_H1=700
 
-usage() { sed -n '4,17p' "$SELF" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '/^# 设计要点/,/^set -uo pipefail/p' "$SELF" | grep '^#' | sed 's/^# \{0,1\}//'; }
 log() { printf '[gate] %s\n' "$*"; }
 need() { command -v "$1" >/dev/null 2>&1 || { log "缺少命令 $1（本书不再装系统包）"; return 1; }; }
 phys_w() { if [ "$1" = "2" ]; then echo $((PHYS_W1 * 2)); else echo "$PHYS_W1"; fi; }
@@ -97,7 +103,7 @@ kill_app() {
   APP_PID=""
 }
 
-# ── weston：x11 后端挂 Xvfb —— 唯一有可用指针注入口（XTEST）的无头跑法 ─────────
+# ── weston：x11 后端挂 Xvfb —— 四家里唯一给**客户端自绘外框**（有 ✕）的无头跑法 ─────
 start_weston() {
   need Xvfb || return 1
   need weston || return 1
@@ -430,6 +436,7 @@ fi
 if [ ! -x "$APP" ]; then
   echo "应用不存在：$APP" >&2
   echo "先构建：CARGO_TARGET_DIR=... cargo build --release -p kanesumi-gallery" >&2
+  echo "独立 target 时必须 export CARGO_TARGET_DIR=... 或给 --app <二进制>" >&2
   exit 2
 fi
 APP=$(readlink -f "$APP")
