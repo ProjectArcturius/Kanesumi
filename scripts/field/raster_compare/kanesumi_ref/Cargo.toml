@@ -1,0 +1,14 @@
+# tp-c4 的 Kanesumi 参照程序：独立 crate（`[workspace]` 空表 = 不并入主 workspace），
+# 只以 path 依赖消费本仓 crate，不给任何 Kanesumi crate 增加依赖。
+[package]
+name = "raster-kanesumi-ref"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+kanesumi-core = { path = "../../../../kanesumi-core" }
+kanesumi-canvas = { path = "../../../../kanesumi-canvas" }
+kanesumi-harness = { path = "../../../../kanesumi-harness" }
