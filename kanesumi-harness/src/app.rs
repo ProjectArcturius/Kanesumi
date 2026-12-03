@@ -163,7 +163,11 @@ impl InputEvent {
 
 /// 输入事件 —— 纯数据、跨平台。`x/y` 为表面本地逻辑坐标（指针进入表面后有效）。
 /// 非 Copy（IME 变体含 `String`）；App 消费时按值 move。
+///
+/// 加 `#[non_exhaustive]`：App 是应用侧契约，输入事件会随新协议长出新变体，
+/// 下游穷举必须留通配分支（参 reports/tp-d4-final.md F6）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum InputEvent {
     /// 指针移动。
     PointerMoved { x: f32, y: f32 },
@@ -231,7 +235,11 @@ pub enum InputEvent {
 ///
 /// 锁屏客户端经 `ETHER_ROLE=lock` 走 session_lock 外壳，不建 xdg/layer 主表面；
 /// 应用据此知道锁是否确认、输出如何变化。
+///
+/// 加 `#[non_exhaustive]`：锁屏协议后续会增加状态回报，下游穷举须留通配
+///（参 reports/tp-d4-final.md F6）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum LockEvent {
     /// 合成器确认锁定（收到协议 `locked`）——自此才允许画锁屏表面。
     /// `lock_confirm_ms` = 外壳发起 `lock()` 到收到 `locked` 的毫秒数（自证日志用）。
@@ -1047,7 +1055,11 @@ pub fn key_to_text_input(key: Key) -> Option<kanesumi_controls::TextInputKey> {
 
 /// IME 使能动作 —— `compute_ime_action` 的产物（幂等 reconcile 的决策核心，
 /// 参 IME_WIRING_PLAN 阶段 D）。纯逻辑，无 Wayland 依赖，跨平台可测。
+///
+/// 加 `#[non_exhaustive]`：IME 状态机可能新增「保持 / 重灌上下文」类动作，
+/// 下游穷举须留通配（参 reports/tp-d4-final.md F6）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ImeAction {
     /// 表面持键盘焦点 + App 有文本输入焦点 → enable + 灌上下文。
     Enable,

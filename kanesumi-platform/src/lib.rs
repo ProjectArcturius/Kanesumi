@@ -540,6 +540,9 @@ impl Platform {
     /// 为什么需要它：选择区事件由 Wayland 协议产生，发生在窗口壳（harness）里，
     /// `kanesumi-platform` 不碰协议；而应用只认这一条事件队列。故给外壳一个注入点，
     /// **应用不应调用**（应用只发 [`Self::read_selection`] 请求）。
+    ///
+    /// 外壳注入点，应用不应调用（`#[doc(hidden)]`：不进对外文档，避免被当成应用 API）。
+    #[doc(hidden)]
     pub fn publish(&self, event: PlatformEvent) {
         push_event(&self.shared, &self.waker, event);
     }

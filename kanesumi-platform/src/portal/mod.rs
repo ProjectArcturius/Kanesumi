@@ -156,6 +156,10 @@ static DEFAULT_PARENT_WINDOW: Mutex<Option<String>> = Mutex::new(None);
 
 /// 设置进程默认父窗口。空串等同于清除（合成器不支持 xdg-foreign 时外壳不调用，
 /// 缺省就是空串：门户照常可用，只是对话框不挂在应用窗口上）。
+///
+/// 外壳注入点，应用不应调用（`#[doc(hidden)]`：应用只通过
+/// [`FileDialogOptions::with_parent_window`] 显式指定父窗口）。
+#[doc(hidden)]
 pub fn set_default_parent_window(parent: impl Into<String>) {
     let parent = parent.into();
     let value = (!parent.is_empty()).then_some(parent);
@@ -166,6 +170,9 @@ pub fn set_default_parent_window(parent: impl Into<String>) {
 }
 
 /// 清除进程默认父窗口（主表面消失 / 退出导出时用）。
+///
+/// 外壳注入点，应用不应调用（`#[doc(hidden)]`：与 `set_default_parent_window` 成对）。
+#[doc(hidden)]
 pub fn clear_default_parent_window() {
     match DEFAULT_PARENT_WINDOW.lock() {
         Ok(mut slot) => *slot = None,
@@ -174,6 +181,9 @@ pub fn clear_default_parent_window() {
 }
 
 /// 当前进程默认父窗口；`None` = 未导出（或已清除）。
+///
+/// 外壳注入点，应用不应调用（`#[doc(hidden)]`：查询进程级外壳状态）。
+#[doc(hidden)]
 pub fn default_parent_window() -> Option<String> {
     match DEFAULT_PARENT_WINDOW.lock() {
         Ok(slot) => slot.clone(),

@@ -515,6 +515,12 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
                 log::info!("已有实例在运行，参数已转发，本次退出");
                 std::process::exit(0);
             }
+            // NE 兜底（tp-x1）：将来新增结果按「无单实例」继续，既不误判为首实例，
+            // 也不把进程当成第二实例退出。
+            other => {
+                log::warn!("未知单实例结果，按无单实例继续：{other:?}");
+                None
+            }
         }
     } else {
         None
@@ -2912,6 +2918,8 @@ impl Shell {
                     log::info!("ActivateAction 未处理：{name}");
                 }
             }
+            // NE 兜底（tp-x1）：未知事件只记诊断，不改变应用状态。
+            other => log::warn!("未知生命周期事件（忽略）：{other:?}"),
         }
     }
 

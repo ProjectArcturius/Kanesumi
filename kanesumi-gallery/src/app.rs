@@ -2712,6 +2712,8 @@ impl App for GalleryApp {
                 ActionParam::String(s) => s.clone(),
                 ActionParam::Bool(b) => b.to_string(),
                 ActionParam::Int(i) => i.to_string(),
+                // NE 兜底（tp-x1）：新参数类型先以调试格式回显，演示不至于整段失效。
+                other => format!("{other:?}"),
             })
             .collect::<Vec<_>>()
             .join(", ");
@@ -3257,6 +3259,9 @@ impl App for GalleryApp {
                 self.tile_nav_pressed = None;
                 self.sync_tile_states();
             }
+            // NE 兜底（tp-x1）：新增输入事件暂不处理，只记调试日志，避免下游穷举
+            // 把事件族增长变成演示程序的编译错误。
+            other => log::debug!("gallery 未处理输入事件：{other:?}"),
         }
         if interactive {
             self.mark_interactive();

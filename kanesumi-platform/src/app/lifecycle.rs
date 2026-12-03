@@ -14,7 +14,11 @@ use std::sync::mpsc::{self, Receiver, Sender};
 pub type PlatformData = BTreeMap<String, String>;
 
 /// `ActivateAction` 的参数（tp-b5b）：只保留字符串 / 布尔 / 整数，其余类型丢弃并写诊断。
+///
+/// 加 `#[non_exhaustive]`：门户 / 桌面多给一种 D-Bus 参数类型（`Double`、数组）就得
+/// 加变体，下游穷举须留通配（参 reports/tp-d4-final.md N1）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ActionParam {
     String(String),
     Bool(bool),
@@ -22,7 +26,11 @@ pub enum ActionParam {
 }
 
 /// 应用生命周期事件。
+///
+/// 加 `#[non_exhaustive]`：桌面会继续加激活入口（b5b 已加过 `ActionInvoked`），
+/// 应用侧穷举须留通配（参 reports/tp-d4-final.md F7）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum LifecycleEvent {
     /// 另一个进程调用 `Activate`。
     Activated { platform_data: PlatformData },
@@ -40,6 +48,10 @@ pub enum LifecycleEvent {
 }
 
 /// 单实例获取结果。
+///
+/// 加 `#[non_exhaustive]`：将来可能多出「退化 / 占名失败但可继续」一类结果，
+/// 调用方穷举须留通配（参 reports/tp-d4-final.md F7）。
+#[non_exhaustive]
 pub enum AcquireOutcome {
     /// 本进程是首实例；`handle` 可能处于惰性态（无总线时不会收到事件）。
     Primary(LifecycleHandle),
@@ -47,10 +59,36 @@ pub enum AcquireOutcome {
     Secondary,
 }
 
+// `AcquireOutcome` 包着持有通道的句柄，`derive(Debug)` 会把接收端/闭包细节带进日志。
+// 手写只打印形态与句柄状态（参 reports/tp-d4-final.md F7）。
+impl std::fmt::Debug for AcquireOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Primary(handle) => f.debug_tuple("Primary").field(handle).finish(),
+            Self::Secondary => f.write_str("Secondary"),
+        }
+    }
+}
+
 /// 首实例的事件句柄。`Drop` 会关闭服务线程（释放总线名）。
 pub struct LifecycleHandle {
     rx: Receiver<LifecycleEvent>,
     stop: Option<Sender<()>>,
+}
+
+// 通道不实现 `Debug`；手写只暴露「惰性 / 活跃」与接收端在位与否，
+// 不打印事件内容，也不让闭包或通道内部细节进日志（参 reports/tp-d4-final.md F7）。
+impl std::fmt::Debug for LifecycleHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let state = match self.stop {
+            Some(_) => "active",
+            None => "inert",
+        };
+        f.debug_struct("LifecycleHandle")
+            .field("state", &state)
+            .field("receiver", &"present")
+            .finish()
+    }
 }
 
 impl LifecycleHandle {
@@ -372,6 +410,16 @@ mod tests {
                 ActionParam::Int(9),
             ]
         );
+    }
+
+    #[test]
+    fn debug_shows_handle_state_without_channel_contents() {
+        // 只暴露惰性 / 活跃与接收端在位，不打印事件内容（参 reports/tp-d4-final.md F7）。
+        let text = format!("{:?}", AcquireOutcome::Primary(LifecycleHandle::inert()));
+        assert!(text.contains("inert"), "{text}");
+        assert!(text.contains("receiver"), "{text}");
+        assert!(!text.contains("LifecycleEvent"), "不得打印事件类型：{text}");
+        assert_eq!(format!("{:?}", AcquireOutcome::Secondary), "Secondary");
     }
 
     #[test]

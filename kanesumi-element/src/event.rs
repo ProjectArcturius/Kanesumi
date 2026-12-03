@@ -168,7 +168,11 @@ impl ScrollInput {
 }
 
 /// 路由事件。坐标一律为表面本地逻辑坐标（控件用自身 `ctx.rect()` 换算局部坐标）。
+///
+/// 枚举级 `#[non_exhaustive]`：本枚举仍在长（tp-b2b 给 `Drop` 加过字段），
+/// 下游不得无通配分支地穷举，否则新增变体即破坏编译（参 reports/tp-d4-final.md F5）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Event {
     /// 指针按下。按下即被框架捕获给命中目标，直到释放（参 §Ⅵ「按下即捕获」）。
     PointerDown {

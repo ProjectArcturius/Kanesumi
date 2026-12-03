@@ -71,8 +71,10 @@ Kanesumi 自身的配置目录为 `$XDG_CONFIG_HOME/kanesumi/`，诊断日志为
 
 ## §7 发布
 
-- crates.io 发布这些：core、anim、canvas、render、element、controls、structure、a11y、i18n、harness、
-  appmenu、platform，以及 Sokuou。gallery、cli 不发布。
+- crates.io 发布这些：core、anim、canvas、element、controls、a11y、i18n、harness、
+  appmenu、platform，以及 Sokuou。render、structure、gallery、cli 不发布
+  （render / structure 的 `Cargo.toml` 已 `publish = false`，名单以 `Cargo.toml` 为准；
+  参 `reports/tp-d4-final.md` F2）。
 - 运行时资源包 `kanesumi-runtime`（AUR + deb）只装数据，内容由 tp-d2 按普查定稿。
 - **本阶段不占名、不上传**（用户 2026-11-28：先把产品造出来）；发布任务只做 `cargo publish --dry-run`。
 

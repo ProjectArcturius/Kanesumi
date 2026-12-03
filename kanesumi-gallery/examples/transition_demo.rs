@@ -109,6 +109,8 @@ impl TreeApp for Demo {
             LayerEvent::Unsupported => tree.on_layer_unsupported(),
             // 本示例只有主题转场，没有滚动跟踪器可消费这些回执。
             LayerEvent::ScrollerOffset { .. } | LayerEvent::ScrollerState { .. } | LayerEvent::BackdropAvailability { .. } => {}
+            // NE 兜底（tp-x1）：新增图层事件本示例一律忽略。
+            _ => {}
         }
     }
 }
