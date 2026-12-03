@@ -69,6 +69,7 @@ impl std::ops::BitOr for DndActions {
 
 /// 拖出数据包：MIME → 字节 + 允许的动作。至少一条才能启动拖动。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DragData {
     entries: Vec<(String, Vec<u8>)>,
     pub actions: DndActions,
@@ -128,6 +129,7 @@ pub enum DragIcon {
 
 /// 宿主取走的拖出请求（数据包 + 可选跟手小图）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DragStart {
     pub data: DragData,
     /// 跟手小图；`None` = 外壳缺省样式。参 `DragIcon`。

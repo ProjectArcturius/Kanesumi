@@ -54,6 +54,7 @@ impl ColorScheme {
 
 /// 强调色色阶 —— 由单个基色派生，是「一屏一色」的全部来源。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Accent {
     /// 基色（用户 / 系统所选）。
     pub base: Color,

@@ -45,73 +45,60 @@ struct Arm {
 const ARMS: [Arm; 7] = [
     Arm {
         name: "base",
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.0,
-            gamma: 1.0,
-            stem_darken_px: 0.0,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_srgb_compensation(0.0)
+                .with_contrast(0.0)
+                .with_gamma(1.0)
+                .with_stem_darken_px(0.0)
+                .with_outline_embolden_px(0.0),
     },
     Arm {
         name: "ctr",
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 1.0,
-            gamma: 1.0,
-            stem_darken_px: 0.0,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_contrast(1.0)
+                .with_gamma(1.0)
+                .with_stem_darken_px(0.0)
+                .with_outline_embolden_px(0.0),
     },
     Arm {
         name: "gam",
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.0,
-            gamma: 1.8,
-            stem_darken_px: 0.0,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_contrast(0.0)
+                .with_gamma(1.8)
+                .with_stem_darken_px(0.0)
+                .with_outline_embolden_px(0.0),
     },
     Arm {
         name: "stem25",
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.0,
-            gamma: 1.0,
-            stem_darken_px: 0.25,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_contrast(0.0)
+                .with_gamma(1.0)
+                .with_stem_darken_px(0.25)
+                .with_outline_embolden_px(0.0),
     },
     Arm {
         name: "stem50",
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.0,
-            gamma: 1.0,
-            stem_darken_px: 0.5,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_contrast(0.0)
+                .with_gamma(1.0)
+                .with_stem_darken_px(0.5)
+                .with_outline_embolden_px(0.0),
     },
     Arm {
         name: "both-md",
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.5,
-            gamma: 1.4,
-            stem_darken_px: 0.25,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_contrast(0.5)
+                .with_gamma(1.4)
+                .with_stem_darken_px(0.25)
+                .with_outline_embolden_px(0.0),
     },
     Arm {
         name: "both-hi",
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 1.0,
-            gamma: 1.8,
-            stem_darken_px: 0.5,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_contrast(1.0)
+                .with_gamma(1.8)
+                .with_stem_darken_px(0.5)
+                .with_outline_embolden_px(0.0),
     },
 ];
 

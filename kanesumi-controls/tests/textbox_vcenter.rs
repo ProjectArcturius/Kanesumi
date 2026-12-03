@@ -142,12 +142,10 @@ fn harness<W: Widget + 'static>(widget: W) -> (TestHarness, Rect) {
     let id = h.tree.insert_with(
         h.root(),
         widget,
-        LayoutProps {
-            width: Some(400.0),
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_width(Some(400.0))
+            .with_h_align(Align::Start)
+            .with_v_align(Align::Start),
     );
     h.frame();
     let body = h.rect(id);
@@ -245,13 +243,11 @@ fn label_ink(
     let id = h.tree.insert_with(
         h.root(),
         Label::new(text.to_string()).color(color),
-        LayoutProps {
-            margin: Insets::new(line.origin.x, line.origin.y, 0.0, 0.0),
-            width: Some(line.size.width),
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_margin(Insets::new(line.origin.x, line.origin.y, 0.0, 0.0))
+            .with_width(Some(line.size.width))
+            .with_h_align(Align::Start)
+            .with_v_align(Align::Start),
     );
     h.frame();
     let rect = h.rect(id);

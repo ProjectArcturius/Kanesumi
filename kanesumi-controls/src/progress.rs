@@ -18,6 +18,7 @@ fn paused_opacity(theme: &MetroTheme) -> f32 {
 
 /// 进度指示模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProgressMode {
     Determinate,
     Indeterminate,
@@ -28,6 +29,7 @@ pub enum ProgressMode {
 /// - 不确定模式 **2.0s** 循环，两波脉冲（40%/60% 块），KeySpline≈Cubic/EaseInOut；
 /// - Paused 条色 0.25s 淡入到 0.6 alpha；Error 0.25s 换到错误色（V17）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroProgressBar {
     /// 确定模式进度 [0,1]。
     pub value: f32,
@@ -198,6 +200,7 @@ fn cubic_ease_in_out(t: f64) -> f64 {
 /// - 默认 32×32、线宽 4；确定模式弧角度 = value×360（回退瞬跳）；
 /// - 不确定模式 **2.0s** 旋转 0°→900°，弧 90°→180° 呼吸（TrimEnd/TrimStart 近似）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroProgressRing {
     /// 确定模式进度 [0,1]。
     pub value: f32,
@@ -366,12 +369,7 @@ impl kanesumi_element::Widget for MetroProgressBar {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: String::new(),
-            value: Some(format!("{:.0}%", self.display_value() * 100.0)),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, String::new(), Some(format!("{:.0}%", self.display_value() * 100.0)), None))
     }
 }
 
@@ -409,12 +407,7 @@ impl kanesumi_element::Widget for MetroProgressRing {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: String::new(),
-            value: Some(format!("{:.0}%", self.value * 100.0)),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, String::new(), Some(format!("{:.0}%", self.value * 100.0)), None))
     }
 }
 
@@ -432,11 +425,7 @@ mod tree_tests {
     }
 
     fn start() -> LayoutProps {
-        LayoutProps {
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        }
+        LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start)
     }
 
     fn assert_insurance(h: &TestHarness, id: WidgetId) {
@@ -457,10 +446,7 @@ mod tree_tests {
     fn height_squeezed_bar_is_clamped_and_passes_insurance_checks() {
         let (h, id) = node(
             MetroProgressBar::new(),
-            LayoutProps {
-                height: Some(2.0),
-                ..start()
-            },
+            start().with_height(Some(2.0)),
         );
         assert_eq!(h.rect(id).size.height, 2.0);
         assert_insurance(&h, id);
@@ -470,10 +456,7 @@ mod tree_tests {
     fn width_squeezed_bar_still_within() {
         let (h, id) = node(
             MetroProgressBar::new(),
-            LayoutProps {
-                width: Some(40.0),
-                ..start()
-            },
+            start().with_width(Some(40.0)),
         );
         assert_insurance(&h, id);
     }
@@ -509,10 +492,7 @@ mod tree_tests {
     fn squeezed_ring_still_within() {
         let (h, id) = node(
             MetroProgressRing::new(),
-            LayoutProps {
-                width: Some(16.0),
-                ..start()
-            },
+            start().with_width(Some(16.0)),
         );
         assert_insurance(&h, id);
     }

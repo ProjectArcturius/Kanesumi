@@ -12,7 +12,7 @@
 use kanesumi_anim::{Animation, EasingMode, FrictionAnim, MetroAnim, UwpEasing};
 use kanesumi_canvas::Scene;
 use kanesumi_core::interaction::{
-    FINGER_VELOCITY_WINDOW_MS, INERTIA_MIN_START_VELOCITY, INERTIA_STOP_VELOCITY, INERTIA_TAU_S,
+    FINGER_VELOCITY_WINDOW_MS, inertia_min_start_velocity, INERTIA_STOP_VELOCITY, INERTIA_TAU_S,
     WHEEL_SMOOTH_MS,
 };
 use kanesumi_core::{Rect, Size};
@@ -27,6 +27,7 @@ pub const SCROLLBAR_MIN_THUMB: f32 = 24.0;
 
 /// 滚动模式。对齐 ScrollingScrollMode。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ScrollMode {
     Auto,
     Enabled,
@@ -35,6 +36,7 @@ pub enum ScrollMode {
 
 /// 滚动条可见性。对齐 ScrollingScrollBarVisibility。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ScrollBarVisibility {
     Auto,
     Visible,
@@ -46,6 +48,7 @@ pub enum ScrollBarVisibility {
 /// 单轴滚动（主轴 = 传入内容/视口尺寸的对应轴）。`content_size` 由宿主更新；
 /// `offset` 由 `scroll_by`/`scroll_to` 驱动（可平滑）；滚动条几何由 `vertical_scrollbar_rect`
 /// 计算。内容渲染：宿主平移 `-offset` 后绘制，再以视口裁剪。
+#[non_exhaustive]
 pub struct MetroScrollView {
     /// 内容尺寸（宿主维护）。
     pub content_size: Size,
@@ -341,7 +344,7 @@ impl MetroScrollView {
         }
         let v = self.estimated_velocity();
         // 撞边界由 `step` 夹紧后即停（`max_offset==0` 时不启动，无可滚空间）。
-        let start = v.abs() > INERTIA_MIN_START_VELOCITY && self.is_scrollable();
+        let start = v.abs() > inertia_min_start_velocity() && self.is_scrollable();
         if start {
             self.inertia.start(self.offset as f64, v as f64);
         }
@@ -569,6 +572,15 @@ impl kanesumi_element::Widget for MetroScrollView {
                             needs_tick = true;
                         }
                     }
+                    // 未知滚动来源按跟手处理，继续采样估速（行为不变）。
+                    _ => {
+                        if *phase == ScrollPhase::End {
+                            self.scroll_end();
+                        } else {
+                            self.scroll_finger(*dy);
+                            needs_tick = true;
+                        }
+                    }
                 }
                 if self.offset != before {
                     ctx.invalidate_arrange();
@@ -662,13 +674,7 @@ impl kanesumi_element::Widget for MetroScrollView {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            // 滚动容器 → Group；无文本来源，名字待定（命名契约只绑可聚焦元素）。
-            role: kanesumi_element::AccessRole::Group,
-            name: String::new(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, String::new(), None, None))
     }
 
     fn bring_into_view(&mut self, ctx: &mut kanesumi_element::EventCtx, target: Rect) -> bool {
@@ -699,12 +705,7 @@ impl kanesumi_element::Widget for MetroScrollView {
         if !self.composed {
             return None;
         }
-        Some(ScrollerSnapshot {
-            viewport: self.viewport_size,
-            extent: Size::new(self.viewport_size.width.max(self.content_size.width), self.content_size.height),
-            offset: self.offset,
-            request: self.composed_request.take(),
-        })
+        Some(ScrollerSnapshot::new(self.viewport_size, Size::new(self.viewport_size.width.max(self.content_size.width), self.content_size.height), self.offset, self.composed_request.take()))
     }
 
     fn on_scroller_offset(&mut self, ctx: &mut kanesumi_element::EventCtx, _x: f32, y: f32, present_ns: u64) {
@@ -755,13 +756,11 @@ mod tree_tests {
         let sv = h.tree.insert_with(
             h.root(),
             sv,
-            LayoutProps {
-                width: Some(200.0),
-                height: Some(100.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_height(Some(100.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         let col = h.tree.insert(sv, Stack::column());
         let items = (0..10)
@@ -769,10 +768,7 @@ mod tree_tests {
                 h.tree.insert_with(
                     col,
                     MetroButton::new(format!("项 {i}")),
-                    LayoutProps {
-                        height: Some(40.0),
-                        ..LayoutProps::default()
-                    },
+                    LayoutProps::default().with_height(Some(40.0)),
                 )
             })
             .collect();
@@ -859,23 +855,18 @@ mod tree_tests {
         let sv = h.tree.insert_with(
             h.root(),
             MetroScrollView::default(),
-            LayoutProps {
-                width: Some(200.0),
-                height: Some(100.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_height(Some(100.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         let col = h.tree.insert(sv, Stack::column());
         for i in 0..10 {
             h.tree.insert_with(
                 col,
                 MetroButton::new(format!("项 {i}")),
-                LayoutProps {
-                    height: Some(40.0),
-                    ..LayoutProps::default()
-                },
+                LayoutProps::default().with_height(Some(40.0)),
             );
         }
         h.frame();

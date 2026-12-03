@@ -10,6 +10,7 @@ use crate::color::Color;
 /// 控件只消费本结构体的字段，**不得内联颜色字面量**（参 `docs/REFERENCE.md` §Ⅲ 的
 /// `XamlResourceReferenceFailed` 教训：写错的颜色必须报错，不能静默回退成另一个样子）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroColors {
     /// 应用背景（基底）。
     pub background: Color,

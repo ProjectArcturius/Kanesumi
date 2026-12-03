@@ -17,6 +17,7 @@ pub const SWIPE_SNAP_THRESHOLD: f32 = 0.5;
 
 /// 滑动模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SwipeMode {
     /// 拖出操作项。
     Reveal,
@@ -26,6 +27,7 @@ pub enum SwipeMode {
 
 /// 操作项。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct SwipeItem {
     pub label: String,
     pub action: SwipeItemAction,
@@ -33,6 +35,7 @@ pub struct SwipeItem {
 
 /// 操作项类型（决定底色）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SwipeItemAction {
     /// 默认（surface_variant）。
     Default,
@@ -60,6 +63,7 @@ impl SwipeItem {
 
 /// 点击结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SwipeAction {
     None,
     /// 点操作项（返回其在对应列表中的索引）。
@@ -70,6 +74,7 @@ pub enum SwipeAction {
 
 /// MetroSwipeControl —— 滑动操作。参 CONTROL_SPEC §32。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroSwipeControl {
     /// 当前露出距离（>0 = 露出左侧操作项）。
     pub offset: f32,
@@ -317,6 +322,7 @@ const SWIPE_TAP_SLOP: f32 = 4.0;
 /// 元素树动作：滑动操作项被触发。携带该项的语义类型（`SwipeItemAction`）。
 /// 元素树动作：某个操作项被触发。携带**哪一侧、第几项**（同语义的多个项靠它区分）与该项语义。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SwipeInvoked {
     /// `true` = 左侧项（向右滑露出），`false` = 右侧项。
     pub left: bool,
@@ -444,16 +450,11 @@ impl kanesumi_element::Widget for MetroSwipeControl {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: String::from("滑动操作"),
-            value: Some(if self.revealed {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, String::from("滑动操作"), Some(if self.revealed {
                 String::from("已展开")
             } else {
                 String::from("已收起")
-            }),
-            checked: None,
-        })
+            }), None))
     }
 }
 
@@ -479,11 +480,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             widget,
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..props
-            },
+            props.with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -590,10 +587,7 @@ mod tree_tests {
     #[test]
     fn squeezed_still_passes_insurance_checks() {
         // 右项区 64 宽 > 控件宽 40：右项会画到 rect 左缘之外，§6 在 paint 里裁掉。
-        let (h, id) = harness(sample(), LayoutProps {
-            width: Some(40.0),
-            ..LayoutProps::default()
-        });
+        let (h, id) = harness(sample(), LayoutProps::default().with_width(Some(40.0)));
         assert_eq!(h.rect(id).size.width, 40.0);
         h.assert_contained();
         h.assert_no_hit_outside(id);

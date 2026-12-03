@@ -13,6 +13,7 @@ use kanesumi_core::{CornerRadius, MetroTheme, Point, Rect};
 
 /// Pips 方向。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PipsOrientation {
     Horizontal,
     Vertical,
@@ -30,6 +31,7 @@ const NAV_SIZE: f32 = 20.0;
 
 /// 分页点击结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PipsAction {
     None,
     /// 点击某页（选中）。
@@ -40,6 +42,7 @@ pub enum PipsAction {
 
 /// MetroPipsPager —— 圆点分页。参 CONTROL_SPEC §15。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroPipsPager {
     pub number_of_pages: usize,
     pub selected_index: usize,
@@ -467,12 +470,7 @@ impl kanesumi_element::Widget for MetroPipsPager {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: String::from("分页指示"),
-            value: Some(format!("{} / {}", self.selected_index + 1, self.number_of_pages)),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, String::from("分页指示"), Some(format!("{} / {}", self.selected_index + 1, self.number_of_pages)), None))
     }
 }
 
@@ -491,11 +489,7 @@ mod tree_tests {
                 selected_index: 0,
                 ..MetroPipsPager::default()
             },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..props
-            },
+            props.with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -526,10 +520,7 @@ mod tree_tests {
     #[test]
     fn nav_buttons_change_page_on_hover() {
         // Nav 在 pips 段两侧 —— 需宿主给足宽度（窄 rect 下按 §6 裁掉，不可达）。
-        let (mut h, id) = harness(LayoutProps {
-            width: Some(400.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = harness(LayoutProps::default().with_width(Some(400.0)));
         h.move_to(h.center(id));
         h.frame();
         let next = {
@@ -577,12 +568,10 @@ mod tree_tests {
                 show_nav: true,
                 ..MetroPipsPager::default()
             },
-            LayoutProps {
-                width: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         h.assert_contained();

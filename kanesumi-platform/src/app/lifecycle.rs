@@ -71,6 +71,7 @@ impl std::fmt::Debug for AcquireOutcome {
 }
 
 /// 首实例的事件句柄。`Drop` 会关闭服务线程（释放总线名）。
+#[non_exhaustive]
 pub struct LifecycleHandle {
     rx: Receiver<LifecycleEvent>,
     stop: Option<Sender<()>>,

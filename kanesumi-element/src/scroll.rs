@@ -13,31 +13,32 @@
 // 容器（如 `MetroList`）直接持有。两条路径尚未收敛，属于已知重复，见文档「未收敛项」。
 
 use kanesumi_core::interaction::{
-    FINGER_VELOCITY_WINDOW_MS, INERTIA_MIN_START_VELOCITY, INERTIA_STOP_VELOCITY, INERTIA_TAU_S,
+    FINGER_VELOCITY_WINDOW_MS, inertia_min_start_velocity, INERTIA_STOP_VELOCITY, INERTIA_TAU_S,
 };
 
 /// 速度采样窗口（毫秒）。与 `FINGER_VELOCITY_WINDOW_MS`（100）同源：只看最近 ~100 ms 的
 /// 位移，手指停住超过这个窗口就不再算「在动」。
-pub const SAMPLE_WINDOW_MS: f32 = FINGER_VELOCITY_WINDOW_MS as f32;
+pub(crate) const SAMPLE_WINDOW_MS: f32 = FINGER_VELOCITY_WINDOW_MS as f32;
 
 /// 单次采样允许的最大间隔（毫秒）。超过即视为两段独立手势，样本丢弃。
 ///
 /// 出处：Qt `qscroller.cpp:1026` 只在 `deltaTime < 100` 时做速度平滑 —— 手指停顿
 /// 100 ms 以上再动，上一段速度不该带进新一段。
-pub const MAX_SAMPLE_GAP_MS: f32 = 100.0;
+pub(crate) const MAX_SAMPLE_GAP_MS: f32 = 100.0;
 
 /// 单拍允许推进的最大时长（毫秒）。掉帧 / 断点后的一拍按此截断，避免内容瞬移。
 ///
 /// 临时值：100 ms ≈ 6 帧 @60 Hz。Qt 用 `frameRateSkip` 丢帧、GTK 直接按真实时间积分
 /// （`gtkkineticscrolling.c:186`），都没有等价的「截断」口径；这里取采样窗口同值，
 /// 让「停一下再回来」与「采样断档」用同一条时间界。参 `CANON_VS_TEMPORARY.md` T27。
-pub const MAX_TICK_MS: f32 = 100.0;
+/// `pub(crate)`：临时值不构成公共契约（冻结前机械项 F15）。
+pub(crate) const MAX_TICK_MS: f32 = 100.0;
 
 /// 速度上限（px/s）。临时值：6000 px/s ≈ 1080p 屏高 / 180 ms。
 ///
 /// 出处：Qt 把「快于 2.5 mm/ms」当成伪输入并截断（`qscroller.cpp:1018-1020`，
 /// 约等于 20 ms 扫过一屏）；本模块按 60 Hz 下的合理上限取整，参 `CANON_VS_TEMPORARY.md` T27。
-pub const MAX_VELOCITY_PX_S: f32 = 6000.0;
+pub(crate) const MAX_VELOCITY_PX_S: f32 = 6000.0;
 
 /// 一次采样的原始记录：这一拍走了多少、用了多久。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,6 +57,7 @@ struct Sample {
 ///
 /// 指针按下（含滚轮介入）走 `press()` —— Qt `QScroller::stop` 语义：立即停、不滑完。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ScrollKinetics {
     offset: f32,
     max_offset: f32,
@@ -153,7 +155,7 @@ impl ScrollKinetics {
         let v = self.sampled_velocity();
         self.samples.clear();
         self.window_ms = 0.0;
-        if v.abs() < INERTIA_MIN_START_VELOCITY || self.max_offset <= 0.0 {
+        if v.abs() < inertia_min_start_velocity() || self.max_offset <= 0.0 {
             // 极慢输入 = 有意停住；无可滚空间也不启动（否则原地空转一帧）。
             self.velocity = 0.0;
             self.gliding = false;

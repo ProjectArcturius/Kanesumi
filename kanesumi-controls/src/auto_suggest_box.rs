@@ -31,6 +31,7 @@ pub const AUTOSUGGEST_BORDER: f32 = 1.0;
 
 /// MetroAutoSuggestBox —— 自动建议输入框。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroAutoSuggestBox {
     /// 编辑核心。
     pub field: TextField,
@@ -436,6 +437,7 @@ impl MetroAutoSuggestBox {
 
 /// 键盘/点击路由结果 —— 宿主据此执行动作。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AutoSuggestAction {
     /// 文本变化（宿主可触发外部过滤/刷新）。
     TextChanged,
@@ -473,6 +475,7 @@ pub struct SuggestionChosen(pub String);
 pub struct QuerySubmitted(pub String);
 
 /// 建议弹层面板 —— 覆盖层上的独立节点。不可聚焦，点击某项即选中。
+#[non_exhaustive]
 pub struct SuggestionList {
     /// 打开它的输入框（关闭通知 / 回写文本的目标）。
     owner: kanesumi_element::WidgetId,
@@ -649,6 +652,8 @@ fn edit_key(key: kanesumi_element::Key) -> Option<TextInputKey> {
         Key::Tab => TextInputKey::Tab,
         Key::Insert | Key::PageUp | Key::PageDown | Key::F(_) => return None,
         Key::Unknown(_) => return None,
+        // 未知键不参与编辑命令（行为不变）。
+        _ => return None,
     })
 }
 
@@ -692,12 +697,10 @@ impl MetroAutoSuggestBox {
                     SuggestionList::new(ctx.id(), self.shown.clone(), self.highlighted, width);
                 let id = ctx.open_popup(
                     popup,
-                    kanesumi_element::PopupSpec {
-                        anchor: Some(ctx.id()),
-                        side: kanesumi_element::PopupSide::Bottom,
-                        gap: crate::popup::popup_gap(),
-                        ..kanesumi_element::PopupSpec::default()
-                    },
+                    kanesumi_element::PopupSpec::default()
+                        .with_anchor(Some(ctx.id()))
+                        .with_side(kanesumi_element::PopupSide::Bottom)
+                        .with_gap(crate::popup::popup_gap()),
                 );
                 self.tree_popup = Some(id);
             }
@@ -803,14 +806,7 @@ impl MetroAutoSuggestBox {
     /// 当前 IME 上下文（周边文本 + 光标矩形）。`body` 为控件主体矩形。
     fn ime_context(&self, theme: &MetroTheme, engine: &TextEngine, body: Rect) -> ImeContext {
         let (before, after, cursor_byte, anchor_byte) = self.field.surrounding_text(1000);
-        ImeContext {
-            surrounding_before: before,
-            surrounding_after: after,
-            cursor_byte: cursor_byte as u32,
-            anchor_byte: anchor_byte as u32,
-            caret_rect: self.caret_rect_absolute(theme, engine, body),
-            content_hint: ImeContentHint::Normal,
-        }
+        ImeContext::new(before, after, cursor_byte as u32, anchor_byte as u32, self.caret_rect_absolute(theme, engine, body), ImeContentHint::Normal)
     }
 
     /// 键盘：Up / Down 导航弹层，Enter 选中 / 提交，Esc 关弹层；其余转编辑核心。
@@ -1029,21 +1025,13 @@ impl kanesumi_element::Widget for MetroAutoSuggestBox {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::TextInput,
-            // 名字顺序：Header → 占位文本 → 类型名级「搜索」。
-            // 前两者都空时不能留空串：可聚焦元素无名会让读屏播报成一个无名输入框
-            // （无障碍契约也会当场报）。同列表的「列表」、导航的「导航」。
-            name: if !self.header.is_empty() {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::TextInput, if !self.header.is_empty() {
                 self.header.clone()
             } else if !self.placeholder.is_empty() {
                 self.placeholder.clone()
             } else {
                 String::from("搜索")
-            },
-            value: Some(self.field.text()),
-            checked: None,
-        })
+            }, Some(self.field.text()), None))
     }
 }
 
@@ -1067,13 +1055,11 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             boxed(),
-            LayoutProps {
-                width: Some(240.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(10.0, 10.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(240.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(10.0, 10.0, 0.0, 0.0)),
         );
         h.frame();
         (h, id)
@@ -1237,13 +1223,11 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             boxed(),
-            LayoutProps {
-                width: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(10.0, 10.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(10.0, 10.0, 0.0, 0.0)),
         );
         h.frame();
         h.tab();

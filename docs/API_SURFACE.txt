@@ -1,9 +1,301 @@
 # Kanesumi 公共 API 表面快照（自动生成，勿手改）。
 # 生成：cargo run -q -p kanesumi-element --example api_surface > docs/API_SURFACE.txt
 # 校验：cargo test -p kanesumi-element --test api_surface
-# 读法：分节 = crate；每行 = 一条 pub 签名（归一化空白）。参 docs/API_STABILITY.md。
+# 读法：分节 = crate；每行 = 一条 pub 签名（归一化空白）；结构体字段行 `S.f: T`。
+# 标注：[NE] = #[non_exhaustive]；[hidden] = #[doc(hidden)]（含内部模块）。
 
 ## kanesumi-core
+Accent.base: Color [NE]
+Accent.dark1: Color [NE]
+Accent.dark2: Color [NE]
+Accent.dark3: Color [NE]
+Accent.light1: Color [NE]
+Accent.light2: Color [NE]
+Accent.light3: Color [NE]
+Accent.on_accent: Color [NE]
+Color.a: f32
+Color.b: f32
+Color.g: f32
+Color.r: f32
+InteractionSettings.double_click_ms: u32 [NE]
+InteractionSettings.tooltip_delay_ms: u64 [NE]
+InteractionSettings.wheel_lines: u32 [NE]
+MetroColors.background: Color [NE]
+MetroColors.control_fill: Color [NE]
+MetroColors.control_stroke: Color [NE]
+MetroColors.control_stroke_strong: Color [NE]
+MetroColors.divider: Color [NE]
+MetroColors.focus_stroke: Color [NE]
+MetroColors.on_background: Color [NE]
+MetroColors.on_primary: Color [NE]
+MetroColors.on_surface: Color [NE]
+MetroColors.on_surface_variant: Color [NE]
+MetroColors.primary: Color [NE]
+MetroColors.primary_hover: Color [NE]
+MetroColors.primary_pressed: Color [NE]
+MetroColors.selection_tint: Color [NE]
+MetroColors.surface: Color [NE]
+MetroColors.surface_variant: Color [NE]
+MetroColors.text_selection_tint: Color [NE]
+MetroColors.track_subtle: Color [NE]
+MetroIndication.base_medium: f32 [NE]
+MetroIndication.base_medium_high: f32 [NE]
+MetroIndication.base_medium_low: f32 [NE]
+MetroIndication.disabled_opacity: f32 [NE]
+MetroIndication.focus_stroke: Color [NE]
+MetroIndication.hover_tint: Color [NE]
+MetroIndication.inactive_opacity: f32 [NE]
+MetroIndication.placeholder_focused_opacity: f32 [NE]
+MetroIndication.press_subtle_tint: Color [NE]
+MetroIndication.press_tint: Color [NE]
+MetroIndication.secondary_opacity: f32 [NE]
+MetroIndication.subtle_tint: Color [NE]
+MetroTheme.accent: Accent [NE]
+MetroTheme.colors: MetroColors [NE]
+MetroTheme.indication: MetroIndication [NE]
+MetroTheme.overlay_color: Color [NE]
+MetroTheme.scheme: ColorScheme [NE]
+MetroTheme.status: StatusColors [NE]
+MetroTheme.tokens: Tokens [NE]
+MetroTheme.typography: MetroTypography [NE]
+MetroTypography.base: TextStyle [NE]
+MetroTypography.body: TextStyle [NE]
+MetroTypography.body_large: TextStyle [NE]
+MetroTypography.body_medium: TextStyle [NE]
+MetroTypography.body_small: TextStyle [NE]
+MetroTypography.caption: TextStyle [NE]
+MetroTypography.header: TextStyle [NE]
+MetroTypography.headline_medium: TextStyle [NE]
+MetroTypography.label: TextStyle [NE]
+MetroTypography.subheader: TextStyle [NE]
+MetroTypography.subtitle: TextStyle [NE]
+MetroTypography.title: TextStyle [NE]
+MetroTypography.title_large: TextStyle [NE]
+MetroTypography.title_medium: TextStyle [NE]
+Point.x: f32
+Point.y: f32
+Rect.origin: Point
+Rect.size: Size
+Size.height: f32
+Size.width: f32
+SnapParams.distance: f64 [NE]
+SnapParams.epsilon: f64 [NE]
+SnapParams.min_velocity: f64 [NE]
+SnapParams.omega_close: f64 [NE]
+SnapParams.omega_key: f64 [NE]
+SnapParams.omega_open: f64 [NE]
+SnapParams.proj_tau_s: f64 [NE]
+SnapParams.snap_points: Vec<f64> [NE]
+SnapParams.velocity_window_s: f64 [NE]
+Spacing.s12: f32 [NE]
+Spacing.s16: f32 [NE]
+Spacing.s24: f32 [NE]
+Spacing.s32: f32 [NE]
+Spacing.s4: f32 [NE]
+Spacing.s8: f32 [NE]
+StatusColors.attention_background: Color [NE]
+StatusColors.caution: Color [NE]
+StatusColors.caution_background: Color [NE]
+StatusColors.critical: Color [NE]
+StatusColors.critical_background: Color [NE]
+StatusColors.danger_fill: Color [NE]
+StatusColors.error_fill: Color [NE]
+StatusColors.neutral: Color [NE]
+StatusColors.neutral_background: Color [NE]
+StatusColors.solid_neutral: Color [NE]
+StatusColors.success: Color [NE]
+StatusColors.success_background: Color [NE]
+TextStyle.letter_spacing_em: f32 [NE]
+TextStyle.line_height: f32 [NE]
+TextStyle.size: f32 [NE]
+TextStyle.v_align: TextVAlign [NE]
+TextStyle.weight: FontWeight [NE]
+Tokens.corner_radius: CornerRadius [NE]
+Tokens.font_family: &'static str [NE]
+Tokens.spacing: Spacing [NE]
+TrackerParams.baseline_velocity: f64 [NE]
+TrackerParams.min_start_velocity: f64 [NE]
+TrackerParams.overscroll_max: f64 [NE]
+TrackerParams.overscroll_tau_s: f64 [NE]
+TrackerParams.return_bezier: [f64; 4] [NE]
+TrackerParams.return_duration_s: f64 [NE]
+TrackerParams.scroll_by_decay_rate: f64 [NE]
+TrackerParams.scroll_by_velocity_per_px: f64 [NE]
+TrackerParams.stop_velocity: f64 [NE]
+TrackerParams.tau_s: f64 [NE]
+TrackerParams.velocity_window_s: f64 [NE]
+TypeLevel.line_height: f32 [NE]
+TypeLevel.size: f32 [NE]
+pub const BLACK: Color = Color::new(0.0, 0.0, 0.0, 1.0);
+pub const BODY: TypeLevel = TypeLevel {
+pub const BUTTON_PAD_BOTTOM: f32 = 6.0;
+pub const BUTTON_PAD_TOP: f32 = 5.0;
+pub const CAPTION: TypeLevel = TypeLevel {
+pub const CARET_BLINK_PERIOD_MS: u32 = 530;
+pub const CARET_WIDTH_PX: f32 = 1.0;
+pub const CELL_H: f32 = 40.0;
+pub const CLOCK_TOP: f32 = 16.0;
+pub const CONTENT_READY_TIMEOUT_SECS: f64 = 1.0;
+pub const CONTROL_LINE_HEIGHT: f32 = 20.0;
+pub const CONTROL_MIN_H: f32 = 32.0;
+pub const CONTROL_PAD_BOTTOM: f32 = 6.0;
+pub const CONTROL_PAD_TOP: f32 = 5.0;
+pub const CONTROL_PAD_X: f32 = 8.0;
+pub const CONTROL_TEXT_SIZE: f32 = 14.0;
+pub const DATE_GAP: f32 = 4.0;
+pub const DATE_H: f32 = 18.0;
+pub const DEFAULT_HEX: u32 = 0x2D_6F_E0;
+pub const DIALOG_BUTTON_GAP: f32 = 2.0;
+pub const DIALOG_BUTTON_HEIGHT: f32 = 32.0;
+pub const DIALOG_BUTTON_WIDTH: f32 = 130.0;
+pub const DIALOG_CONTENT_GAP: f32 = 8.0;
+pub const DIALOG_MAX_HEIGHT: f32 = 756.0;
+pub const DIALOG_MIN_HEIGHT: f32 = 184.0;
+pub const DIALOG_PAD_BOTTOM: f32 = 24.0;
+pub const DIALOG_PAD_TOP: f32 = 18.0;
+pub const DIALOG_PAD_X: f32 = 24.0;
+pub const DIALOG_TITLE_GAP: f32 = 12.0;
+pub const DISPLAY: TypeLevel = TypeLevel {
+pub const DOCK_ACRYLIC_BLUR: f32 = 30.0;
+pub const DOCK_CHIP_WIDTH: f32 = 36.0;
+pub const DOCK_FLOAT_GAP: f32 = 8.0;
+pub const DOCK_HEIGHT: f32 = DOCK_PLATE_HEIGHT + DOCK_FLOAT_GAP;
+pub const DOCK_ICON: f32 = 48.0;
+pub const DOCK_LINE: f32 = 3.0;
+pub const DOCK_PLATE_HEIGHT: f32 = 68.0;
+pub const DOCK_PLATE_PAD: f32 = 12.0;
+pub const DOCK_SIDE_MARGIN: f32 = 72.0;
+pub const DOCK_SLOT: f32 = 60.0;
+pub const DOCK_START_HOP: f32 = 3.0;
+pub const DOUBLE_CLICK_MS: u32 = 500;
+pub const DOUBLE_CLICK_TOLERANCE_PX: f32 = 2.0;
+pub const DRAG_THRESHOLD_PX: f32 = 4.0;
+pub const DRAG_THRESHOLD_TOUCH_PX: f32 = 10.0;
+pub const FILE_MIN_NAME_W: f32 = 120.0;
+pub const FINGER_VELOCITY_WINDOW_MS: u32 = 100;
+pub const FOCUS_INNER_PX: f32 = 1.0;
+pub const FOCUS_OUTER_PX: f32 = 2.0;
+pub const FORM_BUTTON_MIN_W: f32 = 120.0;
+pub const FORM_COL_WIDTH: f32 = 600.0;
+pub const FORM_CONTENT_GAP: f32 = 48.0;
+pub const FORM_DESC_MT: f32 = 6.0;
+pub const FORM_ITEM_MB: f32 = 20.0;
+pub const FORM_LABEL_MB: f32 = 6.0;
+pub const FORM_LINK_MB: f32 = 10.0;
+pub const FORM_LIST_ROW_H: f32 = 48.0;
+pub const FORM_PAGE_TITLE_MB: f32 = 20.0;
+pub const FORM_RELATED_TOP: f32 = 56.0;
+pub const FORM_RELATED_WIDTH: f32 = 240.0;
+pub const FORM_ROW_GAP: f32 = 12.0;
+pub const FORM_SECTION_FIRST_MT: f32 = 4.0;
+pub const FORM_SECTION_MB: f32 = 12.0;
+pub const FORM_SECTION_MT: f32 = 36.0;
+pub const FORM_SLIDER_H: f32 = 32.0;
+pub const GESTURE_DISTANCE: f64 = 300.0;
+pub const GESTURE_MIN_VELOCITY: f64 = 2.0;
+pub const GESTURE_VELOCITY_WINDOW_MS: u32 = 150;
+pub const GRID_BOTTOM: f32 = 8.0;
+pub const GRID_PAD: f32 = 12.0;
+pub const HOVER_TOLERANCE_PX: f32 = 2.0;
+pub const HOVER_TRIGGER_MS: u32 = 400;
+pub const ICON_12: f32 = 12.0;
+pub const ICON_16: f32 = 16.0;
+pub const ICON_20: f32 = 20.0;
+pub const ICON_24: f32 = 24.0;
+pub const ICON_32: f32 = 32.0;
+pub const ICON_48: f32 = DOCK_ICON;
+pub const INERTIA_DECAY_RATE: f32 = 0.95;
+pub const INERTIA_STOP_VELOCITY: f32 = 30.0;
+pub const INERTIA_TAU_S: f32 = 0.3338;
+pub const KEY_REPEAT_DELAY_MS: u32 = 500;
+pub const KEY_REPEAT_RATE_HZ: u32 = 30;
+pub const LINK_H: f32 = 44.0;
+pub const LIST_ROW_MIN_H: f32 = 40.0;
+pub const LIST_ROW_MIN_HEIGHT: f32 = 40.0;
+pub const MENU_CHECK_GUTTER: f32 = 16.0;
+pub const MENU_SCROLLBAR_INSET: f32 = 4.0;
+pub const MENU_SCROLLBAR_WIDTH: f32 = 3.0;
+pub const MIN_HIT_POINTER: f32 = 32.0;
+pub const MIN_HIT_TOUCH: f32 = 44.0;
+pub const MONTH_BOTTOM: f32 = 4.0;
+pub const MONTH_H: f32 = 20.0;
+pub const MONTH_TOP: f32 = 16.0;
+pub const NAV_W: f32 = 28.0;
+pub const ORIGIN: Point = Point::new(0.0, 0.0);
+pub const OSD_OVERLAY_ART_SIZE: f32 = 40.0;
+pub const OSD_OVERLAY_HEADER_HEIGHT: f32 = 28.0;
+pub const OSD_OVERLAY_MEDIA_TEXT_GAP: f32 = 10.0;
+pub const OSD_OVERLAY_PAD_TOP: f32 = 14.0;
+pub const OSD_OVERLAY_VALUE_WIDTH: f32 = 100.0;
+pub const OSD_OVERLAY_WIDTH: f32 = 320.0;
+pub const PAD: f32 = 16.0;
+pub const PATH_BAR_ELLIPSIS_W: f32 = 12.0;
+pub const PATH_BAR_GAP: f32 = 4.0;
+pub const PATH_BAR_H: f32 = 28.0;
+pub const PATH_BAR_MIN_SEGMENT_W: f32 = 24.0;
+pub const PATH_BAR_PAD_H: f32 = 12.0;
+pub const SCROLL_BY_BASELINE_VELOCITY: f64 = 30.0;
+pub const SCROLL_BY_DECAY_RATE: f64 = 0.9995;
+pub const SCROLL_BY_VELOCITY_PER_PX: f64 = 7.600855902349023;
+pub const SCROLL_OVERSCROLL_MAX_PX: f64 = 135.59;
+pub const SCROLL_OVERSCROLL_TAU_S: f64 = 0.0449;
+pub const SCROLL_RETURN_BEZIER: [f64; 4] = [0.1913, 0.5439, 0.5005, 1.0];
+pub const SCROLL_RETURN_DURATION_S: f64 = 0.2804;
+pub const SIDEBAR_EJECT_PAD_R: f32 = 8.0;
+pub const SIDEBAR_EJECT_W: f32 = 24.0;
+pub const SIDEBAR_GAP: f32 = 12.0;
+pub const SIDEBAR_HEADER_H: f32 = 32.0;
+pub const SIDEBAR_PAD_L: f32 = 16.0;
+pub const SIDEBAR_ROW_H: f32 = 32.0;
+pub const SIDEBAR_SEL_BAR_H: f32 = 16.0;
+pub const SIDEBAR_SEL_BAR_TOP: f32 = 8.0;
+pub const SIDEBAR_SEL_BAR_W: f32 = 4.0;
+pub const SNAP_EPSILON: f64 = 0.005;
+pub const SNAP_OMEGA_CLOSE: f64 = 33.2;
+pub const SNAP_OMEGA_OPEN: f64 = 18.97;
+pub const SPACE_12: f32 = 12.0;
+pub const SPACE_16: f32 = 16.0;
+pub const SPACE_24: f32 = 24.0;
+pub const SPACE_2: f32 = 2.0;
+pub const SPACE_32: f32 = 32.0;
+pub const SPACE_4: f32 = 4.0;
+pub const SPACE_8: f32 = 8.0;
+pub const SPACING_LADDER: [f32; 7] = [
+pub const SPLIT_DIVIDER_PX: f32 = 6.0;
+pub const STATUS_BAR_HEIGHT: f32 = 32.0;
+pub const STATUS_BAR_ITEM_GAP: f32 = 16.0;
+pub const STATUS_BAR_PAD_X: f32 = 12.0;
+pub const SUBMENU_DELAY_MS: u64 = 400;
+pub const SUBMENU_GRACE_MS: u64 = 400;
+pub const SUBTITLE: TypeLevel = TypeLevel {
+pub const TABLE_GAP: f32 = 8.0;
+pub const TABLE_HEADER_H: f32 = 28.0;
+pub const TABLE_ICON: f32 = 16.0;
+pub const TABLE_INDENT: f32 = 20.0;
+pub const TABLE_PAD_H: f32 = 12.0;
+pub const TABLE_ROW_H: f32 = 28.0;
+pub const TABLE_SORT_TRI: f32 = 10.0;
+pub const TABLE_TRI_W: f32 = 12.0;
+pub const TEXT_EDITOR_MIN_HEIGHT: f32 = 120.0;
+pub const TEXT_EDITOR_PAD_X: f32 = 10.0;
+pub const TEXT_EDITOR_PAD_Y: f32 = 6.0;
+pub const TEXT_EDITOR_SCROLLBAR_W: f32 = 4.0;
+pub const TITLE: TypeLevel = TypeLevel {
+pub const TOOLTIP_DELAY_MS: u64 = 500;
+pub const TOOLTIP_HIDE_MS: u64 = 5000;
+pub const TOOLTIP_RESHOW_MS: u64 = 100;
+pub const TOPBAR_EXCLUSIVE_ZONE: f32 = TOPBAR_HEIGHT;
+pub const TOPBAR_HEIGHT: f32 = 30.0;
+pub const TRANSPARENT: Color = Color::new(0.0, 0.0, 0.0, 0.0);
+pub const WEEK_H: f32 = 28.0;
+pub const WHEEL_LINES: u32 = 3;
+pub const WHEEL_LINE_HEIGHT_PX: f32 = 16.0;
+pub const WHEEL_SMOOTH_MS: u32 = 150;
+pub const WHEEL_STEP_PX: f32 = 48.0;
+pub const WHEEL_STEP_X_PX: f32 = 48.0;
+pub const WHITE: Color = Color::new(1.0, 1.0, 1.0, 1.0);
+pub const WIDTH: f32 = 360.0;
+pub const ZERO: Size = Size::new(0.0, 0.0);
 pub const fn base4() -> Self {
 pub const fn base_weight() -> FontWeight {
 pub const fn body_weight() -> FontWeight {
@@ -14,7 +306,9 @@ pub const fn from_radius_px(radius: u16) -> Self {
 pub const fn from_rgba(hex: u32) -> Self {
 pub const fn heading_weight() -> FontWeight {
 pub const fn hover_for(self, scheme: ColorScheme) -> Color {
+pub const fn inertia_min_start_velocity() -> f32 {
 pub const fn is_dark(self) -> bool {
+pub const fn menu_max_height() -> f32 {
 pub const fn metro() -> Self {
 pub const fn new(r: f32, g: f32, b: f32, a: f32) -> Self {
 pub const fn new(size: f32, line_height: f32, weight: FontWeight) -> Self {
@@ -29,15 +323,15 @@ pub const fn with_alpha(mut self, a: f32) -> Self {
 pub const fn with_corner_radius(mut self, radius_px: u16) -> Self {
 pub const fn with_letter_spacing_em(mut self, em: f32) -> Self {
 pub const fn with_v_align(mut self, a: TextVAlign) -> Self {
-pub enum Brush {
+pub enum Brush { [NE]
 pub enum ColorScheme {
 pub enum CornerRadius {
 pub enum FontWeight {
-pub enum Origin {
-pub enum Phase {
-pub enum SnapEvent {
+pub enum Origin { [NE]
+pub enum Phase { [NE]
+pub enum SnapEvent { [NE]
 pub enum TextVAlign {
-pub enum ThemeColor {
+pub enum ThemeColor { [NE]
 pub fn alpha(self, a: f32) -> Brush {
 pub fn animate_to(&mut self, t: f64, target: f64, origin: Origin) {
 pub fn as_str(self) -> &'static str {
@@ -93,51 +387,364 @@ pub fn settle(&mut self, t: f64) {
 pub fn take_events(&mut self) -> Vec<SnapEvent> {
 pub fn wheel_step_px(&self) -> f32 {
 pub fn with_corner_radius(mut self, radius_px: u16) -> Self {
-pub struct Accent {
+pub fn with_double_click_ms(mut self, ms: u32) -> Self {
+pub fn with_tooltip_delay_ms(mut self, ms: u64) -> Self {
+pub fn with_wheel_lines(mut self, lines: u32) -> Self {
+pub struct Accent { [NE]
 pub struct Color {
-pub struct InteractionSettings {
-pub struct MetroColors {
-pub struct MetroIndication {
-pub struct MetroTheme {
-pub struct MetroTypography {
+pub struct InteractionSettings { [NE]
+pub struct MetroColors { [NE]
+pub struct MetroIndication { [NE]
+pub struct MetroTheme { [NE]
+pub struct MetroTypography { [NE]
 pub struct Point {
 pub struct Rect {
-pub struct ScrollTracker {
+pub struct ScrollTracker { [NE]
 pub struct Size {
-pub struct SnapParams {
-pub struct SnapTracker {
-pub struct Spacing {
-pub struct StatusColors {
-pub struct TextStyle {
-pub struct Tokens {
-pub struct TrackerParams {
-pub struct TypeLevel {
+pub struct SnapParams { [NE]
+pub struct SnapTracker { [NE]
+pub struct Spacing { [NE]
+pub struct StatusColors { [NE]
+pub struct TextStyle { [NE]
+pub struct Tokens { [NE]
+pub struct TrackerParams { [NE]
+pub struct TypeLevel { [NE]
+pub use accent::{Accent, ColorScheme};
+pub use brush::{Brush, ThemeColor};
+pub use color::Color;
+pub use colors::MetroColors;
+pub use crate::geometry::CornerRadius;
+pub use crate::tokens::Spacing;
+pub use geometry::{CornerRadius, Point, Rect, Size};
+pub use indicator::MetroIndication;
+pub use interaction::InteractionSettings;
+pub use status::StatusColors;
+pub use theme::MetroTheme;
+pub use tokens::{Spacing, Tokens};
+pub use typography::{FontWeight, MetroTypography, TextVAlign, TextStyle};
+
+## kanesumi-i18n
+Domain.name: &'static str [NE]
+Domain.sources: [&'static str; 4] [NE]
+macro_rules! domain {
+pub const ALL: [UiLocale; 4] = [UiLocale::EnUs, UiLocale::JaJp, UiLocale::ZhCn, UiLocale::ZhTw];
+pub const COMMON: Domain = domain!("common", "i18n");
+pub const RUNTIME_DIR: &str = "/usr/share/kanesumi/i18n";
+pub const RUNTIME_ROOT: &str = "/usr/share/kanesumi";
+pub const SOURCE: UiLocale = UiLocale::ZhCn;
+pub const SYSTEM_DIR: &str = "/usr/share/ether/i18n";
+pub const fn new(name: &'static str, sources: [&'static str; 4]) -> Self {
+pub enum UiLocale { [NE]
+pub fn add_domain(&mut self, domain: Domain) {
+pub fn default_dirs() -> Vec<PathBuf> {
+pub fn detect() -> UiLocale {
+pub fn detect_with(get: impl Fn(&str) -> Option<String>) -> UiLocale {
+pub fn fallback_chain(self) -> &'static [UiLocale] {
+pub fn from_posix(value: &str) -> Option<UiLocale> {
+pub fn index(self) -> usize {
+pub fn locale(&self) -> UiLocale {
+pub fn message_ids(source: &str) -> Vec<String> {
+pub fn missing_translations(domain: Domain) -> Vec<(UiLocale, String)> {
+pub fn new(locale: UiLocale, dirs: Vec<PathBuf>) -> Self {
+pub fn register(domain: Domain) {
+pub fn source(&self, locale: UiLocale) -> &'static str {
+pub fn tag(self) -> &'static str {
+pub fn tr(&self, id: &str) -> String {
+pub fn tr(id: &str) -> String {
+pub fn tr_args(&self, id: &str, args: &FluentArgs) -> String {
+pub fn tr_args(id: &str, args: &FluentArgs) -> String {
+pub fn ui_locale() -> UiLocale {
+pub struct Catalog { [NE]
+pub struct Domain { [NE]
+pub use fluent_bundle::{FluentArgs, FluentValue};
+pub use locale::UiLocale;
+
+## kanesumi-anim
+pub const CURVE_EASE_OUT_CUBIC: [f32; 4] = [0.33, 1.0, 0.68, 1.0];
+pub const CURVE_UWP_CLOSE: [f32; 4] = [0.7, 0.0, 1.0, 0.5];
+pub const CURVE_UWP_OPEN: [f32; 4] = [0.1, 0.9, 0.2, 1.0];
+pub const DURATION_COLOR_TRANSITION: f64 = 0.30;
+pub const DURATION_COVER_FADE: f64 = 0.40;
+pub const DURATION_DIALOG_ENTER: f64 = 0.5;
+pub const DURATION_DIALOG_FADE_IN: f64 = 0.167;
+pub const DURATION_DIALOG_FADE_OUT: f64 = 0.083;
+pub const DURATION_EXPANDER_CHEVRON: f64 = 0.1;
+pub const DURATION_EXPANDER_COLLAPSE: f64 = 0.167;
+pub const DURATION_EXPANDER_EXPAND: f64 = 0.333;
+pub const DURATION_INDETERMINATE: f64 = 2.0;
+pub const DURATION_OVERLAY_CLOSE: f64 = 0.216;
+pub const DURATION_OVERLAY_OPEN: f64 = 0.383;
+pub const DURATION_QUICK_SWITCH: f64 = 0.167;
+pub const DURATION_SHEET_APPEAR: f64 = 0.30;
+pub const DURATION_SHEET_DISMISS: f64 = 0.26;
+pub const DURATION_TOGGLE_FLIP: f64 = 0.15;
+pub const METRO_STANDARD_DURATION: f64 = 0.25;
+pub enum TrackCurve { [NE]
+pub fn bezier_y(curve: [f32; 4], x: f32) -> f32 {
+pub fn color_transition() -> MetroAnim {
+pub fn cover_fade() -> MetroAnim {
+pub fn dialog_enter() -> SpringAnim {
+pub fn dialog_scale() -> MetroAnim {
+pub fn duration(base: f64) -> f64 {
+pub fn expander_chevron() -> MetroAnim {
+pub fn expander_collapse() -> MetroAnim {
+pub fn expander_expand() -> MetroAnim {
+pub fn is_steady(&self) -> bool {
+pub fn jump_to(&mut self, value: f64) {
+pub fn metro_cubic(t: f64) -> f64 {
+pub fn metro_default(t: f64) -> f64 {
+pub fn metro_out_quart(t: f64) -> f64 {
+pub fn metro_quintic(t: f64) -> f64 {
+pub fn metro_sine(t: f64) -> f64 {
+pub fn new(duration: f64, curve: TrackCurve) -> Self {
+pub fn new(tau: f64, stop_velocity: f64) -> Self {
+pub fn overlay_close() -> FlyoutTrack {
+pub fn overlay_open() -> FlyoutTrack {
+pub fn page_transition() -> SpringAnim {
+pub fn progress_indeterminate() -> MetroAnim {
+pub fn quick_interaction() -> SpringAnim {
+pub fn quick_switch() -> MetroAnim {
+pub fn reduced_motion() -> bool {
+pub fn retune_to(&mut self, preset: &FlyoutTrack) {
+pub fn set_reduced_motion(on: bool) {
+pub fn set_target(&mut self, target: f64) {
+pub fn sheet_appear() -> FlyoutTrack {
+pub fn sheet_dismiss() -> FlyoutTrack {
+pub fn slow_reveal() -> SpringAnim {
+pub fn standard_interaction() -> SpringAnim {
+pub fn start(&mut self, from: f64, velocity: f64) {
+pub fn stop(&mut self) {
+pub fn target(&self) -> f64 {
+pub fn toggle_flip() -> MetroAnim {
+pub fn update(&mut self, dt: f64) {
+pub fn value(&self) -> f64 {
+pub fn velocity(&self) -> f64 {
+pub struct FlyoutTrack { [NE]
+pub struct FrictionAnim { [NE]
+pub struct MetroPresets;
+pub trait Animation {
+pub use animation::Animation;
+pub use easings::{
+pub use inertia::FrictionAnim;
+pub use presets::{
+pub use sokuou::{EasingMode, MetroAnim, Progress, SpringAnim, UwpEasing};
 
 ## kanesumi-canvas
+Acrylic.blur: f32 [NE]
+Acrylic.tint: Color [NE]
+Acrylic.tint_opacity: f32 [NE]
+Constraints.max: Size [NE]
+Constraints.min: Size [NE]
+CoverageStat.build_us: u128 [NE]
+CoverageStat.codepoints: usize [NE]
+CoverageStat.memory_bytes: usize [NE]
+CoverageStat.ranges: usize [NE]
+DecodeKey.op: &'static str [NE]
+DecodeKey.source: String [NE]
+DecodeKey.target: (u32, u32) [NE]
+DecodeOutput.icon: Icon [NE]
+DecodeOutput.source: Option<(u32, u32)> [NE]
+DecodeStats.cache_bytes: u64 [NE]
+DecodeStats.cache_entries: u64 [NE]
+DecodeStats.decodes: u64 [NE]
+DecodeStats.failures: u64 [NE]
+DecodeStats.hits: u64 [NE]
+DecodeStats.latency: (f32, f32, f32) [NE]
+DecodeStats.pending: u64 [NE]
+DecodeStats.requests: u64 [NE]
+DirFingerprint.ino: u64 [hidden]
+DirFingerprint.mtime_ns: i64 [hidden]
+DirFingerprint.path: &'a [u8] [hidden]
+DirFpSpec.ino: u64 [hidden]
+DirFpSpec.mtime_ns: i64 [hidden]
+DirFpSpec.path: &'a str [hidden]
+Elevation.alpha_dark: f32 [NE]
+Elevation.alpha_light: f32 [NE]
+Elevation.blur: f32 [NE]
+Elevation.offset_y: f32 [NE]
+FaceBuild.coverage: Vec<(u32, u32)> [hidden]
+FaceBuild.family: String [hidden]
+FaceBuild.slant: u8 [hidden]
+FaceBuild.weight: u16 [hidden]
+FontEntry.collection_index: u16 [hidden]
+FontEntry.content_hash: u64 [hidden]
+FontEntry.cov_off: u32 [hidden]
+FontEntry.cov_ranges: u16 [hidden]
+FontEntry.family: &'a [u8] [hidden]
+FontEntry.file_size: u64 [hidden]
+FontEntry.flags: u8 [hidden]
+FontEntry.mtime_ns: i64 [hidden]
+FontEntry.path: &'a [u8] [hidden]
+FontEntry.slant: u8 [hidden]
+FontEntry.ttc_faces: u16 [hidden]
+FontEntry.weight: u16 [hidden]
+FontEntry.wght_max: f32 [hidden]
+FontEntry.wght_min: f32 [hidden]
+FontSource.collection_tag: Option<&'static str>
+FontSource.path: PathBuf
+FontStyle.italic: bool [NE]
+FontStyle.monospace: bool [NE]
+GlyphKey.engine_id: u64 [NE]
+GlyphKey.font_id: u32 [NE]
+GlyphKey.glyph_id: u16 [NE]
+GlyphKey.size_bits: u32 [NE]
+GlyphMetrics.advance_width: f32 [NE]
+GlyphMetrics.height: usize [NE]
+GlyphMetrics.width: usize [NE]
+GlyphMetrics.xmin: i32 [NE]
+GlyphMetrics.ymin: i32 [NE]
+Icon.height: u32
+Icon.rgba: Arc<[u8]>
+Icon.width: u32
+IndexEntrySpec.collection_index: u16 [hidden]
+IndexEntrySpec.coverage: &'a [(u32, u32)] [hidden]
+IndexEntrySpec.family: &'a str [hidden]
+IndexEntrySpec.flags: u8 [hidden]
+IndexEntrySpec.mtime_ns: i64 [hidden]
+IndexEntrySpec.path: &'a str [hidden]
+IndexEntrySpec.slant: u8 [hidden]
+IndexEntrySpec.ttc_faces: u16 [hidden]
+IndexEntrySpec.weight: u16 [hidden]
+IndexEntrySpec.wght_max: f32 [hidden]
+IndexEntrySpec.wght_min: f32 [hidden]
+IndexHeader.built_unix_ns: u64 [hidden]
+IndexHeader.checksum: u64 [hidden]
+IndexHeader.cov_len: u32 [hidden]
+IndexHeader.cov_off: u32 [hidden]
+IndexHeader.dirfp_count: u16 [hidden]
+IndexHeader.dirfp_off: u32 [hidden]
+IndexHeader.font_count: u32 [hidden]
+IndexHeader.generation: u64 [hidden]
+IndexHeader.policy_ver: u32 [hidden]
+IndexHeader.source_mask: u32 [hidden]
+IndexHeader.stack_identity: u64 [hidden]
+IndexHeader.str_len: u32 [hidden]
+IndexHeader.str_off: u32 [hidden]
+LaidNode.kind: LaidKind<L> [NE]
+LaidNode.rect: Rect [NE]
+Line.cluster_carets: Vec<f32> [NE]
+Line.cluster_offsets: Vec<usize> [NE]
+Line.content: String [NE]
+Line.width: f32 [NE]
+LineBox.baseline: f32 [NE]
+LineBox.ink_bottom: f32 [NE]
+LineBox.ink_top: f32 [NE]
+LineBox.line_height: f32 [NE]
+LineBox.width: f32 [NE]
+PlacedGlyph.h: f32 [NE]
+PlacedGlyph.key: GlyphKey [NE]
+PlacedGlyph.w: f32 [NE]
+PlacedGlyph.x: f32 [NE]
+PlacedGlyph.y: f32 [NE]
+RichBackground.color: Color [NE]
+RichBackground.rect: Rect [NE]
+RichCaretMap.len: usize [NE]
+RichCaretMap.lines: Vec<RichLineCarets> [NE]
+RichGlyph.color: Color [NE]
+RichGlyph.h: f32 [NE]
+RichGlyph.key: GlyphKey [NE]
+RichGlyph.w: f32 [NE]
+RichGlyph.x: f32 [NE]
+RichGlyph.y: f32 [NE]
+RichLineCarets.end: usize [NE]
+RichLineCarets.height: f32 [NE]
+RichLineCarets.start: usize [NE]
+RichLineCarets.xs: Vec<f32> [NE]
+RichLineCarets.y: f32 [NE]
+RichLinkSpan.id: u32 [NE]
+RichLinkSpan.rect: Rect [NE]
+RichStrikeout.color: Color [NE]
+RichStrikeout.rect: Rect [NE]
+RichTextLayout.backgrounds: Vec<RichBackground> [NE]
+RichTextLayout.glyphs: Vec<RichGlyph> [NE]
+RichTextLayout.links: Vec<RichLinkSpan> [NE]
+RichTextLayout.size: Size [NE]
+RichTextLayout.strikeouts: Vec<RichStrikeout> [NE]
+RichTextLayout.truncated: bool [NE]
+RichTextLayout.underlines: Vec<RichUnderline> [NE]
+RichTextMetrics.links: Vec<RichLinkSpan> [NE]
+RichTextMetrics.size: Size [NE]
+RichUnderline.color: Color [NE]
+RichUnderline.rect: Rect [NE]
+Scene.commands: Vec<SceneCommand> [NE]
+ShapedGlyph.cluster: u32 [NE]
+ShapedGlyph.font_id: u32 [NE]
+ShapedGlyph.glyph_id: u16 [NE]
+ShapedGlyph.rtl: bool [NE]
+ShapedGlyph.x_advance: f32 [NE]
+ShapedGlyph.x_offset: f32 [NE]
+ShapedGlyph.y_advance: f32 [NE]
+ShapedGlyph.y_offset: f32 [NE]
+TextLayout.lines: Vec<Line> [NE]
+TextLayout.size: kanesumi_core::Size [NE]
+TextLayout.truncated: bool [NE]
+TextLayoutOptions.letter_spacing_em: f32 [NE]
+TextLayoutOptions.line_height: f32 [NE]
+TextLayoutOptions.max_height: f32 [NE]
+TextLayoutOptions.max_lines: Option<usize> [NE]
+TextLayoutOptions.max_width: f32 [NE]
+TextLayoutOptions.overflow: TextOverflow [NE]
+TextLayoutOptions.weight: FontWeight [NE]
+TextLayoutOptions.wrap: bool [NE]
+TextLineGeometry.width: f32 [NE]
+TextRenderTuning.contrast: f32 [NE]
+TextRenderTuning.gamma: f32 [NE]
+TextRenderTuning.outline_embolden_px: f32 [NE]
+TextRenderTuning.srgb_compensation: f32 [NE]
+TextRenderTuning.stem_darken_px: f32 [NE]
+TextRun.code: bool [NE]
+TextRun.color: Color [NE]
+TextRun.highlight: Option<Color> [NE]
+TextRun.italic: bool [NE]
+TextRun.link: Option<u32> [NE]
+TextRun.strikethrough: bool [NE]
+TextRun.style: TextStyle [NE]
+TextRun.text: String [NE]
+TextRun.underline: bool [NE]
+Triangle.p0: Point
+Triangle.p1: Point
+Triangle.p2: Point
+pub const ALL: [GlyphName; 16] = [
+pub const CARD: Self = Self::new(6.0, 2.0, 0.34, 0.10);
+pub const DEFAULT_CACHE_BYTES: u64 = 64 * 1024 * 1024;
+pub const DIALOG: Self = Self::new(24.0, 8.0, 0.58, 0.22);
+pub const FLUSH_INTERVAL: Duration = Duration::from_secs(10);
+pub const FLYOUT: Self = Self::new(12.0, 4.0, 0.46, 0.16);
+pub const LATENCY_WINDOW: usize = 512;
+pub const MAX_DIRFP_COUNT: usize = 64; [hidden]
+pub const MAX_LOG_BYTES: u64 = 1024 * 1024;
+pub const ROUNDED_SEGS: usize = 12;
+pub const WEIGHT_INSTANCES_TARGETS: [u16; 7] = [300, 400, 350, 500, 600, 700, 800]; [hidden]
 pub const fn identity() -> Self {
 pub const fn is_identity(&self) -> bool {
 pub const fn loose(max: Size) -> Self {
 pub const fn needs_glyph_tuning(&self) -> bool {
+pub const fn new() -> Self {
 pub const fn new(blur: f32, offset_y: f32, alpha_dark: f32, alpha_light: f32) -> Self {
 pub const fn new(min: Size, max: Size) -> Self {
 pub const fn plain() -> Self {
 pub const fn tight(size: Size) -> Self {
 pub const fn unbounded() -> Self {
+pub const fn with_contrast(mut self, contrast: f32) -> Self {
+pub const fn with_gamma(mut self, gamma: f32) -> Self {
 pub const fn with_italic(mut self, italic: bool) -> Self {
 pub const fn with_monospace(mut self, monospace: bool) -> Self {
-pub enum CrossAlign {
-pub enum Event {
-pub enum GlyphName {
-pub enum ImageKind {
-pub enum IndexError {
-pub enum LaidKind<L: LayoutLeaf> {
-pub enum LayoutNode<L: LayoutLeaf> {
-pub enum OpenError {
-pub enum Peek {
-pub enum SceneCommand {
-pub enum TextAlign {
-pub enum TextLoadError {
-pub enum TextOverflow {
+pub const fn with_outline_embolden_px(mut self, px: f32) -> Self {
+pub const fn with_srgb_compensation(mut self, compensation: f32) -> Self {
+pub const fn with_stem_darken_px(mut self, px: f32) -> Self {
+pub enum CrossAlign { [NE]
+pub enum Event { [hidden]
+pub enum GlyphName { [NE]
+pub enum ImageKind { [NE]
+pub enum IndexError { [hidden]
+pub enum LaidKind<L: LayoutLeaf> { [NE]
+pub enum LayoutNode<L: LayoutLeaf> { [NE]
+pub enum OpenError { [hidden]
+pub enum Peek { [NE]
+pub enum SceneCommand { [NE]
+pub enum TextAlign { [NE]
+pub enum TextLoadError { [NE]
+pub enum TextOverflow { [NE]
 pub fn arc(
 pub fn area(&self) -> f32 {
 pub fn ascent(&self, size: f32) -> f32 {
@@ -170,35 +777,35 @@ pub fn color(&self, scheme: ColorScheme) -> Color {
 pub fn column(children: Vec<LayoutNode<L>>) -> Self {
 pub fn column_with(spacing: f32, cross: CrossAlign, children: Vec<LayoutNode<L>>) -> Self {
 pub fn constrain(self, size: Size) -> Size {
-pub fn coverage(&self, i: usize) -> Option<CoverageRanges<'_>> {
-pub fn coverage(&self, i: usize) -> Option<CoverageRanges<'a>> {
-pub fn coverage(&self, idx: &Index<'a>) -> CoverageRanges<'a> {
+pub fn coverage(&self, i: usize) -> Option<CoverageRanges<'_>> { [hidden]
+pub fn coverage(&self, i: usize) -> Option<CoverageRanges<'a>> { [hidden]
+pub fn coverage(&self, idx: &Index<'a>) -> CoverageRanges<'a> { [hidden]
 pub fn coverage_builds() -> u64 {
 pub fn coverage_lut(&self, color: [f32; 4], size_px: f32) -> Option<[u8; 256]> {
-pub fn coverage_owned(&self, i: usize) -> Option<OwnedCoverage> {
+pub fn coverage_owned(&self, i: usize) -> Option<OwnedCoverage> { [hidden]
 pub fn create_line(
 pub fn custom(tag: &'static str, source: impl Into<String>, target: (u32, u32)) -> Self {
 pub fn default_tint(scheme: ColorScheme) -> f32 {
 pub fn diag_coverage_stats(&self) -> Vec<CoverageStat> {
-pub fn dirfps(&self) -> impl Iterator<Item = DirFingerprint<'_>> + '_ {
-pub fn dirfps(&self) -> impl Iterator<Item = DirFingerprint<'a>> + '_ {
+pub fn dirfps(&self) -> impl Iterator<Item = DirFingerprint<'_>> + '_ { [hidden]
+pub fn dirfps(&self) -> impl Iterator<Item = DirFingerprint<'a>> + '_ { [hidden]
 pub fn draw(scene: &mut Scene, name: GlyphName, rect: Rect, color: Color) {
 pub fn draw_scaled(scene: &mut Scene, name: GlyphName, rect: Rect, color: Color, scale: f32) {
 pub fn enable_perf_log(self: &Arc<Self>, proc: &'static str) {
-pub fn enabled() -> bool {
-pub fn entries(&self) -> impl Iterator<Item = FontEntry<'_>> + '_ {
-pub fn entries(&self) -> impl Iterator<Item = FontEntry<'a>> + '_ {
-pub fn entry(&self, i: usize) -> Option<FontEntry<'_>> {
-pub fn entry(&self, i: usize) -> Option<FontEntry<'a>> {
-pub fn entry_index_by_hash(&self, hash: u64, collection_index: u32) -> Option<usize> {
+pub fn enabled() -> bool { [hidden]
+pub fn entries(&self) -> impl Iterator<Item = FontEntry<'_>> + '_ { [hidden]
+pub fn entries(&self) -> impl Iterator<Item = FontEntry<'a>> + '_ { [hidden]
+pub fn entry(&self, i: usize) -> Option<FontEntry<'_>> { [hidden]
+pub fn entry(&self, i: usize) -> Option<FontEntry<'a>> { [hidden]
+pub fn entry_index_by_hash(&self, hash: u64, collection_index: u32) -> Option<usize> { [hidden]
 pub fn extra_bold_is_variable(&self) -> bool {
-pub fn face_build(bytes: &[u8], collection_index: u32) -> Option<FaceBuild> {
-pub fn face_build_tagged(bytes: &[u8], collection_tag: Option<&str>) -> Option<(u32, FaceBuild)> {
+pub fn face_build(bytes: &[u8], collection_index: u32) -> Option<FaceBuild> { [hidden]
+pub fn face_build_tagged(bytes: &[u8], collection_tag: Option<&str>) -> Option<(u32, FaceBuild)> { [hidden]
 pub fn face_is_italic(&self, font_id: u32) -> bool {
 pub fn face_is_monospace(&self, font_id: u32) -> bool {
 pub fn face_parse_calls() -> u64 {
-pub fn faces_in_file(bytes: &[u8]) -> u32 {
-pub fn family_str(&self) -> Option<&'a str> {
+pub fn faces_in_file(bytes: &[u8]) -> u32 { [hidden]
+pub fn family_str(&self) -> Option<&'a str> { [hidden]
 pub fn file(self) -> &'static str {
 pub fn fill_rect(&mut self, color: Color, rect: Rect) {
 pub fn fill_rounded_rect(&mut self, color: Color, rect: Rect, corner: CornerRadius) {
@@ -206,22 +813,22 @@ pub fn flexible(child: LayoutNode<L>, grow: f32, shrink: f32, min_main: f32) -> 
 pub fn font_count(&self) -> usize {
 pub fn for_theme(theme: &MetroTheme, blur: f32, tint_opacity: f32) -> Self {
 pub fn format_decode_line(proc: &str, s: &DecodeStats, window: &[f32]) -> String {
-pub fn format_line(event: Event, use_: &str, fmt: &str, w: u32, h: u32, bytes: usize) -> String {
-pub fn format_line_glyph(
+pub fn format_line(event: Event, use_: &str, fmt: &str, w: u32, h: u32, bytes: usize) -> String { [hidden]
+pub fn format_line_glyph( [hidden]
 pub fn from_bytes(bytes: &[u8]) -> Result<Self, TextLoadError> {
 pub fn get(&self, key: &DecodeKey) -> Option<Arc<DecodeOutput>> {
 pub fn get_or_decode(&self, key: &DecodeKey, job: impl FnOnce() -> Option<DecodeOutput>) -> Option<Arc<DecodeOutput>> {
 pub fn global() -> &'static Arc<DecodeService> {
-pub fn glyph_enabled() -> bool {
+pub fn glyph_enabled() -> bool { [hidden]
 pub fn glyph_key(engine_id: u64, font_id: u32, glyph_id: u16, size_px: f32) -> GlyphKey {
 pub fn glyph_metrics(&self, c: char, size: f32) -> GlyphMetrics {
 pub fn grapheme_char_boundaries(text: &str) -> Vec<usize> {
-pub fn has(&self, c: char) -> bool {
+pub fn has(&self, c: char) -> bool { [hidden]
 pub fn has_italic_face(&self) -> bool {
 pub fn has_monospace_face(&self) -> bool {
 pub fn has_ready_hook(&self) -> bool {
 pub fn has_ready_hook() -> bool {
-pub fn header(&self) -> &IndexHeader {
+pub fn header(&self) -> &IndexHeader { [hidden]
 pub fn hit(&self, point: Point) -> usize {
 pub fn hit_at(&self, pos: Point) -> Option<&L> {
 pub fn hit_test(&self, x: f32) -> usize {
@@ -231,8 +838,9 @@ pub fn image(path: &Path, target: Option<(u32, u32)>) -> Self {
 pub fn image_with_opacity(
 pub fn ink_center_y(&self) -> f32 {
 pub fn ink_height(&self) -> f32 {
-pub fn is_absent_sentinel(&self) -> bool {
+pub fn is_absent_sentinel(&self) -> bool { [hidden]
 pub fn is_empty(&self) -> bool {
+pub fn is_empty(&self) -> bool { [hidden]
 pub fn is_geometric(self) -> bool {
 pub fn label(
 pub fn layout(&self, text: &str, size: f32, max_width: f32) -> Vec<Line> {
@@ -245,7 +853,7 @@ pub fn layout_with_spacing(
 pub fn layout_with_spacing_weighted(
 pub fn leaf(l: L) -> Self {
 pub fn leaves(&self) -> impl Iterator<Item = (Rect, &L)> {
-pub fn len(&self) -> usize {
+pub fn len(&self) -> usize { [hidden]
 pub fn line_box(&self, text: &str, style: TextStyle) -> LineBox {
 pub fn line_geometry(&self, text: &str, size: f32, letter_spacing_em: f32) -> TextLineGeometry {
 pub fn line_height(&self, size: f32) -> f32 {
@@ -262,20 +870,22 @@ pub fn measure_with_spacing_styled(
 pub fn measure_with_spacing_weighted(
 pub fn move_vertical(&self, pos: usize, delta: isize) -> usize {
 pub fn new() -> Self {
+pub fn new(blur: f32, tint: Color, tint_opacity: f32) -> Self {
 pub fn new(content: impl Into<String>, width: f32) -> Self {
 pub fn new(icon: Icon) -> Self {
 pub fn new(p0: Point, p1: Point, p2: Point) -> Self {
+pub fn new(path: impl Into<PathBuf>, collection_tag: Option<&'static str>) -> Self {
 pub fn new(text: impl Into<String>, style: TextStyle, color: Color) -> Self {
 pub fn nodes(&self) -> &[LaidNode<L>] {
 pub fn normalized(self) -> Self {
-pub fn open(path: &std::path::Path) -> Result<Self, OpenError> {
+pub fn open(path: &std::path::Path) -> Result<Self, OpenError> { [hidden]
 pub fn optical_center_offset(&self, rect: Rect) -> f32 {
 pub fn outline_embolden_for_size(&self, size_px: f32) -> f32 {
 pub fn paint(&self, scene: &mut Scene, scheme: ColorScheme, rect: Rect, corner: CornerRadius) {
 pub fn paragraph(
-pub fn parse(file: &'a [u8]) -> Result<Self, IndexError> {
-pub fn parse_enabled(v: Option<&str>) -> bool {
-pub fn path_str(&self) -> Option<&'a str> {
+pub fn parse(file: &'a [u8]) -> Result<Self, IndexError> { [hidden]
+pub fn parse_enabled(v: Option<&str>) -> bool { [hidden]
+pub fn path_str(&self) -> Option<&'a str> { [hidden]
 pub fn peek(&self, key: &DecodeKey) -> Peek {
 pub fn pending_count(&self) -> usize {
 pub fn percentiles(samples: &[f32]) -> (f32, f32, f32) {
@@ -291,8 +901,8 @@ pub fn rasterize_png(path: impl AsRef<Path>) -> Option<Icon> {
 pub fn rasterize_png_bytes(data: &[u8]) -> Option<Icon> {
 pub fn rasterize_svg(path: impl AsRef<Path>, target_size: u32) -> Option<Icon> {
 pub fn rasterize_svg_bytes(data: &[u8], target_size: u32) -> Option<Icon> {
-pub fn record(event: Event, use_: &str, fmt: &str, w: u32, h: u32, bytes: usize) {
-pub fn record_glyph(
+pub fn record(event: Event, use_: &str, fmt: &str, w: u32, h: u32, bytes: usize) { [hidden]
+pub fn record_glyph( [hidden]
 pub fn render(&self, theme: &MetroTheme, engine: &TextEngine, scene: &mut Scene) {
 pub fn request(self: &Arc<Self>, key: DecodeKey, job: Job) {
 pub fn request_bytes(self: &Arc<Self>, kind: ImageKind, data: Arc<[u8]>) -> DecodeKey {
@@ -341,7 +951,7 @@ pub fn triangulate_fill(rect: Rect, radius: f32) -> Vec<Triangle> {
 pub fn triangulate_stroke(rect: Rect, radius: f32, thickness: f32) -> Vec<Triangle> {
 pub fn tune_coverage(&self, cov: f32, color: [f32; 4], size_px: f32) -> f32 {
 pub fn wait_idle(&self, timeout: Duration) -> bool {
-pub fn wght_axis(bytes: &[u8], collection_index: u32) -> Option<(f32, f32)> {
+pub fn wght_axis(bytes: &[u8], collection_index: u32) -> Option<(f32, f32)> { [hidden]
 pub fn with_code(mut self, code: bool) -> Self {
 pub fn with_highlight(mut self, color: Color) -> Self {
 pub fn with_italic(mut self, italic: bool) -> Self {
@@ -351,84 +961,306 @@ pub fn with_strikethrough(mut self, strikethrough: bool) -> Self {
 pub fn with_underline(mut self, underline: bool) -> Self {
 pub fn wrap_words_with_width(
 pub fn wrapped(max_width: f32, max_height: f32, line_height: f32) -> Self {
-pub fn write_index(
-pub struct Acrylic {
-pub struct Constraints {
-pub struct CoverageRanges<'a> {
-pub struct CoverageStat {
-pub struct DecodeKey {
-pub struct DecodeOutput {
-pub struct DecodeService {
-pub struct DecodeStats {
-pub struct DirFingerprint<'a> {
-pub struct DirFpSpec<'a> {
-pub struct Elevation {
-pub struct FaceBuild {
-pub struct FontEntry<'a> {
+pub fn write_index( [hidden]
+pub struct Acrylic { [NE]
+pub struct Constraints { [NE]
+pub struct CoverageRanges<'a> { [hidden]
+pub struct CoverageStat { [NE]
+pub struct DecodeKey { [NE]
+pub struct DecodeOutput { [NE]
+pub struct DecodeService { [NE]
+pub struct DecodeStats { [NE]
+pub struct DirFingerprint<'a> { [hidden]
+pub struct DirFpSpec<'a> { [hidden]
+pub struct Elevation { [NE]
+pub struct FaceBuild { [hidden]
+pub struct FontEntry<'a> { [hidden]
 pub struct FontSource {
-pub struct FontStyle {
-pub struct GlyphKey {
-pub struct GlyphMetrics {
+pub struct FontStyle { [NE]
+pub struct GlyphKey { [NE]
+pub struct GlyphMetrics { [NE]
 pub struct Icon {
-pub struct Index<'a> {
-pub struct IndexEntrySpec<'a> {
-pub struct IndexHeader {
-pub struct LaidNode<L: LayoutLeaf> {
-pub struct LaidTree<L: LayoutLeaf> {
-pub struct Line {
-pub struct LineBox {
-pub struct OwnedCoverage {
-pub struct OwnedIndex {
-pub struct PlacedGlyph {
-pub struct RichBackground {
-pub struct RichCaretMap {
-pub struct RichGlyph {
-pub struct RichLineCarets {
-pub struct RichLinkSpan {
-pub struct RichStrikeout {
-pub struct RichTextLayout {
-pub struct RichTextMetrics {
-pub struct RichUnderline {
-pub struct Scene {
-pub struct ShapedGlyph {
-pub struct TextEngine {
-pub struct TextLayout {
-pub struct TextLayoutOptions {
-pub struct TextLineGeometry {
-pub struct TextRenderTuning {
-pub struct TextRun {
+pub struct Index<'a> { [hidden]
+pub struct IndexEntrySpec<'a> { [hidden]
+pub struct IndexHeader { [hidden]
+pub struct LaidNode<L: LayoutLeaf> { [NE]
+pub struct LaidTree<L: LayoutLeaf> { [NE]
+pub struct Line { [NE]
+pub struct LineBox { [NE]
+pub struct OwnedCoverage { [hidden]
+pub struct OwnedIndex { [hidden]
+pub struct PlacedGlyph { [NE]
+pub struct RichBackground { [NE]
+pub struct RichCaretMap { [NE]
+pub struct RichGlyph { [NE]
+pub struct RichLineCarets { [NE]
+pub struct RichLinkSpan { [NE]
+pub struct RichStrikeout { [NE]
+pub struct RichTextLayout { [NE]
+pub struct RichTextMetrics { [NE]
+pub struct RichUnderline { [NE]
+pub struct Scene { [NE]
+pub struct ShapedGlyph { [NE]
+pub struct TextEngine { [NE]
+pub struct TextLayout { [NE]
+pub struct TextLayoutOptions { [NE]
+pub struct TextLineGeometry { [NE]
+pub struct TextRenderTuning { [NE]
+pub struct TextRun { [NE]
 pub struct Triangle {
 pub trait LayoutLeaf: Clone + PartialEq {
+pub type FontBytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
+pub type Job = Arc<dyn Fn() -> Option<DecodeOutput> + Send + Sync>;
+pub use acrylic::{Acrylic, backdrop};
+pub use decode::{DecodeKey, DecodeOutput, DecodeService, DecodeStats, Job, Peek};
+pub use elevation::Elevation;
+pub use geometry::{
+pub use icon::{Icon, ImageKind, rasterize_image, rasterize_image_bytes, rasterize_png, rasterize_svg};
+pub use layout::{
+pub use rich_text::{
+pub use rustybuzz::ttf_parser;
+pub use scale::{set_surface_scale, surface_scale};
+pub use scene::{Scene, SceneCommand, TextAlign, TextRun};
+pub use text::{
+pub use word_wrap::wrap_words_with_width;
 
 ## kanesumi-element
+AccessInfo.checked: Option<bool> [NE]
+AccessInfo.name: String [NE]
+AccessInfo.role: AccessRole [NE]
+AccessInfo.value: Option<String> [NE]
+AccessItem.bounds: Rect [NE]
+AccessItem.checked: Option<bool> [NE]
+AccessItem.children: Vec<AccessItem> [NE]
+AccessItem.disabled: bool [NE]
+AccessItem.expanded: Option<bool> [NE]
+AccessItem.focused: bool [NE]
+AccessItem.name: String [NE]
+AccessItem.role: AccessRole [NE]
+AccessItem.selected: Option<bool> [NE]
+AccessItem.value: Option<String> [NE]
+AccessNode.bounds: Rect [NE]
+AccessNode.checked: Option<bool> [NE]
+AccessNode.children: Vec<AccessNode> [NE]
+AccessNode.disabled: bool [NE]
+AccessNode.expanded: Option<bool> [NE]
+AccessNode.focusable: bool [NE]
+AccessNode.id: WidgetId [NE]
+AccessNode.items: Vec<AccessItem> [NE]
+AccessNode.name: Option<String> [NE]
+AccessNode.overflow: Insets [NE]
+AccessNode.role: Option<AccessRole> [NE]
+AccessNode.selected: Option<bool> [NE]
+AccessNode.value: Option<String> [NE]
+AccessViolation.detail: String [NE]
+AccessViolation.id: WidgetId [NE]
+AccessViolation.kind: AccessViolationKind [NE]
+Border.background: Option<Brush> [NE]
+Border.padding: Insets [NE]
+Border.stroke: Option<(Brush, f32)> [NE]
+ContentFrameStats.content_ms: f32 [NE]
+ContentFrameStats.rows: u32 [NE]
+ControlStates.disabled: bool [NE]
+ControlStates.focused: bool [NE]
+ControlStates.hovered: bool [NE]
+ControlStates.keyboard_focused: bool [NE]
+ControlStates.pressed: bool [NE]
+DragData.actions: DndActions [NE]
+DragStart.data: DragData [NE]
+DragStart.icon: Option<DragIcon> [NE]
+FocusGroupSpec.axis: FocusGroupAxis [NE]
+FocusGroupSpec.columns: usize [NE]
+FrameOutput.animating: bool [NE]
+FrameOutput.damage: Option<Rect> [NE]
+FrameOutput.full: bool [NE]
+FrameOutput.painted: Vec<WidgetId> [NE]
+FrameOutput.phases: FramePhases [NE]
+FrameOutput.reused: bool [NE]
+FrameOutput.scene: Scene [NE]
+FramePhases.animate_ms: f32 [NE]
+FramePhases.arrange_ms: f32 [NE]
+FramePhases.compose_ms: f32 [NE]
+FramePhases.host_a11y_ms: f32 [NE]
+FramePhases.host_commit_ms: f32 [NE]
+FramePhases.host_deliver_ms: f32 [NE]
+FramePhases.host_frame_ms: f32 [NE]
+FramePhases.host_popup_book_ms: f32 [NE]
+FramePhases.host_popup_motion_ms: f32 [NE]
+FramePhases.host_prep_ms: f32 [NE]
+FramePhases.measure_ms: f32 [NE]
+FramePhases.paint_ms: f32 [NE]
+FramePhases.realize_ms: f32 [NE]
+Grid.grid: MetroGrid [NE]
+Image.height: Option<f32> [NE]
+Image.opacity: Option<f32> [NE]
+Image.scale: f32 [NE]
+Image.source: ImageSource [NE]
+Image.stretch: Stretch [NE]
+Image.tint: Option<Brush> [NE]
+Image.width: Option<f32> [NE]
+ImeContext.anchor_byte: u32 [NE]
+ImeContext.caret_rect: Rect [NE]
+ImeContext.content_hint: ImeContentHint [NE]
+ImeContext.cursor_byte: u32 [NE]
+ImeContext.surrounding_after: String [NE]
+ImeContext.surrounding_before: String [NE]
+Insets.bottom: f32
+Insets.left: f32
+Insets.right: f32
+Insets.top: f32
+Label.align: TextAlign [NE]
+Label.color: Option<Brush> [NE]
+Label.max_lines: Option<usize> [NE]
+Label.style: Option<TextStyle> [NE]
+Label.text: String [NE]
+Label.wrap: bool [NE]
+LayerAnimSpec.curve: [f32; 4] [NE]
+LayerAnimSpec.delay_ms: u32 [NE]
+LayerAnimSpec.duration_ms: u32 [NE]
+LayerAnimSpec.serial: u32 [NE]
+LayerAnimSpec.to_opacity: f32 [NE]
+LayerAnimSpec.to_x: f32 [NE]
+LayerAnimSpec.to_y: f32 [NE]
+LayerClipSpec.curve: [f32; 4] [NE]
+LayerClipSpec.delay_ms: u32 [NE]
+LayerClipSpec.duration_ms: u32 [NE]
+LayerClipSpec.serial: u32 [NE]
+LayerClipSpec.to: LayerInsets [NE]
+LayerInsets.bottom: f32
+LayerInsets.left: f32
+LayerInsets.right: f32
+LayerInsets.top: f32
+LayoutProps.grid_cell: GridChild [NE]
+LayoutProps.grow: f32 [NE]
+LayoutProps.h_align: Align [NE]
+LayoutProps.height: Option<f32> [NE]
+LayoutProps.margin: Insets [NE]
+LayoutProps.max: Size [NE]
+LayoutProps.min: Size [NE]
+LayoutProps.min_main: f32 [NE]
+LayoutProps.role: LayoutRole [NE]
+LayoutProps.shrink: f32 [NE]
+LayoutProps.v_align: Align [NE]
+LayoutProps.visible: bool [NE]
+LayoutProps.width: Option<f32> [NE]
+Modifiers.alt: bool
+Modifiers.ctrl: bool
+Modifiers.shift: bool
+Modifiers.super_key: bool
+OutputArea.geometry: Rect [NE]
+OutputArea.workarea: Rect [NE]
+Placement.rect: Rect [NE]
+Placement.side: PopupSide [NE]
+Placement.slid: bool [NE]
+PlacementRequest.align: Align [NE]
+PlacementRequest.anchor: Rect [NE]
+PlacementRequest.bounds: Rect [NE]
+PlacementRequest.gap: f32 [NE]
+PlacementRequest.margin: f32 [NE]
+PlacementRequest.side: PopupSide [NE]
+PlacementRequest.size: Size [NE]
+PopupMotionPlan.enter: Option<VisualAnim> [NE]
+PopupMotionPlan.exit: Option<VisualAnim> [NE]
+PopupMotionPlan.exit_ms: f64 [NE]
+PopupSpec.align: crate::props::Align [NE]
+PopupSpec.anchor: Option<WidgetId> [NE]
+PopupSpec.at: Option<Point> [NE]
+PopupSpec.gap: f32 [NE]
+PopupSpec.light_dismiss: bool [NE]
+PopupSpec.modal: bool [NE]
+PopupSpec.motion: PopupMotion [NE]
+PopupSpec.passthrough: bool [NE]
+PopupSpec.scrim: bool [NE]
+PopupSpec.side: PopupSide [NE]
+ScrollInput.dx: f32 [NE]
+ScrollInput.dy: f32 [NE]
+ScrollInput.modifiers: Modifiers [NE]
+ScrollInput.phase: ScrollPhase [NE]
+ScrollInput.source: ScrollSource [NE]
+ScrollerSnapshot.extent: Size [NE]
+ScrollerSnapshot.offset: f32 [NE]
+ScrollerSnapshot.request: Option<ScrollerRequest> [NE]
+ScrollerSnapshot.viewport: Size [NE]
+Stack.axis: Axis [NE]
+Stack.spacing: f32 [NE]
+TestHarness.engine: TextEngine [NE] [hidden]
+TestHarness.last: FrameOutput [NE] [hidden]
+TestHarness.size: Size [NE] [hidden]
+TestHarness.tree: Tree [NE] [hidden]
+TransitionHandle.id: WidgetId [NE]
+TransitionHandle.keep_layer: bool [NE]
+TransitionHandle.serial: u32 [NE]
+TransitionHandle.start: Instant [NE]
+TransitionParams.curve: [f32; 4] [NE]
+TransitionParams.delay_ms: u32 [NE]
+TransitionParams.duration_ms: u32 [NE]
+TransitionParams.keep_layer: bool [NE]
+TransitionParams.offset: f32 [NE]
+TransitionParams.stagger_ms: u32 [NE]
+VisualAnim.curve: [f32; 4] [NE]
+VisualAnim.delay_ms: u32 [NE]
+VisualAnim.duration_ms: u32 [NE]
+VisualAnim.from_opacity: f32 [NE]
+VisualAnim.from_x: f32 [NE]
+VisualAnim.from_y: f32 [NE]
+VisualAnim.to_opacity: f32 [NE]
+VisualAnim.to_x: f32 [NE]
+VisualAnim.to_y: f32 [NE]
+pub const ASK: Self = Self(4);
+pub const CONTENT: Self = Self {
+pub const CONTENT_STAGGER_MAX_ITEMS: usize = 10;
+pub const CONTENT_STAGGER_MS: u32 = 20;
+pub const CONTENT_TOTAL_MS: f64 =
+pub const COPY: Self = Self(1);
+pub const COPY_OR_MOVE: Self = Self(3);
+pub const DRILL_IN: Self = Self {
+pub const DRILL_OUT: Self = Self {
+pub const ENTRANCE: Self = Self {
+pub const MAX_WIDTH: f32 = 320.0;
+pub const MOVE: Self = Self(2);
+pub const NONE: Modifiers = Modifiers {
+pub const NONE: Self = Self(0);
+pub const POPUP_EXIT_GRACE_MS: f64 = 1000.0;
+pub const POP_IN: Self = Self {
+pub const POP_OUT: Self = Self {
+pub const REPOSITION: Self = Self {
+pub const STAGGER_MAX_ITEMS: usize = 10;
+pub const STRICT_ENV: &str = "KANESUMI_STRICT";
+pub const TOOLTIP_GAP: f32 = 4.0;
+pub const ZERO: Insets = Insets::all(0.0);
 pub const fn all(v: f32) -> Self {
 pub const fn for_transition(t: Transition) -> Self {
 pub const fn new(left: f32, top: f32, right: f32, bottom: f32) -> Self {
 pub const fn symmetric(h: f32, v: f32) -> Self {
-pub enum AccessRole {
-pub enum AccessViolationKind {
-pub enum Align {
-pub enum Axis {
-pub enum DragIcon {
-pub enum Edge {
-pub enum Event {
-pub enum FocusGroupAxis {
-pub enum ImageSource {
-pub enum ImeContentHint {
-pub enum Key {
-pub enum LayerOp {
-pub enum LayerOutcome {
-pub enum LayoutRole {
-pub enum PointerButton {
-pub enum PopupMotion {
-pub enum PopupSide {
-pub enum ScrollPhase {
-pub enum ScrollSource {
-pub enum ScrollerRequest {
-pub enum Stretch {
-pub enum Transition {
+pub const fn with_alt(mut self, on: bool) -> Self {
+pub const fn with_ctrl(mut self, on: bool) -> Self {
+pub const fn with_shift(mut self, on: bool) -> Self {
+pub const fn with_super(mut self, on: bool) -> Self {
+pub enum AccessRole { [NE]
+pub enum AccessViolationKind { [NE]
+pub enum Align { [NE]
+pub enum Axis { [NE]
+pub enum DragIcon { [NE]
+pub enum Edge { [NE]
+pub enum Event { [NE]
+pub enum FocusGroupAxis { [NE]
+pub enum ImageSource { [NE]
+pub enum ImeContentHint { [NE]
+pub enum Key { [NE]
+pub enum LayerOp { [NE]
+pub enum LayerOutcome { [NE]
+pub enum LayoutRole { [NE]
+pub enum PointerButton { [NE]
+pub enum PopupMotion { [NE]
+pub enum PopupSide { [NE]
+pub enum ScrollPhase { [NE]
+pub enum ScrollSource { [NE]
+pub enum ScrollerRequest { [NE]
+pub enum Stretch { [NE]
+pub enum Transition { [NE]
 pub fn accept_drop(&mut self, actions: crate::drag::DndActions) {
 pub fn access_snapshot(&self) -> crate::access::AccessNode {
+pub fn access_snapshot(&self) -> crate::access::AccessNode { [hidden]
 pub fn align(mut self, align: TextAlign) -> Self {
 pub fn all_ids(&self) -> Vec<WidgetId> {
 pub fn animate<A: Animation>(&mut self, anim: &mut A) -> f64 {
@@ -437,17 +1269,17 @@ pub fn animate_layer_clip(&mut self, id: WidgetId, spec: LayerClipSpec) {
 pub fn animate_layer_clip_gated_on(&mut self, id: WidgetId, gate: WidgetId, spec: LayerClipSpec) {
 pub fn animate_layer_gated_on(&mut self, id: WidgetId, gate: WidgetId, spec: LayerAnimSpec) {
 pub fn arrange_child(&mut self, child: WidgetId, slot: Rect) {
-pub fn assert_access_contract(&self) {
-pub fn assert_contained(&self) {
-pub fn assert_no_hit_outside(&self, id: WidgetId) {
-pub fn assert_paint_within(&self, id: WidgetId, extra: crate::props::Insets) {
+pub fn assert_access_contract(&self) { [hidden]
+pub fn assert_contained(&self) { [hidden]
+pub fn assert_no_hit_outside(&self, id: WidgetId) { [hidden]
+pub fn assert_paint_within(&self, id: WidgetId, extra: crate::props::Insets) { [hidden]
 pub fn background(mut self, c: impl Into<Brush>) -> Self {
 pub fn begin_drag(&mut self, actions: crate::drag::DndActions) {
 pub fn bits(self) -> u8 {
 pub fn bring_into_view(&mut self, id: WidgetId) {
 pub fn bubbles(&self) -> bool {
 pub fn cell_width(&self) -> f32 {
-pub fn center(&self, id: WidgetId) -> Point {
+pub fn center(&self, id: WidgetId) -> Point { [hidden]
 pub fn check_access_contract(tree: &Tree, root: &AccessNode) -> Vec<AccessViolation> {
 pub fn check_bounds_hit(tree: &Tree, root: &AccessNode) -> Vec<AccessViolation> {
 pub fn check_disabled_state(tree: &Tree, root: &AccessNode) -> Vec<AccessViolation> {
@@ -459,8 +1291,8 @@ pub fn children(&self) -> Vec<WidgetId> {
 pub fn children(&self, id: WidgetId) -> &[WidgetId] {
 pub fn clear_children(&mut self, id: WidgetId) {
 pub fn clear_tooltip(&mut self, id: WidgetId) {
-pub fn click(&mut self, id: WidgetId) {
-pub fn click_at(&mut self, pos: Point) {
+pub fn click(&mut self, id: WidgetId) { [hidden]
+pub fn click_at(&mut self, pos: Point) { [hidden]
 pub fn clipboard_text(&self) -> Option<&str> {
 pub fn clipboard_text(&self) -> Option<String> {
 pub fn close_popup(&mut self, id: WidgetId) {
@@ -490,7 +1322,7 @@ pub fn deliver_scroller_state(&mut self, id: WidgetId, phase: u32, serial: u32) 
 pub fn detached_popups(&self) -> bool {
 pub fn disable_all_scrollers(&mut self) {
 pub fn dismiss_popups(&mut self) {
-pub fn double_click_at(&mut self, pos: Point) {
+pub fn double_click_at(&mut self, pos: Point) { [hidden]
 pub fn drag_data(&mut self, mime: String, bytes: Vec<u8>) {
 pub fn drag_drop(&mut self, pos: Point, mimes: Vec<String>) -> Option<String> {
 pub fn drag_drop_with_action(
@@ -507,7 +1339,7 @@ pub fn engine(&self) -> Option<&TextEngine> {
 pub fn entries(&self) -> &[(String, Vec<u8>)] {
 pub fn find(&self, id: WidgetId) -> Option<&AccessNode> {
 pub fn find_item(&self, name: &str) -> Option<&AccessItem> {
-pub fn find_test_font() -> Option<PathBuf> {
+pub fn find_test_font() -> Option<PathBuf> { [hidden]
 pub fn finger(&mut self, dy: f32, dt_ms: f32) -> bool {
 pub fn fits_in_row(min_widths: &[f32], spacing: f32, available: f32) -> bool {
 pub fn fitted_rect(source: Size, dest: Rect, stretch: Stretch) -> Rect {
@@ -520,13 +1352,13 @@ pub fn focus_order(&self) -> Vec<WidgetId> {
 pub fn focus_widget(&mut self, id: WidgetId, keyboard: bool) -> bool {
 pub fn focused(&self) -> Option<WidgetId> {
 pub fn form(label_width: f32) -> Self {
-pub fn frame(&mut self) -> &FrameOutput {
+pub fn frame(&mut self) -> &FrameOutput { [hidden]
 pub fn frame(&mut self, engine: &TextEngine, size: Size, dt: f64) -> FrameOutput {
 pub fn frame_into(
 pub fn frame_keyed_into(&mut self, engine: &TextEngine, size: Size, dt: f64, out: &mut Scene) -> FrameOutput {
 pub fn frame_phases(&self) -> FramePhases {
 pub fn frame_with_layout(
-pub fn frame_with_layout(&mut self, after_layout: impl FnOnce(&mut Tree)) -> &FrameOutput {
+pub fn frame_with_layout(&mut self, after_layout: impl FnOnce(&mut Tree)) -> &FrameOutput { [hidden]
 pub fn frame_with_layout_into(
 pub fn from_bits(bits: u8) -> Self {
 pub fn from_evdev(button: u32) -> Self {
@@ -541,7 +1373,7 @@ pub fn horizontal() -> Self {
 pub fn horizontal(self) -> f32 {
 pub fn host_sum_ms(&self) -> f32 {
 pub fn id(&self) -> WidgetId {
-pub fn idle(&mut self, secs: f64) {
+pub fn idle(&mut self, secs: f64) { [hidden]
 pub fn ime_context(&self) -> Option<&ImeContext> {
 pub fn in_cell(row: usize, col: usize) -> Self {
 pub fn in_role(mut self, role: LayoutRole) -> Self {
@@ -576,17 +1408,17 @@ pub fn is_scroller(&self, id: WidgetId) -> bool {
 pub fn is_stacked(&self) -> bool {
 pub fn is_visible(&self, id: WidgetId) -> bool {
 pub fn jump(&mut self, on: bool) {
-pub fn key(&mut self, key: Key) -> bool {
+pub fn key(&mut self, key: Key) -> bool { [hidden]
 pub fn key_down(&mut self, key: Key, modifiers: Modifiers) -> bool {
 pub fn key_down_ex(&mut self, key: Key, modifiers: Modifiers, repeat: bool) -> bool {
-pub fn key_with(&mut self, key: Key, modifiers: Modifiers) -> bool {
+pub fn key_with(&mut self, key: Key, modifiers: Modifiers) -> bool { [hidden]
 pub fn label(self) -> &'static str {
 pub fn last_hit(&self) -> Option<WidgetId> {
 pub fn max_offset(&self) -> f32 {
 pub fn measure_child(&mut self, child: WidgetId, available: Size) -> Size {
 pub fn mimes(&self) -> Vec<String> {
 pub fn min_width(props: &LayoutProps) -> f32 {
-pub fn move_to(&mut self, pos: Point) {
+pub fn move_to(&mut self, pos: Point) { [hidden]
 pub fn needs_frame(&self) -> bool {
 pub fn new(
 pub fn new() -> Self {
@@ -601,7 +1433,7 @@ pub fn new(rows: Vec<GridLength>, cols: Vec<GridLength>) -> Self {
 pub fn new(source: ImageSource) -> Self {
 pub fn new(text: impl Into<String>) -> Self {
 pub fn new(theme: MetroTheme) -> Self {
-pub fn new(width: f32, height: f32) -> Self {
+pub fn new(width: f32, height: f32) -> Self { [hidden]
 pub fn next_timer(&self) -> Option<f64> {
 pub fn offset(&self) -> f32 {
 pub fn on_decode_ready(&mut self, keys: &[DecodeKey]) {
@@ -642,7 +1474,7 @@ pub fn preedit(&mut self, text: String, cursor_byte: Option<usize>) -> bool {
 pub fn prefetch(&mut self, key: DecodeKey, job: Job) {
 pub fn prefetch(&self) -> bool {
 pub fn press(&mut self) {
-pub fn press_at(&mut self, pos: Point, button: PointerButton) {
+pub fn press_at(&mut self, pos: Point, button: PointerButton) { [hidden]
 pub fn primary_text(&self) -> Option<&str> {
 pub fn primary_text(&self) -> Option<String> {
 pub fn props(&self, id: WidgetId) -> Option<LayoutProps> {
@@ -650,10 +1482,10 @@ pub fn raster(icon: Icon) -> Self {
 pub fn record(&mut self, button: PointerButton, x: f32, y: f32, time_ms: u32) -> bool {
 pub fn rect(&self) -> Rect {
 pub fn rect(&self, id: WidgetId) -> Option<Rect> {
-pub fn rect(&self, id: WidgetId) -> Rect {
+pub fn rect(&self, id: WidgetId) -> Rect { [hidden]
 pub fn rect_is_sane(rect: Rect) -> bool {
 pub fn release(&mut self) -> bool {
-pub fn release_at(&mut self, pos: Point, button: PointerButton) {
+pub fn release_at(&mut self, pos: Point, button: PointerButton) { [hidden]
 pub fn remove(&mut self, id: WidgetId) {
 pub fn remove_child(&mut self, child: WidgetId) {
 pub fn report_compositor_content_committed(&mut self, id: WidgetId) -> Vec<WidgetId> {
@@ -664,9 +1496,10 @@ pub fn request_focus(&mut self, keyboard: bool) {
 pub fn request_full_repaint(&mut self) {
 pub fn request_timer(&mut self, secs: f64) {
 pub fn reset(&mut self) {
-pub fn resize(&mut self, width: f32, height: f32) {
-pub fn right_click(&mut self, id: WidgetId) {
+pub fn resize(&mut self, width: f32, height: f32) { [hidden]
+pub fn right_click(&mut self, id: WidgetId) { [hidden]
 pub fn root(&self) -> WidgetId {
+pub fn root(&self) -> WidgetId { [hidden]
 pub fn row() -> Self {
 pub fn scene_command_keys(&self) -> &[SceneCommandKey] {
 pub fn scene_sum_ms(&self) -> f32 {
@@ -700,11 +1533,11 @@ pub fn set_popup_bounds(&mut self, bounds: Option<Rect>) {
 pub fn set_primary_text(&mut self, text: impl Into<String>) {
 pub fn set_scroller(&mut self, id: WidgetId, on: bool) -> bool {
 pub fn set_settings(&mut self, settings: InteractionSettings) {
-pub fn set_strict_for_test(on: Option<bool>) {
+pub fn set_strict_for_test(on: Option<bool>) { [hidden]
 pub fn set_theme(&mut self, theme: MetroTheme) {
 pub fn set_tooltip(&mut self, id: WidgetId, text: impl Into<String>) {
-pub fn settle(&mut self) {
-pub fn shift_tab(&mut self) {
+pub fn settle(&mut self) { [hidden]
+pub fn shift_tab(&mut self) { [hidden]
 pub fn shrink(self, size: Size) -> Size {
 pub fn size(mut self, width: f32, height: f32) -> Self {
 pub fn spanning(mut self, row_span: usize, col_span: usize) -> Self {
@@ -716,12 +1549,13 @@ pub fn stroke(mut self, c: impl Into<Brush>, thickness: f32) -> Self {
 pub fn style(mut self, style: TextStyle) -> Self {
 pub fn surface(&self) -> Rect {
 pub fn svg(path: impl Into<PathBuf>) -> Self {
-pub fn tab(&mut self) {
-pub fn take<A: 'static>(&mut self) -> Vec<(WidgetId, A)> {
+pub fn tab(&mut self) { [hidden]
+pub fn take<A: 'static>(&mut self) -> Vec<(WidgetId, A)> { [hidden]
 pub fn take_actions(&mut self) -> Vec<(WidgetId, Action)> {
+pub fn take_actions(&mut self) -> Vec<(WidgetId, Action)> { [hidden]
 pub fn take_drag_start(&mut self) -> Option<crate::drag::DragStart> {
 pub fn take_layer_ops(&mut self) -> Vec<LayerOp> {
-pub fn test_engine() -> TextEngine {
+pub fn test_engine() -> TextEngine { [hidden]
 pub fn text(&self) -> &str {
 pub fn theme(&self) -> &MetroTheme {
 pub fn tick(&mut self, ctx: &mut UpdateCtx, _dt: f64) {
@@ -735,7 +1569,7 @@ pub fn tooltip_style() -> TextStyle {
 pub fn tooltip_text(&self, id: WidgetId) -> Option<&str> {
 pub fn tracks(&self) -> (usize, usize) {
 pub fn type_name(&self, id: WidgetId) -> &'static str {
-pub fn type_text(&mut self, text: &str) {
+pub fn type_text(&mut self, text: &str) { [hidden]
 pub fn update_props(&mut self, id: WidgetId, f: impl FnOnce(&mut LayoutProps)) {
 pub fn value(&self) -> f32 {
 pub fn velocity(&self) -> f32 {
@@ -743,75 +1577,1150 @@ pub fn vertical() -> Self {
 pub fn vertical(self) -> f32 {
 pub fn visual(self, p: TransitionParams, rect_origin: Point) -> VisualAnim {
 pub fn visual_at_ms(a: &VisualAnim, elapsed_ms: f64) -> (Point, f32) {
-pub fn wait_decodes(&mut self) {
+pub fn wait_decodes(&mut self) { [hidden]
 pub fn wait_for_decode(&mut self, id: WidgetId, key: DecodeKey) {
 pub fn wheel(&mut self, dy: f32) -> bool {
 pub fn wheel(dx: f32, dy: f32, modifiers: Modifiers) -> Self {
 pub fn widget_id(self) -> WidgetId {
+pub fn with_align(mut self, align: Align) -> Self {
+pub fn with_align(mut self, align: crate::props::Align) -> Self {
+pub fn with_anchor(mut self, anchor: impl Into<Option<WidgetId>>) -> Self {
+pub fn with_at(mut self, at: impl Into<Option<Point>>) -> Self {
+pub fn with_disabled(mut self, on: bool) -> Self {
+pub fn with_focused(mut self, on: bool) -> Self {
+pub fn with_gap(mut self, gap: f32) -> Self {
 pub fn with_gap(mut self, row_gap: f32, col_gap: f32) -> Self {
 pub fn with_gaps(mut self, row_gap: f32, col_gap: f32) -> Self {
+pub fn with_grid_cell(mut self, grid_cell: GridChild) -> Self {
+pub fn with_grow(mut self, grow: f32) -> Self {
+pub fn with_h_align(mut self, align: Align) -> Self {
+pub fn with_height(mut self, height: impl Into<Option<f32>>) -> Self {
+pub fn with_hovered(mut self, on: bool) -> Self {
 pub fn with_icon(mut self, icon: DragIcon) -> Self {
+pub fn with_keyboard_focused(mut self, on: bool) -> Self {
+pub fn with_light_dismiss(mut self, light_dismiss: bool) -> Self {
+pub fn with_margin(mut self, margin: Insets) -> Self {
+pub fn with_margin(mut self, margin: f32) -> Self {
+pub fn with_max(mut self, max: Size) -> Self {
+pub fn with_min(mut self, min: Size) -> Self {
+pub fn with_min_main(mut self, min_main: f32) -> Self {
+pub fn with_modal(mut self, modal: bool) -> Self {
+pub fn with_motion(mut self, motion: PopupMotion) -> Self {
+pub fn with_passthrough(mut self, passthrough: bool) -> Self {
+pub fn with_pressed(mut self, on: bool) -> Self {
+pub fn with_scrim(mut self, scrim: bool) -> Self {
+pub fn with_shrink(mut self, shrink: f32) -> Self {
+pub fn with_side(mut self, side: PopupSide) -> Self {
 pub fn with_spacing(mut self, spacing: f32) -> Self {
 pub fn with_spacing(spacing: f32) -> Self {
-pub fn with_theme(width: f32, height: f32, theme: MetroTheme) -> Self {
+pub fn with_theme(width: f32, height: f32, theme: MetroTheme) -> Self { [hidden]
+pub fn with_v_align(mut self, align: Align) -> Self {
+pub fn with_visible(mut self, visible: bool) -> Self {
+pub fn with_width(mut self, width: impl Into<Option<f32>>) -> Self {
 pub fn wrap(mut self, max_lines: Option<usize>) -> Self {
-pub struct AccessInfo {
-pub struct AccessItem {
-pub struct AccessNode {
-pub struct AccessViolation {
-pub struct AdaptiveGrid {
-pub struct AdaptiveStack {
-pub struct ArrangeCtx<'a> {
-pub struct Border {
-pub struct ClickTracker {
+pub struct AccessInfo { [NE]
+pub struct AccessItem { [NE]
+pub struct AccessNode { [NE]
+pub struct AccessViolation { [NE]
+pub struct AdaptiveGrid { [NE]
+pub struct AdaptiveStack { [NE]
+pub struct ArrangeCtx<'a> { [NE]
+pub struct Border { [NE]
+pub struct ClickTracker { [NE]
 pub struct ClipboardWrite(pub String);
-pub struct ContentFrameStats {
-pub struct ControlStates {
+pub struct ContentFrameStats { [NE]
+pub struct ControlStates { [NE]
 pub struct DndActions(u8);
-pub struct DragData {
-pub struct DragStart {
-pub struct EditCtx {
-pub struct EventCtx<'a> {
-pub struct FocusGroupSpec {
-pub struct FrameOutput {
-pub struct FramePhases {
-pub struct Grid {
-pub struct Image {
-pub struct ImeContext {
+pub struct DragData { [NE]
+pub struct DragStart { [NE]
+pub struct EditCtx { [NE]
+pub struct EventCtx<'a> { [NE]
+pub struct FocusGroupSpec { [NE]
+pub struct FrameOutput { [NE]
+pub struct FramePhases { [NE]
+pub struct Grid { [NE]
+pub struct Image { [NE]
+pub struct ImeContext { [NE]
 pub struct Insets {
-pub struct Label {
-pub struct LayerAnimSpec {
-pub struct LayerClipSpec {
+pub struct Label { [NE]
+pub struct LayerAnimSpec { [NE]
+pub struct LayerClipSpec { [NE]
 pub struct LayerInsets {
-pub struct LayoutProps {
-pub struct MeasureCtx<'a> {
+pub struct LayoutProps { [NE]
+pub struct MeasureCtx<'a> { [NE]
 pub struct Modifiers {
-pub struct OutputArea {
-pub struct PaintCtx<'a> {
-pub struct Placement {
-pub struct PlacementRequest {
+pub struct OutputArea { [NE]
+pub struct PaintCtx<'a> { [NE]
+pub struct Placement { [NE]
+pub struct PlacementRequest { [NE]
 pub struct PopupDismissed;
-pub struct PopupMotionPlan {
-pub struct PopupSpec {
+pub struct PopupMotionPlan { [NE]
+pub struct PopupSpec { [NE]
 pub struct PrimarySelectionWrite(pub String);
-pub struct RealizeCtx<'a> {
-pub struct SceneCommandKey {
-pub struct ScrollInput {
-pub struct ScrollKinetics {
-pub struct ScrollerSnapshot {
-pub struct Stack {
-pub struct TestHarness {
-pub struct Tooltip {
-pub struct TransitionHandle {
-pub struct TransitionParams {
-pub struct Tree {
-pub struct UpdateCtx<'a> {
-pub struct VisualAnim {
-pub struct VisualState {
+pub struct RealizeCtx<'a> { [NE]
+pub struct SceneCommandKey { [NE]
+pub struct ScrollInput { [NE]
+pub struct ScrollKinetics { [NE]
+pub struct ScrollerSnapshot { [NE]
+pub struct Stack { [NE]
+pub struct TestHarness { [NE] [hidden]
+pub struct Tooltip { [NE]
+pub struct TransitionHandle { [NE]
+pub struct TransitionParams { [NE]
+pub struct Tree { [NE]
+pub struct UpdateCtx<'a> { [NE]
+pub struct VisualAnim { [NE]
+pub struct VisualState { [NE]
 pub struct WidgetId {
 pub trait Widget: Any {
+pub type Action = Box<dyn Any>;
+pub use access::{
+pub use adaptive::{AdaptiveGrid, AdaptiveStack, fits_in_row, min_width};
+pub use border::Border;
+pub use clipboard::{ClipboardWrite, PrimarySelectionWrite};
+pub use crate::placement::PopupSide;
+pub use diagnostics::{STRICT_ENV, set_strict_for_test, strict};
+pub use drag::{DndActions, DragData, DragIcon, DragStart};
+pub use event::{Event, Key, Modifiers, PointerButton, ScrollInput, ScrollPhase, ScrollSource};
+pub use grid::Grid;
+pub use id::WidgetId;
+pub use image::{Image, ImageSource, Stretch, fitted_rect};
+pub use ime::{ImeContentHint, ImeContext};
+pub use label::Label;
+pub use layer::{LayerAnimSpec, LayerClipSpec, LayerInsets, LayerOp, ScrollerRequest, ScrollerSnapshot};
+pub use placement::{
+pub use props::{Align, FocusGroupAxis, FocusGroupSpec, Insets, LayoutProps, LayoutRole};
+pub use scene_identity::SceneCommandKey;
+pub use scroll::ScrollKinetics;
+pub use stack::{Axis, Stack};
+pub use tooltip::{MAX_WIDTH as TOOLTIP_MAX_WIDTH, TOOLTIP_GAP, Tooltip, tooltip_style};
+pub use transitions::{
+pub use tree::{
+pub use tree::{composed_scroll_enabled, set_composed_scroll_enabled};
+pub use visual_state::VisualState;
+pub use widget::{
 
 ## kanesumi-controls
+BreadcrumbClicked.index: usize [NE]
+BreadcrumbClicked.owner: kanesumi_element::WidgetId [NE]
+BreadcrumbLayout.ellipsis: bool [NE]
+BreadcrumbLayout.last_width: Option<f32> [NE]
+BreadcrumbLayout.start: usize [NE]
+CalendarFlyoutContent.date: &'a str [NE]
+CalendarFlyoutContent.link: &'a str [NE]
+CalendarFlyoutContent.link_hover: bool [NE]
+CalendarFlyoutContent.time: &'a str [NE]
+CalendarFlyoutContent.today: Date [NE]
+CalendarFlyoutLayout.date: Rect [NE]
+CalendarFlyoutLayout.grid_top: f32 [NE]
+CalendarFlyoutLayout.link: Rect [NE]
+CalendarFlyoutLayout.month_header: Rect [NE]
+CalendarFlyoutLayout.time: Rect [NE]
+Column.align: ColumnAlign [NE]
+Column.header: String [NE]
+Column.width: ColumnWidth [NE]
+CommandButton.action: CommandBarAction [NE]
+CommandButton.glyph: String [NE]
+CommandButton.name: String [NE]
+CommandInvoked.index: usize [NE]
+CommandInvoked.owner: kanesumi_element::WidgetId [NE]
+ControlShape.background: Color [NE]
+ControlShape.corner_radius: CornerRadius [NE]
+ControlStyle.disabled: Option<StyleBrush> [NE]
+ControlStyle.focused: Option<StyleBrush> [NE]
+ControlStyle.normal: StyleBrush [NE]
+ControlStyle.pointer_over: Option<StyleBrush> [NE]
+ControlStyle.pressed: Option<StyleBrush> [NE]
+ControlStyle.states: VisualStates [NE]
+Date.day: u8 [NE]
+Date.month: u8 [NE]
+Date.year: i32 [NE]
+DatePicked.date: Date [NE]
+DatePicked.owner: WidgetId [NE]
+DeclHit.action: DeclAction [NE]
+DeclHit.rect: Rect [NE]
+DialogButtons.close: Option<String> [NE]
+DialogButtons.default_button: DialogDefaultButton [NE]
+DialogButtons.primary: Option<String> [NE]
+DialogButtons.secondary: Option<String> [NE]
+DockActivated.id: String [NE]
+DockActivated.source: usize [NE]
+DockCellDraw.cell: DockCell [NE]
+DockCellDraw.commands: Range<usize> [NE]
+DockCellDraw.damage: Rect [NE]
+DockCellDraw.rect: Rect [NE]
+DockChipLayout.count: usize [NE]
+DockChipLayout.direction: DockChipDirection [NE]
+DockChipLayout.line: Rect [NE]
+DockChipLayout.rect: Rect [NE]
+DockChipLayout.zone: DockZone [NE]
+DockItem.active: bool [NE]
+DockItem.icon: String [NE]
+DockItem.id: String [NE]
+DockItem.pinned: bool [NE]
+DockItem.running: bool [NE]
+DockItem.urgent: bool [NE]
+DockItem.windows: u32 [NE]
+DockLayout.direction: DockDirection [NE]
+DockLayout.dock: Rect [NE]
+DockLayout.entry: Option<Rect> [NE]
+DockLayout.hovered: Option<DockHit> [NE]
+DockLayout.line_height: f32 [NE]
+DockLayout.line_y: f32 [NE]
+DockLayout.metrics: DockMetrics [NE]
+DockLayout.overflow: bool [NE]
+DockLayout.plate: Option<Rect> [NE]
+DockLayout.slots: Vec<DockSlotLayout> [NE]
+DockLayout.split: usize [NE]
+DockLayout.zone_boundary: Option<f32> [NE]
+DockLayout.zones: [DockZoneLayout; 2] [NE]
+DockMetrics.chip_width: f32 [NE]
+DockMetrics.float_gap: f32 [NE]
+DockMetrics.icon: f32 [NE]
+DockMetrics.line_height: f32 [NE]
+DockMetrics.plate_height: f32 [NE]
+DockMetrics.plate_pad: f32 [NE]
+DockMetrics.scale: f32 [NE]
+DockMetrics.side_margin: f32 [NE]
+DockMetrics.slot_width: f32 [NE]
+DockPresentation.line_progress: Vec<(String, f32)> [NE]
+DockPresentation.plate_height: Option<f32> [NE]
+DockPresentation.plate_top: Option<f32> [NE]
+DockPresentation.plate_width: Option<f32> [NE]
+DockPresentation.scroll: Option<[f32; 2]> [NE]
+DockPresentation.slot_offsets: Vec<(String, f32)> [NE]
+DockPresentedChip.count: usize [NE]
+DockPresentedChip.direction: DockChipDirection [NE]
+DockPresentedChip.line: Rect [NE]
+DockPresentedChip.rect: Rect [NE]
+DockPresentedChip.zone: DockZone [NE]
+DockPresentedLayout.dock: Rect [NE]
+DockPresentedLayout.entry: Option<Rect> [NE]
+DockPresentedLayout.line_height: f32 [NE]
+DockPresentedLayout.line_y: f32 [NE]
+DockPresentedLayout.metrics: DockMetrics [NE]
+DockPresentedLayout.overflow: bool [NE]
+DockPresentedLayout.plate: Option<Rect> [NE]
+DockPresentedLayout.slots: Vec<DockPresentedSlot> [NE]
+DockPresentedLayout.zones: [DockPresentedZone; 2] [NE]
+DockPresentedSlot.display: usize [NE]
+DockPresentedSlot.dx: f32 [NE]
+DockPresentedSlot.hit: Option<Rect> [NE]
+DockPresentedSlot.icon: String [NE]
+DockPresentedSlot.icon_rect: Rect [NE]
+DockPresentedSlot.id: String [NE]
+DockPresentedSlot.indicator: Option<Rect> [NE]
+DockPresentedSlot.indicator_kind: DockIndicatorKind [NE]
+DockPresentedSlot.line_progress: f32 [NE]
+DockPresentedSlot.rect: Rect [NE]
+DockPresentedSlot.source: usize [NE]
+DockPresentedSlot.visible: bool [NE]
+DockPresentedSlot.zone: DockZone [NE]
+DockPresentedZone.after: usize [NE]
+DockPresentedZone.before: usize [NE]
+DockPresentedZone.chips: Vec<DockPresentedChip> [NE]
+DockPresentedZone.rect: Rect [NE]
+DockPresentedZone.viewport: Rect [NE]
+DockPresentedZone.visible: usize [NE]
+DockPresentedZone.zone: DockZone [NE]
+DockRailEntry.activated: bool [NE]
+DockRailEntry.icon: String [NE]
+DockRailEntry.id: String [NE]
+DockRailEntry.pinned: bool [NE]
+DockRailEntry.running: bool [NE]
+DockRailInput.available: Rect [NE]
+DockRailInput.direction: DockDirection [NE]
+DockRailInput.entries: Vec<DockRailEntry> [NE]
+DockRailInput.hover: Option<Point> [NE]
+DockRailInput.scale: f32 [NE]
+DockRailInput.scroll: [usize; 2] [NE]
+DockRailInput.show_entry: bool [NE]
+DockSlotLayout.display: usize [NE]
+DockSlotLayout.hit: Option<Rect> [NE]
+DockSlotLayout.icon: String [NE]
+DockSlotLayout.icon_rect: Rect [NE]
+DockSlotLayout.id: String [NE]
+DockSlotLayout.indicator: Option<Rect> [NE]
+DockSlotLayout.indicator_kind: DockIndicatorKind [NE]
+DockSlotLayout.rect: Rect [NE]
+DockSlotLayout.source: usize [NE]
+DockSlotLayout.visible: bool [NE]
+DockSlotLayout.zone: DockZone [NE]
+DockZoneLayout.after: usize [NE]
+DockZoneLayout.before: usize [NE]
+DockZoneLayout.chips: Vec<DockChipLayout> [NE]
+DockZoneLayout.first_display: usize [NE]
+DockZoneLayout.rect: Rect [NE]
+DockZoneLayout.visible: usize [NE]
+DockZoneLayout.zone: DockZone [NE]
+EditorLayout.line_height: f32 [NE]
+EditorLayout.lines: Vec<EditorLine> [NE]
+EditorLine.end: usize [NE]
+EditorLine.para: usize [NE]
+EditorLine.start: usize [NE]
+EditorLine.text: String [NE]
+EditorLine.width: f32 [NE]
+FileListColumnSlot.column: FileListColumn [NE]
+FileListColumnSlot.rect: Rect [NE]
+FileListColumns.date: f32 [NE]
+FileListColumns.deleted: f32 [NE]
+FileListColumns.kind: f32 [NE]
+FileListColumns.location: f32 [NE]
+FileListColumns.size: f32 [NE]
+FileListInput.area: Rect [NE]
+FileListInput.columns: FileListColumns [NE]
+FileListInput.hover: Option<usize> [NE]
+FileListInput.items: Vec<FileListItem> [NE]
+FileListInput.metrics: FileListMetrics [NE]
+FileListInput.scroll: f32 [NE]
+FileListInput.selected: Option<usize> [NE]
+FileListInput.trash: bool [NE]
+FileListItem.depth: u8 [NE]
+FileListItem.expandable: bool [NE]
+FileListItem.name_width: f32 [NE]
+FileListLayout.body: Rect [NE]
+FileListLayout.columns: Vec<FileListColumnSlot> [NE]
+FileListLayout.content_height: f32 [NE]
+FileListLayout.count: usize [NE]
+FileListLayout.header: Rect [NE]
+FileListLayout.hover_slot: Option<Rect> [NE]
+FileListLayout.max_scroll: f32 [NE]
+FileListLayout.row_height: f32 [NE]
+FileListLayout.rows: Vec<FileListRowSlot> [NE]
+FileListLayout.scroll: f32 [NE]
+FileListLayout.selected_slot: Option<Rect> [NE]
+FileListMetrics.gap: f32 [NE]
+FileListMetrics.header_height: f32 [NE]
+FileListMetrics.icon: f32 [NE]
+FileListMetrics.indent: f32 [NE]
+FileListMetrics.min_name_width: f32 [NE]
+FileListMetrics.pad_h: f32 [NE]
+FileListMetrics.row_height: f32 [NE]
+FileListMetrics.tri_width: f32 [NE]
+FileListRowSlot.clip: Rect [NE]
+FileListRowSlot.icon: Rect [NE]
+FileListRowSlot.index: usize [NE]
+FileListRowSlot.name: Rect [NE]
+FileListRowSlot.name_elided: bool [NE]
+FileListRowSlot.rect: Rect [NE]
+FileListRowSlot.triangle: Option<Rect> [NE]
+FormExpander.body: WidgetId [NE]
+FormExpander.expander: WidgetId [NE]
+FormLinkClicked.target: Arc<str> [NE]
+KeyOutcome.changed: bool [NE]
+KeyOutcome.handled: bool [NE]
+ListRowMeta.cells: Vec<String> [NE]
+ListRowMeta.icon: Option<String> [NE]
+ListRowMeta.secondary: String [NE]
+ListRowMeta.subtitle: String [NE]
+ListWindow.first: usize [NE]
+ListWindow.first_visible: usize [NE]
+ListWindow.last: usize [NE]
+ListWindow.last_visible: usize [NE]
+MenuBarItem.items: Vec<MenuItem> [NE]
+MenuBarItem.label: String [NE]
+MenuInvoked.checked: bool [NE]
+MenuInvoked.label: String [NE]
+MenuInvoked.owner: WidgetId [NE]
+MenuInvoked.path: MenuPath [NE]
+MenuItem.checked: bool [NE]
+MenuItem.enabled: bool [NE]
+MenuItem.gap_after: bool [NE]
+MenuItem.icon: Option<String> [NE]
+MenuItem.label: String [NE]
+MenuItem.radio_group: Option<String> [NE]
+MenuItem.separator_after: bool [NE]
+MenuItem.shortcut: Option<String> [NE]
+MenuItem.submenu: Vec<MenuItem> [NE]
+MenuPath.index: usize [NE]
+MenuPath.parent: Option<usize> [NE]
+MetroAnimatedIcon.dir_off: IconDirection [NE]
+MetroAnimatedIcon.dir_on: IconDirection [NE]
+MetroAnimatedIcon.state_on: bool [NE]
+MetroAutoSuggestBox.field: TextField [NE]
+MetroAutoSuggestBox.focused: bool [NE]
+MetroAutoSuggestBox.header: String [NE]
+MetroAutoSuggestBox.highlighted: Option<usize> [NE]
+MetroAutoSuggestBox.placeholder: String [NE]
+MetroAutoSuggestBox.popup_open: bool [NE]
+MetroAutoSuggestBox.scroll: f32 [NE]
+MetroAutoSuggestBox.shown: Vec<String> [NE]
+MetroAutoSuggestBox.state: ControlState [NE]
+MetroAutoSuggestBox.suggestions: Vec<String> [NE]
+MetroBreadcrumbBar.hovered_ellipsis: bool [NE]
+MetroBreadcrumbBar.hovered_item: Option<usize> [NE]
+MetroBreadcrumbBar.items: Vec<String> [NE]
+MetroBreadcrumbBar.menu: MetroDropdownMenu [NE]
+MetroButton.kind: ButtonKind [NE]
+MetroButton.label: String [NE]
+MetroButton.state: ControlState [NE]
+MetroCalendarDatePicker.placeholder: String [NE]
+MetroCalendarDatePicker.selected: Option<Date> [NE]
+MetroCalendarDatePicker.state: ControlState [NE]
+MetroCalendarDatePicker.today: Date [NE]
+MetroCalendarView.cursor: Date [NE]
+MetroCalendarView.display_mode: CalendarDisplayMode [NE]
+MetroCalendarView.displayed: Date [NE]
+MetroCalendarView.focused: bool [NE]
+MetroCalendarView.hovered: Option<Date> [NE]
+MetroCalendarView.hovered_nav: Option<u8> [NE]
+MetroCalendarView.selected: Option<Date> [NE]
+MetroCalendarView.today: Option<Date> [NE]
+MetroCalendarView.week_start: u8 [NE]
+MetroCandidateWindow.candidates: Vec<String> [NE]
+MetroCandidateWindow.has_next: bool [NE]
+MetroCandidateWindow.has_prev: bool [NE]
+MetroCandidateWindow.highlighted: Option<usize> [NE]
+MetroCandidateWindow.open: bool [NE]
+MetroCandidateWindow.page: usize [NE]
+MetroCheckBox.allow_indeterminate: bool [NE]
+MetroCheckBox.interact: ControlState [NE]
+MetroCheckBox.label: String [NE]
+MetroCheckBox.state: CheckState [NE]
+MetroColorPicker.color: Color [NE]
+MetroColorPicker.dragging: Option<ColorChannel> [NE]
+MetroColorPicker.hovered_channel: Option<ColorChannel> [NE]
+MetroColorPicker.show_spectrum: bool [NE]
+MetroColorPicker.slider_area_h: f32 [NE]
+MetroCommandBarFlyout.anim: PopupAnim [NE]
+MetroCommandBarFlyout.commands: Vec<CommandButton> [NE]
+MetroCommandBarFlyout.hovered: Option<usize> [NE]
+MetroCommandBarFlyout.panel_rect: Rect [NE]
+MetroContextMenu.anchor: Point [NE]
+MetroDialog.buttons: DialogButtons [NE]
+MetroDialog.content: String [NE]
+MetroDialog.focused_button: Option<DialogButton> [NE]
+MetroDialog.max_width: f32 [NE]
+MetroDialog.min_width: f32 [NE]
+MetroDialog.state: DialogState [NE]
+MetroDialog.title: String [NE]
+MetroDialog.width: f32 [NE]
+MetroDialogButton.is_default: bool [NE]
+MetroDialogButton.label: String [NE]
+MetroDialogButton.slot: DialogButton [NE]
+MetroDropDownButton.label: String [NE]
+MetroDropDownButton.menu: MetroDropdownMenu [NE]
+MetroDropDownButton.state: ControlState [NE]
+MetroDropdownMenu.anim: PopupAnim [NE]
+MetroDropdownMenu.hovered: Option<usize> [NE]
+MetroDropdownMenu.item_height: f32 [NE]
+MetroDropdownMenu.items: Vec<MenuItem> [NE]
+MetroDropdownMenu.max_height: f32 [NE]
+MetroDropdownMenu.panel_rect: Rect [NE]
+MetroDropdownMenu.scroll: f32 [NE]
+MetroDropdownMenu.submenu: Option<SubmenuState> [NE]
+MetroDropdownMenu.submenu_gap: f32 [NE]
+MetroExpander.content_height: f32 [NE]
+MetroExpander.direction: ExpandDirection [NE]
+MetroExpander.expanded: bool [NE]
+MetroExpander.header: String [NE]
+MetroExpander.state: ControlState [NE]
+MetroFormLink.target: Arc<str> [NE]
+MetroFormLink.text: String [NE]
+MetroIconButton.icon: String [NE]
+MetroIconButton.icon_bitmap: Option<Icon> [NE]
+MetroIconButton.icon_tint: Option<kanesumi_core::Color> [NE]
+MetroIconButton.label: String [NE]
+MetroIconButton.size: IconButtonSize [NE]
+MetroIconButton.state: ControlState [NE]
+MetroInfoBadge.icon: Option<String> [NE]
+MetroInfoBadge.kind: InfoBadgeKind [NE]
+MetroInfoBadge.value: i32 [NE]
+MetroInfoBar.action_hovered: bool [NE]
+MetroInfoBar.action_label: Option<String> [NE]
+MetroInfoBar.closable: bool [NE]
+MetroInfoBar.close_hovered: bool [NE]
+MetroInfoBar.icon_glyph: Option<String> [NE]
+MetroInfoBar.is_icon_visible: bool [NE]
+MetroInfoBar.message: String [NE]
+MetroInfoBar.open: bool [NE]
+MetroInfoBar.severity: InfoBarSeverity [NE]
+MetroInfoBar.title: String [NE]
+MetroList.disabled: bool [NE]
+MetroList.hovered: Option<usize> [NE]
+MetroList.padding_x: f32 [NE]
+MetroList.rows: Vec<String> [NE]
+MetroList.rows_meta: Vec<ListRowMeta> [NE]
+MetroList.scroll: f32 [NE]
+MetroList.selected: Option<usize> [NE]
+MetroList.selection: ListSelection [NE]
+MetroList.two_line: bool [NE]
+MetroList.type_ahead: TypeAhead [NE]
+MetroMenuBar.header_height: f32 [NE]
+MetroMenuBar.hovered_header: Option<usize> [NE]
+MetroMenuBar.items: Vec<MenuBarItem> [NE]
+MetroNavigationView.footer_items: Vec<NavigationViewItem> [NE]
+MetroNavigationView.footer_selected: Option<usize> [NE]
+MetroNavigationView.header: String [NE]
+MetroNavigationView.items: Vec<NavigationViewItem> [NE]
+MetroNavigationView.mode: NavigationPaneMode [NE]
+MetroNavigationView.pane_expanded: bool [NE]
+MetroNavigationView.selected: Option<Vec<usize>> [NE]
+MetroNavigationView.toggle_hovered: bool [NE]
+MetroNumberBox.down_hovered: bool [NE]
+MetroNumberBox.field: TextField [NE]
+MetroNumberBox.focused: bool [NE]
+MetroNumberBox.header: String [NE]
+MetroNumberBox.maximum: Option<f64> [NE]
+MetroNumberBox.minimum: Option<f64> [NE]
+MetroNumberBox.placement: SpinPlacement [NE]
+MetroNumberBox.small_change: f64 [NE]
+MetroNumberBox.state: ControlState [NE]
+MetroNumberBox.up_hovered: bool [NE]
+MetroOsdOverlay.icons: OsdOverlayIcons [NE]
+MetroPagerControl.always_show_first_last: bool [NE]
+MetroPagerControl.hovered: Option<PagerHover> [NE]
+MetroPagerControl.number_of_pages: usize [NE]
+MetroPagerControl.selected_index: usize [NE]
+MetroParallaxView.clamped: bool [NE]
+MetroParallaxView.content: f32 [NE]
+MetroParallaxView.max_shift_ratio: f32 [NE]
+MetroParallaxView.ratio: f32 [NE]
+MetroParallaxView.viewport: f32 [NE]
+MetroPasswordBox.boxed: MetroTextBox [NE]
+MetroPersonPicture.badge_number: i32 [NE]
+MetroPersonPicture.display_name: String [NE]
+MetroPersonPicture.image: Option<Icon> [NE]
+MetroPersonPicture.initials: Option<String> [NE]
+MetroPipsPager.hovered_pip: Option<usize> [NE]
+MetroPipsPager.max_visible_pips: usize [NE]
+MetroPipsPager.nav_next_hovered: bool [NE]
+MetroPipsPager.nav_prev_hovered: bool [NE]
+MetroPipsPager.number_of_pages: usize [NE]
+MetroPipsPager.orientation: PipsOrientation [NE]
+MetroPipsPager.pointer_over: bool [NE]
+MetroPipsPager.selected_index: usize [NE]
+MetroPipsPager.show_nav: bool [NE]
+MetroProgressBar.error: bool [NE]
+MetroProgressBar.min_height: f32 [NE]
+MetroProgressBar.mode: ProgressMode [NE]
+MetroProgressBar.paused: bool [NE]
+MetroProgressBar.value: f32 [NE]
+MetroProgressRing.active: bool [NE]
+MetroProgressRing.indeterminate: bool [NE]
+MetroProgressRing.size: f32 [NE]
+MetroProgressRing.state: ControlState [NE]
+MetroProgressRing.style: ControlStyle [NE]
+MetroProgressRing.thickness: f32 [NE]
+MetroProgressRing.value: f32 [NE]
+MetroRadioButtons.header: String [NE]
+MetroRadioButtons.hovered: Option<usize> [NE]
+MetroRadioButtons.items: Vec<String> [NE]
+MetroRadioButtons.max_columns: usize [NE]
+MetroRadioButtons.selected_index: Option<usize> [NE]
+MetroRatingControl.hover_value: Option<f64> [NE]
+MetroRatingControl.is_clear_enabled: bool [NE]
+MetroRatingControl.is_read_only: bool [NE]
+MetroRatingControl.item_size: f32 [NE]
+MetroRatingControl.item_spacing: f32 [NE]
+MetroRatingControl.max_rating: usize [NE]
+MetroRatingControl.value: f64 [NE]
+MetroRepeater.columns: usize [NE]
+MetroRepeater.cross_extent: f32 [NE]
+MetroRepeater.item_count: usize [NE]
+MetroRepeater.layout: RepeaterLayout [NE]
+MetroRepeater.main_extent: f32 [NE]
+MetroRepeater.orientation: RepeaterOrientation [NE]
+MetroRepeater.spacing: f32 [NE]
+MetroRichTextBlock.align: TextAlign [NE]
+MetroRichTextBlock.max_lines: Option<usize> [NE]
+MetroRichTextBlock.overflow: TextOverflow [NE]
+MetroRichTextBlock.runs: Vec<TextRun> [NE]
+MetroRichTextBlock.selectable: bool [NE]
+MetroRichTextBlock.wrap: bool [NE]
+MetroRowButton.index: usize [NE]
+MetroRowButton.label: String [NE]
+MetroRowButton.selected: bool [NE]
+MetroScrollView.composed: bool [NE]
+MetroScrollView.content_size: Size [NE]
+MetroScrollView.last_present_ns: u64 [NE]
+MetroScrollView.mode: ScrollMode [NE]
+MetroScrollView.offset: f32 [NE]
+MetroScrollView.realized_window: Rect [NE]
+MetroScrollView.scrollbar_visibility: ScrollBarVisibility [NE]
+MetroScrollView.smooth_scroll: bool [NE]
+MetroScrollView.viewport_size: Size [NE]
+MetroSelectableText.focused: bool [NE]
+MetroSelectableText.scroll: f32 [NE]
+MetroSelectableText.state: ControlState [NE]
+MetroSelectableText.style: Option<TextStyle> [NE]
+MetroSelectableText.text: String [NE]
+MetroSelectorFlyout.anim: PopupAnim [NE]
+MetroSelectorFlyout.focused: bool [NE]
+MetroSelectorFlyout.hovered: Option<usize> [NE]
+MetroSelectorFlyout.items: Vec<String> [NE]
+MetroSelectorFlyout.max_dropdown_height: f32 [NE]
+MetroSelectorFlyout.panel_rect: Rect [NE]
+MetroSelectorFlyout.placeholder: String [NE]
+MetroSelectorFlyout.selected: Option<usize> [NE]
+MetroSlider.header: String [NE]
+MetroSlider.max: f64 [NE]
+MetroSlider.min: f64 [NE]
+MetroSlider.state: ControlState [NE]
+MetroSlider.step: Option<f64> [NE]
+MetroSlider.value: f64 [NE]
+MetroSlotStrip.items: [Rect; N] [NE]
+MetroSlotStrip.leading: Option<Rect> [NE]
+MetroSlotStrip.trailing: Rect [NE]
+MetroSplitButton.label: String [NE]
+MetroSplitButton.menu: MetroDropdownMenu [NE]
+MetroSplitButton.primary_hovered: bool [NE]
+MetroSplitButton.primary_pressed: bool [NE]
+MetroSplitButton.secondary_hovered: bool [NE]
+MetroSplitButton.secondary_pressed: bool [NE]
+MetroSplitView.divider: f32 [NE]
+MetroSplitView.dragging: bool [NE]
+MetroSplitView.hovered: bool [NE]
+MetroSplitView.min_first: f32 [NE]
+MetroSplitView.min_second: f32 [NE]
+MetroSplitView.orientation: SplitOrientation [NE]
+MetroSplitView.ratio: f32 [NE]
+MetroStatusBar.items: Vec<StatusItem> [NE]
+MetroStatusBar.message: String [NE]
+MetroSurface.border: Option<Color> [NE]
+MetroSurface.elevation: Option<Elevation> [NE]
+MetroSurface.shape: ControlShape [NE]
+MetroSurface.tint: Option<Color> [NE]
+MetroSwipeControl.hovered: Option<(bool, usize)> [NE]
+MetroSwipeControl.left_items: Vec<SwipeItem> [NE]
+MetroSwipeControl.mode: SwipeMode [NE]
+MetroSwipeControl.offset: f32 [NE]
+MetroSwipeControl.revealed: bool [NE]
+MetroSwipeControl.right_items: Vec<SwipeItem> [NE]
+MetroSwitch.checked: bool [NE]
+MetroSwitch.header: String [NE]
+MetroSwitch.off_text: String [NE]
+MetroSwitch.on_text: String [NE]
+MetroSwitch.shape: SwitchShape [NE]
+MetroSwitch.state: ControlState [NE]
+MetroTab.label: String [NE]
+MetroTabRow.compact: bool [NE]
+MetroTabRow.header_height: f32 [NE]
+MetroTabRow.hovered: Option<usize> [NE]
+MetroTabRow.indicator: TabIndicator [NE]
+MetroTabRow.scroll: f32 [NE]
+MetroTabRow.selected: usize [NE]
+MetroTabRow.tabs: Vec<MetroTab> [NE]
+MetroTabRow.variant: TabRowVariant [NE]
+MetroTabView.add_enabled: bool [NE]
+MetroTabView.closable: bool [NE]
+MetroTabView.hovered: Option<TabHover> [NE]
+MetroTabView.scroll_offset: f32 [NE]
+MetroTabView.selected_index: usize [NE]
+MetroTabView.tabs: Vec<String> [NE]
+MetroTeachingTip.action_hovered: bool [NE]
+MetroTeachingTip.action_label: Option<String> [NE]
+MetroTeachingTip.body: String [NE]
+MetroTeachingTip.closable: bool [NE]
+MetroTeachingTip.close_hovered: bool [NE]
+MetroTeachingTip.open: bool [NE]
+MetroTeachingTip.placement: Option<TeachingTipPlacement> [NE]
+MetroTeachingTip.subtitle: String [NE]
+MetroTeachingTip.title: String [NE]
+MetroText.align: TextAlign [NE]
+MetroText.color: Color [NE]
+MetroText.content: String [NE]
+MetroText.max_lines: Option<usize> [NE]
+MetroText.overflow: TextOverflow [NE]
+MetroText.style: TextStyle [NE]
+MetroText.wrap: bool [NE]
+MetroTextBox.delete_icon: Option<Icon> [NE]
+MetroTextBox.field: TextField [NE]
+MetroTextBox.focused: bool [NE]
+MetroTextBox.header: String [NE]
+MetroTextBox.leading_icon: Option<Icon> [NE]
+MetroTextBox.placeholder: String [NE]
+MetroTextBox.scroll: f32 [NE]
+MetroTextBox.show_delete: bool [NE]
+MetroTextBox.state: ControlState [NE]
+MetroTextEditor.field: TextField [NE]
+MetroTextEditor.focused: bool [NE]
+MetroTextEditor.placeholder: String [NE]
+MetroTextEditor.scroll: f32 [NE]
+MetroTextEditor.state: ControlState [NE]
+MetroTile.base_color: Color [NE]
+MetroTile.icon: Option<Icon> [NE]
+MetroTile.icon_tint: Option<Color> [NE]
+MetroTile.label: String [NE]
+MetroTile.live: TileLive [NE]
+MetroTile.size: TileSize [NE]
+MetroTile.state: ControlState [NE]
+MetroTitleBar.activated: bool [NE]
+MetroTitleBar.back_enabled: bool [NE]
+MetroTitleBar.back_hovered: bool [NE]
+MetroTitleBar.back_pressed: bool [NE]
+MetroTitleBar.custom_content_width: f32 [NE]
+MetroTitleBar.expanded: bool [NE]
+MetroTitleBar.icon: Option<Icon> [NE]
+MetroTitleBar.title: String [NE]
+MetroTreeView.hovered: Option<Vec<usize>> [NE]
+MetroTreeView.root: TreeViewNode [NE]
+MetroTreeView.selected: Option<Vec<usize>> [NE]
+MetroTreeView.toggled: Option<Vec<usize>> [NE]
+MetroTwoPaneView.min_tall_height: f32 [NE]
+MetroTwoPaneView.min_wide_width: f32 [NE]
+MetroTwoPaneView.pane1_ratio: f32 [NE]
+MetroTwoPaneView.pane_priority: TwoPanePriority [NE]
+MetroTwoPaneView.tall_config: TwoPaneTallConfig [NE]
+MetroTwoPaneView.wide_config: TwoPaneWideConfig [NE]
+NavigationViewItem.children: Vec<NavigationViewItem> [NE]
+NavigationViewItem.icon: Option<String> [NE]
+NavigationViewItem.icon_image: Option<Icon> [NE]
+NavigationViewItem.label: String [NE]
+NoticeRowGeometry.body: Option<Rect> [NE]
+NoticeRowGeometry.close: Option<Rect> [NE]
+NoticeRowGeometry.row: Rect [NE]
+NoticeRowGeometry.title: Rect [NE]
+Notification.actions: Vec<String> [NE]
+Notification.app_id: String [NE]
+Notification.app_name: String [NE]
+Notification.body: String [NE]
+Notification.count: u32 [NE]
+Notification.id: u64 [NE]
+Notification.remaining_ms: f64 [NE]
+Notification.state: NotificationState [NE]
+Notification.title: String [NE]
+NotificationContent.app_name: &'a str [NE]
+NotificationContent.body_lines: &'a [String] [NE]
+NotificationContent.buttons: &'a [&'a str] [NE]
+NotificationContent.has_image: bool [NE]
+NotificationContent.summary: &'a str [NE]
+NotificationTextStyles.action: TextStyle [NE]
+NotificationTextStyles.app: TextStyle [NE]
+NotificationTextStyles.body: TextStyle [NE]
+NotificationTextStyles.title: TextStyle [NE]
+NotifyCardGeometry.app: Option<Rect> [NE]
+NotifyCardGeometry.body: Rect [NE]
+NotifyCardGeometry.body_lines: Vec<Rect> [NE]
+NotifyCardGeometry.buttons: Vec<Rect> [NE]
+NotifyCardGeometry.card: Rect [NE]
+NotifyCardGeometry.close: Rect [NE]
+NotifyCardGeometry.icon: Option<Rect> [NE]
+NotifyCardGeometry.title: Rect [NE]
+OsdGeometry.card: Rect [NE]
+OsdGeometry.fill: Rect [NE]
+OsdGeometry.icon: Rect [NE]
+OsdGeometry.label: Rect [NE]
+OsdGeometry.track: Rect [NE]
+OsdOverlayContent.caption: Option<&'a str> [NE]
+OsdOverlayContent.level: Option<f32> [NE]
+OsdOverlayContent.media: Option<OsdOverlayMedia<'a>> [NE]
+OsdOverlayContent.muted: bool [NE]
+OsdOverlayContent.presence: f32 [NE]
+OsdOverlayContent.value: &'a str [NE]
+OsdOverlayIcons.art: Option<Icon> [NE]
+OsdOverlayIcons.left: Option<Icon> [NE]
+OsdOverlayIcons.next: Option<Icon> [NE]
+OsdOverlayIcons.pause: Option<Icon> [NE]
+OsdOverlayIcons.play: Option<Icon> [NE]
+OsdOverlayIcons.previous: Option<Icon> [NE]
+OsdOverlayMedia.artist: &'a str [NE]
+OsdOverlayMedia.can_next: bool [NE]
+OsdOverlayMedia.can_play_pause: bool [NE]
+OsdOverlayMedia.can_previous: bool [NE]
+OsdOverlayMedia.playing: bool [NE]
+OsdOverlayMedia.title: &'a str [NE]
+Paint.opacity: f32 [NE]
+Paint.token: ThemeColor [NE]
+PanelRow.disabled: bool [NE]
+PanelRow.icon: Option<String> [NE]
+PanelRow.id: String [NE]
+PanelRow.kind: PanelRowKind [NE]
+PanelRow.secondary: String [NE]
+PanelRow.title: String [NE]
+PanelRowGeometry.control: Rect [NE]
+PanelRowGeometry.icon: Rect [NE]
+PanelRowGeometry.row: Rect [NE]
+PanelRowGeometry.secondary: Rect [NE]
+PanelRowGeometry.title: Rect [NE]
+PathBarInput.area: Rect [NE]
+PathBarInput.icon: bool [NE]
+PathBarInput.metrics: PathBarMetrics [NE]
+PathBarInput.segments: Vec<PathBarSegment> [NE]
+PathBarInput.status_width: f32 [NE]
+PathBarLayout.available: f32 [NE]
+PathBarLayout.ellipsis: Option<Rect> [NE]
+PathBarLayout.icon: Option<Rect> [NE]
+PathBarLayout.overflow: bool [NE]
+PathBarLayout.segments: Vec<PathBarSegmentSlot> [NE]
+PathBarLayout.status: Option<Rect> [NE]
+PathBarMetrics.ellipsis_width: f32 [NE]
+PathBarMetrics.gap: f32 [NE]
+PathBarMetrics.height: f32 [NE]
+PathBarMetrics.icon: f32 [NE]
+PathBarMetrics.min_segment_width: f32 [NE]
+PathBarMetrics.pad_h: f32 [NE]
+PathBarMetrics.separator_width: f32 [NE]
+PathBarSegment.label: String [NE]
+PathBarSegment.width: f32 [NE]
+PathBarSegmentSlot.elided: bool [NE]
+PathBarSegmentSlot.index: usize [NE]
+PathBarSegmentSlot.rect: Rect [NE]
+PathBarSegmentSlot.separator: Option<Rect> [NE]
+PopupPlacement.direction: PopupDirection [NE]
+PopupPlacement.rect: Rect [NE]
+RowLook.cells: &'a [String] [NE]
+RowLook.columns: &'a ColumnSet [NE]
+RowLook.expandable: bool [NE]
+RowLook.expanded: bool [NE]
+RowLook.hovered: bool [NE]
+RowLook.icon: Option<&'a Icon> [NE]
+RowLook.indent: u8 [NE]
+RowLook.selected: bool [NE]
+ScrollAnchor.label: Option<String> [NE]
+ScrollAnchor.top_index: usize [NE]
+ScrollAnchor.within_row: f32 [NE]
+SectionHeaderGeometry.rect: Rect [NE]
+SectionHeaderGeometry.text: Rect [NE]
+SidebarEntry.ejectable: bool [NE]
+SidebarEntry.header: bool [NE]
+SidebarEntry.indent: u8 [NE]
+SidebarInput.area: Rect [NE]
+SidebarInput.collapsed: bool [NE]
+SidebarInput.entries: Vec<SidebarEntry> [NE]
+SidebarInput.hover: Option<usize> [NE]
+SidebarInput.metrics: SidebarMetrics [NE]
+SidebarInput.selected: Option<usize> [NE]
+SidebarLayout.collapsed: bool [NE]
+SidebarLayout.content_height: f32 [NE]
+SidebarLayout.rows: Vec<SidebarSlot> [NE]
+SidebarLayout.selected_bar: Option<Rect> [NE]
+SidebarLayout.width: f32 [NE]
+SidebarMetrics.eject_pad_r: f32 [NE]
+SidebarMetrics.eject_w: f32 [NE]
+SidebarMetrics.gap: f32 [NE]
+SidebarMetrics.header_height: f32 [NE]
+SidebarMetrics.icon: f32 [NE]
+SidebarMetrics.indent: f32 [NE]
+SidebarMetrics.pad_l: f32 [NE]
+SidebarMetrics.pad_t: f32 [NE]
+SidebarMetrics.row_height: f32 [NE]
+SidebarMetrics.sel_bar_h: f32 [NE]
+SidebarMetrics.sel_bar_top: f32 [NE]
+SidebarMetrics.sel_bar_w: f32 [NE]
+SidebarSlot.clip: Rect [NE]
+SidebarSlot.eject: Option<Rect> [NE]
+SidebarSlot.header: bool [NE]
+SidebarSlot.hovered: bool [NE]
+SidebarSlot.icon: Option<Rect> [NE]
+SidebarSlot.indent: f32 [NE]
+SidebarSlot.index: usize [NE]
+SidebarSlot.rect: Rect [NE]
+SidebarSlot.selected: bool [NE]
+SidebarSlot.text: Rect [NE]
+SortRequested.ascending: bool [NE]
+SortRequested.column: usize [NE]
+SsdChromeMetrics.app_icon_gap: f32 [NE]
+SsdChromeMetrics.app_name_gap: f32 [NE]
+SsdChromeMetrics.btn_h: f32 [NE]
+SsdChromeMetrics.btn_w: f32 [NE]
+SsdChromeMetrics.divider: f32 [NE]
+SsdChromeMetrics.position_line: f32 [NE]
+SsdChromeMetrics.right_pad: f32 [NE]
+SsdChromeMetrics.sep_gap: f32 [NE]
+SsdChromeMetrics.sep_w: f32 [NE]
+SsdChromeMetrics.title_pad_left: f32 [NE]
+SsdChromeMetrics.titlebar_h: f32 [NE]
+SsdGeometry.close: Rect [NE]
+SsdGeometry.maximize: Rect [NE]
+SsdGeometry.minimize: Rect [NE]
+SsdGeometry.outer: Rect [NE]
+SsdGeometry.titlebar: Rect [NE]
+SsdTitleRow.icon_x: f64 [NE]
+SsdTitleRow.name_x: f64 [NE]
+SsdTitleRow.sep_x: Option<f64> [NE]
+SsdTitleRow.title_avail: f64 [NE]
+SsdTitleRow.title_x: f64 [NE]
+StateProperties.brush: BrushSlot [NE]
+StateProperties.opacity: Option<f32> [NE]
+StatusItem.active: bool [NE]
+StatusItem.label: String [NE]
+StyleBrush.opacity: f32 [NE]
+StyleBrush.token: ThemeColor [NE]
+SubmenuState.menu: Box<MetroDropdownMenu> [NE]
+SubmenuState.panel: Rect [NE]
+SubmenuState.parent: usize [NE]
+SwipeInvoked.action: SwipeItemAction [NE]
+SwipeInvoked.index: usize [NE]
+SwipeInvoked.left: bool [NE]
+SwipeItem.action: SwipeItemAction [NE]
+SwipeItem.label: String [NE]
+TableRowClicked.column: usize [NE]
+TableRowClicked.index: usize [NE]
+TableRowContextRequested.index: usize [NE]
+TableRowContextRequested.pos: Point [NE]
+TableRowDragged.index: usize [NE]
+TableRowDragged.pos: Point [NE]
+TeachingTipPlacement.rect: Rect [NE]
+TeachingTipPlacement.side: TeachingTipSide [NE]
+TileCellDraw.commands: std::ops::Range<usize> [NE]
+TileCellDraw.damage: Rect [NE]
+TileCellDraw.index: usize [NE]
+TileCellDraw.rect: Rect [NE]
+TileGridGeometry.cells: Vec<Rect> [NE]
+TileGridGeometry.rect: Rect [NE]
+TileWallGroup.tiles: Vec<TileWallTile> [NE]
+TileWallGroup.title: String [NE]
+TileWallGroupLayout.clip: Rect [NE]
+TileWallGroupLayout.index: usize [NE]
+TileWallGroupLayout.rect: Rect [NE]
+TileWallGroupLayout.title: String [NE]
+TileWallGroupLayout.title_rect: Rect [NE]
+TileWallInput.groups: Vec<TileWallGroup> [NE]
+TileWallInput.metrics: TileWallMetrics [NE]
+TileWallInput.scroll: f32 [NE]
+TileWallInput.viewport: Rect [NE]
+TileWallLayout.content_width: f32 [NE]
+TileWallLayout.group_height: f32 [NE]
+TileWallLayout.group_width: f32 [NE]
+TileWallLayout.groups: Vec<TileWallGroupLayout> [NE]
+TileWallLayout.max_scroll: f32 [NE]
+TileWallLayout.page_width: f32 [NE]
+TileWallLayout.pages: Vec<f32> [NE]
+TileWallLayout.rows: usize [NE]
+TileWallLayout.scroll: f32 [NE]
+TileWallLayout.slots: Vec<TileWallSlot> [NE]
+TileWallLayout.viewport: Rect [NE]
+TileWallMetrics.bottom_band: f32 [NE]
+TileWallMetrics.cell: f32 [NE]
+TileWallMetrics.columns: usize [NE]
+TileWallMetrics.gap: f32 [NE]
+TileWallMetrics.group_gap: f32 [NE]
+TileWallMetrics.margin_x: f32 [NE]
+TileWallMetrics.min_rows: usize [NE]
+TileWallMetrics.title_band: f32 [NE]
+TileWallSlot.clip: Rect [NE]
+TileWallSlot.group: usize [NE]
+TileWallSlot.hit: Rect [NE]
+TileWallSlot.id: String [NE]
+TileWallSlot.index: usize [NE]
+TileWallSlot.partial: bool [NE]
+TileWallSlot.rect: Rect [NE]
+TileWallSlot.size: TileWallSize [NE]
+TileWallTile.id: String [NE]
+TileWallTile.size: TileWallSize [NE]
+TreeRow.depth: usize [NE]
+TreeRow.expanded: bool [NE]
+TreeRow.has_children: bool [NE]
+TreeRow.label: String [NE]
+TreeRow.path: Vec<usize> [NE]
+TreeViewNode.children: Vec<TreeViewNode> [NE]
+TreeViewNode.expanded: bool [NE]
+TreeViewNode.label: String [NE]
+VisualStateDecl.name: &'static str [NE]
+VisualStateDecl.properties: StateProperties [NE]
+WallGroup.tiles: Vec<WallTile> [NE]
+WallGroup.title: String [NE]
+WallTile.id: String [NE]
+WallTile.label: String [NE]
+WallTile.size: TileWallSize [NE]
+macro_rules! view {
+pub const ALL_CHANNELS: [ColorChannel; 4] = [
+pub const AUTOSUGGEST_BORDER: f32 = 1.0;
+pub const AUTOSUGGEST_ITEM_H: f32 = 40.0;
+pub const AUTOSUGGEST_ITEM_PAD: f32 = 12.0;
+pub const AUTOSUGGEST_LIST_MAX_H: f32 = 300.0;
+pub const BASE: Self = Self {
+pub const BUTTON_MIN_W: f32 = sizes::FORM_BUTTON_MIN_W;
+pub const CAL_COLS: usize = 7;
+pub const CAL_GRID_H: f32 = DAY_SIZE * CAL_ROWS as f32;
+pub const CAL_H: f32 = HEADER_H + WEEKDAY_H + CAL_GRID_H;
+pub const CAL_ROWS: usize = 6;
+pub const CAL_W: f32 = DAY_SIZE * CAL_COLS as f32;
+pub const CANDIDATES_PER_PAGE: usize = 9;
+pub const CANDIDATE_HL_PAD: f32 = 16.0;
+pub const CANDIDATE_ITEM_GAP: f32 = 0.0;
+pub const CANDIDATE_LABEL_GAP: f32 = 2.0;
+pub const CANDIDATE_MAX_W: f32 = 640.0;
+pub const CANDIDATE_PAD_X: f32 = 12.0;
+pub const CANDIDATE_PAD_Y: f32 = 6.0;
+pub const CANDIDATE_ROW_H: f32 = 44.0;
+pub const CARET_BLINK_HALF_PERIOD: f32 =
+pub const CELL_H: f32 = sizes::CELL_H;
+pub const CELL_W: f32 = (Self::WIDTH - 2.0 * Self::GRID_PAD) / CAL_COLS as f32;
+pub const CHECKBOX_BOX_GAP: f32 = 8.0;
+pub const CHECKBOX_MIN_HEIGHT: f32 = 32.0;
+pub const CHECKBOX_MIN_WIDTH: f32 = 120.0;
+pub const CHECKBOX_SIZE: f32 = kanesumi_core::sizes::ICON_20;
+pub const CHECKBOX_STROKE: f32 = 1.0;
+pub const COLOR_BELOW_SPECTRUM_H: f32 =
+pub const COLOR_HEX_ROW_H: f32 = 24.0;
+pub const COLOR_PREVIEW_H: f32 = 44.0;
+pub const COLOR_SLIDER_H: f32 = 24.0;
+pub const COLOR_THUMB: f32 = 10.0;
+pub const COL_WIDTH: f32 = sizes::FORM_COL_WIDTH;
+pub const COMMANDBAR_BORDER: f32 = 1.0;
+pub const COMMANDBAR_BUTTON_SIZE: f32 = 40.0;
+pub const COMMANDBAR_ICON_SIZE: f32 = 16.0;
+pub const CONTENT_GAP: f32 = sizes::FORM_CONTENT_GAP;
+pub const DAY_MARGIN: f32 = 1.0;
+pub const DAY_SIZE: f32 = 40.0;
+pub const DEFAULT_MIN_TALL: f32 = 641.0;
+pub const DEFAULT_MIN_WIDE: f32 = 641.0;
+pub const DEFAULT_PARALLAX_RATIO: f32 = 0.5;
+pub const DESC_MT: f32 = sizes::FORM_DESC_MT;
+pub const DIALOG_BUTTON_H: f32 = kanesumi_core::sizes::DIALOG_BUTTON_HEIGHT;
+pub const DIALOG_BUTTON_W: f32 = kanesumi_core::sizes::DIALOG_BUTTON_WIDTH;
+pub const DISABLED_OPACITY: f32 = 0.4;
+pub const DISMISS_MS: f64 = 150.0;
+pub const DOCK_CHIP_WIDTH: f32 = sizes::DOCK_CHIP_WIDTH;
+pub const DOCK_FLOAT_GAP: f32 = sizes::DOCK_FLOAT_GAP;
+pub const DOCK_ICON_SIZE: f32 = sizes::DOCK_ICON;
+pub const DOCK_LINE_HEIGHT: f32 = sizes::DOCK_LINE;
+pub const DOCK_PLATE_HEIGHT: f32 = sizes::DOCK_PLATE_HEIGHT;
+pub const DOCK_PLATE_PAD: f32 = sizes::DOCK_PLATE_PAD;
+pub const DOCK_SIDE_MARGIN: f32 = sizes::DOCK_SIDE_MARGIN;
+pub const DOCK_SLOT_WIDTH: f32 = sizes::DOCK_SLOT;
+pub const DOCK_SURFACE_HEIGHT: f32 = DOCK_PLATE_HEIGHT + DOCK_FLOAT_GAP;
+pub const DRAG_THRESHOLD: f32 = kanesumi_core::interaction::DRAG_THRESHOLD_PX;
+pub const EXPANDER_CHEVRON_MARGIN_RIGHT: f32 = 8.0;
+pub const EXPANDER_CHEVRON_SIZE: f32 = kanesumi_core::sizes::ICON_32;
+pub const EXPANDER_HEADER_HEIGHT: f32 = 48.0;
+pub const EXPANDER_HEADER_PAD_X: f32 = 16.0;
+pub const FILE_GAP: f32 = sizes::TABLE_GAP;
+pub const FILE_HEADER_H: f32 = sizes::TABLE_HEADER_H;
+pub const FILE_ICON: f32 = sizes::TABLE_ICON;
+pub const FILE_INDENT: f32 = sizes::TABLE_INDENT;
+pub const FILE_MIN_NAME_W: f32 = sizes::FILE_MIN_NAME_W;
+pub const FILE_PAD_H: f32 = sizes::TABLE_PAD_H;
+pub const FILE_ROW_H: f32 = sizes::TABLE_ROW_H;
+pub const FILE_TRI_W: f32 = sizes::TABLE_TRI_W;
+pub const GAP: f32 = sizes::TABLE_GAP;
+pub const GRID_PAD: f32 = sizes::GRID_PAD;
+pub const HEADER_H: f32 = 40.0;
+pub const HEADER_H: f32 = sizes::TABLE_HEADER_H;
+pub const HEIGHT: f32 = CLOCK_TOP
+pub const ICON: f32 = sizes::TABLE_ICON;
+pub const IGNORED: KeyOutcome = KeyOutcome {
+pub const INDENT: f32 = sizes::TABLE_INDENT;
+pub const ITEM_MB: f32 = sizes::FORM_ITEM_MB;
+pub const LABEL_MB: f32 = sizes::FORM_LABEL_MB;
+pub const LINK_MB: f32 = sizes::FORM_LINK_MB;
+pub const LIST_ICON_SLOT: f32 = sizes::ICON_24;
+pub const LIST_OVERSCAN_ROWS: usize = 2;
+pub const LIST_ROW_H: f32 = sizes::FORM_LIST_ROW_H;
+pub const MENU_CHECK_GUTTER: f32 = kanesumi_core::sizes::MENU_CHECK_GUTTER;
+pub const MENU_GROUP_GAP: f32 = 8.0;
+pub const NAV_HEADER_MARGIN: (f32, f32) = (56.0, 44.0);
+pub const NAV_INDICATOR: (f32, f32) = (3.0, 16.0);
+pub const NAV_ITEM_H: f32 = 40.0;
+pub const NAV_PANE_COMPACT: f32 = 48.0;
+pub const NAV_PANE_EXPANDED: f32 = 320.0;
+pub const NAV_TOGGLE: f32 = 40.0;
+pub const NAV_TOP_HEIGHT: f32 = 48.0;
+pub const NAV_TOP_ITEM_MAX_W: f32 = 240.0;
+pub const NAV_TOP_ITEM_MIN_W: f32 = NAV_ITEM_H + 16.0;
+pub const NAV_TOP_ITEM_PAD_LEFT: f32 = 16.0;
+pub const NAV_TOP_ITEM_PAD_RIGHT: f32 = 12.0;
+pub const NOTICE_MAX_LINES: usize = 2;
+pub const NUMBERBOX_MIN_WIDTH: f32 = 120.0;
+pub const NUMBERBOX_SEPARATOR: f32 = 1.0;
+pub const NUMBERBOX_SPIN_BUTTON_W: f32 = 32.0;
+pub const NUMBERBOX_SPIN_COLUMN_W: f32 = 72.0;
+pub const OSD_DURATION_MS: f64 = 2000.0;
+pub const PAD_H: f32 = sizes::TABLE_PAD_H;
+pub const PAGE_TITLE_MB: f32 = sizes::FORM_PAGE_TITLE_MB;
+pub const PASSWORD_MASK_CHAR: char = '●';
+pub const PATH_BAR_ELLIPSIS_W: f32 = sizes::PATH_BAR_ELLIPSIS_W;
+pub const PATH_BAR_GAP: f32 = sizes::PATH_BAR_GAP;
+pub const PATH_BAR_H: f32 = sizes::PATH_BAR_H;
+pub const PATH_BAR_ICON: f32 = sizes::ICON_12;
+pub const PATH_BAR_MIN_SEGMENT_W: f32 = sizes::PATH_BAR_MIN_SEGMENT_W;
+pub const PATH_BAR_PAD_H: f32 = sizes::PATH_BAR_PAD_H;
+pub const PICKER_BORDER: f32 = 2.0;
+pub const PICKER_COLS: usize = 4;
+pub const PICKER_GLYPH_W: f32 = 32.0;
+pub const PICKER_MIN_H: f32 = 32.0;
+pub const PICKER_PLACEHOLDER: &str = "选择日期";
+pub const PICKER_ROWS: usize = 3;
+pub const POPUP_GAP: f32 = 4.0;
+pub const RADIO_CIRCLE: f32 = kanesumi_core::sizes::ICON_20;
+pub const RADIO_COL_SPACING: f32 = 7.0;
+pub const RADIO_DOT: f32 = 10.0;
+pub const RADIO_LABEL_GAP: f32 = 6.0;
+pub const RADIO_ROW_SPACING: f32 = 8.0;
+pub const RATING_ITEM_SIZE: f32 = kanesumi_core::sizes::ICON_24;
+pub const RATING_ITEM_SPACING: f32 = 4.0;
+pub const RELATED_TOP: f32 = sizes::FORM_RELATED_TOP;
+pub const RELATED_WIDTH: f32 = sizes::FORM_RELATED_WIDTH;
+pub const ROW_H: f32 = sizes::TABLE_ROW_H;
+pub const SCROLLBAR_MIN_THUMB: f32 = 24.0;
+pub const SCROLLBAR_THICKNESS: f32 = 8.0;
+pub const SCROLL_WHEEL_STEP: f32 = kanesumi_core::interaction::WHEEL_STEP_PX;
+pub const SECTION_FIRST_MT: f32 = sizes::FORM_SECTION_FIRST_MT;
+pub const SECTION_MB: f32 = sizes::FORM_SECTION_MB;
+pub const SECTION_MT: f32 = sizes::FORM_SECTION_MT;
+pub const SIDEBAR_EJECT_PAD_R: f32 = sizes::SIDEBAR_EJECT_PAD_R;
+pub const SIDEBAR_EJECT_W: f32 = sizes::SIDEBAR_EJECT_W;
+pub const SIDEBAR_GAP: f32 = sizes::SIDEBAR_GAP;
+pub const SIDEBAR_HEADER_H: f32 = sizes::SIDEBAR_HEADER_H;
+pub const SIDEBAR_ICON: f32 = sizes::ICON_16;
+pub const SIDEBAR_PAD_L: f32 = sizes::SIDEBAR_PAD_L;
+pub const SIDEBAR_ROW_H: f32 = sizes::SIDEBAR_ROW_H;
+pub const SIDEBAR_SEL_BAR_H: f32 = sizes::SIDEBAR_SEL_BAR_H;
+pub const SIDEBAR_SEL_BAR_TOP: f32 = sizes::SIDEBAR_SEL_BAR_TOP;
+pub const SIDEBAR_SEL_BAR_W: f32 = sizes::SIDEBAR_SEL_BAR_W;
+pub const SLIDER_H: f32 = sizes::FORM_SLIDER_H;
+pub const SLIDER_HEADER_MARGIN: f32 = 4.0;
+pub const SLIDER_HEADER_SIZE: f32 = 12.0;
+pub const SLIDER_MIN_H: f32 = 32.0;
+pub const SLIDER_MIN_W: f32 = 120.0;
+pub const SLIDER_THUMB_H: f32 = 24.0;
+pub const SLIDER_THUMB_W: f32 = 8.0;
+pub const SLIDER_TRACK_ALPHA: f32 = 0.4;
+pub const SLIDER_TRACK_H: f32 = 2.0;
+pub const SLIDER_TRACK_HOVER_ALPHA: f32 = 0.6;
+pub const SPLIT_DIVIDER_PX: f32 = kanesumi_core::sizes::SPLIT_DIVIDER_PX;
+pub const STATE_DISABLED: &str = "Disabled";
+pub const STATE_FOCUSED: &str = "Focused";
+pub const STATE_NORMAL: &str = "Normal";
+pub const STATE_POINTER_OVER: &str = "PointerOver";
+pub const STATE_PRESSED: &str = "Pressed";
+pub const STATUS_BAR_HEIGHT: f32 = kanesumi_core::sizes::STATUS_BAR_HEIGHT;
+pub const STATUS_BAR_ITEM_GAP: f32 = kanesumi_core::sizes::STATUS_BAR_ITEM_GAP;
+pub const STATUS_BAR_PAD_X: f32 = kanesumi_core::sizes::STATUS_BAR_PAD_X;
+pub const SWIPE_ITEM_W: f32 = 64.0;
+pub const SWIPE_SNAP_THRESHOLD: f32 = 0.5;
+pub const TABVIEW_ADD_W: f32 = 32.0;
+pub const TABVIEW_CLOSE_H: f32 = 24.0;
+pub const TABVIEW_CLOSE_W: f32 = 32.0;
+pub const TABVIEW_HEADER_PAD: f32 = 8.0;
+pub const TABVIEW_ITEM_FONT: f32 = 12.0;
+pub const TABVIEW_ITEM_MAX_W: f32 = 240.0;
+pub const TABVIEW_ITEM_MIN_H: f32 = 32.0;
+pub const TABVIEW_ITEM_MIN_W: f32 = 100.0;
+pub const TAP_INTENT_MAX_DISPLACEMENT: f32 = 0.15;
+pub const TEACHING_CLOSE_SIZE: f32 = 40.0;
+pub const TEACHING_CONTENT_MARGIN: f32 = 12.0;
+pub const TEACHING_MAX_W: f32 = 336.0;
+pub const TEACHING_MIN_W: f32 = 320.0;
+pub const TEXTBOX_CARET_W: f32 = kanesumi_core::interaction::CARET_WIDTH_PX;
+pub const TEXTBOX_DELETE_BUTTON_W: f32 = 34.0;
+pub const TEXT_COMMANDS: [&str; 4] = ["复制", "剪切", "粘贴", "全选"];
+pub const TEXT_EDITOR_MIN_HEIGHT: f32 = kanesumi_core::sizes::TEXT_EDITOR_MIN_HEIGHT;
+pub const TEXT_EDITOR_PAD_X: f32 = kanesumi_core::sizes::TEXT_EDITOR_PAD_X;
+pub const TEXT_EDITOR_PAD_Y: f32 = kanesumi_core::sizes::TEXT_EDITOR_PAD_Y;
+pub const TEXT_INPUT_PAD_B: f32 = 5.0;
+pub const TEXT_INPUT_PAD_L: f32 = 10.0;
+pub const TEXT_INPUT_PAD_R: f32 = 6.0;
+pub const TEXT_INPUT_PAD_T: f32 = 6.0;
+pub const TILE_COLUMNS: usize = 12;
+pub const TILE_ICON_SIZE: f32 = sizes::ICON_20;
+pub const TILE_MIN_ROWS: usize = 6;
+pub const TILE_TITLE_GAP: f32 = SPACE_8;
+pub const TILE_TITLE_H: f32 = SPACE_32 + SPACE_8;
+pub const TITLEBAR_BACK_WIDTH: f32 = 44.0;
+pub const TITLEBAR_COMPACT: f32 = 32.0;
+pub const TITLEBAR_EXPANDED: f32 = 48.0;
+pub const TOOLTIP_DELAY_MS: u64 = kanesumi_core::interaction::TOOLTIP_DELAY_MS;
+pub const TOOLTIP_HIDE_MS: u64 = kanesumi_core::interaction::TOOLTIP_HIDE_MS;
+pub const TOOLTIP_RESHOW_MS: u64 = kanesumi_core::interaction::TOOLTIP_RESHOW_MS;
+pub const TREE_CHEVRON: f32 = kanesumi_core::sizes::ICON_16;
+pub const TREE_INDENT: f32 = 16.0;
+pub const TREE_ITEM_H: f32 = 28.0;
+pub const TRI_W: f32 = sizes::TABLE_TRI_W;
+pub const WEEKDAY_H: f32 = 38.0;
+pub const WIDTH: f32 = sizes::WIDTH;
 pub const fn accent() -> Self {
 pub const fn cells(self) -> (usize, usize) {
 pub const fn days_in_month(year: i32, month: u8) -> u8 {
@@ -831,90 +2740,90 @@ pub const fn row() -> Self {
 pub const fn units(self) -> (usize, usize) {
 pub const fn with_opacity(token: ThemeColor, opacity: f32) -> Self {
 pub const fn with_tint(mut self, tint: Color) -> Self {
-pub enum AutoSuggestAction {
-pub enum BreadcrumbClick {
-pub enum BrushSlot {
-pub enum ButtonKind {
-pub enum CalendarDisplayMode {
-pub enum CalendarResponse {
-pub enum CheckState {
-pub enum ColorChannel {
-pub enum ColumnAlign {
-pub enum ColumnWidth {
-pub enum CommandBarAction {
-pub enum ControlState {
-pub enum Decl {
-pub enum DeclAction {
-pub enum DeclChange {
-pub enum DialogButton {
-pub enum DialogDefaultButton {
-pub enum DialogState {
-pub enum DockCell {
-pub enum DockChipDirection {
-pub enum DockDirection {
-pub enum DockHit {
-pub enum DockIndicatorKind {
-pub enum DockItemState {
-pub enum DockZone {
-pub enum ExpandDirection {
-pub enum FileListColumn {
-pub enum IconButtonSize {
-pub enum IconDirection {
-pub enum InfoBadgeKind {
-pub enum InfoBarClick {
-pub enum InfoBarSeverity {
-pub enum ItemLayout {
-pub enum NavigationAction {
-pub enum NavigationPaneMode {
-pub enum NoticeHit {
-pub enum NotificationEvent {
-pub enum NotificationState {
-pub enum NotifyHit {
-pub enum OsdKind {
-pub enum OsdMediaButton {
-pub enum PagerAction {
-pub enum PagerHover {
-pub enum PagerItem {
-pub enum PanelRowHit {
-pub enum PanelRowKind {
-pub enum PanelRowState {
-pub enum PipsAction {
-pub enum PipsOrientation {
-pub enum PopupDirection {
-pub enum PopupState {
-pub enum ProgressMode {
-pub enum RepeaterLayout {
-pub enum RepeaterOrientation {
-pub enum ScrollBarVisibility {
-pub enum ScrollMode {
-pub enum SpinButton {
-pub enum SpinPlacement {
-pub enum SplitButtonClick {
-pub enum SplitButtonPart {
-pub enum SplitOrientation {
-pub enum StripSlot {
-pub enum SwipeAction {
-pub enum SwipeItemAction {
-pub enum SwipeMode {
-pub enum SwitchShape {
-pub enum TabHover {
-pub enum TabIndicator {
-pub enum TabRowVariant {
-pub enum TabViewAction {
-pub enum TeachingTipClick {
-pub enum TeachingTipSide {
-pub enum TextInputKey {
-pub enum TileLive {
-pub enum TileSize {
-pub enum TileWallSize {
-pub enum TitleBarClick {
-pub enum TreeAction {
-pub enum TwoPaneMode {
-pub enum TwoPanePriority {
-pub enum TwoPaneTallConfig {
-pub enum TwoPaneWideConfig {
-pub enum WallDropTarget {
-pub enum WallRelease {
+pub enum AutoSuggestAction { [NE]
+pub enum BreadcrumbClick { [NE]
+pub enum BrushSlot { [NE]
+pub enum ButtonKind { [NE]
+pub enum CalendarDisplayMode { [NE]
+pub enum CalendarResponse { [NE]
+pub enum CheckState { [NE]
+pub enum ColorChannel { [NE]
+pub enum ColumnAlign { [NE]
+pub enum ColumnWidth { [NE]
+pub enum CommandBarAction { [NE]
+pub enum ControlState { [NE]
+pub enum Decl { [NE]
+pub enum DeclAction { [NE]
+pub enum DeclChange { [NE]
+pub enum DialogButton { [NE]
+pub enum DialogDefaultButton { [NE]
+pub enum DialogState { [NE]
+pub enum DockCell { [NE]
+pub enum DockChipDirection { [NE]
+pub enum DockDirection { [NE]
+pub enum DockHit { [NE]
+pub enum DockIndicatorKind { [NE]
+pub enum DockItemState { [NE]
+pub enum DockZone { [NE]
+pub enum ExpandDirection { [NE]
+pub enum FileListColumn { [NE]
+pub enum IconButtonSize { [NE]
+pub enum IconDirection { [NE]
+pub enum InfoBadgeKind { [NE]
+pub enum InfoBarClick { [NE]
+pub enum InfoBarSeverity { [NE]
+pub enum ItemLayout { [NE]
+pub enum NavigationAction { [NE]
+pub enum NavigationPaneMode { [NE]
+pub enum NoticeHit { [NE]
+pub enum NotificationEvent { [NE]
+pub enum NotificationState { [NE]
+pub enum NotifyHit { [NE]
+pub enum OsdKind { [NE]
+pub enum OsdMediaButton { [NE]
+pub enum PagerAction { [NE]
+pub enum PagerHover { [NE]
+pub enum PagerItem { [NE]
+pub enum PanelRowHit { [NE]
+pub enum PanelRowKind { [NE]
+pub enum PanelRowState { [NE]
+pub enum PipsAction { [NE]
+pub enum PipsOrientation { [NE]
+pub enum PopupDirection { [NE]
+pub enum PopupState { [NE]
+pub enum ProgressMode { [NE]
+pub enum RepeaterLayout { [NE]
+pub enum RepeaterOrientation { [NE]
+pub enum ScrollBarVisibility { [NE]
+pub enum ScrollMode { [NE]
+pub enum SpinButton { [NE]
+pub enum SpinPlacement { [NE]
+pub enum SplitButtonClick { [NE]
+pub enum SplitButtonPart { [NE]
+pub enum SplitOrientation { [NE]
+pub enum StripSlot { [NE]
+pub enum SwipeAction { [NE]
+pub enum SwipeItemAction { [NE]
+pub enum SwipeMode { [NE]
+pub enum SwitchShape { [NE]
+pub enum TabHover { [NE]
+pub enum TabIndicator { [NE]
+pub enum TabRowVariant { [NE]
+pub enum TabViewAction { [NE]
+pub enum TeachingTipClick { [NE]
+pub enum TeachingTipSide { [NE]
+pub enum TextInputKey { [NE]
+pub enum TileLive { [NE]
+pub enum TileSize { [NE]
+pub enum TileWallSize { [NE]
+pub enum TitleBarClick { [NE]
+pub enum TreeAction { [NE]
+pub enum TwoPaneMode { [NE]
+pub enum TwoPanePriority { [NE]
+pub enum TwoPaneTallConfig { [NE]
+pub enum TwoPaneWideConfig { [NE]
+pub enum WallDropTarget { [NE]
+pub enum WallRelease { [NE]
 pub fn accent(label: impl Into<String>) -> Self {
 pub fn accent_button(label: impl Into<String>, action: DeclAction) -> Self {
 pub fn action(id: impl Into<String>, title: impl Into<String>) -> Self {
@@ -1317,10 +3226,12 @@ pub fn nav_rects(self) -> (Rect, Rect) {
 pub fn nested(&self, parent: WidgetId) -> Self {
 pub fn new(
 pub fn new() -> Self {
+pub fn new(app: TextStyle, title: TextStyle, body: TextStyle, action: TextStyle) -> Self {
 pub fn new(area: Rect, entries: Vec<SidebarEntry>) -> Self {
 pub fn new(area: Rect, items: Vec<FileListItem>) -> Self {
 pub fn new(area: Rect, segments: Vec<PathBarSegment>) -> Self {
 pub fn new(bounds: Rect, leading: Option<f32>, widths: [f32; N], trailing: f32) -> Self {
+pub fn new(column: usize, ascending: bool) -> Self {
 pub fn new(columns: ColumnSet) -> Self {
 pub fn new(columns: impl IntoIterator<Item = Column>) -> Self {
 pub fn new(commands: Vec<CommandButton>) -> Self {
@@ -1338,6 +3249,7 @@ pub fn new(icons: OsdOverlayIcons) -> Self {
 pub fn new(id: impl Into<String>, icon: impl Into<String>) -> Self {
 pub fn new(id: impl Into<String>, label: impl Into<String>, size: TileWallSize) -> Self {
 pub fn new(id: impl Into<String>, size: TileWallSize) -> Self {
+pub fn new(index: usize, column: usize) -> Self {
 pub fn new(items: Vec<MenuBarItem>) -> Self {
 pub fn new(items: Vec<MenuItem>) -> Self {
 pub fn new(items: Vec<NavigationViewItem>) -> Self {
@@ -1352,6 +3264,7 @@ pub fn new(message: impl Into<String>) -> Self {
 pub fn new(name_width: f32) -> Self {
 pub fn new(orientation: SplitOrientation) -> Self {
 pub fn new(owner: WidgetId, items: Vec<MenuItem>) -> Self {
+pub fn new(parent: Option<usize>, index: usize) -> Self {
 pub fn new(parent: WidgetId) -> Self {
 pub fn new(root: TreeViewNode) -> Self {
 pub fn new(row: PanelRow) -> Self {
@@ -1827,279 +3740,413 @@ pub fn with_tiles(mut self, tiles: Vec<TileWallTile>) -> Self {
 pub fn with_week_start(mut self, start: u8) -> Self {
 pub fn year_at(&self, rect: Rect, pos: Point) -> Option<i32> {
 pub fn zone_at(&self, pos: Point) -> Option<DockZone> {
-pub struct BreadcrumbClicked {
-pub struct BreadcrumbLayout {
+pub struct BreadcrumbClicked { [NE]
+pub struct BreadcrumbLayout { [NE]
 pub struct ButtonClicked;
-pub struct CalendarFlyoutContent<'a> {
-pub struct CalendarFlyoutLayout {
+pub struct CalendarFlyoutContent<'a> { [NE]
+pub struct CalendarFlyoutLayout { [NE]
 pub struct CandidateChosen(pub usize);
 pub struct CheckToggled(pub CheckState);
 pub struct ColorChanged(pub Color);
-pub struct Column {
+pub struct Column { [NE]
 pub struct ColumnSet(Arc<[Column]>);
-pub struct CommandButton {
-pub struct CommandInvoked {
-pub struct ControlShape {
-pub struct ControlStyle {
+pub struct CommandButton { [NE]
+pub struct CommandInvoked { [NE]
+pub struct ControlShape { [NE]
+pub struct ControlStyle { [NE]
 pub struct CopyRequested(pub String);
-pub struct Date {
-pub struct DatePicked {
+pub struct Date { [NE]
+pub struct DatePicked { [NE]
 pub struct DateSelected(pub Date);
-pub struct DeclHit {
+pub struct DeclHit { [NE]
 pub struct DeclPath(pub Vec<usize>);
-pub struct DialogButtons {
+pub struct DialogButtons { [NE]
 pub struct DialogResult(pub DialogButton);
-pub struct DockActivated {
-pub struct DockCellDraw {
-pub struct DockChipLayout {
-pub struct DockItem {
-pub struct DockLayout {
-pub struct DockMetrics {
-pub struct DockPresentation {
-pub struct DockPresentedChip {
-pub struct DockPresentedLayout {
-pub struct DockPresentedSlot {
-pub struct DockPresentedZone {
+pub struct DockActivated { [NE]
+pub struct DockCellDraw { [NE]
+pub struct DockChipLayout { [NE]
+pub struct DockItem { [NE]
+pub struct DockLayout { [NE]
+pub struct DockMetrics { [NE]
+pub struct DockPresentation { [NE]
+pub struct DockPresentedChip { [NE]
+pub struct DockPresentedLayout { [NE]
+pub struct DockPresentedSlot { [NE]
+pub struct DockPresentedZone { [NE]
 pub struct DockRail;
-pub struct DockRailEntry {
-pub struct DockRailInput {
-pub struct DockSlotLayout {
-pub struct DockZoneLayout {
-pub struct EditorLayout {
-pub struct EditorLine {
+pub struct DockRailEntry { [NE]
+pub struct DockRailInput { [NE]
+pub struct DockSlotLayout { [NE]
+pub struct DockZoneLayout { [NE]
+pub struct EditorLayout { [NE]
+pub struct EditorLine { [NE]
 pub struct ExpanderToggled(pub bool);
-pub struct FileListColumnSlot {
-pub struct FileListColumns {
-pub struct FileListInput {
-pub struct FileListItem {
-pub struct FileListLayout {
-pub struct FileListMetrics {
-pub struct FileListRowSlot {
+pub struct FileListColumnSlot { [NE]
+pub struct FileListColumns { [NE]
+pub struct FileListInput { [NE]
+pub struct FileListItem { [NE]
+pub struct FileListLayout { [NE]
+pub struct FileListMetrics { [NE]
+pub struct FileListRowSlot { [NE]
 pub struct FocusId(pub u64);
-pub struct FocusRing {
-pub struct Form {
-pub struct FormExpander {
-pub struct FormLinkClicked {
+pub struct FocusRing { [NE]
+pub struct Form { [NE]
+pub struct FormExpander { [NE]
+pub struct FormLinkClicked { [NE]
 pub struct IconButtonClicked;
 pub struct InfoBarClosed;
-pub struct ItemsRepeater {
-pub struct KeyOutcome {
+pub struct ItemsRepeater { [NE]
+pub struct KeyOutcome { [NE]
 pub struct LinkActivated(pub u32);
-pub struct ListRowMeta {
-pub struct ListSelection {
+pub struct ListRowMeta { [NE]
+pub struct ListSelection { [NE]
 pub struct ListSelectionChanged(pub usize);
-pub struct ListWindow {
+pub struct ListWindow { [NE]
 pub struct MeasureCounter(Cell<usize>);
-pub struct MenuBarItem {
-pub struct MenuFlyout {
-pub struct MenuInvoked {
-pub struct MenuItem {
-pub struct MenuPath {
-pub struct MetroAnimatedIcon {
-pub struct MetroAutoSuggestBox {
-pub struct MetroBreadcrumbBar {
-pub struct MetroButton {
-pub struct MetroCalendarDatePicker {
-pub struct MetroCalendarFlyout {
-pub struct MetroCalendarView {
-pub struct MetroCandidateWindow {
-pub struct MetroCheckBox {
-pub struct MetroColorPicker {
-pub struct MetroCommandBarFlyout {
-pub struct MetroContextMenu {
-pub struct MetroDialog {
-pub struct MetroDialogButton {
-pub struct MetroDock {
-pub struct MetroDropDownButton {
-pub struct MetroDropdownMenu {
-pub struct MetroExpander {
-pub struct MetroFormLink {
-pub struct MetroIconButton {
-pub struct MetroIconSlot {
-pub struct MetroInfoBadge {
-pub struct MetroInfoBar {
-pub struct MetroList {
-pub struct MetroMenuBar {
-pub struct MetroNavigationView {
-pub struct MetroNoticeRow {
-pub struct MetroNotificationCard {
-pub struct MetroNumberBox {
-pub struct MetroOsd {
-pub struct MetroOsdOverlay {
-pub struct MetroPagerControl {
-pub struct MetroPanelRow {
-pub struct MetroParallaxView {
-pub struct MetroPasswordBox {
-pub struct MetroPersonPicture {
-pub struct MetroPipsPager {
-pub struct MetroProgressBar {
-pub struct MetroProgressRing {
-pub struct MetroRadioButtons {
-pub struct MetroRatingControl {
-pub struct MetroRepeater {
-pub struct MetroRichTextBlock {
-pub struct MetroRowButton {
-pub struct MetroScrollView {
-pub struct MetroSectionHeader {
-pub struct MetroSelectableText {
-pub struct MetroSelectorFlyout {
-pub struct MetroSlider {
-pub struct MetroSlotStrip<const N: usize> {
-pub struct MetroSplitButton {
-pub struct MetroSplitView {
-pub struct MetroSsdChrome {
-pub struct MetroStatusBar {
-pub struct MetroSurface {
-pub struct MetroSwipeControl {
-pub struct MetroSwitch {
-pub struct MetroTab {
-pub struct MetroTabRow {
-pub struct MetroTabView {
-pub struct MetroTableHeader {
-pub struct MetroTableRow {
-pub struct MetroTeachingTip {
-pub struct MetroText {
-pub struct MetroTextBox {
-pub struct MetroTextEditor {
-pub struct MetroTile {
-pub struct MetroTileGrid {
-pub struct MetroTileWall {
-pub struct MetroTitleBar {
-pub struct MetroTreeView {
-pub struct MetroTwoPaneView {
+pub struct MenuBarItem { [NE]
+pub struct MenuFlyout { [NE]
+pub struct MenuInvoked { [NE]
+pub struct MenuItem { [NE]
+pub struct MenuPath { [NE]
+pub struct MetroAnimatedIcon { [NE]
+pub struct MetroAutoSuggestBox { [NE]
+pub struct MetroBreadcrumbBar { [NE]
+pub struct MetroButton { [NE]
+pub struct MetroCalendarDatePicker { [NE]
+pub struct MetroCalendarFlyout { [NE]
+pub struct MetroCalendarView { [NE]
+pub struct MetroCandidateWindow { [NE]
+pub struct MetroCheckBox { [NE]
+pub struct MetroColorPicker { [NE]
+pub struct MetroCommandBarFlyout { [NE]
+pub struct MetroContextMenu { [NE]
+pub struct MetroDialog { [NE]
+pub struct MetroDialogButton { [NE]
+pub struct MetroDock { [NE]
+pub struct MetroDropDownButton { [NE]
+pub struct MetroDropdownMenu { [NE]
+pub struct MetroExpander { [NE]
+pub struct MetroFormLink { [NE]
+pub struct MetroIconButton { [NE]
+pub struct MetroIconSlot { [NE]
+pub struct MetroInfoBadge { [NE]
+pub struct MetroInfoBar { [NE]
+pub struct MetroList { [NE]
+pub struct MetroMenuBar { [NE]
+pub struct MetroNavigationView { [NE]
+pub struct MetroNoticeRow { [NE]
+pub struct MetroNotificationCard { [NE]
+pub struct MetroNumberBox { [NE]
+pub struct MetroOsd { [NE]
+pub struct MetroOsdOverlay { [NE]
+pub struct MetroPagerControl { [NE]
+pub struct MetroPanelRow { [NE]
+pub struct MetroParallaxView { [NE]
+pub struct MetroPasswordBox { [NE]
+pub struct MetroPersonPicture { [NE]
+pub struct MetroPipsPager { [NE]
+pub struct MetroProgressBar { [NE]
+pub struct MetroProgressRing { [NE]
+pub struct MetroRadioButtons { [NE]
+pub struct MetroRatingControl { [NE]
+pub struct MetroRepeater { [NE]
+pub struct MetroRichTextBlock { [NE]
+pub struct MetroRowButton { [NE]
+pub struct MetroScrollView { [NE]
+pub struct MetroSectionHeader { [NE]
+pub struct MetroSelectableText { [NE]
+pub struct MetroSelectorFlyout { [NE]
+pub struct MetroSlider { [NE]
+pub struct MetroSlotStrip<const N: usize> { [NE]
+pub struct MetroSplitButton { [NE]
+pub struct MetroSplitView { [NE]
+pub struct MetroSsdChrome { [NE]
+pub struct MetroStatusBar { [NE]
+pub struct MetroSurface { [NE]
+pub struct MetroSwipeControl { [NE]
+pub struct MetroSwitch { [NE]
+pub struct MetroTab { [NE]
+pub struct MetroTabRow { [NE]
+pub struct MetroTabView { [NE]
+pub struct MetroTableHeader { [NE]
+pub struct MetroTableRow { [NE]
+pub struct MetroTeachingTip { [NE]
+pub struct MetroText { [NE]
+pub struct MetroTextBox { [NE]
+pub struct MetroTextEditor { [NE]
+pub struct MetroTile { [NE]
+pub struct MetroTileGrid { [NE]
+pub struct MetroTileWall { [NE]
+pub struct MetroTitleBar { [NE]
+pub struct MetroTreeView { [NE]
+pub struct MetroTwoPaneView { [NE]
 pub struct NavigationItemInvoked(pub usize);
-pub struct NavigationViewItem {
-pub struct NoticeRowGeometry {
-pub struct Notification {
-pub struct NotificationContent<'a> {
-pub struct NotificationStack {
-pub struct NotificationTextStyles {
-pub struct NotifyCardGeometry {
+pub struct NavigationViewItem { [NE]
+pub struct NoticeRowGeometry { [NE]
+pub struct Notification { [NE]
+pub struct NotificationContent<'a> { [NE]
+pub struct NotificationStack { [NE]
+pub struct NotificationTextStyles { [NE]
+pub struct NotifyCardGeometry { [NE]
 pub struct NumberValueChanged(pub f64);
-pub struct OsdGeometry {
+pub struct OsdGeometry { [NE]
 pub struct OsdHoverChanged(pub bool);
 pub struct OsdMediaClicked(pub OsdMediaButton);
-pub struct OsdOverlayContent<'a> {
-pub struct OsdOverlayIcons {
-pub struct OsdOverlayMedia<'a> {
+pub struct OsdOverlayContent<'a> { [NE]
+pub struct OsdOverlayIcons { [NE]
+pub struct OsdOverlayMedia<'a> { [NE]
 pub struct PagerPageChanged(pub usize);
-pub struct Paint {
-pub struct PanelRow {
-pub struct PanelRowGeometry {
-pub struct PathBarInput {
-pub struct PathBarLayout {
-pub struct PathBarMetrics {
-pub struct PathBarSegment {
-pub struct PathBarSegmentSlot {
+pub struct Paint { [NE]
+pub struct PanelRow { [NE]
+pub struct PanelRowGeometry { [NE]
+pub struct PathBarInput { [NE]
+pub struct PathBarLayout { [NE]
+pub struct PathBarMetrics { [NE]
+pub struct PathBarSegment { [NE]
+pub struct PathBarSegmentSlot { [NE]
 pub struct PipsPageChanged(pub usize);
-pub struct PopupAnim {
-pub struct PopupPlacement {
+pub struct PopupAnim { [NE]
+pub struct PopupPlacement { [NE]
 pub struct QuerySubmitted(pub String);
 pub struct RadioSelectionChanged(pub usize);
 pub struct RatingValueChanged(pub f64);
-pub struct RetainedScene {
+pub struct RetainedScene { [NE]
 pub struct RowButtonClicked(pub usize);
-pub struct RowLook<'a> {
-pub struct ScrollAnchor {
+pub struct RowLook<'a> { [NE]
+pub struct ScrollAnchor { [NE]
 pub struct ScrollOffsetChanged(pub f32);
-pub struct SectionHeaderGeometry {
+pub struct SectionHeaderGeometry { [NE]
 pub struct SelectorSelectionChanged(pub usize);
-pub struct SidebarEntry {
-pub struct SidebarInput {
-pub struct SidebarLayout {
-pub struct SidebarMetrics {
-pub struct SidebarSlot {
+pub struct SidebarEntry { [NE]
+pub struct SidebarInput { [NE]
+pub struct SidebarLayout { [NE]
+pub struct SidebarMetrics { [NE]
+pub struct SidebarSlot { [NE]
 pub struct SliderValueChanged(pub f64);
-pub struct SortRequested {
+pub struct SortRequested { [NE]
 pub struct SplitButtonInvoked;
-pub struct SsdChromeMetrics {
-pub struct SsdGeometry {
-pub struct SsdTitleRow {
-pub struct StateProperties {
-pub struct StatusItem {
-pub struct StyleBrush {
-pub struct SubmenuState {
+pub struct SsdChromeMetrics { [NE]
+pub struct SsdGeometry { [NE]
+pub struct SsdTitleRow { [NE]
+pub struct StateProperties { [NE]
+pub struct StatusItem { [NE]
+pub struct StyleBrush { [NE]
+pub struct SubmenuState { [NE]
 pub struct SuggestionChosen(pub String);
-pub struct SuggestionList {
-pub struct SwipeInvoked {
-pub struct SwipeItem {
+pub struct SuggestionList { [NE]
+pub struct SwipeInvoked { [NE]
+pub struct SwipeItem { [NE]
 pub struct SwitchToggled(pub bool);
 pub struct TabAddRequested;
 pub struct TabCloseRequested(pub usize);
 pub struct TabSelected(pub usize);
 pub struct TabSelectionChanged(pub usize);
 pub struct TableRowActivated(pub usize);
-pub struct TableRowClicked {
-pub struct TableRowContextRequested {
-pub struct TableRowDragged {
+pub struct TableRowClicked { [NE]
+pub struct TableRowContextRequested { [NE]
+pub struct TableRowDragged { [NE]
 pub struct TableRowToggled(pub usize);
 pub struct TeachingTipAction;
 pub struct TeachingTipClosed;
-pub struct TeachingTipPlacement {
+pub struct TeachingTipPlacement { [NE]
 pub struct TextChanged(pub String);
-pub struct TextField {
+pub struct TextField { [NE]
 pub struct TextSubmitted(pub String);
-pub struct TileCellDraw {
+pub struct TileCellDraw { [NE]
 pub struct TileClicked;
-pub struct TileGridGeometry {
-pub struct TileWallGroup {
-pub struct TileWallGroupLayout {
-pub struct TileWallInput {
-pub struct TileWallLayout {
-pub struct TileWallMetrics {
-pub struct TileWallSlot {
-pub struct TileWallTile {
+pub struct TileGridGeometry { [NE]
+pub struct TileWallGroup { [NE]
+pub struct TileWallGroupLayout { [NE]
+pub struct TileWallInput { [NE]
+pub struct TileWallLayout { [NE]
+pub struct TileWallMetrics { [NE]
+pub struct TileWallSlot { [NE]
+pub struct TileWallTile { [NE]
 pub struct TitleBarAction(pub TitleBarClick);
 pub struct TreeItemInvoked(pub Vec<usize>);
-pub struct TreeRow {
-pub struct TreeViewNode {
-pub struct TypeAhead {
-pub struct VisualStateDecl {
-pub struct VisualStates {
-pub struct WallGroup {
-pub struct WallTile {
+pub struct TreeRow { [NE]
+pub struct TreeViewNode { [NE]
+pub struct TypeAhead { [NE]
+pub struct VisualStateDecl { [NE]
+pub struct VisualStates { [NE]
+pub struct WallGroup { [NE]
+pub struct WallTile { [NE]
 pub trait ItemFactory: 'static {
+pub type ButtonState = ControlState;
+pub type MenuInteractionSignature = Option<(Option<usize>, Option<(usize, Option<usize>)>)>;
+pub use animated_icon::{IconDirection, MetroAnimatedIcon};
+pub use auto_suggest_box::{AutoSuggestAction, MetroAutoSuggestBox, QuerySubmitted, SuggestionChosen};
+pub use breadcrumb_bar::{BreadcrumbClick, BreadcrumbClicked, MetroBreadcrumbBar};
+pub use button::{ButtonClicked, ButtonKind, MetroButton};
+pub use calendar_date_picker::{
+pub use calendar_view::{
+pub use candidate_window::{
+pub use check_box::{CheckState, CheckToggled, MetroCheckBox};
+pub use color_picker::{ALL_CHANNELS, COLOR_BELOW_SPECTRUM_H, COLOR_HEX_ROW_H, ColorChanged, ColorChannel, MetroColorPicker};
+pub use command_bar_flyout::{
+pub use context_menu::MetroContextMenu;
+pub use crate::text_selection::CopyRequested;
+pub use decl::{
+pub use dialog::{
+pub use dialog_button::{
+pub use dock::{DockActivated, DockItem, DockItemState, MetroDock, indicator_rect, try_indicator_rect};
+pub use dock_rail::{
+pub use drop_down_button::MetroDropDownButton;
+pub use dropdown_menu::{MenuItem, MenuPath, MenuInteractionSignature, MetroDropdownMenu, SubmenuState};
+pub use expander::{ExpandDirection, ExpanderToggled, MetroExpander};
+pub use file_views::{
+pub use form::{Form, FormLinkClicked, MetroFormLink, MetroRowButton, RowButtonClicked};
+pub use icon_button::{IconButtonClicked, MetroIconButton};
+pub use ime::{ImeContentHint, ImeContext};
+pub use info_badge::{InfoBadgeKind, MetroInfoBadge};
+pub use info_bar::{InfoBarClosed, InfoBarClick, InfoBarSeverity, MetroInfoBar};
+pub use items_repeater::{ItemFactory, ItemLayout, ItemsRepeater};
+pub use kanesumi_element::ime::{ImeContentHint, ImeContext};
+pub use kanesumi_element::widgets::{
+pub use list::{ListRowMeta, ListSelectionChanged, MetroList};
+pub use list_view::{
+pub use menu_bar::{MenuBarItem, MetroMenuBar};
+pub use menu_flyout::{MenuFlyout, MenuInvoked};
+pub use metro_tile::{MetroTile, TileClicked, TileLive, TileSize};
+pub use navigation::{
+pub use navigation_view::{
+pub use notification_card::{
+pub use number_box::{MetroNumberBox, NumberValueChanged, SpinButton, SpinPlacement};
+pub use pager_control::{MetroPagerControl, PagerPageChanged, PagerAction, PagerHover, PagerItem};
+pub use parallax_view::MetroParallaxView;
+pub use password_box::{MetroPasswordBox, PASSWORD_MASK_CHAR};
+pub use person_picture::{MetroPersonPicture, initials_from_display_name};
+pub use pips_pager::{MetroPipsPager, PipsPageChanged, PipsAction, PipsOrientation};
+pub use popup::{
+pub use progress::{MetroProgressBar, MetroProgressRing, ProgressMode};
+pub use radio_buttons::{MetroRadioButtons, RadioSelectionChanged};
+pub use rating_control::{MetroRatingControl, RatingValueChanged};
+pub use repeater::{MetroRepeater, RepeaterLayout, RepeaterOrientation};
+pub use retained::RetainedScene;
+pub use rich_text::{LinkActivated, MetroRichTextBlock};
+pub use scroll_view::{
+pub use selectable_text::{CopyRequested, MetroSelectableText};
+pub use selector_flyout::{MetroSelectorFlyout, SelectorSelectionChanged};
+pub use slider::{MetroSlider, SliderValueChanged, SLIDER_HEADER_MARGIN, SLIDER_MIN_H, SLIDER_MIN_W, SLIDER_THUMB_H, SLIDER_THUMB_W, SLIDER_TRACK_ALPHA, SLIDER_TRACK_H, SLIDER_TRACK_HOVER_ALPHA};
+pub use split_button::{MetroSplitButton, SplitButtonInvoked, SplitButtonClick, SplitButtonPart};
+pub use split_view::{MetroSplitView, SplitOrientation, SPLIT_DIVIDER_PX};
+pub use ssd_chrome::{MetroSsdChrome, SsdChromeMetrics, SsdGeometry, SsdTitleRow};
+pub use state::{ButtonState, ControlState, control_state};
+pub use status_bar::{MetroStatusBar, StatusItem, STATUS_BAR_HEIGHT};
+pub use style::{
+pub use surface::MetroSurface;
+pub use swipe_control::{MetroSwipeControl, SwipeAction, SwipeInvoked, SwipeItem, SwipeItemAction, SwipeMode};
+pub use switch::{MetroSwitch, SwitchToggled};
+pub use tab_row::{
+pub use tab_view::{
+pub use table::{
+pub use teaching_tip::{
+pub use text::MetroText;
+pub use text_box::{MetroTextBox, TextChanged, TextSubmitted};
+pub use text_editor::MetroTextEditor;
+pub use text_field::{TextInputKey, TextField};
+pub use tile_wall::{
+pub use tile_wall_control::{
+pub use title_bar::{MetroTitleBar, TitleBarAction, TitleBarClick};
+pub use tooltip::{
+pub use tree_view::{MetroTreeView, TreeAction, TreeItemInvoked, TreeRow, TreeViewNode};
+pub use two_pane_view::{
 
 ## kanesumi-platform
+AccentColor.b: f32 [NE]
+AccentColor.g: f32 [NE]
+AccentColor.r: f32 [NE]
+Appearance.accent: Sourced<AccentColor> [NE]
+Appearance.color_scheme: Sourced<ColorSchemePreference> [NE]
+Appearance.contrast: Sourced<ContrastPreference> [NE]
+Appearance.reduced_motion: Sourced<bool> [NE]
+AppearanceInputs.app: AppearanceValues [NE]
+AppearanceInputs.ether: Option<AppearanceValues> [NE]
+AppearanceInputs.overrides: AppearanceValues [NE]
+AppearanceInputs.portal: Option<AppearanceValues> [NE]
+AppearanceValues.accent: Option<AccentColor> [NE]
+AppearanceValues.color_scheme: Option<ColorSchemePreference> [NE]
+AppearanceValues.contrast: Option<ContrastPreference> [NE]
+AppearanceValues.reduced_motion: Option<bool> [NE]
+FileDialogOptions.accept_label: Option<String> [NE]
+FileDialogOptions.current_filter: Option<FileFilter> [NE]
+FileDialogOptions.current_folder: Option<String> [NE]
+FileDialogOptions.directory: bool [NE]
+FileDialogOptions.filters: Vec<FileFilter> [NE]
+FileDialogOptions.multiple: bool [NE]
+FileDialogOptions.parent_window: String [NE]
+FileDialogOptions.suggested_name: Option<String> [NE]
+FileDialogOptions.title: Option<String> [NE]
+FileFilter.globs: Vec<String> [NE]
+FileFilter.mime_types: Vec<String> [NE]
+FileFilter.name: String [NE]
+IconFile.kind: IconKind [NE]
+IconFile.nominal_size: i32 [NE]
+IconFile.path: PathBuf [NE]
+IconFile.scale: i32 [NE]
+Notification.actions: Vec<NotificationAction> [NE]
+Notification.app_name: String [NE]
+Notification.body: String [NE]
+Notification.body_markup: bool [NE]
+Notification.category: Option<String> [NE]
+Notification.desktop_entry: Option<String> [NE]
+Notification.icon: Option<String> [NE]
+Notification.replaces: Option<u32> [NE]
+Notification.summary: String [NE]
+Notification.timeout_ms: Option<i32> [NE]
+Notification.urgency: Urgency [NE]
+NotificationAction.key: String [NE]
+NotificationAction.label: String [NE]
+OpenUriOptions.activation_token: String [NE]
+OpenUriOptions.parent_window: String [NE]
+OpenUriOptions.writable: bool [NE]
+Sourced.source: SettingSource [NE]
+Sourced.value: Option<T> [NE]
+pub const APPEARANCE_NAMESPACE: &str = "org.freedesktop.appearance";
+pub const KEY_ACCENT_COLOR: &str = "accent-color";
+pub const KEY_COLOR_SCHEME: &str = "color-scheme";
+pub const KEY_CONTRAST: &str = "contrast";
+pub const KEY_REDUCED_MOTION: &str = "reduced-motion";
+pub const NONE: Self = Self {
 pub const fn get(self) -> u64 {
-pub enum AcquireOutcome {
-pub enum ActionParam {
-pub enum CloseReason {
-pub enum ColorSchemePreference {
-pub enum ContrastPreference {
-pub enum IconKind {
-pub enum LifecycleEvent {
-pub enum PlatformError {
-pub enum PlatformEvent {
-pub enum ReloadOutcome {
-pub enum SelectionKind {
-pub enum SettingSource {
-pub enum Urgency {
-pub enum Value {
+pub enum AcquireOutcome { [NE]
+pub enum ActionParam { [NE]
+pub enum CloseReason { [NE]
+pub enum ColorSchemePreference { [NE]
+pub enum ContrastPreference { [NE]
+pub enum IconKind { [NE]
+pub enum LifecycleEvent { [NE]
+pub enum PlatformError { [NE]
+pub enum PlatformEvent { [NE]
+pub enum ReloadOutcome { [NE]
+pub enum SelectionKind { [NE]
+pub enum SettingSource { [NE]
+pub enum Urgency { [NE]
+pub enum Value { [hidden]
 pub fn accent(r: f64, g: f64, b: f64) -> Option<AccentColor> {
 pub fn acquire_single_instance(
 pub fn args_to_uris(args: &[String]) -> Vec<String> {
-pub fn as_bool(&self) -> Option<bool> {
-pub fn as_float(&self) -> Option<f64> {
-pub fn as_int(&self) -> Option<i64> {
-pub fn as_list(&self) -> Option<&[String]> {
-pub fn as_str(&self) -> Option<&str> {
+pub fn as_bool(&self) -> Option<bool> { [hidden]
+pub fn as_float(&self) -> Option<f64> { [hidden]
+pub fn as_int(&self) -> Option<i64> { [hidden]
+pub fn as_list(&self) -> Option<&[String]> { [hidden]
+pub fn as_str(&self) -> Option<&str> { [hidden]
 pub fn as_str(self) -> &'static str {
 pub fn cancel(&self, id: RequestId) {
 pub fn clear_cache() {
-pub fn clear_default_parent_window() {
-pub fn clear_reader() {
+pub fn clear_default_parent_window() { [hidden]
+pub fn clear_reader() { [hidden]
 pub fn close_notification(&self, server_id: u32) -> RequestId {
 pub fn color_scheme(value: u32) -> Option<ColorSchemePreference> {
 pub fn contrast(value: u32) -> Option<ContrastPreference> {
-pub fn default_parent_window() -> Option<String> {
+pub fn default_parent_window() -> Option<String> { [hidden]
 pub fn defaults_path(&self) -> Option<PathBuf> {
 pub fn escape_body(body: &str) -> String {
 pub fn find(name: &str, size_pt: f32, scale: f32) -> Option<IconFile> {
 pub fn find_ex(name: &str, size_pt: f32, scale: f32, prefer_symbolic: bool) -> Option<IconFile> {
 pub fn from_srgb(r: f64, g: f64, b: f64) -> Option<Self> {
 pub fn from_u32(value: u32) -> Self {
-pub fn get(&self, key: &str) -> Option<&Value> {
+pub fn get(&self, key: &str) -> Option<&Value> { [hidden]
 pub fn get_bool(&self, key: &str, default: bool) -> bool {
 pub fn get_f64(&self, key: &str, default: f64) -> f64 {
 pub fn get_i64(&self, key: &str, default: i64) -> i64 {
@@ -2108,9 +4155,10 @@ pub fn get_string_list(&self, key: &str, default: Vec<String>) -> Vec<String> {
 pub fn initial_open(args: &[String]) -> Option<LifecycleEvent> {
 pub fn is_dirty(&self) -> bool {
 pub fn is_overridden(&self, key: &str) -> bool {
-pub fn keys(&self) -> impl Iterator<Item = &String> {
+pub fn keys(&self) -> impl Iterator<Item = &String> { [hidden]
 pub fn layered(high: Self, low: Option<Self>) -> Self {
-pub fn list_or(&self, key: &str) -> Vec<String> {
+pub fn list_or(&self, key: &str) -> Vec<String> { [hidden]
+pub fn new(
 pub fn new() -> Self {
 pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
 pub fn new(name: impl Into<String>) -> Self {
@@ -2124,34 +4172,34 @@ pub fn open_in(
 pub fn open_uri(
 pub fn overrides() -> AppearanceValues {
 pub fn overrides_from(mut get: impl FnMut(&str) -> Option<String>) -> AppearanceValues {
-pub fn parse(text: &str) -> Result<Doc, String> {
-pub fn parse(text: &str) -> Self {
+pub fn parse(text: &str) -> Result<Doc, String> { [hidden]
+pub fn parse(text: &str) -> Self { [hidden]
 pub fn path(&self) -> std::path::PathBuf {
-pub fn ping(&self, payload: impl Into<String>) -> RequestId {
+pub fn ping(&self, payload: impl Into<String>) -> RequestId { [hidden]
 pub fn poll_events(&self) -> Vec<PlatformEvent> {
-pub fn publish(&self, event: PlatformEvent) {
+pub fn publish(&self, event: PlatformEvent) { [hidden]
 pub fn read_appearance(&self) -> RequestId {
 pub fn read_selection(
 pub fn reduced_motion(value: u32) -> Option<bool> {
 pub fn reduced_motion_from_gnome(enable_animations: bool) -> Option<bool> {
 pub fn reload(&self) -> Result<ReloadOutcome, crate::PlatformError> {
 pub fn reload_if_changed(&self) -> Result<ReloadOutcome, crate::PlatformError> {
-pub fn remove(&mut self, key: &str) -> bool {
+pub fn remove(&mut self, key: &str) -> bool { [hidden]
 pub fn remove(&self, key: &str) -> bool {
-pub fn render(&self) -> String {
+pub fn render(&self) -> String { [hidden]
 pub fn resolve(inputs: &AppearanceInputs) -> Self {
 pub fn revert_to_default(&self, key: &str) -> bool {
 pub fn save_file(&self, options: crate::portal::FileDialogOptions) -> RequestId {
-pub fn set(&mut self, key: &str, value: Value) {
+pub fn set(&mut self, key: &str, value: Value) { [hidden]
 pub fn set_bool(&self, key: &str, v: bool) {
-pub fn set_default_parent_window(parent: impl Into<String>) {
+pub fn set_default_parent_window(parent: impl Into<String>) { [hidden]
 pub fn set_f64(&self, key: &str, v: f64) {
 pub fn set_i64(&self, key: &str, v: i64) {
-pub fn set_reader(reader: impl Fn(RequestId, SelectionKind, String) -> bool + Send + Sync + 'static) {
+pub fn set_reader(reader: impl Fn(RequestId, SelectionKind, String) -> bool + Send + Sync + 'static) { [hidden]
 pub fn set_string(&self, key: &str, v: impl Into<String>) {
 pub fn set_string_list(&self, key: &str, v: Vec<String>) {
 pub fn set_theme(name: Option<String>) {
-pub fn str_or(&self, key: &str, default: &str) -> String {
+pub fn str_or(&self, key: &str, default: &str) -> String { [hidden]
 pub fn sync(&self) -> Result<(), crate::PlatformError> {
 pub fn sync_all() -> usize {
 pub fn take_activation_token() -> Option<String> {
@@ -2161,6 +4209,7 @@ pub fn try_recv(&self) -> Option<LifecycleEvent> {
 pub fn values(
 pub fn watch_appearance(&self) -> RequestId {
 pub fn watch_notifications(&self) -> RequestId {
+pub fn with_accent(mut self, accent: impl Into<Option<AccentColor>>) -> Self {
 pub fn with_accept_label(mut self, label: impl Into<String>) -> Self {
 pub fn with_action(mut self, key: impl Into<String>, label: impl Into<String>) -> Self {
 pub fn with_activation_token(mut self, token: impl Into<String>) -> Self {
@@ -2168,6 +4217,8 @@ pub fn with_app_name(mut self, name: impl Into<String>) -> Self {
 pub fn with_body(mut self, body: impl Into<String>) -> Self {
 pub fn with_body_markup(mut self) -> Self {
 pub fn with_category(mut self, category: impl Into<String>) -> Self {
+pub fn with_color_scheme(mut self, scheme: ColorSchemePreference) -> Self {
+pub fn with_contrast(mut self, contrast: ContrastPreference) -> Self {
 pub fn with_current_folder(mut self, folder: impl Into<String>) -> Self {
 pub fn with_desktop_entry(mut self, entry: impl Into<String>) -> Self {
 pub fn with_directory(mut self) -> Self {
@@ -2177,32 +4228,208 @@ pub fn with_icon(mut self, icon: impl Into<String>) -> Self {
 pub fn with_mime(mut self, mime: impl Into<String>) -> Self {
 pub fn with_multiple(mut self) -> Self {
 pub fn with_parent_window(mut self, parent: impl Into<String>) -> Self {
+pub fn with_reduced_motion(mut self, on: bool) -> Self {
 pub fn with_replaces(mut self, server_id: u32) -> Self {
 pub fn with_suggested_name(mut self, name: impl Into<String>) -> Self {
 pub fn with_timeout_ms(mut self, ms: i32) -> Self {
 pub fn with_title(mut self, title: impl Into<String>) -> Self {
 pub fn with_urgency(mut self, urgency: Urgency) -> Self {
 pub fn writable(mut self) -> Self {
-pub struct AccentColor {
-pub struct Appearance {
-pub struct AppearanceInputs {
-pub struct AppearanceValues {
-pub struct Doc {
-pub struct FileDialogOptions {
-pub struct FileFilter {
-pub struct IconFile {
+pub struct AccentColor { [NE]
+pub struct Appearance { [NE]
+pub struct AppearanceInputs { [NE]
+pub struct AppearanceValues { [NE]
+pub struct Doc { [hidden]
+pub struct FileDialogOptions { [NE]
+pub struct FileFilter { [NE]
+pub struct IconFile { [NE]
 pub struct IconLookup;
-pub struct LifecycleHandle {
-pub struct Notification {
-pub struct NotificationAction {
-pub struct OpenUriOptions {
-pub struct Platform {
+pub struct LifecycleHandle { [NE]
+pub struct Notification { [NE]
+pub struct NotificationAction { [NE]
+pub struct OpenUriOptions { [NE]
+pub struct Platform { [NE]
 pub struct RequestId(u64);
-pub struct SettingsStore {
-pub struct Sourced<T> {
-pub struct StoreDoc {
+pub struct SettingsStore { [NE]
+pub struct Sourced<T> { [NE]
+pub struct StoreDoc { [hidden]
+pub type PlatformData = BTreeMap<String, String>;
+pub use selection::SelectionKind;
 
 ## kanesumi-harness
+AppConfig.app_id: &'static str [NE]
+AppConfig.height: f32 [NE]
+AppConfig.min_height: f32 [NE]
+AppConfig.min_width: f32 [NE]
+AppConfig.role: EtherRole [NE]
+AppConfig.single_instance: bool [NE]
+AppConfig.title: &'static str [NE]
+AppConfig.width: f32 [NE]
+Backdrop.blur: f32 [NE]
+Backdrop.tint: f32 [NE]
+Backdrop.wallpaper: Option<std::path::PathBuf> [NE]
+BackdropMaterial.blur: f32 [NE]
+BackdropMaterial.region: Option<Rect> [NE]
+BackdropMaterial.tint_opacity: f32 [NE]
+BackdropMaterial.tint_rgb: u32 [NE]
+Capabilities.backdrop: bool [NE]
+Capabilities.composition_layers: bool [NE]
+Capabilities.cursor_shape: bool [NE]
+Capabilities.data_device: bool [NE]
+Capabilities.ether: bool [NE]
+Capabilities.fractional_scale: bool [NE]
+Capabilities.layer_shell: bool [NE]
+Capabilities.primary_selection: bool [NE]
+Capabilities.server_decorations: bool [NE]
+Capabilities.text_input_v3: bool [NE]
+Capabilities.viewporter: bool [NE]
+Capabilities.xdg_activation: bool [NE]
+FloatingLayer.anchor: AnchorKind [NE]
+FloatingLayer.app_id: &'static str [NE]
+FloatingLayer.height: f32 [NE]
+FloatingLayer.layer: LayerKind [NE]
+FloatingLayer.top_margin: f32 [NE]
+FloatingLayer.width: f32 [NE]
+FrameTiming.acquire_ms: f32 [NE]
+FrameTiming.arrange_ms: f32 [NE]
+FrameTiming.compose_ms: f32 [NE]
+FrameTiming.content_ms: f32 [NE]
+FrameTiming.content_rows: u32 [NE]
+FrameTiming.encode_ms: f32 [NE]
+FrameTiming.host_a11y_ms: f32 [NE]
+FrameTiming.host_commit_ms: f32 [NE]
+FrameTiming.host_deliver_ms: f32 [NE]
+FrameTiming.host_frame_ms: f32 [NE]
+FrameTiming.host_popup_book_ms: f32 [NE]
+FrameTiming.host_popup_motion_ms: f32 [NE]
+FrameTiming.host_prep_ms: f32 [NE]
+FrameTiming.measure_ms: f32 [NE]
+FrameTiming.new_surface: bool [NE]
+FrameTiming.paint_ms: f32 [NE]
+FrameTiming.phases_on: bool [NE]
+FrameTiming.present_ms: f32 [NE]
+FrameTiming.scene_cmds: u32 [NE]
+FrameTiming.scene_ms: f32 [NE]
+FrameTiming.submit_ms: f32 [NE]
+FrameTiming.tick_ms: f32 [NE]
+FrameTiming.upload_bytes: u64 [NE]
+FrameTiming.upload_glyphs: u32 [NE]
+FrameTiming.upload_images: u32 [NE]
+ImeDoneOutcome.events: Vec<InputEvent> [NE]
+ImeDoneOutcome.serial_matched: bool [NE]
+LayerAnim.curve: Curve [NE]
+LayerAnim.delay_ms: u32 [NE]
+LayerAnim.duration_ms: u32 [NE]
+LayerAnim.serial: u32 [NE]
+LayerAnim.to_opacity: f32 [NE]
+LayerAnim.to_x: f32 [NE]
+LayerAnim.to_y: f32 [NE]
+LayerClipAnim.curve: Curve [NE]
+LayerClipAnim.delay_ms: u32 [NE]
+LayerClipAnim.duration_ms: u32 [NE]
+LayerClipAnim.serial: u32 [NE]
+LayerClipAnim.to: LayerInsets [NE]
+LayerInsets.bottom: f32
+LayerInsets.left: f32
+LayerInsets.right: f32
+LayerInsets.top: f32
+PacingReport.drops: u32 [NE]
+PacingReport.fb_coverage: f32 [NE]
+PacingReport.frames: u32 [NE]
+PacingReport.hitch_ms: f32 [NE]
+PacingReport.hitch_ratio_ms_per_s: f32 [NE]
+PacingReport.hz: f32 [NE]
+PacingReport.interval_cv: f32 [NE]
+PacingReport.max_interval_ms: f32 [NE]
+PacingReport.name: String [NE]
+PacingReport.phase_int: Option<f32> [NE]
+PacingReport.sample_err_us: Option<(f32, f32, f32)> [NE]
+PacingReport.start_latency_ms: f32 [NE]
+PanicContext.last_cmds: Vec<String> [NE]
+PanicContext.tree_path: Option<String> [NE]
+PendingImeBatch.commit: Option<String> [NE]
+PendingImeBatch.cursor_begin: i32 [NE]
+PendingImeBatch.cursor_end: i32 [NE]
+PendingImeBatch.delete_after: u32 [NE]
+PendingImeBatch.delete_before: u32 [NE]
+PendingImeBatch.preedit: Option<String> [NE]
+PopupRequest.closing: bool [NE]
+PopupRequest.enter: Option<kanesumi_element::VisualAnim> [NE]
+PopupRequest.exit: Option<kanesumi_element::VisualAnim> [NE]
+PopupRequest.grab: bool [NE]
+PopupRequest.key: u64 [NE]
+PopupRequest.motion_name: String [NE]
+PopupRequest.rect: Rect [NE]
+PresentationFeedbackData.surface_id: usize [NE]
+PresentationFeedbackData.target: Option<Instant> [NE]
+RepeatConfig.delay_ms: u32 [NE]
+RepeatConfig.rate: u32 [NE]
+SurfacePerf.acquire: Ring [NE]
+SurfacePerf.cmds: Ring [NE]
+SurfacePerf.commit: Ring [NE]
+SurfacePerf.content: Ring [NE]
+SurfacePerf.dmg_pct: Ring [NE]
+SurfacePerf.draws: Ring [NE]
+SurfacePerf.encode: Ring [NE]
+SurfacePerf.frame: Ring [NE]
+SurfacePerf.frames: u64 [NE]
+SurfacePerf.gpu: Ring [NE]
+SurfacePerf.inc: Ring [NE]
+SurfacePerf.insts: Ring [NE]
+SurfacePerf.present: Ring [NE]
+SurfacePerf.raster: Ring [NE]
+SurfacePerf.render: Ring [NE]
+SurfacePerf.scene: Ring [NE]
+SurfacePerf.submit: Ring [NE]
+SurfacePerf.tick: Ring [NE]
+SurfacePerf.upload_bytes: u64 [NE]
+SurfacePerf.upload_glyphs: u64 [NE]
+SurfacePerf.upload_images: u64 [NE]
+WindowSizeLimits.max: Option<Size> [NE]
+WindowSizeLimits.min: Option<Size> [NE]
+WindowState.activated: bool [NE]
+WindowState.fullscreen: bool [NE]
+WindowState.height: f32 [NE]
+WindowState.maximized: bool [NE]
+WindowState.tiled: bool [NE]
+WindowState.width: f32 [NE]
+pub const BLESS_ENV: &str = "KANESUMI_BLESS"; [hidden]
+pub const CLIP_RECT_SINCE_VERSION: u32 = 3;
+pub const CLIP_SINCE_VERSION: u32 = 2;
+pub const CURVE_UWP_CLOSE: Curve = [0.7, 0.0, 1.0, 0.5];
+pub const CURVE_UWP_OPEN: Curve = [0.1, 0.9, 0.2, 1.0];
+pub const DROP_FACTOR: f32 = 1.5;
+pub const FLUSH_INTERVAL: Duration = Duration::from_secs(10);
+pub const FRAME_DT: f64 = 1.0 / 60.0; [hidden]
+pub const FRAME_FALLBACK: Duration = Duration::from_millis(16);
+pub const GPU_MIN_AREA_PX2: u64 = 1_000_000;
+pub const GPU_MIN_WORK_PX2_HZ: f32 = 5_000_000.0;
+pub const IDLE_MAX: Duration = Duration::from_millis(50);
+pub const IMAGE_MIMES: [&str; 1] = ["image/png"];
+pub const LOG_ENV: &str = "KANESUMI_ERROR_LOG";
+pub const LOG_NAME: &str = "launch-timeline.log";
+pub const MAX_BYTES: u64 = 256 * 1024;
+pub const MAX_LOG_BYTES: u64 = 1024 * 1024;
+pub const MSAA_SAMPLES_DEFAULT: u32 = 4;
+pub const PROBE_BO: u8 = 3;
+pub const PROBE_DEVICE: u8 = 2;
+pub const PROBE_FD: u8 = 5;
+pub const PROBE_MAP: u8 = 4;
+pub const PROBE_NO_NODE: u8 = 1;
+pub const PROBE_OK: u8 = 0;
+pub const PROBE_TIMEOUT: u8 = 254;
+pub const RING: usize = 128;
+pub const SAMPLE_ERR_CAP: usize = 512;
+pub const SCROLLER_SINCE_VERSION: u32 = 3;
+pub const SETTLE_FRAMES: u32 = 120; [hidden]
+pub const SPIKE_LOG: &str = "ether-harness-spike.log";
+pub const SPIKE_MS: f32 = 8.0;
+pub const STRICT_ENV: &str = "KANESUMI_STRICT";
+pub const TEXT_MIMES: [&str; 5] = [
+pub const THEME_POLL: Duration = Duration::from_millis(500);
+pub const TIMESTAMP_LAG: u64 = 2;
+pub const TIMESTAMP_SLOTS: u64 = 4;
+pub const URI_LIST_MIME: &str = "text/uri-list";
 pub const fn enabled(&self) -> bool {
 pub const fn get(self) -> u32 {
 pub const fn new(
@@ -2212,26 +4439,26 @@ pub const fn new(value: u32) -> Self {
 pub const fn with_min_size(mut self, width: f32, height: f32) -> Self {
 pub const fn with_single_instance(mut self) -> Self {
 pub const fn with_top_margin(mut self, margin: f32) -> Self {
-pub enum AnchorKind {
-pub enum BackdropTarget {
-pub enum ContextMenuAction {
-pub enum CursorKind {
-pub enum EtherRole {
-pub enum ImeAction {
-pub enum InputEvent {
-pub enum LayerCommand {
-pub enum LayerEvent {
-pub enum LayerKeyboardInteractivity {
-pub enum LayerKind {
-pub enum LayerParent {
-pub enum LockEvent {
-pub enum Phase {
-pub enum RendererKind {
-pub enum Surface {
-pub enum SurfaceClass {
-pub enum SurfaceKind {
-pub enum SurfaceRenderer {
-pub enum WindowStateRequest {
+pub enum AnchorKind { [NE]
+pub enum BackdropTarget { [NE]
+pub enum ContextMenuAction { [NE]
+pub enum CursorKind { [NE]
+pub enum EtherRole { [NE]
+pub enum ImeAction { [NE]
+pub enum InputEvent { [NE]
+pub enum LayerCommand { [NE]
+pub enum LayerEvent { [NE]
+pub enum LayerKeyboardInteractivity { [NE]
+pub enum LayerKind { [NE]
+pub enum LayerParent { [NE]
+pub enum LockEvent { [NE]
+pub enum Phase { [NE]
+pub enum RendererKind { [NE]
+pub enum Surface { [NE] [hidden]
+pub enum SurfaceClass { [NE]
+pub enum SurfaceKind { [NE]
+pub enum SurfaceRenderer { [NE]
+pub enum WindowStateRequest { [NE]
 pub fn a11y_enabled(&self) -> bool {
 pub fn a11y_update(&self) -> Option<kanesumi_a11y::A11yUpdate> {
 pub fn advance_frame(&mut self, now: Instant) -> f64 {
@@ -2239,14 +4466,15 @@ pub fn after_done(&mut self, serial_matched: bool) -> bool {
 pub fn allows_context_update(&mut self, action: Option<ImeAction>) -> bool {
 pub fn animate(&mut self, id: LayerId, anim: LayerAnim) {
 pub fn app(&self) -> &A {
-pub fn app_mut(&mut self) -> &mut A {
+pub fn app(&self) -> &A { [hidden]
+pub fn app_mut(&mut self) -> &mut A { [hidden]
 pub fn appearance(portal: Option<kanesumi_platform::settings::AppearanceValues>) -> Appearance {
 pub fn appearance_with(
 pub fn apply(&self) -> Vec<InputEvent> {
 pub fn apply_appearance(&mut self, values: kanesumi_platform::settings::AppearanceValues) {
 pub fn apply_done(&self, serial: u32, current_serial: u32) -> ImeDoneOutcome {
 pub fn as_str(self) -> &'static str {
-pub fn assert_golden(&self, path: impl AsRef<Path>) {
+pub fn assert_golden(&self, path: impl AsRef<Path>) { [hidden]
 pub fn begin(&mut self, name: &str, trigger: std::time::Instant) {
 pub fn callback_pending(&self) -> bool {
 pub fn can_render(&mut self, now: Instant, animating: bool) -> (bool, bool) {
@@ -2255,7 +4483,7 @@ pub fn canvas_v2_active(env: Option<&str>) -> bool {
 pub fn canvas_v2_enabled() -> bool {
 pub fn capture() -> Self {
 pub fn choose_renderer(
-pub fn click(&mut self, label: &str, surface: Surface, at: Point) {
+pub fn click(&mut self, label: &str, surface: Surface, at: Point) { [hidden]
 pub fn close(&mut self) {
 pub fn compute_ime_action(
 pub fn config(&self) -> RepeatConfig {
@@ -2268,36 +4496,36 @@ pub fn default_expected_hz(class: SurfaceClass) -> f32 {
 pub fn default_repeatable(key: &kanesumi_element::Key) -> bool {
 pub fn diagnostics(&self) -> String {
 pub fn dmabuf_probe_entry() {
-pub fn double_click(&mut self, label: &str, surface: Surface, at: Point) {
+pub fn double_click(&mut self, label: &str, surface: Surface, at: Point) { [hidden]
 pub fn drain(&mut self) -> Vec<(Option<usize>, InputEvent)> {
 pub fn drain_gpu_samples(&mut self) -> Vec<f32> {
-pub fn each_frame(mut self, f: impl FnMut(&mut A) + 'static) -> Self {
+pub fn each_frame(mut self, f: impl FnMut(&mut A) + 'static) -> Self { [hidden]
 pub fn enable_a11y(&mut self) {
 pub fn enable_platform(&mut self) {
 pub fn ensure_started(app_id: &str) {
-pub fn external(&mut self, label: &str, f: impl FnOnce(&mut A)) {
+pub fn external(&mut self, label: &str, f: impl FnOnce(&mut A)) { [hidden]
 pub fn fallback_clip_events(id: LayerId, anim: &LayerClipAnim) -> [LayerEvent; 1] {
 pub fn fallback_events(id: LayerId, anim: &LayerAnim) -> [LayerEvent; 1] {
-pub fn fill_at(scene: &Scene, p: Point) -> Option<Color> {
+pub fn fill_at(scene: &Scene, p: Point) -> Option<Color> { [hidden]
 pub fn find_font() -> Option<std::path::PathBuf> {
 pub fn find_font_source() -> Option<kanesumi_canvas::text::FontSource> {
 pub fn fingerprint() -> Option<SystemTime> {
 pub fn finish(&mut self, name: &str, _now: std::time::Instant) -> Option<String> {
 pub fn floating_tree(&self, index: usize) -> Option<&Tree> {
-pub fn focus(&mut self, focused: bool) {
+pub fn focus(&mut self, focused: bool) { [hidden]
 pub fn format_header(
 pub fn format_line(proc: &str, role: &str, surface: &str, p: &SurfacePerf) -> String {
 pub fn format_pacing_line(r: &PacingReport) -> String {
 pub fn frame_phases_enabled() -> bool {
-pub fn frames(&self) -> &Frames {
+pub fn frames(&self) -> &Frames { [hidden]
 pub fn from_env() -> Self {
 pub fn get(&self, mime: &str) -> Option<&[u8]> {
 pub fn gpu_kill_switch() -> bool {
 pub fn gpu_timing_supported(&self) -> bool {
 pub fn handle_pointer(
 pub fn held(&self) -> Option<u64> {
-pub fn hex(c: Color) -> String {
-pub fn hover(&mut self, label: &str, surface: Surface, at: Point) {
+pub fn hex(c: Color) -> String { [hidden]
+pub fn hover(&mut self, label: &str, surface: Surface, at: Point) { [hidden]
 pub fn hovered_rects(&self) -> Vec<kanesumi_core::Rect> {
 pub fn image_png(bytes: impl Into<Vec<u8>>) -> Self {
 pub fn instant_of(&self, mono: Duration) -> Instant {
@@ -2312,8 +4540,8 @@ pub fn is_open(&self) -> bool {
 pub fn is_spike(t: &FrameTiming) -> bool {
 pub fn is_target_valid(&self) -> bool {
 pub fn is_visible(&self) -> bool {
-pub fn key(&mut self, label: &str, key: Key, modifiers: Modifiers) {
-pub fn key_floating(&mut self, label: &str, index: usize, key: Key, modifiers: Modifiers) {
+pub fn key(&mut self, label: &str, key: Key, modifiers: Modifiers) { [hidden]
+pub fn key_floating(&mut self, label: &str, index: usize, key: Key, modifiers: Modifiers) { [hidden]
 pub fn key_id(key: &kanesumi_element::Key) -> u64 {
 pub fn key_to_text_input(key: Key) -> Option<kanesumi_controls::TextInputKey> {
 pub fn keyboard_interactivity(self) -> LayerKeyboardInteractivity {
@@ -2322,7 +4550,7 @@ pub fn kind(&self) -> &'static str {
 pub fn last_c15_stats(&self) -> Option<(bool, f32, u32)> {
 pub fn last_draws(&self) -> Option<u32> {
 pub fn last_frame_full(&self) -> bool {
-pub fn leave(&mut self, surface: Surface) {
+pub fn leave(&mut self, surface: Surface) { [hidden]
 pub fn load() -> InteractionSettings {
 pub fn load() -> MetroTheme {
 pub fn load_backdrop() -> Backdrop {
@@ -2340,14 +4568,15 @@ pub fn msaa_samples(&self) -> u32 {
 pub fn msaa_samples() -> u32 {
 pub fn new(
 pub fn new() -> Self {
-pub fn new(app: A, width: f32, height: f32) -> Self {
+pub fn new(app: A, width: f32, height: f32) -> Self { [hidden]
+pub fn new(blur: f32, tint_rgb: u32, tint_opacity: f32, region: Option<Rect>) -> Self {
 pub fn new(config: RepeatConfig) -> Self {
 pub fn new(mut app: A) -> Self {
 pub fn new(period: Duration) -> Self {
 pub fn new_with_backends(
 pub fn next_wake(
 pub fn next_wake(&self, now: f64) -> Option<f64> {
-pub fn note(&mut self, text: &str) {
+pub fn note(&mut self, text: &str) { [hidden]
 pub fn note(stage: &str) {
 pub fn note_detail(stage: &str, detail: &str) {
 pub fn note_once(stage: &'static str) {
@@ -2388,13 +4617,13 @@ pub fn poll(&mut self, now: f64) -> Option<u64> {
 pub fn position(&self) -> Option<(f32, f32)> {
 pub fn predict_next_present(&mut self, now: Instant) -> Instant {
 pub fn press(&mut self, id: u64, now: f64, repeatable: bool) {
-pub fn press(&mut self, label: &str, surface: Surface, at: Point) {
-pub fn probe(mut self, name: &str, f: impl Fn(&A, &Frames) -> String + 'static) -> Self {
-pub fn probe_fill(self, name: &str, surface: Surface, at: Point) -> Self {
+pub fn press(&mut self, label: &str, surface: Surface, at: Point) { [hidden]
+pub fn probe(mut self, name: &str, f: impl Fn(&A, &Frames) -> String + 'static) -> Self { [hidden]
+pub fn probe_fill(self, name: &str, surface: Surface, at: Point) -> Self { [hidden]
 pub fn probe_stage_name(code: u8) -> &'static str {
-pub fn probe_text(self, name: &str, surface: Surface, at: Point) -> Self {
-pub fn probe_texts(self, name: &str, surface: Surface) -> Self {
-pub fn probe_texts_in(self, name: &str, surface: Surface, region: Rect) -> Self {
+pub fn probe_text(self, name: &str, surface: Surface, at: Point) -> Self { [hidden]
+pub fn probe_texts(self, name: &str, surface: Surface) -> Self { [hidden]
+pub fn probe_texts_in(self, name: &str, surface: Surface, region: Rect) -> Self { [hidden]
 pub fn push(&mut self, c: LayerCommand) {
 pub fn push(&mut self, target: Option<usize>, event: InputEvent) {
 pub fn read_font_bytes(path: &Path) -> io::Result<FontBytes> {
@@ -2410,7 +4639,7 @@ pub fn record_phases(&mut self, t: &FrameTiming) {
 pub fn record_present(
 pub fn refresh_period_ms() -> f32 {
 pub fn release(&mut self, id: u64) {
-pub fn release(&mut self, label: &str, surface: Surface, at: Point) {
+pub fn release(&mut self, label: &str, surface: Surface, at: Point) { [hidden]
 pub fn render(
 pub fn render(&mut self, engine: &TextEngine, scene: &Scene) {
 pub fn render(&self, theme: &MetroTheme, engine: &TextEngine, scene: &mut Scene) {
@@ -2424,25 +4653,25 @@ pub fn require(ok: bool, what: impl FnOnce() -> String) {
 pub fn require_or_log(ok: bool, what: impl FnOnce() -> String) {
 pub fn reset(&mut self) {
 pub fn resize(&mut self, width: f32, height: f32, scale: f32) {
-pub fn right_click(&mut self, label: &str, surface: Surface, at: Point) {
+pub fn right_click(&mut self, label: &str, surface: Surface, at: Point) { [hidden]
 pub fn route_main_event(
 pub fn run(app: &'static mut dyn App, engine: TextEngine) -> ! {
 pub fn run(app: &mut dyn App) -> ! {
-pub fn scene(&self, surface: Surface) -> &Scene {
-pub fn scroll(&mut self, label: &str, surface: Surface, dy: f32) {
+pub fn scene(&self, surface: Surface) -> &Scene { [hidden]
+pub fn scroll(&mut self, label: &str, surface: Surface, dy: f32) { [hidden]
 pub fn set_a11y_window_focused(&mut self, focused: bool) {
 pub fn set_config(&mut self, config: RepeatConfig) {
 pub fn set_content(&mut self, id: LayerId, scene: Scene) {
 pub fn set_hook(hook: Hook) {
-pub fn set_log_path_for_test(path: Option<PathBuf>) {
+pub fn set_log_path_for_test(path: Option<PathBuf>) { [hidden]
 pub fn set_period(&mut self, period: Duration) {
 pub fn set_platform(&mut self, platform: kanesumi_platform::Platform) {
 pub fn set_refresh_period(&mut self, period_ms: f32) {
-pub fn set_strict_for_test(on: Option<bool>) {
+pub fn set_strict_for_test(on: Option<bool>) { [hidden]
 pub fn set_text_tuning(&mut self, tuning: TextRenderTuning) {
 pub fn signal_name(sig: i32) -> String {
 pub fn spike_line(proc: &str, role: &str, surface: &str, t: &FrameTiming) -> String {
-pub fn start(&mut self) {
+pub fn start(&mut self) { [hidden]
 pub fn start(app_id: &str) {
 pub fn state_log_path(name: &str) -> Option<PathBuf> {
 pub fn strict() -> bool {
@@ -2452,74 +4681,101 @@ pub fn take(&mut self) -> Vec<LayerCommand> {
 pub fn take_acquire_ms(&mut self) -> Option<f32> {
 pub fn take_frame_timing(&mut self) -> crate::perf::FrameTiming {
 pub fn text(text: impl AsRef<str>) -> Self {
-pub fn text_at(scene: &Scene, p: Point) -> Option<&str> {
+pub fn text_at(scene: &Scene, p: Point) -> Option<&str> { [hidden]
 pub fn text_tuning(&self) -> TextRenderTuning {
 pub fn text_utf8(&self) -> Option<&str> {
-pub fn texts(scene: &Scene) -> Vec<&str> {
-pub fn texts_in(scene: &Scene, region: Rect) -> Vec<&str> {
+pub fn texts(scene: &Scene) -> Vec<&str> { [hidden]
+pub fn texts_in(scene: &Scene, region: Rect) -> Vec<&str> { [hidden]
 pub fn theme_from(appearance: &Appearance) -> MetroTheme {
 pub fn ticks_to_ms(start: u64, end: u64, period_ns: f32) -> f32 {
 pub fn timestamp_iso8601() -> String {
 pub fn timestamp_slot(frame: u64, slots: u64) -> usize {
 pub fn total(&self) -> u64 {
 pub fn total_ms(&self) -> f32 {
-pub fn transcript(&self) -> &str {
+pub fn transcript(&self) -> &str { [hidden]
 pub fn tree(&self) -> &Tree {
-pub fn type_text(&mut self, text: &str) {
+pub fn type_text(&mut self, text: &str) { [hidden]
 pub fn unpin() {
 pub fn update(&mut self, dt: f64) {
-pub fn wait(&mut self, secs: f64) {
+pub fn wait(&mut self, secs: f64) { [hidden]
 pub fn with(mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) -> Self {
 pub fn with_context(
-pub fn with_floating(mut self, index: usize, width: f32, height: f32) -> Self {
-pub fn with_pinned_theme(self, theme: MetroTheme) -> Self {
-pub fn with_popups(mut self, bounds: Rect) -> Self {
+pub fn with_floating(mut self, index: usize, width: f32, height: f32) -> Self { [hidden]
+pub fn with_pinned_theme(self, theme: MetroTheme) -> Self { [hidden]
+pub fn with_popups(mut self, bounds: Rect) -> Self { [hidden]
 pub fn write_log(path: &Path, content: &str) {
 pub fn write_pacing(line: &str) {
-pub struct AppConfig {
-pub struct AppDriver<A: App> {
-pub struct Backdrop {
-pub struct BackdropMaterial {
+pub struct AppConfig { [NE]
+pub struct AppDriver<A: App> { [NE] [hidden]
+pub struct Backdrop { [NE]
+pub struct BackdropMaterial { [NE]
 pub struct CanvasV2(kanesumi_render::CanvasV2);
-pub struct Capabilities {
-pub struct ClipboardData {
-pub struct ContextMenuState {
-pub struct DmabufBuffers {
-pub struct DmabufDevice {
-pub struct FloatingLayer {
-pub struct FrameClock {
-pub struct FramePacing {
-pub struct FrameTiming {
-pub struct Frames {
-pub struct ImeDoneOutcome {
-pub struct ImeReconcileGate {
-pub struct InputCoalescer {
-pub struct KeyRepeat {
-pub struct LayerAnim {
-pub struct LayerClipAnim {
+pub struct Capabilities { [NE]
+pub struct ClipboardData { [NE]
+pub struct ContextMenuState { [NE]
+pub struct DmabufBuffers { [NE]
+pub struct DmabufDevice { [NE]
+pub struct FloatingLayer { [NE]
+pub struct FrameClock { [NE]
+pub struct FramePacing { [NE]
+pub struct FrameTiming { [NE]
+pub struct Frames { [NE] [hidden]
+pub struct ImeDoneOutcome { [NE]
+pub struct ImeReconcileGate { [NE]
+pub struct InputCoalescer { [NE]
+pub struct KeyRepeat { [NE]
+pub struct LayerAnim { [NE]
+pub struct LayerClipAnim { [NE]
 pub struct LayerId(u32);
 pub struct LayerInsets {
-pub struct LayerQueue {
-pub struct MonoBase {
-pub struct PacingReport {
-pub struct PacingThrottle {
-pub struct PanicContext {
-pub struct PendingImeBatch {
-pub struct PopupRequest {
-pub struct PresentationFeedbackData {
-pub struct Renderer {
-pub struct RepeatConfig {
-pub struct Ring {
+pub struct LayerQueue { [NE]
+pub struct MonoBase { [NE]
+pub struct PacingReport { [NE]
+pub struct PacingThrottle { [NE]
+pub struct PanicContext { [NE]
+pub struct PendingImeBatch { [NE]
+pub struct PopupRequest { [NE]
+pub struct PresentationFeedbackData { [NE]
+pub struct Renderer { [NE]
+pub struct RepeatConfig { [NE]
+pub struct Ring { [NE]
 pub struct RoleParseError;
-pub struct SurfacePerf {
-pub struct TreeHost<A: TreeApp> {
-pub struct WindowSizeLimits {
-pub struct WindowState {
+pub struct SurfacePerf { [NE]
+pub struct TreeHost<A: TreeApp> { [NE]
+pub struct WindowSizeLimits { [NE]
+pub struct WindowState { [NE]
 pub trait App {
 pub trait GpuContextExt {
 pub trait TreeApp {
+pub type Curve = [f32; 4];
+pub use app::{
+pub use appmenu::install;
+pub use appmenu::{AppMenuHandle, MenuItem, MenuTree, MenuUpdate, ToggleType};
+pub use clipboard::{ClipboardData, IMAGE_MIMES, TEXT_MIMES, URI_LIST_MIME, parse_uri_list};
+pub use context_menu::{ContextMenuAction, ContextMenuState};
+pub use cpu_raster::CpuRenderer;
+pub use crate::renderer_policy::canvas_v2_active;
+pub use dmabuf::dmabuf_probe_entry;
+pub use frame_clock::{FrameClock, InputCoalescer, MonoBase, PacingThrottle, monotonic_now};
+pub use kanesumi_appmenu::*;
+pub use kanesumi_canvas::{Scene, SceneCommand, TextAlign};
+pub use kanesumi_element as element;
+pub use kanesumi_element::interaction::ClickTracker;
+pub use kanesumi_element::{ImeContentHint, ImeContext};
+pub use kanesumi_element::{Key, Modifiers, PointerButton, ScrollInput, ScrollPhase, ScrollSource};
+pub use kanesumi_platform;
+pub use kanesumi_render::CanvasV2 as CoreCanvasV2;
+pub use kanesumi_render::TextRenderTuning;
+pub use kanesumi_render::canvas_v2::*;
+pub use kanesumi_render::cpu_raster;
+pub use kanesumi_render::{
+pub use key_repeat::{KeyRepeat, RepeatConfig, key_id};
+pub use renderer_policy::{RendererKind, SurfaceClass, choose_renderer};
+pub use role::{EtherRole, RoleParseError, SurfaceKind};
+pub use tree_host::{TreeApp, TreeHost};
 
 ## kanesumi-a11y
+pub const TOOLKIT_NAME: &str = "Kanesumi";
 pub fn current(&self) -> Option<TreeUpdate> {
 pub fn flush(&mut self) {
 pub fn install() -> Self {
@@ -2535,3 +4791,57 @@ pub fn update_for_tree(tree: &ElementTree) -> TreeUpdate {
 pub fn with_slot(slot: SnapshotSlot) -> Self {
 pub struct AtspiBridge {
 pub struct SnapshotSlot(std::sync::Arc<std::sync::Mutex<Option<TreeUpdate>>>);
+pub use accesskit::{
+
+## kanesumi-appmenu
+DbMenuIface.state: Arc<Mutex<DbMenuState>> [NE]
+DbMenuState.revision: u32 [NE]
+DbMenuState.tree: MenuTree [NE]
+DbMenuState.tx: std::sync::mpsc::Sender<i32> [NE]
+LayoutItem.children: Vec<LayoutItem> [NE]
+LayoutItem.id: i32 [NE]
+LayoutItem.props: HashMap<String, OwnedValue> [NE]
+MenuItem.children: Vec<MenuItem> [NE]
+MenuItem.enabled: bool [NE]
+MenuItem.id: i32 [NE]
+MenuItem.is_separator: bool [NE]
+MenuItem.label: String [NE]
+MenuItem.toggle_state: bool [NE]
+MenuItem.toggle_type: ToggleType [NE]
+MenuItem.visible: bool [NE]
+MenuTree.root: MenuItem [NE]
+pub async fn items_properties_updated(
+pub async fn layout_updated(
+pub const MENUBAR_OBJECT_PATH: &str = "/MenuBar";
+pub const ROOT_ID: i32 = 0;
+pub enum MenuUpdate { [NE]
+pub enum ToggleType { [NE]
+pub fn bind_appmenu(
+pub fn check(id: i32, label: impl Into<String>, checked: bool) -> Self {
+pub fn emit_items_properties_updated(
+pub fn emit_layout_updated(conn: &zbus::blocking::Connection, revision: u32, parent: i32) {
+pub fn emit_toggle_updated(conn: &zbus::blocking::Connection, id: i32, checked: bool) {
+pub fn find(&self, id: i32) -> Option<&MenuItem> {
+pub fn find_mut(&mut self, id: i32) -> Option<&mut MenuItem> {
+pub fn install(
+pub fn item(id: i32, label: impl Into<String>) -> Self {
+pub fn layout_to_value(item: &LayoutItem) -> OwnedValue {
+pub fn new() -> Self {
+pub fn push(&mut self, child: MenuItem) -> &mut Self {
+pub fn push(mut self, child: MenuItem) -> Self {
+pub fn radio(id: i32, label: impl Into<String>, checked: bool) -> Self {
+pub fn separator(id: i32) -> Self {
+pub fn set_check(&self, id: i32, checked: bool) {
+pub fn submenu(id: i32, label: impl Into<String>) -> Self {
+pub fn update_tree(&self, tree: MenuTree) {
+pub fn walk(&self, f: &mut dyn FnMut(&MenuItem)) {
+pub struct AppMenuHandle { [NE]
+pub struct DbMenuIface { [NE]
+pub struct DbMenuState { [NE]
+pub struct LayoutItem { [NE]
+pub struct MenuItem { [NE]
+pub struct MenuTree { [NE]
+pub unsafe fn install_from_foreign_handles(
+pub use install::install;
+pub use install::install_from_foreign_handles;
+pub use tree::{MenuItem, MenuTree, ToggleType};

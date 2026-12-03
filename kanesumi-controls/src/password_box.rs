@@ -18,6 +18,7 @@ pub const PASSWORD_MASK_CHAR: char = '●';
 
 /// MetroPasswordBox —— 掩码文本输入。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroPasswordBox {
     pub boxed: MetroTextBox,
 }
@@ -203,16 +204,11 @@ impl kanesumi_element::Widget for MetroPasswordBox {
 
     /// 无障碍：只暴露标题 / 占位，**不外发明文**。
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::TextInput,
-            name: if self.boxed.header.is_empty() {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::TextInput, if self.boxed.header.is_empty() {
                 self.boxed.placeholder.clone()
             } else {
                 self.boxed.header.clone()
-            },
-            value: None,
-            checked: None,
-        })
+            }, None, None))
     }
 }
 
@@ -228,11 +224,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroPasswordBox::with_placeholder("请输入密码"),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..props
-            },
+            props.with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -282,10 +274,7 @@ mod tree_tests {
 
     #[test]
     fn tab_focus_masks_and_typing_reports_changed() {
-        let (mut h, id) = harness(LayoutProps {
-            width: Some(240.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = harness(LayoutProps::default().with_width(Some(240.0)));
         assert_eq!(h.tree.focused(), None);
         h.tab();
         assert_eq!(h.tree.focused(), Some(id));
@@ -307,10 +296,7 @@ mod tree_tests {
 
     #[test]
     fn ime_context_hints_password_and_omits_surrounding() {
-        let (mut h, id) = harness(LayoutProps {
-            width: Some(240.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = harness(LayoutProps::default().with_width(Some(240.0)));
         assert!(h.tree.ime_context().is_none());
         h.click(id);
         let ctx = h.tree.ime_context().expect("聚焦后应有 IME 上下文");
@@ -335,12 +321,10 @@ mod tree_tests {
         let narrow = h.tree.insert_with(
             h.root(),
             MetroPasswordBox::with_text("一段很长很长的密码用于测试压窄时的裁剪行为"),
-            LayoutProps {
-                width: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         h.assert_contained();
@@ -350,10 +334,7 @@ mod tree_tests {
 
     #[test]
     fn disabled_box_ignores_input() {
-        let (mut h, id) = harness(LayoutProps {
-            width: Some(240.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = harness(LayoutProps::default().with_width(Some(240.0)));
         h.tree.set_enabled(id, false);
         h.frame();
         h.tab();

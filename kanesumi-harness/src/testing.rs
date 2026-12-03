@@ -33,6 +33,7 @@ pub const BLESS_ENV: &str = "KANESUMI_BLESS";
 
 /// 输入投向哪张表面。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum Surface {
     /// 主表面（窗口 / Dock / TopBar 条本身）。
     Main,
@@ -44,6 +45,7 @@ pub enum Surface {
 /// （按位置 / 不透明度 / 裁剪拼回去）。Dock、Launcher 的内容大多在图层里，只看自绘会是空的。
 /// 浮层每帧强制整幅重画，不受损伤剔除影响。
 #[derive(Default)]
+#[non_exhaustive]
 pub struct Frames {
     main: Scene,
     floating: BTreeMap<usize, Scene>,
@@ -52,7 +54,7 @@ pub struct Frames {
 impl Frames {
     /// 取某表面的 Scene；浮层未登记或当前隐藏 → 空 Scene。
     pub fn scene(&self, surface: Surface) -> &Scene {
-        static EMPTY: Scene = Scene { commands: Vec::new() };
+        static EMPTY: Scene = Scene::new();
         match surface {
             Surface::Main => &self.main,
             Surface::Floating(i) => self.floating.get(&i).unwrap_or(&EMPTY),
@@ -64,6 +66,7 @@ type ProbeFn<A> = Box<dyn Fn(&A, &Frames) -> String>;
 type HookFn<A> = Box<dyn FnMut(&mut A)>;
 
 /// 应用级驱动器：喂输入、出帧、读探针、记转录。
+#[non_exhaustive]
 pub struct AppDriver<A: App> {
     app: A,
     engine: TextEngine,
@@ -949,7 +952,7 @@ mod tests {
         }
         fn build(&mut self, tree: &mut Tree) {
             let col = tree.insert(tree.root(), Stack::column());
-            let start = LayoutProps { h_align: Align::Start, ..LayoutProps::default() };
+            let start = LayoutProps::default().with_h_align(Align::Start);
             self.button = Some(tree.insert_with(col, MetroButton::new("确定"), start));
         }
         fn on_action(&mut self, _tree: &mut Tree, _from: WidgetId, action: Action) {
@@ -1036,7 +1039,7 @@ mod tests {
             &self.config
         }
         fn build(&mut self, tree: &mut Tree) {
-            let start = LayoutProps { h_align: Align::Start, ..LayoutProps::default() };
+            let start = LayoutProps::default().with_h_align(Align::Start);
             tree.insert_with(tree.root(), MetroButton::new("底"), start);
         }
         fn on_action(&mut self, _tree: &mut Tree, _from: WidgetId, action: Action) {

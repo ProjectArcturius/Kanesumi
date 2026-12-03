@@ -3,6 +3,7 @@
 
 /// 界面语言。进程启动时判定一次，改语言须注销后生效（同 Win10）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum UiLocale {
     EnUs,
     JaJp,

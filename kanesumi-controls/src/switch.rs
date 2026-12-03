@@ -20,6 +20,7 @@ use crate::state::ControlState;
 
 /// Switch 形态。Capsule = Lumia/UWP 复刻（本轮重做）；Square = WP7 直角（待完善）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SwitchShape {
     Capsule,
     Square,
@@ -102,6 +103,7 @@ pub const TAP_INTENT_MAX_DISPLACEMENT: f32 = 0.15;
 
 /// MetroSwitch —— 开关。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroSwitch {
     pub checked: bool,
     pub state: ControlState,
@@ -523,16 +525,11 @@ impl kanesumi_element::Widget for MetroSwitch {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Switch,
-            name: self.header.clone(),
-            value: Some(if self.checked {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Switch, self.header.clone(), Some(if self.checked {
                 self.on_text.clone()
             } else {
                 self.off_text.clone()
-            }),
-            checked: Some(self.checked),
-        })
+            }), Some(self.checked)))
     }
 }
 
@@ -547,11 +544,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroSwitch::with_header("Wi-Fi"),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -637,11 +630,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroSwitch::with_header("Wi-Fi").with_checked(true),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         let theme = MetroTheme::ether_dark();
@@ -669,11 +658,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             sw,
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         // 不手动 settle：给最多 30 帧让它自己滑过去（框架若不登记,永远到不了）。
         let mut reached = false;

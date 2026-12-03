@@ -25,6 +25,7 @@ use crate::scene::Scene;
 /// 控件底纹图形的名字。与 `Kanesumi-assets` 仓的 `GLYPHS.txt` 逐项对应
 /// （`kanesumi-canvas/tests/glyph_assets.rs` 双向校验，漏一边就红）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum GlyphName {
     /// 下向三角：ComboBox / DropdownMenu / Selector 的展开指示。
     ChevronDown,

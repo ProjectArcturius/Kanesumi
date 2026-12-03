@@ -86,6 +86,7 @@ impl Insets {
 
 /// 在父分配槽位内的对齐（XAML `HorizontalAlignment` / `VerticalAlignment`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum Align {
     /// 撑满槽位（XAML 默认）。
     #[default]
@@ -97,6 +98,7 @@ pub enum Align {
 
 /// 框架级布局属性。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LayoutProps {
     pub margin: Insets,
     /// 固定宽 / 高（XAML `Width` / `Height`）。
@@ -189,6 +191,81 @@ impl LayoutProps {
         self.role = role;
         self
     }
+
+    // ── 链式构造（`#[non_exhaustive]` 后外部不能再写字面量，统一走这些方法） ──
+    // 参 `docs/API_STABILITY.md` §三：结构体标 NE + 提供 Default 与链式构造。
+
+    /// 外边距。
+    pub fn with_margin(mut self, margin: Insets) -> Self {
+        self.margin = margin;
+        self
+    }
+
+    /// 固定宽（逻辑像素）。
+    pub fn with_width(mut self, width: impl Into<Option<f32>>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// 固定高（逻辑像素）。
+    pub fn with_height(mut self, height: impl Into<Option<f32>>) -> Self {
+        self.height = height.into();
+        self
+    }
+
+    /// 最小尺寸。
+    pub fn with_min(mut self, min: Size) -> Self {
+        self.min = min;
+        self
+    }
+
+    /// 最大尺寸。
+    pub fn with_max(mut self, max: Size) -> Self {
+        self.max = max;
+        self
+    }
+
+    /// 水平对齐。
+    pub fn with_h_align(mut self, align: Align) -> Self {
+        self.h_align = align;
+        self
+    }
+
+    /// 垂直对齐。
+    pub fn with_v_align(mut self, align: Align) -> Self {
+        self.v_align = align;
+        self
+    }
+
+    /// 主轴剩余空间权重。
+    pub fn with_grow(mut self, grow: f32) -> Self {
+        self.grow = grow;
+        self
+    }
+
+    /// 主轴压缩权重。
+    pub fn with_shrink(mut self, shrink: f32) -> Self {
+        self.shrink = shrink;
+        self
+    }
+
+    /// 主轴压缩下限。
+    pub fn with_min_main(mut self, min_main: f32) -> Self {
+        self.min_main = min_main;
+        self
+    }
+
+    /// 可见性（`false` = 不量测、不绘制、不命中、不可聚焦）。
+    pub fn with_visible(mut self, visible: bool) -> Self {
+        self.visible = visible;
+        self
+    }
+
+    /// `Grid` 单元与跨度。
+    pub fn with_grid_cell(mut self, grid_cell: GridChild) -> Self {
+        self.grid_cell = grid_cell;
+        self
+    }
 }
 
 /// min 优先于 max（XAML 语义：MinWidth > MaxWidth 时取 MinWidth）；NaN / 负 → 0。
@@ -221,6 +298,7 @@ pub enum LayoutRole {
 }
 /// 焦点组的移动轴（正典 §Ⅳ：方向键在组内移动，UWP XYFocus）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum FocusGroupAxis {
     /// 纵向列表：Up / Down 移动。
     #[default]
@@ -239,6 +317,7 @@ pub enum FocusGroupAxis {
 ///   与该组轴无关的方向键向外层组穿越（如横向缩略图行内按 Down 走到行下方项）；
 /// - Home / End 到组内首末；组本身占**一个** Tab 停靠位（进组落入口项）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FocusGroupSpec {
     pub axis: FocusGroupAxis,
     /// `Grid` 的列数（≥1，行主序按树先序）；其余轴忽略。

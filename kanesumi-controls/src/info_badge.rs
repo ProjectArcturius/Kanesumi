@@ -14,6 +14,7 @@ use kanesumi_core::{CornerRadius, MetroTheme, Rect, Size};
 
 /// InfoBadge 派生风格底色（对齐 InfoBar Severity 图标色，参 CONTROL_SPEC §14 表）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InfoBadgeKind {
     /// 默认强调色（accent）。
     Accent,
@@ -43,6 +44,7 @@ impl InfoBadgeKind {
 
 /// MetroInfoBadge —— 角标。参 CONTROL_SPEC §14。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroInfoBadge {
     /// 数值显示：`>= 0` 显示数字；`< 0` 走 icon / dot。
     pub value: i32,
@@ -203,12 +205,7 @@ impl kanesumi_element::Widget for MetroInfoBadge {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: self.display_text().unwrap_or_default(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, self.display_text().unwrap_or_default(), None, None))
     }
 }
 
@@ -223,11 +220,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             badge,
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -260,12 +253,10 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroInfoBadge::value(150),
-            LayoutProps {
-                width: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         h.assert_contained();

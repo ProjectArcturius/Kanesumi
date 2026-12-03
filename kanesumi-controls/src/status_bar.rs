@@ -18,6 +18,7 @@ pub const STATUS_BAR_ITEM_GAP: f32 = kanesumi_core::sizes::STATUS_BAR_ITEM_GAP;
 
 /// 右侧状态项。`active` 为 true 时用正文色，否则用次级色（如「已保存 / 未保存」）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct StatusItem {
     pub label: String,
     pub active: bool,
@@ -41,6 +42,7 @@ impl StatusItem {
 
 /// MetroStatusBar —— 底部状态条。
 #[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
 pub struct MetroStatusBar {
     /// 左侧状态文本（可空）。
     pub message: String,
@@ -175,12 +177,7 @@ impl kanesumi_element::Widget for MetroStatusBar {
             }
             value.push_str(&item.label);
         }
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: "状态条".into(),
-            value: Some(value),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, "状态条".to_string(), Some(value), None))
     }
 }
 

@@ -16,6 +16,7 @@ use kanesumi_core::{Color, FontWeight, MetroTheme, Point, Rect, TextStyle};
 /// 用 `MetroAnim` 而非 `SpringAnim`：管道是次要属性过渡（非位移主运动），
 /// UWP 时代约定 0.25s Quadratic/EaseOut。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTab {
     pub label: String,
 }
@@ -34,6 +35,7 @@ impl MetroTab {
 /// - `AppTab`：WinUI TabView 的应用页签，14 px 正文、等宽铺满、无溢出翻页，
 ///   选中靠指示条（办公 / 浏览器多文档页签用）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum TabRowVariant {
     #[default]
     Pivot,
@@ -42,6 +44,7 @@ pub enum TabRowVariant {
 
 /// 应用页签指示条位置（`Pivot` 恒为底部，不读本值）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum TabIndicator {
     #[default]
     Bottom,
@@ -65,6 +68,7 @@ struct DragState {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTabRow {
     pub tabs: Vec<MetroTab>,
     pub selected: usize,
@@ -698,12 +702,7 @@ impl kanesumi_element::Widget for MetroTabRow {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Group,
-            name: String::from("页签"),
-            value: self.tabs.get(self.selected).map(|t| t.label.clone()),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, String::from("页签"), self.tabs.get(self.selected).map(|t| t.label.clone()), None))
     }
 
     /// 合成项：每个页签一条 `TabItem`（带选中态）。
@@ -758,11 +757,7 @@ mod tree_tests {
                 MetroTab::new("日历"),
                 MetroTab::new("人脉"),
             ]),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..props
-            },
+            props.with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -860,10 +855,7 @@ mod tree_tests {
     #[test]
     fn squeezed_still_passes_insurance_checks() {
         // 页签按内容定宽、总宽可超控件宽；挤到 40 时 render 必须裁到 rect（§6）。
-        let (h, id) = harness(LayoutProps {
-            width: Some(40.0),
-            ..LayoutProps::default()
-        });
+        let (h, id) = harness(LayoutProps::default().with_width(Some(40.0)));
         assert_eq!(h.rect(id).size.width, 40.0);
         h.assert_contained();
         h.assert_no_hit_outside(id);
@@ -877,11 +869,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroTabRow::default(),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         h.tab();
@@ -911,11 +899,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroTabRow::new(tabs),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -1272,11 +1256,7 @@ mod tests {
                 MetroTab::new("日历"),
                 MetroTab::new("人脉"),
             ]),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..props
-            },
+            props.with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -1311,10 +1291,7 @@ mod tests {
     #[test]
     fn access_items_skip_tabs_scrolled_out_of_the_strip() {
         // 窄宽度 + 大滚动：靠前的页签滚出可见区后不再上报。
-        let (mut h, id) = tab_fixture(LayoutProps {
-            width: Some(120.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = tab_fixture(LayoutProps::default().with_width(Some(120.0)));
         h.tree.edit::<MetroTabRow, _>(id, |t, _| t.scroll = 400.0);
         h.frame();
 

@@ -148,10 +148,9 @@ fn c1_win11_free_inertia() {
         let d = load_xy(name);
         let t: Vec<f64> = d.iter().map(|p| p.0).collect();
         let x: Vec<f64> = d.iter().map(|p| p.1).collect();
-        let params = TrackerParams {
-            tau_s: -1.0 / (1.0 - rate).ln(),
-            ..Default::default()
-        };
+        // `TrackerParams` 已 `#[non_exhaustive]`，外部按 Default + 赋值构造。
+        let mut params = TrackerParams::default();
+        params.tau_s = -1.0 / (1.0 - rate).ln();
         let t0 = fit_scalar(|t0| inertia_rmse(&t, &x, 0.0, 2000.0, t0, &params, (lo, hi)), t[0], 0.3);
         let rmse = inertia_rmse(&t, &x, 0.0, 2000.0, t0, &params, (lo, hi));
         eprintln!("C-1 {name} (decay law): RMSE={rmse:.4} limit={limit} (裁定 §136)");

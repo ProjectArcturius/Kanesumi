@@ -31,6 +31,7 @@ impl Urgency {
 
 /// 通知动作：`key` 回传给应用，`label` 是按钮文字。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct NotificationAction {
     pub key: String,
     pub label: String,

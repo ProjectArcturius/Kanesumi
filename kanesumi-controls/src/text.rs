@@ -5,6 +5,7 @@ use kanesumi_core::{Color, MetroTheme, Rect, Size};
 
 /// MetroText —— 文本控件。内容 + 样式 + 对齐。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroText {
     pub content: String,
     pub style: TextStyle,
@@ -105,12 +106,7 @@ impl kanesumi_element::Widget for MetroText {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Label,
-            name: self.content.clone(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Label, self.content.clone(), None, None))
     }
 }
 
@@ -125,11 +121,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             text,
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -167,12 +159,10 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroText::body("很长的一行中文文本需要按可用宽度换行收束", Color::WHITE),
-            LayoutProps {
-                width: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         h.assert_contained();

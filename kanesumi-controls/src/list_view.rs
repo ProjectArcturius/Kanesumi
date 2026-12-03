@@ -28,13 +28,15 @@ const _: () = assert!(2 * LIST_OVERSCAN_ROWS <= 4);
 /// 正典（INTERACTION_CANON）未规定该值。取 1 s：短于 500 ms 会把正常连打（尤其中文
 /// 输入法外的拉丁字母）拆成两段检索，长于 1.5 s 会让上一次前缀粘住下一次操作。
 /// 登记为临时值，待正典补条后改为引用 `interaction` 常量。
-pub const TYPE_AHEAD_TIMEOUT_MS: u64 = 1000;
+/// `pub(crate)`：临时值不构成公共契约（冻结前机械项 F15）。
+pub(crate) const TYPE_AHEAD_TIMEOUT_MS: u64 = 1000;
 
 /// 一帧要量测的行窗口。
 ///
 /// `first..=last` 是**量测窗口**（可见 + 两侧 overscan）；`first_visible..=last_visible`
 /// 是**真正落在视口里**的那段（无障碍只报这段：看不见的行不该被读屏读到）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ListWindow {
     pub first: usize,
     pub last: usize,
@@ -119,6 +121,7 @@ pub fn wheel_step_px(dy: f32, steps: f32) -> f32 {
 /// 「焦点行」（lead，`MetroList::selected`）不在这里：Ctrl+点已选项会把它从集合里
 /// 去掉，但焦点仍停在它上面（Windows 资源管理器同款：焦点 ≠ 选中）。lead 由控件持有。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ListSelection {
     items: Vec<usize>,
     anchor: Option<usize>,
@@ -219,6 +222,7 @@ impl ListSelection {
 /// 键盘处理结果：`handled` = 列表消费了这次按键（不冒泡）；`changed` = 状态变了
 /// （要重画并发 `ListSelectionChanged`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct KeyOutcome {
     pub handled: bool,
     pub changed: bool,
@@ -236,6 +240,7 @@ impl KeyOutcome {
 /// 比较一律小写前缀（`"BE"` 命中 `"Beta"`）；从 lead 的下一项开始找并回绕，所以
 /// 连按同一前缀会停在原项上而不是原地不动（与 Win32 列表框的 `LB_FINDSTRING` 同向）。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TypeAhead {
     buffer: String,
     deadline_ms: u64,
@@ -332,6 +337,7 @@ impl Eq for MeasureCounter {}
 /// 会让同一索引指向另一条内容——视口里那一项就跳了。按标签在新数据里就近找回来，
 /// 能把「插入 / 删除在视口之上」也保住；重名行取离旧索引最近的一处（见 `find_anchor`）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ScrollAnchor {
     pub top_index: usize,
     /// 首行被滚出视口的高度（`0.0` = 首行顶边贴视口顶边）。

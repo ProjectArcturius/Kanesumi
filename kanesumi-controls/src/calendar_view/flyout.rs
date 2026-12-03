@@ -15,6 +15,7 @@ const CLOCK_STYLE: TextStyle = TextStyle::new(44.0, 48.0, FontWeight::Light);
 
 /// 时钟弹层的布局。月历绘制和日期命中都使用这些坐标。
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct CalendarFlyoutLayout {
     pub time: Rect,
     pub date: Rect,
@@ -103,6 +104,7 @@ impl CalendarFlyoutLayout {
 }
 
 /// 由调用方更新的时钟、今日和设置入口文案。
+#[non_exhaustive]
 pub struct CalendarFlyoutContent<'a> {
     pub time: &'a str,
     pub date: &'a str,
@@ -112,6 +114,7 @@ pub struct CalendarFlyoutContent<'a> {
 }
 
 /// 复用 CalendarView 的月份与选中状态，保留时钟弹层的显示和点按契约。
+#[non_exhaustive]
 pub struct MetroCalendarFlyout {
     view: MetroCalendarView,
     pressed: Option<i32>,

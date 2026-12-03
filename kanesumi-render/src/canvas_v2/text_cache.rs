@@ -116,12 +116,7 @@ mod tests {
 
     fn rel(x: f32, y: f32) -> RelGlyph {
         RelGlyph {
-            key: GlyphKey {
-                engine_id: 0,
-                font_id: 0,
-                glyph_id: 0,
-                size_bits: 0,
-            },
+            key: kanesumi_canvas::glyph_layout::glyph_key(0, 0, 0, 0.0),
             x,
             y,
             w: 10.0,

@@ -7,14 +7,12 @@ use kanesumi_element::widgets::Border;
 use kanesumi_element::{Align, LayerAnimSpec, LayerOp, LayoutProps};
 
 fn fixed(x: f32, y: f32, w: f32, h: f32) -> LayoutProps {
-    LayoutProps {
-        width: Some(w),
-        height: Some(h),
-        margin: kanesumi_element::Insets { left: x, top: y, right: 0.0, bottom: 0.0 },
-        h_align: Align::Start,
-        v_align: Align::Start,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default()
+        .with_width(Some(w))
+        .with_height(Some(h))
+        .with_margin(kanesumi_element::Insets { left: x, top: y, right: 0.0, bottom: 0.0 })
+        .with_h_align(Align::Start)
+        .with_v_align(Align::Start)
 }
 
 const RED: Color = Color::rgb(1.0, 0.0, 0.0);
@@ -108,15 +106,7 @@ fn animate_is_forwarded_only_for_layers() {
     h.tree.set_layer(a, true);
     h.frame();
     h.tree.take_layer_ops();
-    let spec = LayerAnimSpec {
-        serial: 1,
-        duration_ms: 350,
-        delay_ms: 0,
-        curve: [0.1, 0.9, 0.2, 1.0],
-        to_x: 0.0,
-        to_y: 0.0,
-        to_opacity: 1.0,
-    };
+    let spec = LayerAnimSpec::new(1, 350, 0, [0.1, 0.9, 0.2, 1.0], 0.0, 0.0, 1.0);
     h.tree.animate_layer(a, spec);
     h.tree.animate_layer(b, spec);
     let ops = h.tree.take_layer_ops();

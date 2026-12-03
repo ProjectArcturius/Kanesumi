@@ -50,10 +50,7 @@ impl Widget for RenameOpener {
                 ctx.insert_child_with(
                     col,
                     Label::new("扩展名保持不变").color(ThemeColor::OnSurfaceVariant),
-                    LayoutProps {
-                        h_align: Align::Start,
-                        ..LayoutProps::default()
-                    },
+                    LayoutProps::default().with_h_align(Align::Start),
                 );
             });
             ctx.set_handled();
@@ -63,12 +60,7 @@ impl Widget for RenameOpener {
         true
     }
     fn accessibility(&self) -> Option<AccessInfo> {
-        Some(AccessInfo {
-            role: AccessRole::Button,
-            name: "重命名".into(),
-            value: None,
-            checked: None,
-        })
+        Some(AccessInfo::new(AccessRole::Button, "重命名".to_string(), None, None))
     }
 }
 

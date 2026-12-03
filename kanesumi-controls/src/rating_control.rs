@@ -23,6 +23,7 @@ pub const RATING_ITEM_SPACING: f32 = 4.0;
 
 /// MetroRatingControl —— 星级评分。参 CONTROL_SPEC §24。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroRatingControl {
     /// 当前值（0..max_rating，可小数）。
     pub value: f64,
@@ -300,12 +301,7 @@ impl kanesumi_element::Widget for MetroRatingControl {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: String::new(),
-            value: Some(format!("{}", self.value)),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, String::new(), Some(format!("{}", self.value)), None))
     }
 }
 
@@ -320,11 +316,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroRatingControl::new(),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)

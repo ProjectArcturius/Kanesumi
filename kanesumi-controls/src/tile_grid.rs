@@ -25,6 +25,7 @@ pub const TILE_ICON_SIZE: f32 = sizes::ICON_20;
 
 /// 方块网格。`rows` / `cols` 由调用方给（action_center 是 2 行 4 列）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTileGrid {
     rows: usize,
     cols: usize,
@@ -338,6 +339,7 @@ impl MetroTileGrid {
 
 /// 网格几何（绝对坐标）。绘制、命中、逐格损伤消费同一份。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TileGridGeometry {
     /// 整块网格盒（高按 [`MetroTileGrid::height`] 算，不含调用方的外内距）。
     pub rect: Rect,
@@ -375,6 +377,7 @@ impl TileGridGeometry {
 
 /// 一格的绘制结果：几何 + 损伤 + 本格命令区间。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TileCellDraw {
     /// 格号（行优先）。
     pub index: usize,

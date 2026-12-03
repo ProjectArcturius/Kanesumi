@@ -40,6 +40,7 @@ pub const CAL_H: f32 = HEADER_H + WEEKDAY_H + CAL_GRID_H;
 
 /// 公历日期（最小模型）。「今天」由调用方提供，控件不读系统时钟。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct Date {
     pub year: i32,
     pub month: u8,
@@ -131,6 +132,7 @@ fn civil_from_days(days: i64) -> (i32, u8, u8) {
 
 /// 三级显示模式（UWP `CalendarViewDisplayMode`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CalendarDisplayMode {
     /// 日格（月）。
     Month,
@@ -157,6 +159,7 @@ pub struct DateSelected(pub Date);
 
 /// 一次交互的结果（元素树接入与 DatePicker 面板共用）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CalendarResponse {
     None,
     /// 选中了某日（点日格 / Enter/Space）。
@@ -169,6 +172,7 @@ pub enum CalendarResponse {
 
 /// MetroCalendarView —— 日历视图。参 CONTROL_SPEC「CalendarView」。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MetroCalendarView {
     /// 当前显示的月（`day` 无意义，惯例取 1）。
     pub displayed: Date,
@@ -861,14 +865,9 @@ impl kanesumi_element::Widget for MetroCalendarView {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Group,
-            name: String::from("日历"),
-            value: self
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, String::from("日历"), self
                 .selected
-                .map(|d| format!("{}年{}月{}日", d.year, d.month, d.day)),
-            checked: None,
-        })
+                .map(|d| format!("{}年{}月{}日", d.year, d.month, d.day)), None))
     }
 }
 
@@ -949,11 +948,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroCalendarView::new(Date::new(2026, 10, 1)),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -1093,12 +1088,10 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroCalendarView::new(Date::new(2026, 10, 1)),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                width: Some(120.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_width(Some(120.0)),
         );
         h.frame();
         assert_eq!(h.rect(id).size.width, 120.0);

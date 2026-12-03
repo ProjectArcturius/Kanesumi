@@ -61,6 +61,7 @@ impl TileWallSize {
 
 /// 一枚待布局磁贴。`id` 只随命中结果回传，控件不解析图标 / 标题。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TileWallTile {
     pub id: String,
     pub size: TileWallSize,
@@ -77,6 +78,7 @@ impl TileWallTile {
 
 /// 一个磁贴组：组名 + 磁贴序列（顺序即组内放置顺序）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct TileWallGroup {
     pub title: String,
     pub tiles: Vec<TileWallTile>,
@@ -101,6 +103,7 @@ impl TileWallGroup {
 ///
 /// `columns` 必须是偶数（宏单元 = 2×2）；奇数按向下取偶归一化，0 / 1 按 2 处理。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TileWallMetrics {
     /// 1×1 单元边长。
     pub cell: f32,
@@ -181,6 +184,7 @@ impl Default for TileWallMetrics {
 ///
 /// `scroll` 会在布局里夹到 `[0, max_scroll]` 后回传；视口为空时一切可见集合为空。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TileWallInput {
     pub groups: Vec<TileWallGroup>,
     pub viewport: Rect,
@@ -205,6 +209,7 @@ impl TileWallInput {
 /// `hit` 单独留一个字段（而不是直接复用 `clip`）是为了将来命中区与绘制区分离
 /// （例如给触控放大 2 pt）时不改结构。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TileWallSlot {
     /// 所属组（输入下标）。
     pub group: usize,
@@ -224,6 +229,7 @@ pub struct TileWallSlot {
 
 /// 一个可见组的几何：组块 + 标题带。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TileWallGroupLayout {
     /// 输入组下标。
     pub index: usize,
@@ -238,6 +244,7 @@ pub struct TileWallGroupLayout {
 
 /// 磁贴墙一次布局的产物。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TileWallLayout {
     /// 可见磁贴（[`layout_with_overscan`] 开启时另含视口外预取的列），按
     /// (组, 组内下标) 有序；视口外预取的槽位 `clip` / `hit` 为空矩形。

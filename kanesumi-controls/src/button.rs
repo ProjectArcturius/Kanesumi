@@ -13,6 +13,7 @@ const PAD_BOTTOM: f32 = kanesumi_core::sizes::BUTTON_PAD_BOTTOM;
 
 /// 按钮种类：Standard（surface 底）/ Accent（强调色底）。对齐 UWP Standard/Accent。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ButtonKind {
     Standard,
     Accent,
@@ -23,6 +24,7 @@ pub enum ButtonKind {
 /// - 四态颜色硬切换（无过渡）；按压反馈 = 位移微下沉（PointerDown，~100ms）；
 /// - Accent 前景恒白，仅禁用降 40%。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroButton {
     pub label: String,
     pub state: ControlState,
@@ -244,12 +246,7 @@ impl kanesumi_element::Widget for MetroButton {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Button,
-            name: self.label.clone(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, self.label.clone(), None, None))
     }
 }
 
@@ -264,11 +261,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroButton::new("确定"),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -370,11 +363,7 @@ mod tree_tests {
         let button = h.tree.insert_with(
             h.root(),
             MetroButton::new("复制到剪贴板"),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         let row = h.tree.insert(button, Stack::row().with_spacing(6.0));
         let label = h.tree.insert(row, Label::new("复制"));

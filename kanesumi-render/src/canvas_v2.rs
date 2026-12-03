@@ -1077,10 +1077,14 @@ fn layout_cache_key(
         TextAlign::Left => 0u8,
         TextAlign::Center => 1,
         TextAlign::Right => 2,
+        // 未知对齐按左对齐缓存，避免新增对齐方式时直接编译失败（行为不变）。
+        _ => 0u8,
     };
     let overflow_id = match overflow {
         kanesumi_canvas::TextOverflow::Clip => 0u8,
         kanesumi_canvas::TextOverflow::Ellipsis => 1,
+        // 未知越界策略按裁剪缓存，避免新增策略时直接编译失败（行为不变）。
+        _ => 0u8,
     };
     let mut parts: Vec<&[u8]> = vec![content.as_bytes()];
     let mut num = Vec::with_capacity(64);
@@ -1247,10 +1251,14 @@ fn rich_cache_key(
         TextAlign::Left => 0u8,
         TextAlign::Center => 1,
         TextAlign::Right => 2,
+        // 未知对齐按左对齐缓存，避免新增对齐方式时直接编译失败（行为不变）。
+        _ => 0u8,
     };
     let overflow_id = match overflow {
         kanesumi_canvas::TextOverflow::Clip => 0u8,
         kanesumi_canvas::TextOverflow::Ellipsis => 1,
+        // 未知越界策略按裁剪缓存，避免新增策略时直接编译失败（行为不变）。
+        _ => 0u8,
     };
     RichCacheKey {
         fingerprint: h,

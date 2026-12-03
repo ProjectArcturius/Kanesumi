@@ -42,6 +42,7 @@ pub enum EtherRole {
 /// 为什么在本文件另立一个枚举而不直接用 sctk 的 `KeyboardInteractivity`：本文件是**跨平台**
 /// 的角色解析层（Windows 下也编译、也跑单测），sctk 只在 Linux 外壳里可用。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LayerKeyboardInteractivity {
     /// 永不取键盘。
     None,

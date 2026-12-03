@@ -25,6 +25,7 @@ const INDICATOR_H: f32 = 2.0;
 
 /// 数字面板项。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PagerItem {
     Number(usize),
     Ellipsis,
@@ -32,6 +33,7 @@ pub enum PagerItem {
 
 /// 分页动作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PagerAction {
     None,
     First,
@@ -44,6 +46,7 @@ pub enum PagerAction {
 
 /// MetroPagerControl —— 数字分页器。参 CONTROL_SPEC §20。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroPagerControl {
     pub number_of_pages: usize,
     /// 选中页（0 基）。
@@ -56,6 +59,7 @@ pub struct MetroPagerControl {
 
 /// hover 目标。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PagerHover {
     First,
     Prev,
@@ -550,12 +554,7 @@ impl kanesumi_element::Widget for MetroPagerControl {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: String::from("分页器"),
-            value: Some(format!("{} / {}", self.selected_index + 1, self.number_of_pages)),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, String::from("分页器"), Some(format!("{} / {}", self.selected_index + 1, self.number_of_pages)), None))
     }
 }
 
@@ -574,11 +573,7 @@ mod tree_tests {
                 selected_index: selected,
                 ..MetroPagerControl::default()
             },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..props
-            },
+            props.with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -646,12 +641,10 @@ mod tree_tests {
                 selected_index: 9,
                 ..MetroPagerControl::default()
             },
-            LayoutProps {
-                width: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         h.assert_contained();

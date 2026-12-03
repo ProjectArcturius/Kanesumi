@@ -47,6 +47,7 @@ pub fn test_engine() -> TextEngine {
 }
 
 /// 测试夹具：树 + 字体 + 表面尺寸。
+#[non_exhaustive]
 pub struct TestHarness {
     pub tree: Tree,
     pub engine: TextEngine,

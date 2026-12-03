@@ -10,6 +10,7 @@ use kanesumi_core::{Rect, Size};
 
 /// 双面板优先级（SinglePane 模式显示哪个）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TwoPanePriority {
     Pane1,
     Pane2,
@@ -17,6 +18,7 @@ pub enum TwoPanePriority {
 
 /// 宽屏并排配置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TwoPaneWideConfig {
     SinglePane,
     LeftRight,
@@ -25,6 +27,7 @@ pub enum TwoPaneWideConfig {
 
 /// 高屏堆叠配置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TwoPaneTallConfig {
     SinglePane,
     TopBottom,
@@ -33,6 +36,7 @@ pub enum TwoPaneTallConfig {
 
 /// 当前模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TwoPaneMode {
     SinglePane,
     Wide,
@@ -46,6 +50,7 @@ pub const DEFAULT_MIN_TALL: f32 = 641.0;
 
 /// MetroTwoPaneView —— 双面板容器。参 CONTROL_SPEC §22。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTwoPaneView {
     pub min_wide_width: f32,
     pub min_tall_height: f32,
@@ -183,14 +188,7 @@ impl kanesumi_element::Widget for MetroTwoPaneView {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            // 布局容器（无自绘、空白穿透）→ Group；无文本来源，名字待定
-            //（命名契约只绑可聚焦元素 —— 参 report「补齐清单」）。
-            role: kanesumi_element::AccessRole::Group,
-            name: String::new(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, String::new(), None, None))
     }
 }
 
@@ -203,11 +201,7 @@ mod tree_tests {
 
     fn harness(width: f32, height: f32) -> (TestHarness, WidgetId, WidgetId, WidgetId) {
         let mut h = TestHarness::new(width, height);
-        let props = LayoutProps {
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        };
+        let props = LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start);
         let id = h.tree.insert_with(h.root(), MetroTwoPaneView::new(), props);
         let pane1 = h.tree.insert(id, Label::new("左"));
         let pane2 = h.tree.insert(id, Label::new("右"));

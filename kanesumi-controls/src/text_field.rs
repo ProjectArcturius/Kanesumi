@@ -12,6 +12,7 @@ use kanesumi_canvas::text::grapheme_char_boundaries;
 /// 文本编辑键 —— 控件层的跨平台键契约（harness `Key` 的超集子集）。
 /// 由宿主从 harness `InputEvent::KeyPressed` 转换后喂给 `TextField::handle_key`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TextInputKey {
     /// 可打印字符。
     Char(char),
@@ -38,6 +39,7 @@ struct Snapshot {
 
 /// 文本编辑核心。`text` 以 `Vec<char>` 存储（CJK 安全、O(1) 随机编辑）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TextField {
     text: Vec<char>,
     /// 光标（字符下标）。

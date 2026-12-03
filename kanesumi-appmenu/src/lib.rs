@@ -30,6 +30,7 @@ pub const MENUBAR_OBJECT_PATH: &str = "/MenuBar";
 
 /// 运行时菜单更新 —— AppMenuHandle 推送，服务线程应用。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum MenuUpdate {
     /// 整体替换菜单树（结构/勾选变化均可，revision 递增 + layout_updated 信号）。
     Replace(MenuTree),
@@ -42,6 +43,7 @@ pub enum MenuUpdate {
 /// 纯 mpsc 发送端，跨平台可构造；Linux 下由 `install` / `install_from_foreign_handles`
 /// 返回。`update_tx` 关闭（句柄全部 drop）时服务线程退出、菜单随之注销。
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct AppMenuHandle {
     update_tx: std::sync::mpsc::Sender<MenuUpdate>,
 }

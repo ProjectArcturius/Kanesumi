@@ -39,15 +39,15 @@ impl Probe {
 
     fn animate_all(&mut self, entering: bool) {
         for i in 0..3 {
-            let anim = LayerAnim {
-                serial: (self.phase as u32) * 10 + i as u32,
-                duration_ms: if entering { 350 } else { 200 },
-                delay_ms: if entering { i as u32 * 60 } else { 0 },
-                curve: if entering { CURVE_UWP_OPEN } else { CURVE_UWP_CLOSE },
-                to_x: 0.0,
-                to_y: if entering { 0.0 } else { 40.0 },
-                to_opacity: if entering { 1.0 } else { 0.0 },
-            };
+            let anim = LayerAnim::new(
+                (self.phase as u32) * 10 + i as u32,
+                if entering { 350 } else { 200 },
+                if entering { i as u32 * 60 } else { 0 },
+                if entering { CURVE_UWP_OPEN } else { CURVE_UWP_CLOSE },
+                0.0,
+                if entering { 0.0 } else { 40.0 },
+                if entering { 1.0 } else { 0.0 },
+            );
             self.queue.animate(LayerId::new(i as u32), anim);
         }
     }

@@ -38,6 +38,7 @@ impl LayerId {
 
 /// 图层挂在哪个表面上。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LayerParent {
     /// 主表面（窗口 / layer-shell 主表面）。
     Main,
@@ -47,6 +48,7 @@ pub enum LayerParent {
 
 /// 背板挂载目标；坐标与该表面的逻辑坐标相同。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum BackdropTarget {
     Main,
     Floating(usize),
@@ -55,11 +57,24 @@ pub enum BackdropTarget {
 
 /// 壁纸源材质。独立锁屏壁纸仍由应用回退绘制，参 Ether backdrop_m3/PROTOCOL.md。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct BackdropMaterial {
     pub blur: f32,
     pub tint_rgb: u32,
     pub tint_opacity: f32,
     pub region: Option<Rect>,
+}
+
+impl BackdropMaterial {
+    /// 壁纸源材质构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(blur: f32, tint_rgb: u32, tint_opacity: f32, region: Option<Rect>) -> Self {
+        Self {
+            blur,
+            tint_rgb,
+            tint_opacity,
+            region,
+        }
+    }
 }
 
 /// cubic-bezier 缓动曲线 (x1, y1, x2, y2)。
@@ -72,6 +87,7 @@ pub const CURVE_UWP_CLOSE: Curve = [0.7, 0.0, 1.0, 0.5];
 
 /// 一次合成器动画：从当前呈现值过渡到 `to_*`。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LayerAnim {
     /// App 自选序号，完成 / 打断事件原样带回。
     pub serial: u32,
@@ -85,6 +101,29 @@ pub struct LayerAnim {
     pub to_opacity: f32,
 }
 
+impl LayerAnim {
+    /// 图层动画的完整构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub const fn new(
+        serial: u32,
+        duration_ms: u32,
+        delay_ms: u32,
+        curve: Curve,
+        to_x: f32,
+        to_y: f32,
+        to_opacity: f32,
+    ) -> Self {
+        Self {
+            serial,
+            duration_ms,
+            delay_ms,
+            curve,
+            to_x,
+            to_y,
+            to_opacity,
+        }
+    }
+}
+
 /// 裁剪内缩（逻辑像素，自图层四边向内量；全 0 = 不裁）。协议 `ether_visual_v1.set_clip`（v2）。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct LayerInsets {
@@ -96,6 +135,7 @@ pub struct LayerInsets {
 
 /// 一次合成器裁剪动画：从当前呈现内缩过渡到 `to`（v2；与 `LayerAnim` 两路独立，互不取消）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LayerClipAnim {
     /// App 自选序号；与 `LayerAnim` 共用完成 / 打断事件，两路序号须互不重复。
     pub serial: u32,
@@ -103,6 +143,25 @@ pub struct LayerClipAnim {
     pub delay_ms: u32,
     pub curve: Curve,
     pub to: LayerInsets,
+}
+
+impl LayerClipAnim {
+    /// 裁剪动画的完整构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub const fn new(
+        serial: u32,
+        duration_ms: u32,
+        delay_ms: u32,
+        curve: Curve,
+        to: LayerInsets,
+    ) -> Self {
+        Self {
+            serial,
+            duration_ms,
+            delay_ms,
+            curve,
+            to,
+        }
+    }
 }
 
 /// App → 外壳的图层命令。
@@ -170,6 +229,7 @@ pub enum LayerEvent {
 
 /// App 侧命令队列：推命令，外壳每帧 `take`。
 #[derive(Debug, Default)]
+#[non_exhaustive]
 pub struct LayerQueue {
     commands: Vec<LayerCommand>,
 }

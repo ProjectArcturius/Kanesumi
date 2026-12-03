@@ -27,6 +27,7 @@ pub fn monotonic_now() -> Duration {
 
 /// `Instant` ↔ `CLOCK_MONOTONIC` 绝对时间的双向换算基准。
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct MonoBase {
     pub(crate) instant0: Instant,
     pub(crate) mono0: Duration,
@@ -61,6 +62,7 @@ impl MonoBase {
 
 /// 客户端呈现帧时钟（不对外暴露新类型）。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct FrameClock {
     period: Duration,
     mono_base: MonoBase,
@@ -209,6 +211,7 @@ impl FrameClock {
 
 /// 表面出帧节流状态机：一个回调最多出一帧；100ms 超时防冻结；非动画合并等回调。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct PacingThrottle {
     callback_pending: bool,
     requested_at: Option<Instant>,
@@ -292,6 +295,7 @@ impl PacingThrottle {
 
 /// 输入按帧合并队列：指针移动 / 轴事件在两帧之间累积，出帧前一次性交付给 App。
 #[derive(Debug, Default, Clone)]
+#[non_exhaustive]
 pub struct InputCoalescer {
     events: Vec<(Option<usize>, InputEvent)>,
 }

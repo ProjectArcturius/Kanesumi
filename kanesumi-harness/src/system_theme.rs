@@ -77,6 +77,7 @@ pub fn config_path() -> PathBuf {
 /// 读取系统主题。文件缺失 / 不可读 → 默认（浅色 + 默认强调色，裁定 §M-87、88）。
 /// 亚克力背板设置（壁纸 + 模糊 + 着色），与主题同一份 theme.toml。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Backdrop {
     pub wallpaper: Option<std::path::PathBuf>,
     /// 模糊半径（逻辑像素，0 = 清晰）。
@@ -154,12 +155,12 @@ pub fn appearance_with(
 ) -> Appearance {
     let overrides = kanesumi_platform::settings::env::overrides();
     let ether = if ether { ether_appearance() } else { None };
-    Appearance::resolve(&AppearanceInputs {
+    Appearance::resolve(&AppearanceInputs::new(
         overrides,
-        app: AppearanceValues::NONE,
+        AppearanceValues::NONE,
         portal,
         ether,
-    })
+    ))
 }
 
 /// Ether 配置这一级：只在 `theme.toml` 存在时读（本阶段临时判据，tp-a6 换成能力探测后收回，
@@ -210,7 +211,8 @@ pub fn theme_from(appearance: &Appearance) -> MetroTheme {
     let scheme = match appearance.color_scheme.value {
         Some(ColorSchemePreference::Dark) => ColorScheme::Dark,
         Some(ColorSchemePreference::Light) => ColorScheme::Light,
-        None => ColorScheme::Light,
+        // 未知偏好按缺省浅色处理（行为不变）。
+        _ => ColorScheme::Light,
     };
     let accent = appearance.accent.value.map_or_else(Accent::default, |c| {
         Accent::from_base(Color::rgb(c.r, c.g, c.b))
@@ -295,14 +297,13 @@ mod tests {
     /// 解析结果翻成 `MetroTheme`：深色 + 强调色两项都到位。
     #[test]
     fn theme_from_maps_resolved_values() {
-        let appearance = Appearance::resolve(&AppearanceInputs {
-            portal: Some(AppearanceValues {
-                color_scheme: Some(ColorSchemePreference::Dark),
-                accent: AccentColor::from_srgb(0.0, 0.54, 0.48),
-                ..AppearanceValues::NONE
-            }),
-            ..AppearanceInputs::default()
-        });
+        let mut inputs = AppearanceInputs::default();
+        inputs.portal = Some(
+            AppearanceValues::NONE
+                .with_color_scheme(ColorSchemePreference::Dark)
+                .with_accent(AccentColor::from_srgb(0.0, 0.54, 0.48)),
+        );
+        let appearance = Appearance::resolve(&inputs);
         let theme = theme_from(&appearance);
         assert_eq!(theme.scheme, ColorScheme::Dark);
         assert_eq!(theme.accent.base, Color::rgb(0.0, 0.54, 0.48), "强调色按门户通道原值进主题");

@@ -127,10 +127,7 @@ impl TreeApp for Form {
         let actions = tree.insert_with(
             col,
             Stack::row().with_spacing(8.0),
-            LayoutProps {
-                h_align: Align::End,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::End),
         );
         tree.insert(actions, MetroButton::new("取消"));
         tree.insert(actions, MetroButton::accent("保存"));
@@ -144,18 +141,12 @@ impl TreeApp for Form {
         tree.insert_with(
             row,
             Image::svg(share_svg).size(16.0, 16.0),
-            LayoutProps {
-                v_align: Align::Center,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_v_align(Align::Center),
         );
         tree.insert_with(
             row,
             Label::new("分享"),
-            LayoutProps {
-                v_align: Align::Center,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_v_align(Align::Center),
         );
     }
 

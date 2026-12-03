@@ -38,10 +38,7 @@ struct Demo {
 
 /// 靠左、按内容定宽（行内控件的常用属性）。
 fn start() -> LayoutProps {
-    LayoutProps {
-        h_align: Align::Start,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default().with_h_align(Align::Start)
 }
 
 impl Demo {
@@ -57,10 +54,7 @@ impl Demo {
                 .background(ThemeColor::Surface)
                 .stroke(ThemeColor::Divider, 1.0)
                 .padding(Insets::all(20.0)),
-            PopupSpec {
-                modal: true,
-                ..PopupSpec::default()
-            },
+            PopupSpec::default().with_modal(true),
         );
         let col = tree.insert(panel, Stack::column().with_spacing(16.0));
         tree.insert(
@@ -74,10 +68,7 @@ impl Demo {
         let ok = tree.insert_with(
             col,
             MetroButton::accent("确定"),
-            LayoutProps {
-                h_align: Align::End,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::End),
         );
         tree.focus(ok, true);
         self.ids.dialog = Some(panel);
@@ -116,10 +107,7 @@ impl TreeApp for Demo {
         self.ids.name = Some(tree.insert_with(
             col,
             MetroTextBox::with_header("设备名称").with_text("ether-dev"),
-            LayoutProps {
-                max: kanesumi_core::Size::new(360.0, f32::INFINITY),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_max(kanesumi_core::Size::new(360.0, f32::INFINITY)),
         ));
         self.name = "ether-dev".into();
         self.ids.bluetooth = Some(tree.insert_with(col, MetroCheckBox::new("启用蓝牙"), start()));
@@ -134,10 +122,7 @@ impl TreeApp for Demo {
         tree.insert_with(
             col,
             Stack::column(),
-            LayoutProps {
-                grow: 1.0,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_grow(1.0),
         );
 
         let row = tree.insert_with(col, Stack::row().with_spacing(8.0), start());

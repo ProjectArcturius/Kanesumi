@@ -3,6 +3,7 @@ use kanesumi_core::{Color, CornerRadius, MetroTheme, Rect, Size};
 
 /// 控件形态 tokens —— 参 PLAN.md §4-5（Metro 形态：直角/极轻微圆角、无渐变纯色、内容优先）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ControlShape {
     pub corner_radius: CornerRadius,
     pub background: Color,
@@ -28,6 +29,7 @@ impl From<MetroTheme> for ControlShape {
 
 /// MetroSurface —— 面板基底。可叠加交互 tint（hover/press）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroSurface {
     pub shape: ControlShape,
     /// 交互叠加 tint（悬停/按下）。无则不叠加。
@@ -114,12 +116,7 @@ impl kanesumi_element::Widget for MetroSurface {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Group,
-            name: String::new(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, String::new(), None, None))
     }
 }
 
@@ -140,21 +137,13 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroSurface::new(ControlShape::from(theme())),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         let child = child.map(|c| {
             h.tree.insert_with(
                 id,
                 c,
-                LayoutProps {
-                    h_align: Align::Start,
-                    v_align: Align::Start,
-                    ..LayoutProps::default()
-                },
+                LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
             )
         });
         h.frame();
@@ -193,21 +182,15 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroSurface::new(ControlShape::from(theme())),
-            LayoutProps {
-                width: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.tree.insert_with(
             id,
             MetroText::body("很长的一行中文文本需要换行收束", Color::WHITE),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         h.assert_contained();

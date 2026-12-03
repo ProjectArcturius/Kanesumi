@@ -31,20 +31,13 @@ fn main() {
             .padding(Insets::all(16.0)),
     );
     let col = h.tree.insert(page, Stack::column().with_spacing(12.0));
-    let start = LayoutProps {
-        h_align: Align::Start,
-        v_align: Align::Start,
-        ..LayoutProps::default()
-    };
+    let start = LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start);
     h.tree.insert_with(col, MetroButton::new("确定"), start);
     h.tree.insert_with(col, MetroCheckBox::new("启用蓝牙"), start);
     h.tree.insert_with(
         col,
         MetroSlider::new().with_header("音量"),
-        LayoutProps {
-            width: Some(280.0),
-            ..start
-        },
+        start.with_width(Some(280.0)),
     );
     h.tree.insert_with(col, MetroTextBox::with_placeholder("占位文本"), start);
     h.tree.insert_with(
@@ -62,11 +55,7 @@ fn main() {
             "第二行".into(),
             "第三行".into(),
         ]),
-        LayoutProps {
-            width: Some(280.0),
-            height: Some(120.0),
-            ..start
-        },
+        start.with_width(Some(280.0)).with_height(Some(120.0)),
     );
     // 树：节点是**合成项**（`TreeItem`），带展开态与选中态。
     let tree_root = kanesumi_controls::TreeViewNode::with_children(
@@ -88,11 +77,7 @@ fn main() {
     h.tree.insert_with(
         col,
         tv,
-        LayoutProps {
-            width: Some(280.0),
-            height: Some(160.0),
-            ..start
-        },
+        start.with_width(Some(280.0)).with_height(Some(160.0)),
     );
     h.frame();
 

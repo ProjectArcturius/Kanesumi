@@ -14,6 +14,7 @@ use crate::id::WidgetId;
 
 /// 一次合成器动画（从当前呈现值过渡到终值）。语义同 harness `LayerAnim`。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LayerAnimSpec {
     pub serial: u32,
     pub duration_ms: u32,
@@ -23,6 +24,29 @@ pub struct LayerAnimSpec {
     pub to_x: f32,
     pub to_y: f32,
     pub to_opacity: f32,
+}
+
+impl LayerAnimSpec {
+    /// 图层动画的完整构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(
+        serial: u32,
+        duration_ms: u32,
+        delay_ms: u32,
+        curve: [f32; 4],
+        to_x: f32,
+        to_y: f32,
+        to_opacity: f32,
+    ) -> Self {
+        Self {
+            serial,
+            duration_ms,
+            delay_ms,
+            curve,
+            to_x,
+            to_y,
+            to_opacity,
+        }
+    }
 }
 
 /// 图层裁剪内缩（逻辑像素，自图层四边向内量；全 0 = 不裁）。语义同 harness `LayerInsets`、
@@ -37,6 +61,7 @@ pub struct LayerInsets {
 
 /// 一次合成器裁剪动画（从当前呈现内缩过渡到 `to`）。与位移 / 不透明度动画是两路，互不取消。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LayerClipSpec {
     pub serial: u32,
     pub duration_ms: u32,
@@ -46,8 +71,28 @@ pub struct LayerClipSpec {
     pub to: LayerInsets,
 }
 
+impl LayerClipSpec {
+    /// 裁剪动画的完整构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(
+        serial: u32,
+        duration_ms: u32,
+        delay_ms: u32,
+        curve: [f32; 4],
+        to: LayerInsets,
+    ) -> Self {
+        Self {
+            serial,
+            duration_ms,
+            delay_ms,
+            curve,
+            to,
+        }
+    }
+}
+
 /// 元素树产出的图层操作（每帧经 `Tree::take_layer_ops` 取走）。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum LayerOp {
     /// 图层开始存在（节点被标为图层且可见）。`rect` 为表面局部逻辑坐标。
     Create { id: WidgetId, rect: Rect },
@@ -87,6 +132,7 @@ pub enum LayerOp {
 
 /// 客户端主动滚动请求（协议 `scroll_by` / `scroll_to`）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ScrollerRequest {
     ScrollBy { delta: f32 },
     ScrollTo { target: f32, animate: bool },
@@ -95,6 +141,7 @@ pub enum ScrollerRequest {
 /// 滚动容器每帧交给框架的快照（`Widget::take_scroller_snapshot`）。
 /// 全部主轴 = 垂直（与 `MetroScrollView` 一致；协议 `axes` 恒 1）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ScrollerSnapshot {
     /// 视口尺寸（位置由节点矩形给出）。
     pub viewport: Size,
@@ -104,6 +151,23 @@ pub struct ScrollerSnapshot {
     pub offset: f32,
     /// 挂起的客户端主动滚动（键盘 / bring_into_view），取出即清。
     pub request: Option<ScrollerRequest>,
+}
+
+impl ScrollerSnapshot {
+    /// 一帧快照的构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(
+        viewport: Size,
+        extent: Size,
+        offset: f32,
+        request: Option<ScrollerRequest>,
+    ) -> Self {
+        Self {
+            viewport,
+            extent,
+            offset,
+            request,
+        }
+    }
 }
 
 /// 树内每个滚动器图层的跟踪状态。

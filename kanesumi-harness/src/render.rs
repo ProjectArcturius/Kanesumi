@@ -307,6 +307,7 @@ pub fn msaa_samples() -> u32 {
 
 /// 单个表面的 wgpu 光栅化器（present 直出）。持有自己的一份表面/顶点缓冲/字形缓存，
 /// 但 device / queue 来自进程共享的 [`GpuContext`]。
+#[non_exhaustive]
 pub struct Renderer {
     ctx: Arc<GpuContext>,
     surface: wgpu::Surface<'static>,

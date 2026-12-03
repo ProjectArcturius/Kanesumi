@@ -42,6 +42,7 @@ const CODE_BG_ALPHA: f32 = 0.12;
 
 /// 一个已放置的富文本字形（逻辑坐标 + 自己的颜色）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RichGlyph {
     pub key: GlyphKey,
     pub x: f32,
@@ -53,6 +54,7 @@ pub struct RichGlyph {
 
 /// 下划线（逻辑坐标的实心矩形）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RichUnderline {
     pub rect: Rect,
     pub color: Color,
@@ -76,6 +78,7 @@ pub struct RichBackground {
 
 /// 链接命中区（同一行内相邻的同 id 片段已合并）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RichLinkSpan {
     pub id: u32,
     pub rect: Rect,
@@ -86,6 +89,7 @@ pub struct RichLinkSpan {
 /// 绘制顺序是契约：`backgrounds` → `underlines` / `strikeouts` → `glyphs`。
 /// 三条渲染路径（CPU 光栅 / GPU v1 / CanvasV2）都按这个序消费同一条结果。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RichTextLayout {
     pub glyphs: Vec<RichGlyph>,
     pub underlines: Vec<RichUnderline>,
@@ -170,6 +174,7 @@ pub fn layout_rich_text(
 
 /// 量测结果：内容尺寸 + 链接命中区（坐标相对文本框左上角）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RichTextMetrics {
     pub size: Size,
     pub links: Vec<RichLinkSpan>,

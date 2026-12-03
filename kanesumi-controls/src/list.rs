@@ -17,6 +17,7 @@ use crate::repeater::{MetroRepeater, RepeaterOrientation};
 /// 行为核心拆在 `list_view.rs`：选中集合 / Shift 锚点 / type-ahead / 滚动锚。
 /// **只有这一套列表**，本结构仍是唯一控件（绘制、命中、元素树接入都在本文件）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroList {
     pub rows: Vec<String>,
     /// 行附加信息（图标 / 次要文字 / 多列）。空 = 纯文字列表，与旧行为一致。
@@ -612,12 +613,7 @@ impl kanesumi_element::Widget for MetroList {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::List,
-            name: String::from("列表"),
-            value: self.selected.and_then(|i| self.rows.get(i).cloned()),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::List, String::from("列表"), self.selected.and_then(|i| self.rows.get(i).cloned()), None))
     }
 
     /// 无障碍合成项：把**视口内的行**报成 AT 子项（UIA 虚拟化列表的项 Peer 语义）。
@@ -667,6 +663,7 @@ impl kanesumi_element::Widget for MetroList {
 
 /// 一行的附加信息（可选）。缺省全空 = 与旧行为逐像素一致。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ListRowMeta {
     /// 图标名（主题图标名；渲染侧只留出图标位并填底，取图归外壳）。
     pub icon: Option<String>,
@@ -741,13 +738,11 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroList::new(items),
-            LayoutProps {
-                width: Some(200.0),
-                height: Some(height),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_height(Some(height))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -810,30 +805,22 @@ mod tree_tests {
         let sv = h.tree.insert_with(
             h.root(),
             MetroScrollView::default(),
-            LayoutProps {
-                width: Some(200.0),
-                height: Some(100.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_height(Some(100.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         let col = h.tree.insert(sv, Stack::column());
         let list = h.tree.insert_with(
             col,
             MetroList::new(vec!["A".into()]),
-            LayoutProps {
-                height: Some(40.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_height(Some(40.0)),
         );
         h.tree.insert_with(
             col,
             crate::button::MetroButton::new("高内容"),
-            LayoutProps {
-                height: Some(300.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_height(Some(300.0)),
         );
         h.frame();
         h.tree.scroll(row_center(&h, list, 0), 0.0, 50.0, Modifiers::NONE);
@@ -856,31 +843,23 @@ mod tree_tests {
         let sv = h.tree.insert_with(
             h.root(),
             MetroScrollView::default(),
-            LayoutProps {
-                width: Some(200.0),
-                height: Some(100.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_height(Some(100.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         let col = h.tree.insert(sv, Stack::column());
         let list = h.tree.insert_with(
             col,
             MetroList::new((0..10).map(|i| format!("行 {i}")).collect()),
-            LayoutProps {
-                height: Some(100.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_height(Some(100.0)),
         );
         // 兄弟高内容：让外层 ScrollView 可滚，列表到底后才能冒泡给它。
         h.tree.insert_with(
             col,
             crate::button::MetroButton::new("高内容"),
-            LayoutProps {
-                height: Some(300.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_height(Some(300.0)),
         );
         h.frame();
         let c = h.rect(list).center();
@@ -918,13 +897,11 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroList::new(vec!["很长很长很长的一行文本".into(); 10]),
-            LayoutProps {
-                width: Some(40.0),
-                height: Some(100.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_height(Some(100.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         assert_eq!(h.rect(id).size.width, 40.0);
@@ -1219,13 +1196,11 @@ mod tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroList::new(items),
-            LayoutProps {
-                width: Some(200.0),
-                height: Some(height),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_height(Some(height))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -1364,13 +1339,11 @@ mod tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroList::new(vec!["Beta".into(), "Echo".into()]),
-            LayoutProps {
-                width: Some(200.0),
-                height: Some(200.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_height(Some(200.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         h.tab();

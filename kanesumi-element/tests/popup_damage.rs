@@ -11,13 +11,11 @@ use kanesumi_element::widgets::Border;
 use kanesumi_element::{Align, Insets, LayoutProps, PopupSpec};
 
 fn fixed(w: f32, h: f32) -> LayoutProps {
-    LayoutProps {
-        width: Some(w),
-        height: Some(h),
-        h_align: Align::Start,
-        v_align: Align::Start,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default()
+        .with_width(Some(w))
+        .with_height(Some(h))
+        .with_h_align(Align::Start)
+        .with_v_align(Align::Start)
 }
 
 fn panel() -> Border {
@@ -134,11 +132,7 @@ fn stacked_popups_damage_only_their_own_rects() {
 
     let lower = h.tree.open_popup(
         panel(),
-        PopupSpec {
-            anchor: Some(bottom_anchor),
-            gap: 4.0,
-            ..PopupSpec::default()
-        },
+        PopupSpec::default().with_anchor(Some(bottom_anchor)).with_gap(4.0),
     );
     h.tree.insert_with(lower, panel(), fixed(120.0, 40.0));
     h.frame();
@@ -146,11 +140,7 @@ fn stacked_popups_damage_only_their_own_rects() {
 
     let upper = h.tree.open_popup(
         panel(),
-        PopupSpec {
-            anchor: Some(top_anchor),
-            gap: 4.0,
-            ..PopupSpec::default()
-        },
+        PopupSpec::default().with_anchor(Some(top_anchor)).with_gap(4.0),
     );
     h.tree.insert_with(upper, panel(), fixed(120.0, 40.0));
     let o = h.frame();

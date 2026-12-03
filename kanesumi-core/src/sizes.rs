@@ -318,9 +318,14 @@ pub const BUTTON_PAD_BOTTOM: f32 = 6.0;
 /// 来源：`CONTROL_SPEC.md` §39「视觉」。
 pub const MENU_CHECK_GUTTER: f32 = 16.0;
 
-/// 菜单面板最大高 504。来源：同族 ComboBox `MaxDropDownHeight`（`CONTROL_SPEC.md` §8），
-/// 属**推断值**、登记在 `docs/CANON_VS_TEMPORARY.md`，待真机对照。
-pub const MENU_MAX_HEIGHT: f32 = 504.0;
+/// 菜单面板最大高（逻辑 pt）。临时值 T26：504 取自同族 ComboBox `MaxDropDownHeight`
+/// （`CONTROL_SPEC.md` §8），**属推断值**、登记在 `docs/CANON_VS_TEMPORARY.md`。
+///
+/// 用访问器而不是 `pub const`：临时值不构成公共契约（冻结前机械项 F15），
+/// 定稿后改值不需要走破例流程。
+pub const fn menu_max_height() -> f32 {
+    504.0
+}
 
 /// 菜单滚动条宽 3。来源：`kanesumi-controls/src/dropdown_menu.rs` 滚动提示条现值。
 pub const MENU_SCROLLBAR_WIDTH: f32 = 3.0;

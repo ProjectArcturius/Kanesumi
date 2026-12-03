@@ -19,6 +19,7 @@ use crate::switch::MetroSwitch;
 
 /// 行右侧放什么。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PanelRowKind {
     /// 动作行：右侧画箭头，点行 = 执行。
     Action,
@@ -36,6 +37,7 @@ pub enum PanelRowKind {
 
 /// 面板行数据。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PanelRow {
     /// 稳定 id。
     pub id: String,
@@ -105,6 +107,7 @@ impl PanelRow {
 
 /// 行状态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PanelRowState {
     /// 静置。
     Rest,
@@ -118,6 +121,7 @@ pub enum PanelRowState {
 
 /// 命中结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PanelRowHit {
     /// 右侧控件（开关 / 值区）。
     Control,
@@ -127,6 +131,7 @@ pub enum PanelRowHit {
 
 /// 一行几何（绝对坐标）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PanelRowGeometry {
     /// 整行矩形。
     pub row: Rect,
@@ -199,6 +204,7 @@ impl PanelRowGeometry {
 
 /// 面板行控件：状态 + 渲染。几何由 [`PanelRowGeometry::measure`] 给（外壳可缓存）。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroPanelRow {
     row: PanelRow,
     hovered: bool,

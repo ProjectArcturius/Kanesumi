@@ -12,6 +12,7 @@ use crate::props::LayoutProps;
 use crate::widget::{ArrangeCtx, MeasureCtx, PaintCtx, Widget};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Axis {
     /// 水平排列（主轴 X）。
     Row,
@@ -20,6 +21,7 @@ pub enum Axis {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Stack {
     pub axis: Axis,
     pub spacing: f32,

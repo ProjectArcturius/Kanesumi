@@ -38,6 +38,7 @@ pub enum TextVAlign {
 /// `letter_spacing_em` = 字距（em 单位），负值收紧、正值放宽。UWP CharacterSpacing/1000。
 /// 例：TabRow Header CharacterSpacing=−25 → letter_spacing_em = −0.025。参 V16。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TextStyle {
     pub size: f32,
     pub line_height: f32,
@@ -86,6 +87,7 @@ impl TextStyle {
 ///
 /// 所有样式都定 line_height，避免默认行距让中文段落过松。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTypography {
     // 语义命名（参 §112 场景表）
     /// 大标题（Win10 Header，46）。

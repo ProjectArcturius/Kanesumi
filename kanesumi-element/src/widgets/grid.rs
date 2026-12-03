@@ -24,6 +24,7 @@ use crate::widget::{ArrangeCtx, MeasureCtx, PaintCtx, Widget};
 /// `Star` 在量测期按轨道内内容的自然尺寸贡献（不撑满可用），排布期再按权重瓜分真实空间。
 /// 因此把 `Grid` 放进 `Stack` 时不会因为 `Star` 而抢满整行。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Grid {
     pub grid: MetroGrid,
 }

@@ -47,12 +47,10 @@ impl TreeApp for NarrowPage {
                     .map(|s| s.to_string())
                     .collect(),
             ),
-            LayoutProps {
-                width: Some(BAR_W),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(BAR_W))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
     }
 

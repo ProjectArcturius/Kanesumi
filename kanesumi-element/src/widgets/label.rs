@@ -10,6 +10,7 @@ use kanesumi_core::{Brush, Size, TextStyle};
 use crate::widget::{AccessInfo, AccessRole, MeasureCtx, PaintCtx, Widget};
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Label {
     pub text: String,
     /// `None` = 主题正文样式。

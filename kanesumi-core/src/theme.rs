@@ -11,6 +11,7 @@ use crate::typography::MetroTypography;
 /// 由 `(scheme, accent)` 唯一决定：**不存在「暗色写死一套、亮色另写一套」的两份常量**，
 /// 因此不可能出现「改了 accent、某个控件忘了跟着变」。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTheme {
     /// 颜色方案（dark / light）。
     pub scheme: ColorScheme,

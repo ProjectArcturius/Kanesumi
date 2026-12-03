@@ -148,7 +148,7 @@ pub use items_repeater::{ItemFactory, ItemLayout, ItemsRepeater};
 pub use list::{ListRowMeta, ListSelectionChanged, MetroList};
 pub use list_view::{
     KeyOutcome, LIST_OVERSCAN_ROWS, ListSelection, ListWindow, MeasureCounter, ScrollAnchor,
-    TYPE_AHEAD_TIMEOUT_MS, TypeAhead,
+    TypeAhead,
 };
 pub use menu_bar::{MenuBarItem, MetroMenuBar};
 pub use menu_flyout::{MenuFlyout, MenuInvoked};

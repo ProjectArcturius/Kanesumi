@@ -28,6 +28,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 /// 一个应用设置存档。可克隆（同文档共享）；`set_*` 立即推事件、`sync()` 落盘。
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SettingsStore {
     inner: Arc<Mutex<Inner>>,
 }

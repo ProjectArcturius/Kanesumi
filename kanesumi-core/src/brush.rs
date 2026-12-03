@@ -13,6 +13,7 @@ use crate::theme::MetroTheme;
 
 /// 主题颜色令牌 —— 一一对应 [`crate::MetroColors`] 字段与主题级颜色。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum ThemeColor {
     Background,
     Surface,
@@ -66,6 +67,7 @@ impl ThemeColor {
 
 /// 颜色引用：字面量，或主题令牌（可再乘一层不透明度）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Brush {
     Solid(Color),
     Theme(ThemeColor),

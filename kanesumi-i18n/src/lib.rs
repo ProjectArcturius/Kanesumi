@@ -28,12 +28,18 @@ pub const SYSTEM_DIR: &str = "/usr/share/ether/i18n";
 
 /// 一个文案域：名字 + 内置的四种语言资源（下标同 [`UiLocale::ALL`]）。
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct Domain {
     pub name: &'static str,
     pub sources: [&'static str; 4],
 }
 
 impl Domain {
+    /// 域描述构造（`#[non_exhaustive]` 后外部不能再写字面量；`domain!` 也改走这里）。
+    pub const fn new(name: &'static str, sources: [&'static str; 4]) -> Self {
+        Self { name, sources }
+    }
+
     /// 某语言的内置资源。
     pub fn source(&self, locale: UiLocale) -> &'static str {
         self.sources[locale.index()]
@@ -45,15 +51,12 @@ impl Domain {
 #[macro_export]
 macro_rules! domain {
     ($name:literal, $dir:literal) => {
-        $crate::Domain {
-            name: $name,
-            sources: [
-                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $dir, "/en-US/", $name, ".ftl")),
-                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $dir, "/ja-JP/", $name, ".ftl")),
-                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $dir, "/zh-CN/", $name, ".ftl")),
-                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $dir, "/zh-TW/", $name, ".ftl")),
-            ],
-        }
+        $crate::Domain::new($name, [
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $dir, "/en-US/", $name, ".ftl")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $dir, "/ja-JP/", $name, ".ftl")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $dir, "/zh-CN/", $name, ".ftl")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $dir, "/zh-TW/", $name, ".ftl")),
+        ])
     };
 }
 
@@ -138,6 +141,7 @@ pub fn missing_translations(domain: Domain) -> Vec<(UiLocale, String)> {
 }
 
 /// 一种界面语言下的文案目录：回落链上每种语言一个 bundle，按链序查找。
+#[non_exhaustive]
 pub struct Catalog {
     locale: UiLocale,
     dirs: Vec<PathBuf>,

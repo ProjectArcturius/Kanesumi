@@ -55,10 +55,7 @@ impl NavPage {
             Border::new()
                 .background(ThemeColor::Surface)
                 .padding(Insets::all(8.0)),
-            LayoutProps {
-                width: Some(200.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(200.0)),
         );
         let col = tree.insert(pane, Stack::column());
         tree.set_focus_group(col, Some(FocusGroupSpec::vertical()));
@@ -123,10 +120,7 @@ impl NavPage {
             let b = tree.insert_with(
                 current_row.unwrap(),
                 MetroButton::new(*n),
-                LayoutProps {
-                    width: Some(130.0),
-                    ..LayoutProps::default()
-                },
+                LayoutProps::default().with_width(Some(130.0)),
             );
             first.get_or_insert(b);
         }
@@ -148,20 +142,13 @@ impl NavPage {
         let btn = tree.insert_with(
             root,
             MetroButton::new("日期和时间设置（锚点）"),
-            LayoutProps {
-                h_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start),
         );
         let pop = tree.open_popup(
             Border::new()
                 .background(ThemeColor::Surface)
                 .padding(Insets::all(8.0)),
-            PopupSpec {
-                anchor: Some(btn),
-                gap: 4.0,
-                ..PopupSpec::default()
-            },
+            PopupSpec::default().with_anchor(Some(btn)).with_gap(4.0),
         );
         let inner = tree.insert(pop, Stack::column());
         tree.set_focus_group(inner, Some(FocusGroupSpec::vertical()));

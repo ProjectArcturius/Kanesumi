@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 /// 统一解码入口的格式种类（按扩展名识别，参 `kind_from_extension`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ImageKind {
     /// PNG（tiny-skia 解码，带透明通道）。
     Png,

@@ -31,6 +31,7 @@ const TRACK_CORNER: CornerRadius = CornerRadius::Slight;
 
 /// 通道。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ColorChannel {
     Red,
     Green,
@@ -78,6 +79,7 @@ pub const ALL_CHANNELS: [ColorChannel; 4] = [
 
 /// MetroColorPicker —— 颜色选择器。参 CONTROL_SPEC §29。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroColorPicker {
     /// 当前颜色（RGBA 0..1）。
     pub color: Color,
@@ -453,12 +455,7 @@ impl kanesumi_element::Widget for MetroColorPicker {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: String::from("颜色选择器"),
-            value: Some(self.hex()),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, String::from("颜色选择器"), Some(self.hex()), None))
     }
 }
 
@@ -473,11 +470,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroColorPicker::default(),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..props
-            },
+            props.with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -606,10 +599,7 @@ mod tree_tests {
 
     #[test]
     fn squeezed_still_passes_insurance_checks() {
-        let (h, id) = harness(LayoutProps {
-            width: Some(40.0),
-            ..LayoutProps::default()
-        });
+        let (h, id) = harness(LayoutProps::default().with_width(Some(40.0)));
         assert_eq!(h.rect(id).size.width, 40.0);
         h.assert_contained();
         h.assert_no_hit_outside(id);

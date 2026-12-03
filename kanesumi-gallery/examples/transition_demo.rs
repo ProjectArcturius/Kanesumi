@@ -27,12 +27,10 @@ struct Demo {
 }
 
 fn tile_props() -> LayoutProps {
-    LayoutProps {
-        width: Some(320.0),
-        height: Some(56.0),
-        h_align: Align::Start,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default()
+        .with_width(Some(320.0))
+        .with_height(Some(56.0))
+        .with_h_align(Align::Start)
 }
 
 impl Demo {
@@ -75,10 +73,7 @@ impl TreeApp for Demo {
         self.replay = Some(tree.insert_with(
             page,
             MetroButton::new("重播"),
-            LayoutProps {
-                h_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start),
         ));
     }
 

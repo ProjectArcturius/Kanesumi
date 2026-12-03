@@ -39,6 +39,7 @@ pub const LATENCY_WINDOW: usize = 512;
 /// `source` 给「缩略图 + 原图信息」这类消费方用（Librarian 信息表要显示原图尺寸）；
 /// 按目标直接光栅的管线（SVG 最长边）没有「源图」概念，为 `None`。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DecodeOutput {
     pub icon: Icon,
     /// 缩放到目标之前的源图像素尺寸；未知为 `None`。
@@ -63,6 +64,7 @@ impl DecodeOutput {
 /// 管线标签必须区分像素语义不同的管线（例如 Ether 图标链与 Kanesumi 统一入口对
 /// 非等比 SVG 的落点不同）—— 同一标签下同键必须像素等价，否则缓存会串味。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct DecodeKey {
     pub op: &'static str,
     /// 源标识：文件路径（`to_string_lossy`）或字节摘要。
@@ -114,6 +116,7 @@ impl DecodeKey {
 
 /// 缓存查询结果（一次查表区分四种状态，避免「未命中」与「已失败」混淆）。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum Peek {
     /// 既未缓存也不在途 —— 应当提交请求。
     Missing,
@@ -130,6 +133,7 @@ pub type Job = Arc<dyn Fn() -> Option<DecodeOutput> + Send + Sync>;
 
 /// 统计快照（性能自证 / 测试断言用）。
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[non_exhaustive]
 pub struct DecodeStats {
     /// 提交过的请求数（含去重后丢弃的在途重复）。
     pub requests: u64,
@@ -259,6 +263,7 @@ impl Inner {
 }
 
 /// 统一后台解码服务。全局单例见 [`global`]。
+#[non_exhaustive]
 pub struct DecodeService {
     inner: Mutex<Inner>,
     /// `pending` 变空时唤醒 `wait_idle`。

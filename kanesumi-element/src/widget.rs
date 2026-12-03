@@ -19,6 +19,7 @@ use crate::tree::{PopupSpec, Tree};
 
 /// 框架维护的交互状态（对应 XAML 的 PointerOver / Pressed / Focused / Disabled 视觉状态）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ControlStates {
     pub hovered: bool,
     pub pressed: bool,
@@ -27,6 +28,38 @@ pub struct ControlStates {
     pub keyboard_focused: bool,
     /// 自身或任一祖先被禁用。
     pub disabled: bool,
+}
+
+impl ControlStates {
+    /// 链式置悬停（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn with_hovered(mut self, on: bool) -> Self {
+        self.hovered = on;
+        self
+    }
+
+    /// 链式置按下。
+    pub fn with_pressed(mut self, on: bool) -> Self {
+        self.pressed = on;
+        self
+    }
+
+    /// 链式置焦点。
+    pub fn with_focused(mut self, on: bool) -> Self {
+        self.focused = on;
+        self
+    }
+
+    /// 链式置「焦点由键盘获得」。
+    pub fn with_keyboard_focused(mut self, on: bool) -> Self {
+        self.keyboard_focused = on;
+        self
+    }
+
+    /// 链式置禁用。
+    pub fn with_disabled(mut self, on: bool) -> Self {
+        self.disabled = on;
+        self
+    }
 }
 
 /// 无障碍角色（第一期只定接口，参 ELEMENT_TREE §Ⅸ）。
@@ -60,12 +93,33 @@ pub enum AccessRole {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct AccessInfo {
     pub role: AccessRole,
     pub name: String,
     pub value: Option<String>,
     /// 勾选 / 开关态（不适用为 None）。
     pub checked: Option<bool>,
+}
+
+impl AccessInfo {
+    /// 构造一个节点的无障碍描述。
+    ///
+    /// 标 `#[non_exhaustive]` 后外部不能再写字面量，构造统一走这里；将来加字段
+    /// （如 `description` / 快捷键）只改本函数与默认值，不打断调用方。参 `API_STABILITY` §三。
+    pub fn new(
+        role: AccessRole,
+        name: impl Into<String>,
+        value: Option<String>,
+        checked: Option<bool>,
+    ) -> Self {
+        Self {
+            role,
+            name: name.into(),
+            value,
+            checked,
+        }
+    }
 }
 
 /// **合成无障碍项**：控件自己报告的一行 AT 子元素（对应 UIA 的「项 Peer」）。
@@ -77,6 +131,7 @@ pub struct AccessInfo {
 /// 与真节点的区别（也是约束）：合成项**不参与命中、焦点与布局**，几何由控件自己算并原样
 /// 上报；框架只校验它落在控件矩形 ⊕ `paint_overflow` 之内（否则读屏点到的地方点不出东西）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct AccessItem {
     pub role: AccessRole,
     pub name: String,
@@ -276,6 +331,7 @@ pub trait Widget: Any {
 
 // ── 上下文 ─────────────────────────────────────────────────────────────────────
 
+#[non_exhaustive]
 pub struct MeasureCtx<'a> {
     pub(crate) tree: &'a mut Tree,
     pub(crate) id: WidgetId,
@@ -317,6 +373,7 @@ impl MeasureCtx<'_> {
     }
 }
 
+#[non_exhaustive]
 pub struct ArrangeCtx<'a> {
     pub(crate) tree: &'a mut Tree,
     pub(crate) id: WidgetId,
@@ -372,6 +429,7 @@ impl ArrangeCtx<'_> {
     }
 }
 
+#[non_exhaustive]
 pub struct PaintCtx<'a> {
     pub(crate) tree: &'a mut Tree,
     pub(crate) id: WidgetId,
@@ -434,6 +492,7 @@ impl PaintCtx<'_> {
     }
 }
 
+#[non_exhaustive]
 pub struct EventCtx<'a> {
     pub(crate) tree: &'a mut Tree,
     pub(crate) id: WidgetId,
@@ -634,6 +693,7 @@ impl EventCtx<'_> {
     }
 }
 
+#[non_exhaustive]
 pub struct UpdateCtx<'a> {
     pub(crate) tree: &'a mut Tree,
     pub(crate) id: WidgetId,
@@ -673,6 +733,7 @@ impl UpdateCtx<'_> {
 ///
 /// 回调期间控件实例已被框架从 arena 取出，因此本上下文**不能编辑自身**（`edit(self.id, ..)`
 /// 会因目标不存在而返回 None）；只能访问主题 / 引擎 / `children()`，并在自身下增删子节点。
+#[non_exhaustive]
 pub struct RealizeCtx<'a> {
     pub(crate) tree: &'a mut Tree,
     pub(crate) id: WidgetId,

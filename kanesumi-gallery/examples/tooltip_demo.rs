@@ -46,11 +46,7 @@ impl TreeApp for TooltipPage {
             col,
             Label::new("工具提示").style(self.theme.typography.title),
         );
-        let start = LayoutProps {
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        };
+        let start = LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start);
         let short = tree.insert_with(col, MetroButton::new("重置"), start);
         tree.set_tooltip(short, "把名称恢复为默认值");
         let long = tree.insert_with(col, MetroButton::new("应用"), start);

@@ -28,6 +28,7 @@ pub const DRAG_THRESHOLD: f32 = kanesumi_core::interaction::DRAG_THRESHOLD_PX;
 
 /// 墙里的一块磁贴（数据）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct WallTile {
     /// 稳定 id。
     pub id: String,
@@ -50,6 +51,7 @@ impl WallTile {
 
 /// 一组。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct WallGroup {
     /// 组名（标题带）。
     pub title: String,
@@ -69,6 +71,7 @@ impl WallGroup {
 
 /// 松手结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WallRelease {
     /// 未越阈值 → 当成点击（激活该磁贴）。
     Activated(String),
@@ -94,6 +97,7 @@ pub enum WallRelease {
 /// 与旧 [`MetroTileWall::release`] 的区别：那个按「被拖项还在原位」的静息布局判落点，
 /// 指针在自家磁贴上就是 `Cancelled`，落点差一格；新入口走 [`MetroTileWall::drop_target_at`]。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WallDropTarget {
     /// 落点就是原位：松手等于激活该磁贴，不换序。
     Activated(String),
@@ -131,6 +135,7 @@ enum DragState {
 
 /// 磁贴墙控件。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroTileWall {
     groups: Vec<WallGroup>,
     layout: TileWallLayout,

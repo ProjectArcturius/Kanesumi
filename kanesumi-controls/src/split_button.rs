@@ -23,6 +23,7 @@ const SEPARATOR_WIDTH: f32 = 1.0;
 
 /// 命中部件。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SplitButtonPart {
     None,
     Primary,
@@ -31,6 +32,7 @@ pub enum SplitButtonPart {
 
 /// 点击结果：Primary 主命令 / 下拉项。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SplitButtonClick {
     None,
     Primary,
@@ -39,6 +41,7 @@ pub enum SplitButtonClick {
 
 /// MetroSplitButton —— 复合命令按钮。参 CONTROL_SPEC §19。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroSplitButton {
     pub label: String,
     /// 下拉（MenuFlyout）项。
@@ -410,12 +413,7 @@ impl kanesumi_element::Widget for MetroSplitButton {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Button,
-            name: self.label.clone(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, self.label.clone(), None, None))
     }
 }
 
@@ -434,12 +432,10 @@ mod tree_tests {
                 "保存",
                 vec![MenuItem::new("另存为…"), MenuItem::new("导出…")],
             ),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(10.0, 10.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(10.0, 10.0, 0.0, 0.0)),
         );
         h.frame();
         (h, id)

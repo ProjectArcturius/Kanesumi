@@ -27,6 +27,7 @@ use kanesumi_core::{Rect, TextVAlign, TextStyle};
 /// - `outline_embolden_px`：轮廓沿法线外扩（tx2 新增）—— 在轮廓进光栅器前加粗，
 ///   边缘仍是干净反走样阶梯，是推荐的加粗途径（§112 生产默认仍关）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TextRenderTuning {
     /// sRGB 等效覆盖率补偿强度（0 = 关，1 = 满量）。实际强度按物理 em 再收敛。
     pub srgb_compensation: f32,
@@ -38,6 +39,38 @@ pub struct TextRenderTuning {
     pub stem_darken_px: f32,
     /// 轮廓外扩基准量（物理像素，2× 下的档位 0 / 0.15 / 0.30）。实际量按字号递减。
     pub outline_embolden_px: f32,
+}
+
+impl TextRenderTuning {
+    /// 链式改 sRGB 覆盖率补偿强度（tp-c4b）。
+    pub const fn with_srgb_compensation(mut self, compensation: f32) -> Self {
+        self.srgb_compensation = compensation;
+        self
+    }
+
+    /// 链式改对比度（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub const fn with_contrast(mut self, contrast: f32) -> Self {
+        self.contrast = contrast;
+        self
+    }
+
+    /// 链式改 gamma。
+    pub const fn with_gamma(mut self, gamma: f32) -> Self {
+        self.gamma = gamma;
+        self
+    }
+
+    /// 链式改笔画加粗量。
+    pub const fn with_stem_darken_px(mut self, px: f32) -> Self {
+        self.stem_darken_px = px;
+        self
+    }
+
+    /// 链式改轮廓外扩量。
+    pub const fn with_outline_embolden_px(mut self, px: f32) -> Self {
+        self.outline_embolden_px = px;
+        self
+    }
 }
 
 impl Default for TextRenderTuning {
@@ -209,6 +242,7 @@ fn darken_amount_for_size(base_px: f32, size_px: f32) -> f32 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct GlyphKey {
     pub engine_id: u64,
     pub font_id: u32,
@@ -226,6 +260,7 @@ pub fn glyph_key(engine_id: u64, font_id: u32, glyph_id: u16, size_px: f32) -> G
 }
 
 /// 一段排版后的字形放置记录（逻辑坐标）。GPU（emit_text）与 CPU（cpu_raster）共用。
+#[non_exhaustive]
 pub struct PlacedGlyph {
     pub key: GlyphKey,
     /// 字形位图左上角（逻辑坐标）。

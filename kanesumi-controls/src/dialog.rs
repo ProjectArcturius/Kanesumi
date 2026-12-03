@@ -12,6 +12,7 @@ use crate::state::ControlState;
 
 /// 对话框状态机。参 CONTROL_SPEC §9。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DialogState {
     Closed,
     Showing,
@@ -21,6 +22,7 @@ pub enum DialogState {
 
 /// 默认按钮（Enter 触发，用 Accent 样式）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DialogDefaultButton {
     None,
     Primary,
@@ -30,6 +32,7 @@ pub enum DialogDefaultButton {
 
 /// 对话框按钮身份（命中测试 / 回调路由）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DialogButton {
     Primary,
     Secondary,
@@ -38,6 +41,7 @@ pub enum DialogButton {
 
 /// 对话框按钮组。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DialogButtons {
     pub primary: Option<String>,
     pub secondary: Option<String>,
@@ -62,6 +66,7 @@ impl Default for DialogButtons {
 /// - 按钮 Primary → Secondary → Close（Close 恒最右）；默认按钮 = Accent；
 /// - Esc = 解除（`hide`），点击遮罩不关闭。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroDialog {
     pub title: String,
     pub content: String,
@@ -441,7 +446,7 @@ impl MetroDialog {
 
 // ── 元素树接入（弹层类控件，参 docs/ELEMENT_MIGRATION.md §8）────────────────────
 //
-// 模态弹层：`PopupSpec { side: Center, modal: true, light_dismiss: false, scrim: true }` ——
+// 模态弹层：`PopupSpec::default().with_side(Center).with_modal(true).with_light_dismiss(false).with_scrim(true)` ——
 // 表面居中、点外部不关闭（吞掉点击）、Tab 被限制在弹层内（焦点陷阱）、框架在弹层之下
 // 铺主题遮罩（`overlay_color`）。盒体自身即弹层节点（`MetroDialog` 实现 `Widget`）。
 
@@ -538,13 +543,11 @@ impl MetroDialog {
         self.focused_button = self.default_button();
         let id = ctx.open_popup(
             self.clone(),
-            PopupSpec {
-                side: kanesumi_element::PopupSide::Center,
-                modal: true,
-                light_dismiss: false,
-                scrim: true,
-                ..PopupSpec::default()
-            },
+            PopupSpec::default()
+                .with_side(kanesumi_element::PopupSide::Center)
+                .with_modal(true)
+                .with_light_dismiss(false)
+                .with_scrim(true),
         );
         build(ctx, id);
         // 按视觉序（左 → 右：Primary → Secondary → Close）插入：树序即 Tab 序，
@@ -743,12 +746,7 @@ impl Widget for MetroDialog {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Group,
-            name: self.title.clone(),
-            value: Some(self.content.clone()),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, self.title.clone(), Some(self.content.clone()), None))
     }
 
     // 按钮的合成项（`access_items`）已删：`show_modal*` 现在把按钮插成真节点，
@@ -804,11 +802,7 @@ mod tree_tests {
         let opener = h.tree.insert_with(
             h.root(),
             Opener { dlg },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         let popup = open(&mut h, opener);
@@ -950,12 +944,7 @@ mod tree_tests {
         }
         /// 夹具也是可聚焦控件：无障碍契约要求有角色与名字。
         fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-            Some(kanesumi_element::AccessInfo {
-                role: kanesumi_element::AccessRole::Button,
-                name: "打开对话框".to_string(),
-                value: None,
-                checked: None,
-            })
+            Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, "打开对话框".to_string(), None, None))
         }
     }
 
@@ -969,12 +958,10 @@ mod tree_tests {
         let opener = h.tree.insert_with(
             h.root(),
             Opener { dlg },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(20.0, 20.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(20.0, 20.0, 0.0, 0.0)),
         );
         h.frame();
         (h, opener)
@@ -1092,11 +1079,7 @@ mod tree_tests {
         let opener = h.tree.insert_with(
             h.root(),
             Opener { dlg },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         let popup = open(&mut h, opener);
@@ -1131,11 +1114,7 @@ mod tree_tests {
                         ctx.insert_child_with(
                             popup,
                             kanesumi_element::widgets::Border::new().background(kanesumi_core::Color::rgb(0.4, 0.4, 0.4)),
-                            LayoutProps {
-                                width: Some(200.0),
-                                height: Some(60.0),
-                                ..LayoutProps::default()
-                            },
+                            LayoutProps::default().with_width(Some(200.0)).with_height(Some(60.0)),
                         );
                     });
                     ctx.set_handled();
@@ -1145,12 +1124,7 @@ mod tree_tests {
                 true
             }
             fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-                Some(kanesumi_element::AccessInfo {
-                    role: kanesumi_element::AccessRole::Button,
-                    name: "打开".into(),
-                    value: None,
-                    checked: None,
-                })
+                Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, "打开".to_string(), None, None))
             }
         }
 
@@ -1218,11 +1192,7 @@ mod tree_tests {
         let opener = h.tree.insert_with(
             h.root(),
             Opener { dlg },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         let popup = open(&mut h, opener);

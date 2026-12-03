@@ -36,11 +36,7 @@ impl Widget for Opener {
             ctx.insert_child_with(
                 col,
                 Border::new().background(kanesumi_core::Color::rgb(0.5, 0.5, 0.5)),
-                LayoutProps {
-                    width: Some(120.0),
-                    height: Some(40.0),
-                    ..LayoutProps::default()
-                },
+                LayoutProps::default().with_width(Some(120.0)).with_height(Some(40.0)),
             );
             ctx.set_handled();
         }

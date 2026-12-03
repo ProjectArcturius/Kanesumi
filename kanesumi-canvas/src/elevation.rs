@@ -19,6 +19,7 @@ use crate::scene::Scene;
 /// 一档投影：`blur` 为边缘过渡总宽（逻辑 px），`offset_y` 为下沉距离，
 /// 两档 alpha 分别用于深 / 浅主题（暗色底上黑色要更重才看得出层次）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Elevation {
     pub blur: f32,
     pub offset_y: f32,

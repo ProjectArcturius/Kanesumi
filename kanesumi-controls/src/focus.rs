@@ -39,6 +39,7 @@ struct FocusItem {
 /// if ring.is_focused(FocusId(1)) { /* 画焦点环 */ }
 /// ```
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct FocusRing {
     items: Vec<FocusItem>,
     focused: Option<FocusId>,

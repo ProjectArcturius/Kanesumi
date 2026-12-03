@@ -10,6 +10,7 @@ pub use kanesumi_element::{ImeContentHint, ImeContext};
 
 /// 浮层表面（layer-shell）层别。App 层枚举，外壳映射到 wlr-layer-shell。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LayerKind {
     /// 顶部层（TopBar 同级；浮层面板位于 TopBar 之下/覆盖窗口）。
     Top,
@@ -19,6 +20,7 @@ pub enum LayerKind {
 
 /// 浮层表面（layer-shell）锚点。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AnchorKind {
     /// 顶部右对齐（TopBar 控制面板）。
     TopRight,
@@ -40,6 +42,7 @@ pub enum AnchorKind {
 ///
 /// 布局：不占排他区域（Neutral），不参与工作区计算 —— 面板是临时浮层，覆盖窗口即可。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct FloatingLayer {
     /// layer-shell namespace（app_id）。合成器可按此辨识。
     pub app_id: &'static str,
@@ -79,6 +82,7 @@ impl FloatingLayer {
 
 /// 应用配置 —— 身份 + 启动尺寸。app_id 命名空间 `org.ether.*`（ENCS §XI）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct AppConfig {
     pub app_id: &'static str,
     pub title: &'static str,
@@ -313,6 +317,7 @@ pub enum WindowStateRequest {
 
 /// 窗口尺寸约束。`None` 表示该方向无约束；应用返回 `None`（整个结构）表示不改。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct WindowSizeLimits {
     pub min: Option<Size>,
     pub max: Option<Size>,
@@ -338,6 +343,7 @@ pub struct WindowState {
 /// App 只产出 `Scene` 绘制命令，GPU 光栅化由 harness 外壳承担——保持纯逻辑、跨平台可测。
 /// 子弹层申报（`App::popups`）：外壳为每一项开一个 xdg_popup 表面。参 Ether docs/POPUP_PLAN.md。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct PopupRequest {
     /// 稳定身份（元素树弹层 = `WidgetId::to_u64`）。
     pub key: u64,
@@ -1050,6 +1056,8 @@ pub fn key_to_text_input(key: Key) -> Option<kanesumi_controls::TextInputKey> {
         Key::Delete => Some(K::Delete),
         Key::Insert | Key::PageUp | Key::PageDown | Key::F(_) => None,
         Key::Unknown(_) => None,
+        // 未知键不映射为编辑命令（行为不变）。
+        _ => None,
     }
 }
 
@@ -1087,6 +1095,7 @@ pub fn compute_ime_action(
 /// 一帧待应用 IME 事件批 —— done 事件到达前累积的 pending 状态。
 /// 协议批次 = 一帧内 Preedit/Commit/DeleteSurrounding 的积压，`done` 触发应用。
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct PendingImeBatch {
     pub preedit: Option<String>,
     pub cursor_begin: i32,
@@ -1144,6 +1153,7 @@ impl PendingImeBatch {
 /// （GTK `gtk_im_context_wayland` / Qt `zwp_text_input_v3_done` 均如此实现）。旧实现把 stale
 /// 整批丢弃，是 2026-10-13 四组对照实测的 IME 英文档丢字主因（`docs/STATE_2026-10-13.md` §Ⅳ）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ImeDoneOutcome {
     /// 协议 done 展开的输入事件，stale 同样照常展开。
     pub events: Vec<InputEvent>,
@@ -1157,6 +1167,7 @@ pub struct ImeDoneOutcome {
 /// 让同一队列中仍在途的重复 commit 被对端判 stale，反而放大丢字（2026-10-13 四组对照）。
 /// enable / disable 翻转由 `compute_ime_action` 独立决定，不经此门（任务书补充 2026-10-13 设计 2）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ImeReconcileGate {
     pending: bool,
 }
@@ -1424,17 +1435,11 @@ mod tests {
     #[test]
     fn click_tracker_honours_settings_override() {
         let mut t = ClickTracker::default();
-        t.set_settings(InteractionSettings {
-            double_click_ms: 300,
-            ..Default::default()
-        });
+        t.set_settings(InteractionSettings::default().with_double_click_ms(300));
         assert!(!t.record(PointerButton::Left, 10.0, 10.0, 1000));
         assert!(!t.record(PointerButton::Left, 10.0, 10.0, 1400), "400ms > 覆盖的 300ms");
         let mut t = ClickTracker::default();
-        t.set_settings(InteractionSettings {
-            double_click_ms: 300,
-            ..Default::default()
-        });
+        t.set_settings(InteractionSettings::default().with_double_click_ms(300));
         assert!(!t.record(PointerButton::Left, 10.0, 10.0, 1000));
         assert!(t.record(PointerButton::Left, 10.0, 10.0, 1300), "300ms 边界内");
     }

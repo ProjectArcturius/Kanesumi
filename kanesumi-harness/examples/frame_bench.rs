@@ -27,30 +27,21 @@ const DT: f64 = 1.0 / 60.0;
 
 /// 铺满可用矩形。
 fn full() -> LayoutProps {
-    LayoutProps {
-        h_align: Align::Stretch,
-        v_align: Align::Stretch,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default().with_h_align(Align::Stretch).with_v_align(Align::Stretch)
 }
 
 /// 靠左、按内容定尺寸。
 fn start() -> LayoutProps {
-    LayoutProps {
-        h_align: Align::Start,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default().with_h_align(Align::Start)
 }
 
 /// 固定矩形。
 fn fixed(w: f32, h: f32) -> LayoutProps {
-    LayoutProps {
-        width: Some(w),
-        height: Some(h),
-        h_align: Align::Start,
-        v_align: Align::Start,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default()
+        .with_width(Some(w))
+        .with_height(Some(h))
+        .with_h_align(Align::Start)
+        .with_v_align(Align::Start)
 }
 
 /// 场景 A：长列表（滚动容器 + 2000 行）。返回树与可悬停的图标方块 id。
@@ -66,11 +57,7 @@ fn build_long_list(theme: MetroTheme) -> (Tree, Vec<WidgetId>) {
         let row = tree.insert_with(
             col,
             Stack::row().with_spacing(8.0),
-            LayoutProps {
-                height: Some(48.0),
-                h_align: Align::Stretch,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_height(Some(48.0)).with_h_align(Align::Stretch),
         );
         // 图标方块用可交互的 MetroButton（空标签）—— 悬停触发视觉状态重画。
         let icon = tree.insert_with(row, MetroButton::accent(""), fixed(32.0, 32.0));

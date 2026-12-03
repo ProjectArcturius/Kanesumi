@@ -50,6 +50,7 @@ pub use crate::placement::PopupSide;
 /// 动画施加在**弹层自己的表面**上（分离模式下 = 一个 xdg_popup），位移 / 不透明度交给合成器的
 /// `ether_visual_v1` 按 vsync 推进：弹层内容一帧都不重画、不重新量测（参 ELEMENT_TREE「图层」）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum PopupMotion {
     /// 入场 `PopIn` / 退场 `PopOut`：时长 / 位移 / 曲线取 `TransitionParams::POP_IN` / `POP_OUT`
     /// （UWP Flyout 一手源 300 ms / 150 ms，不得在此另立数值）。
@@ -66,6 +67,7 @@ pub enum PopupMotion {
 /// 「怎么播」（把视觉量翻译成 `ether_visual_v1` 请求并发给合成器）。合成器不支持图层动画时
 /// 外壳直接到终值并回调 [`Tree::on_popup_motion_done`]。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PopupMotionPlan {
     /// 入场动画：首帧内容提交后起跑**一次**（外壳自己记「已起跑」，重复读不会重播）。
     /// 退场中为 `None`。
@@ -164,6 +166,7 @@ impl PopupMotionState {
 
 /// 弹层规格。参 ELEMENT_TREE §Ⅴ.2。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PopupSpec {
     /// 锚点元素：面板贴其下缘放置，下方放不下则上翻；`None` 且无 `at` = 表面居中（对话框）。
     /// 锚点同时决定「谁收 `PopupClosed`、焦点交还给谁」。
@@ -208,8 +211,73 @@ impl Default for PopupSpec {
     }
 }
 
+impl PopupSpec {
+    // ── 链式构造（`#[non_exhaustive]` 后外部不能再写字面量，统一走 `default()` + 这些方法） ──
+
+    /// 锚点元素。
+    pub fn with_anchor(mut self, anchor: impl Into<Option<WidgetId>>) -> Self {
+        self.anchor = anchor.into();
+        self
+    }
+
+    /// 点锚定（右键菜单）。
+    pub fn with_at(mut self, at: impl Into<Option<Point>>) -> Self {
+        self.at = at.into();
+        self
+    }
+
+    /// 相对锚点的方位。
+    pub fn with_side(mut self, side: PopupSide) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// 沿锚点边的对齐。
+    pub fn with_align(mut self, align: crate::props::Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// 与锚点的间距。
+    pub fn with_gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    /// 模态。
+    pub fn with_modal(mut self, modal: bool) -> Self {
+        self.modal = modal;
+        self
+    }
+
+    /// 轻触关闭。
+    pub fn with_light_dismiss(mut self, light_dismiss: bool) -> Self {
+        self.light_dismiss = light_dismiss;
+        self
+    }
+
+    /// 遮罩。
+    pub fn with_scrim(mut self, scrim: bool) -> Self {
+        self.scrim = scrim;
+        self
+    }
+
+    /// 输入穿透。
+    pub fn with_passthrough(mut self, passthrough: bool) -> Self {
+        self.passthrough = passthrough;
+        self
+    }
+
+    /// 表面动画策略。
+    pub fn with_motion(mut self, motion: PopupMotion) -> Self {
+        self.motion = motion;
+        self
+    }
+}
+
 /// 一帧产物。
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct FrameOutput {
     /// 本帧场景。`frame_into`（复用缓冲）路径下**恒为空** —— 场景写在调用方给的缓冲里，
     /// 由 [`FrameOutput::reused`] 说明那份缓冲是否仍是上一帧内容。
@@ -251,6 +319,7 @@ pub struct FrameOutput {
 /// 热路径一次 `Instant::now()` 都不取（见该方法的实现）。缺省关闭。
 /// 参 docs/ELEMENT_TREE.md §Ⅴ-bis。
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[non_exhaustive]
 pub struct FramePhases {
     /// 量测（measure）累计毫秒。
     pub measure_ms: f32,
@@ -366,6 +435,7 @@ enum Stage {
 /// 因此代价只能从 `paint_node` 的墙钟量。`rows` = 本帧参与入场的行数（>0 才记）。
 /// 参 docs/research/tb_content/README.md。
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[non_exhaustive]
 pub struct ContentFrameStats {
     pub content_ms: f32,
     pub rows: u32,
@@ -456,6 +526,7 @@ impl Node {
 
 /// 编辑上下文：`Tree::edit` 闭包里声明本次修改的影响面。未声明 → 按量测失效（宁多算不漏画）。
 #[derive(Debug, Default)]
+#[non_exhaustive]
 pub struct EditCtx {
     measure: bool,
     arrange: bool,
@@ -475,6 +546,7 @@ impl EditCtx {
 }
 
 /// 保留元素树。
+#[non_exhaustive]
 pub struct Tree {
     nodes: Vec<Option<Node>>,
     gens: Vec<u32>,

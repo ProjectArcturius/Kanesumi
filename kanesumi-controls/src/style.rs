@@ -34,6 +34,7 @@ pub const DISABLED_OPACITY: f32 = 0.4;
 /// 不直接存 `Color`：主题在绘制时才知道，令牌必须在**当帧主题**下解析
 /// （与 `core/src/brush.rs` 同一条规则：提前解析会让换肤后的旧颜色留在控件里）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct StyleBrush {
     pub token: ThemeColor,
     pub opacity: f32,
@@ -63,6 +64,7 @@ impl StyleBrush {
 ///
 /// 与 [`StyleBrush`] 一样保留令牌而不落成 `Color`，由 [`Paint::color`] 按当帧主题解析。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Paint {
     pub token: ThemeColor,
     pub opacity: f32,
@@ -78,6 +80,7 @@ impl Paint {
 
 /// [`ControlStyle`] 里的具名画刷槽（五个状态各一个）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BrushSlot {
     Normal,
     PointerOver,
@@ -88,6 +91,7 @@ pub enum BrushSlot {
 
 /// 一条视觉状态声明：状态名 → 属性集。对应 XAML `VisualState x:Name`。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct VisualStateDecl {
     pub name: &'static str,
     pub properties: StateProperties,
@@ -98,6 +102,7 @@ pub struct VisualStateDecl {
 /// 目前只有「用哪个画刷槽」与「不透明度覆盖」两项 —— 本层不做模板系统，属性集不承诺
 /// 扩成任意 XAML `Setter`（裁定不做 ControlTemplate，参 docs/WINUI_REFERENCE_MAP.md #5）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct StateProperties {
     pub brush: BrushSlot,
     /// 覆盖画刷自带的不透明度；`None` = 用画刷的。
@@ -110,6 +115,7 @@ pub struct StateProperties {
 /// `Copy` 进控件实例。自定义只允许**重映射**已存在的状态（[`VisualStates::set`]），
 /// 不接受另造状态名 —— 另造名字只会在跨端对照时多一套叫法。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct VisualStates {
     decls: [VisualStateDecl; 5],
 }
@@ -200,6 +206,7 @@ impl Default for VisualStates {
 /// `normal` 是唯一必填项；其余状态可以缺省 —— 缺省时 [`resolve`] 回落到 `normal`，
 /// 默认计数，`KANESUMI_STRICT=1` 下 panic（见 [`resolve`]）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ControlStyle {
     pub normal: StyleBrush,
     pub pointer_over: Option<StyleBrush>,
@@ -437,39 +444,28 @@ mod tests {
 
     #[test]
     fn state_derivation_follows_control_states_priority() {
-        let base = ControlStates::default();
-        assert_eq!(state_for(base), STATE_NORMAL);
+        assert_eq!(state_for(ControlStates::default()), STATE_NORMAL);
         assert_eq!(
-            state_for(ControlStates {
-                hovered: true,
-                ..base
-            }),
+            state_for(ControlStates::default().with_hovered(true)),
             STATE_POINTER_OVER
         );
         assert_eq!(
-            state_for(ControlStates {
-                hovered: true,
-                pressed: true,
-                ..base
-            }),
+            state_for(ControlStates::default().with_hovered(true).with_pressed(true)),
             STATE_PRESSED,
             "按下优先于悬停"
         );
         assert_eq!(
-            state_for(ControlStates {
-                hovered: true,
-                pressed: true,
-                disabled: true,
-                ..base
-            }),
+            state_for(
+                ControlStates::default()
+                    .with_hovered(true)
+                    .with_pressed(true)
+                    .with_disabled(true)
+            ),
             STATE_DISABLED,
             "禁用优先于按下"
         );
         assert_eq!(
-            state_for(ControlStates {
-                focused: true,
-                ..base
-            }),
+            state_for(ControlStates::default().with_focused(true)),
             STATE_NORMAL,
             "焦点视觉由框架画，默认推导不取 Focused（参 state.rs 文件头）"
         );

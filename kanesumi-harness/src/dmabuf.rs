@@ -103,6 +103,7 @@ fn open_node_for(main_device: Option<libc::dev_t>) -> Option<(File, String)> {
 /// 调用`driCreateNewScreen3`**），既拖慢启动又浪费 fd/driver 资源。
 /// 惰性：仅在真正走 dmabuf 提交时创建（`Default` 绝不碰 gbm）。
 #[derive(Clone, Default)]
+#[non_exhaustive]
 pub struct DmabufDevice {
     dev: Rc<RefCell<Option<Rc<Device<File>>>>>,
     /// 打开失败过 → 不再重试（避免每个表面重复尝试）。
@@ -169,6 +170,7 @@ struct Slot {
 }
 
 /// 客户端 dmabuf 双缓冲池（CPU 光栅化角色用：主表面 / 浮层 / IME 候选窗各一份）。
+#[non_exhaustive]
 pub struct DmabufBuffers {
     /// 进程级共享 gbm device（多表面共用一个 fd/screen）。
     device: DmabufDevice,

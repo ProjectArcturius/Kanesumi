@@ -23,9 +23,12 @@
 
 ## §二 哪些算公共接口
 
-`kanesumi-core` / `kanesumi-canvas` / `kanesumi-element` / `kanesumi-controls` /
-`kanesumi-platform` / `kanesumi-a11y` 六个核心 crate，加上应用壳 `kanesumi-harness`，一共七节；
-它们的 `pub fn` / `pub struct` / `pub enum` / `pub trait` 全部算（快照约 2.5k 条）。
+发布名单上的十个 crate 全部纳管：`kanesumi-core` / `kanesumi-i18n` / `kanesumi-anim` /
+`kanesumi-canvas` / `kanesumi-element` / `kanesumi-controls` / `kanesumi-platform` /
+`kanesumi-harness` / `kanesumi-a11y` / `kanesumi-appmenu`，一共十节（2026-12-03 tp-x3 起；
+此前只覆盖七个）。它们的 `pub fn` / `pub struct` / `pub enum` / `pub trait` / `pub type` /
+`pub const` / `pub static` / `pub use`、`#[macro_export]` 宏与公开结构体的 `pub` 字段全部算，
+`#[non_exhaustive]` 与 `#[doc(hidden)]` 在行尾标 `[NE]` / `[hidden]`。
 `kanesumi-platform` 自 tp-b0 起纳入：第三方应用直接消费它，`RequestId` + `PlatformEvent` 是
 请求-事件契约的范本。
 
@@ -93,6 +96,26 @@ git diff --stat docs/API_SURFACE.txt
 | `EventCtx` 的读查询 | `children` / `child_props` / `parent` / `focus_id`（2026-11-07 补齐） | 只读、纯新增。组合型控件要按角色分区、在子节点间挪焦点就必须能读结构；不加则会各自另存一份「当前项」与框架焦点打架 |
 | 表面角色 `EtherRole`（`kanesumi-harness/src/role.rs`） | ✅ **已定型（本班）**：8 个变体（`desktop` / `browser` / `topbar` / `dock` / `launcher` / `candidate` / `lock` / `shot-select`）加 `#[non_exhaustive]`（2026-11-11）。五个消费方（settings / launcher / librarian / apps/lock / ceyboard）的角色分派处已补显式降级分支 | 已定型（本班）。角色字符串（`app_id` / namespace）是协议面，不再改；加「通知」「系统对话框」角色只许**新增变体**，下游 `_` 兜底保证不编译失败 |
 | 表面类型 `SurfaceKind`（`kanesumi-harness/src/role.rs`） | ✅ **已定型（本班）**：6 个变体加 `#[non_exhaustive]`（2026-11-11）；`EtherRole::surface_kind()` 的现有映射逐条钉死（`role.rs` 单测） | 已定型（本班）。现有映射语义冻结；新增表面类型只加变体，外壳分派与弹层放置对未知类型必须显式降级 |
+
+## §五-2 · 0.1.0 已知豁免（用户 2026-12-03 裁定）
+
+冻结口径是**机械项清零、结构项豁免到 0.2**（`THIRD_PARTY_PLAN.md` §〇-2 第 8 条）。
+F3 / F4 / F15 / F19 / F20 / F21 / F23 / F24 / F26 已在 tp-x3 清零；下表八条**明确保留到 0.2**，
+0.1.0 的发布说明与 README 必须按此写，不得把「已豁免」讲成「已稳定」。
+
+| 编号 | 现状（0.1.0 保留） | 0.2 打算怎么改 |
+|---|---|---|
+| F8 | `element::Action = Box<dyn Any>`，`TreeHost::on_action` 收它 | 改成具名事件枚举 + 可投影的 `Action` trait（句柄 + 属性 + 事件），保留 downcast 适配一层 |
+| F9 | 只有 `update_props(impl FnOnce)` / `edit`，没有按 Id 直接写值 | 增加 `set_props(id, …)` / `patch_props(id, …)`，旧闭包形态保留一个周期 |
+| F13 | `#[deprecated] App` trait 仍是一等契约，`run(&'static mut dyn App)` | 删 `App`，统一 `TreeApp`；把 `&'static mut` 收成拥有型句柄，迁移三个应用 |
+| F16 | controls 事件命名五套后缀（`*Click` / `*Hit` / `*Action` / `*Invoked` / `*Activated`） | 统一为 `*Clicked` / `*Invoked` / `*Hit` 三族并写对照表；旧名 `#[deprecated]` 转发 |
+| F17 | `ItemsRepeater` / `MenuFlyout` 不带 `Metro` 前缀 | 加 `MetroItemsRepeater` / `MetroMenuFlyout` 别名，旧名弃用；`DEV_GUIDE` 同步 |
+| F18 | `controls::decl` / `controls::retained` 旧手算范式仍在主契约 | 移到可选 feature 或文档标注「旧范式」；元素树示例不再引用 |
+| F25 | 四组重名：`census::Event`、`FramePhases`、`Surface`、`DialogButton` | 合并 / 改名并出「Surface* 四兄弟」对照表；`DialogButton` 与 `MetroDialogButton` 只留一个 |
+| F28 | `ether_dark` / `ether_light` / `Tokens::ether` 等主题构造子 | 加 `kanesumi()` / `kanesumi_dark()` / `kanesumi_light()` 别名，旧名弃用；统一 core 与 harness 的默认明暗 |
+
+豁免不等于「不用改」：0.2 动手时按 §三 的兼容路径（新增别名 + 弃用转发）逐条替换，
+每条都带一条能抓住旧形态的回归测试。
 
 ## §六 判定流程（每次想动接口时照走）
 

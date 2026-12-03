@@ -21,11 +21,7 @@ fn panel() -> Border {
 }
 
 fn fixed(w: f32, h: f32) -> LayoutProps {
-    LayoutProps {
-        width: Some(w),
-        height: Some(h),
-        ..LayoutProps::default()
-    }
+    LayoutProps::default().with_width(Some(w)).with_height(Some(h))
 }
 
 /// 分离模式的树（外壳另开 xdg_popup 承载弹层）—— 只有这种形态才有「弹层自己的表面」可动。
@@ -44,12 +40,7 @@ fn anchor(h: &mut TestHarness) -> WidgetId {
 
 /// 开一个带锚点的弹层（内部放一个可命中的子控件，用于「退场不接输入」断言）。
 fn open(h: &mut TestHarness, a: WidgetId, side: PopupSide, at: Option<Point>) -> WidgetId {
-    let spec = PopupSpec {
-        anchor: Some(a),
-        at,
-        side,
-        ..PopupSpec::default()
-    };
+    let spec = PopupSpec::default().with_anchor(Some(a)).with_at(at).with_side(side);
     let p = h.tree.open_popup(panel(), spec);
     h.tree.insert_with(p, panel(), fixed(80.0, 60.0));
     h.frame();
@@ -187,11 +178,7 @@ fn reopen_during_exit_continues_from_presented_value() {
 fn motion_none_has_no_animation_and_closes_immediately() {
     let mut h = detached();
     let a = anchor(&mut h);
-    let spec = PopupSpec {
-        anchor: Some(a),
-        motion: PopupMotion::None,
-        ..PopupSpec::default()
-    };
+    let spec = PopupSpec::default().with_anchor(Some(a)).with_motion(PopupMotion::None);
     let p = h.tree.open_popup(panel(), spec);
     h.frame();
     assert!(h.tree.popup_motion(p).is_none(), "不动画的弹层没有计划");

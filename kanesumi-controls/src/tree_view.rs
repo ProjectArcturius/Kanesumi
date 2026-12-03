@@ -23,6 +23,7 @@ pub const TREE_CHEVRON: f32 = kanesumi_core::sizes::ICON_16;
 
 /// 树节点。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TreeViewNode {
     pub label: String,
     pub children: Vec<TreeViewNode>,
@@ -49,6 +50,7 @@ impl TreeViewNode {
 
 /// 可见行（展平后）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TreeRow {
     pub label: String,
     pub depth: usize,
@@ -60,6 +62,7 @@ pub struct TreeRow {
 
 /// 树点击结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TreeAction {
     None,
     /// 选中行（返回路径）。
@@ -70,6 +73,7 @@ pub enum TreeAction {
 
 /// MetroTreeView —— 层级树。参 CONTROL_SPEC §27。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroTreeView {
     pub root: TreeViewNode,
     /// 选中路径。
@@ -500,16 +504,11 @@ impl kanesumi_element::Widget for MetroTreeView {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::List,
-            name: String::from("树"),
-            value: self
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::List, String::from("树"), self
                 .selected
                 .as_ref()
                 .and_then(|p| self.compute_visible_rows().into_iter().find(|r| &r.path == p))
-                .map(|r| r.label),
-            checked: None,
-        })
+                .map(|r| r.label), None))
     }
 
     /// 合成项：把**视口内的树节点**报成 AT 子项（UIA TreeItem 语义）。
@@ -559,13 +558,11 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroTreeView::new(root),
-            LayoutProps {
-                width: Some(200.0),
-                height: Some(height),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_height(Some(height))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -586,13 +583,11 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroTreeView::new(root),
-            LayoutProps {
-                width: Some(200.0),
-                height: Some(120.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_height(Some(120.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -703,13 +698,11 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroTreeView::new(root),
-            LayoutProps {
-                width: Some(40.0),
-                height: Some(100.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_height(Some(100.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         assert_eq!(h.rect(id).size.width, 40.0);
@@ -725,13 +718,11 @@ mod tree_tests {
         let sv = h.tree.insert_with(
             h.root(),
             crate::scroll_view::MetroScrollView::default(),
-            LayoutProps {
-                width: Some(200.0),
-                height: Some(100.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_height(Some(100.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         let col = h.tree.insert(sv, kanesumi_element::widgets::Stack::column());
         let tree = h.tree.insert_with(
@@ -740,18 +731,12 @@ mod tree_tests {
                 "",
                 vec![TreeViewNode::new("唯一")],
             )),
-            LayoutProps {
-                height: Some(28.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_height(Some(28.0)),
         );
         h.tree.insert_with(
             col,
             crate::button::MetroButton::new("高内容"),
-            LayoutProps {
-                height: Some(300.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_height(Some(300.0)),
         );
         h.frame();
         let t = h.tree.get::<MetroTreeView>(tree).unwrap();

@@ -18,6 +18,7 @@ use crate::color::Color;
 
 /// 语义状态色组。**方案感知**：深浅两套，字段一一对应。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct StatusColors {
     /// 成功（正面前景 / 图标）。
     pub success: Color,

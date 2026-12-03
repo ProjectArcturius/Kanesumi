@@ -19,8 +19,14 @@ kanesumi-anim = { path = "../kanesumi-anim", version = "0.1.0" }
 kanesumi-element = { path = "../kanesumi-element", version = "0.1.0" }
 kanesumi-i18n = { path = "../kanesumi-i18n", version = "0.1.0" }
 # 图标名来源（tp-b4）：MetroIconButton::with_theme_icon 走 freedesktop 主题查找。
-kanesumi-platform = { path = "../kanesumi-platform", version = "0.1.0" }
+# 可选（F24 分层）：默认关，第三方只画按钮不必付 D-Bus 线程代价；需要图标名时开 `theme-icons`。
+kanesumi-platform = { path = "../kanesumi-platform", version = "0.1.0", optional = true }
 
 # 离屏像素门（tests/textbox_vcenter.rs）用 CanvasV2/GpuContext 光栅真实像素。
+[features]
+default = []
+# 主题图标名查找（读 freedesktop 图标主题，依赖 kanesumi-platform）。
+theme-icons = ["dep:kanesumi-platform"]
+
 [dev-dependencies]
 kanesumi-render = { path = "../kanesumi-render", version = "0.1.0" }

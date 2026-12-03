@@ -28,6 +28,7 @@ pub const TEXT_COMMANDS: [&str; 4] = ["复制", "剪切", "粘贴", "全选"];
 
 /// 命令条动作 —— 宿主据此执行对应文本操作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CommandBarAction {
     Copy,
     Cut,
@@ -38,6 +39,7 @@ pub enum CommandBarAction {
 
 /// 单个命令按钮。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct CommandButton {
     /// 图标字形（思源黑体字符，无 MDL2 依赖，参 V7）。
     pub glyph: String,
@@ -84,6 +86,7 @@ impl CommandButton {
 
 /// MetroCommandBarFlyout —— 选中文本浮出命令条。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroCommandBarFlyout {
     /// 命令按钮序列。
     pub commands: Vec<CommandButton>,
@@ -137,12 +140,10 @@ impl MetroCommandBarFlyout {
     /// 副屏 y≠0、或工作区被 TopBar 排他区下移时判据整体偏移，命令条会盖住选区。
     /// 统一后判据是「选区上缘到工作区上缘的**空间**够不够」，与屏幕原点无关。
     pub fn place(&self, anchor: Rect, screen: Rect) -> Rect {
-        placement::place(placement::PlacementRequest {
-            side: PopupSide::Top,
-            align: Align::Center,
-            gap: 4.0,
-            ..placement::PlacementRequest::new(anchor, self.panel_size(), screen)
-        })
+        placement::place(placement::PlacementRequest::new(anchor, self.panel_size(), screen)
+            .with_side(PopupSide::Top)
+            .with_align(Align::Center)
+            .with_gap(4.0))
         .rect
     }
 
@@ -236,6 +237,7 @@ impl MetroCommandBarFlyout {
 /// 元素树动作：命令条上第 `index` 个命令被点击（对应 `commands[index]`）。
 /// `owner` = 打开命令条的控件（与 `MenuInvoked` 同一语义，App 按 owner 分派）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CommandInvoked {
     pub owner: kanesumi_element::WidgetId,
     pub index: usize,
@@ -286,12 +288,10 @@ impl MetroCommandBarFlyout {
         bar.anim.open();
         let id = ctx.open_popup(
             bar,
-            kanesumi_element::PopupSpec {
-                anchor: Some(owner),
-                at,
-                gap: popup_gap(),
-                ..kanesumi_element::PopupSpec::default()
-            },
+            kanesumi_element::PopupSpec::default()
+                .with_anchor(Some(owner))
+                .with_at(at)
+                .with_gap(popup_gap()),
         );
         ctx.focus_widget(id, keyboard);
         id
@@ -369,12 +369,7 @@ impl kanesumi_element::Widget for MetroCommandBarFlyout {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Group,
-            name: String::from("命令条"),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, String::from("命令条"), None, None))
     }
 }
 
@@ -430,12 +425,10 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             Opener { at },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(20.0, 20.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(20.0, 20.0, 0.0, 0.0)),
         );
         h.frame();
         (h, id)

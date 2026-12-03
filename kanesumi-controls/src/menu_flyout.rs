@@ -22,6 +22,7 @@ use crate::dropdown_menu::{MenuPath, MenuItem, MetroDropdownMenu};
 
 /// 元素树动作：菜单项被选中。来源 id 是弹层自身；按 `owner` 区分是哪个控件的菜单。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MenuInvoked {
     /// 打开这个菜单的控件。
     pub owner: WidgetId,
@@ -32,6 +33,7 @@ pub struct MenuInvoked {
     pub checked: bool,
 }
 
+#[non_exhaustive]
 pub struct MenuFlyout {
     /// 面板本体即弹层节点；`owner` 记在 `menu.owner`（选中动作与分派用）。
     menu: MetroDropdownMenu,
@@ -56,13 +58,7 @@ impl MenuFlyout {
         }
         let id = ctx.open_popup(
             flyout,
-            PopupSpec {
-                anchor: Some(owner),
-                // 贴住触发控件：按钮 / 头像菜单下拉不留缝（TopBar 用户菜单曾透出 4pt 壁纸）。
-                // 指针锚定的右键菜单走 `open_at`，那里仍是 `PopupSpec::default()` 的 0 缝。
-                gap: 0.0,
-                ..PopupSpec::default()
-            },
+            PopupSpec::default().with_anchor(Some(owner)).with_gap(0.0),
         );
         ctx.focus_widget(id, keyboard);
         id
@@ -87,12 +83,7 @@ impl MenuFlyout {
         }
         let id = ctx.open_popup(
             flyout,
-            PopupSpec {
-                anchor: Some(owner),
-                at: Some(at),
-                motion,
-                ..PopupSpec::default()
-            },
+            PopupSpec::default().with_anchor(Some(owner)).with_at(Some(at)).with_motion(motion),
         );
         ctx.focus_widget(id, keyboard);
         id
@@ -198,12 +189,7 @@ mod tests {
         /// 夹具也是「真实的可聚焦控件」：整树无障碍契约要求可聚焦元件有角色与名字，
         /// 夹具缺这两项会让契约断言红在夹具上，掩盖产品件的真实违例。
         fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-            Some(kanesumi_element::AccessInfo {
-                role: kanesumi_element::AccessRole::Button,
-                name: "打开菜单".to_string(),
-                value: None,
-                checked: None,
-            })
+            Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, "打开菜单".to_string(), None, None))
         }
     }
 
@@ -226,12 +212,10 @@ mod tests {
                 items: items(),
                 closed: 0,
             },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(20.0, 20.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(20.0, 20.0, 0.0, 0.0)),
         );
         h.frame();
         (h, id)

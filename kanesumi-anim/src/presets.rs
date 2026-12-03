@@ -54,6 +54,7 @@ pub const DURATION_EXPANDER_CHEVRON: f64 = 0.1;
 /// 交给 `Progress` 求值（求值器已回流 `sokuou::bezier_y`，Uwp 转发 `apply_uwp`
 /// 与旧 `MetroAnim` 路径逐位一致）。本枚举只描述曲线，不持有推进状态。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum TrackCurve {
     /// cubic-bezier(x1,y1,x2,y2)。
     Bezier([f32; 4]),
@@ -78,6 +79,7 @@ impl From<TrackCurve> for Easing {
 /// 只是预设层的换向入口：曲线两态（正典 Bézier / UWP 变体）经
 /// [`TrackCurve`] → `sokuou::Easing`（`Easing::Bezier` / `Easing::Uwp`）交给 Progress。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct FlyoutTrack {
     progress: Progress,
 }

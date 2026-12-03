@@ -9,6 +9,7 @@ use kanesumi_core::Rect;
 
 /// IME 内容提示 —— 决定候选窗 / 软键盘行为（映射 content_hint / content_purpose）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ImeContentHint {
     /// 普通文本。
     #[default]
@@ -21,6 +22,7 @@ pub enum ImeContentHint {
 
 /// IME 上下文 —— `App::ime_focus()` 返回值，harness 据此灌上下文。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ImeContext {
     /// 光标前周边文本（每侧 cap ~1000 字节，UTF-8 边界夹紧）。
     pub surrounding_before: String,
@@ -45,6 +47,27 @@ impl Default for ImeContext {
             anchor_byte: 0,
             caret_rect: Rect::new(0.0, 0.0, 0.0, 0.0),
             content_hint: ImeContentHint::Normal,
+        }
+    }
+}
+
+impl ImeContext {
+    /// 一次给全上下文的构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(
+        surrounding_before: String,
+        surrounding_after: String,
+        cursor_byte: u32,
+        anchor_byte: u32,
+        caret_rect: Rect,
+        content_hint: ImeContentHint,
+    ) -> Self {
+        Self {
+            surrounding_before,
+            surrounding_after,
+            cursor_byte,
+            anchor_byte,
+            caret_rect,
+            content_hint,
         }
     }
 }

@@ -5,6 +5,7 @@ use kanesumi_element::placement::{self, PopupSide};
 
 /// 弹层展开方向。参 CONTROL_SPEC §8（ComboBoxHelper 判据：弹出容器相对触发器 Top>0 即向下）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PopupDirection {
     Down,
     Up,
@@ -12,6 +13,7 @@ pub enum PopupDirection {
 
 /// 弹层定位结果 —— 方向 + 面板矩形。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PopupPlacement {
     pub direction: PopupDirection,
     pub rect: Rect,
@@ -35,10 +37,7 @@ pub const fn popup_gap() -> f32 {
 /// 子菜单（父项右侧展开）请用 [`place_submenu`]。
 #[must_use]
 pub fn place_popup(trigger: Rect, panel_size: Size, screen: Rect, gap: f32) -> PopupPlacement {
-    let p = placement::place(placement::PlacementRequest {
-        gap,
-        ..placement::PlacementRequest::new(trigger, panel_size, screen)
-    });
+    let p = placement::place(placement::PlacementRequest::new(trigger, panel_size, screen).with_gap(gap));
     PopupPlacement {
         direction: match p.side {
             // 左右 / 居中不在本函数的语义里（触发器对齐弹层只有上下两择），按下方报。
@@ -79,11 +78,9 @@ pub fn place_context_menu(anchor: Point, panel_size: Size, screen: Rect) -> Rect
 /// 参 CONTROL_SPEC §39（MenuFlyoutSubItem）。
 #[must_use]
 pub fn place_submenu(parent: Rect, panel_size: Size, screen: Rect, gap: f32) -> Rect {
-    placement::place(placement::PlacementRequest {
-        side: PopupSide::Right,
-        gap,
-        ..placement::PlacementRequest::new(parent, panel_size, screen)
-    })
+    placement::place(placement::PlacementRequest::new(parent, panel_size, screen)
+        .with_side(PopupSide::Right)
+        .with_gap(gap))
     .rect
 }
 
@@ -91,6 +88,7 @@ pub fn place_submenu(parent: Rect, panel_size: Size, screen: Rect, gap: f32) -> 
 /// - 遮罩淡入 0.383s / 淡出 0.216s（OverlayOpening/ClosingAnimation）；
 /// - 面板展开/收起 = `sheet_appear`(0.30s) / `sheet_dismiss`(0.26s，裁定 §247)，正典 Bézier（§200）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PopupState {
     Closed,
     Opening,
@@ -105,6 +103,7 @@ pub enum PopupState {
 /// `MetroPresets::*` 新对象（初值 0），稳态后 close 直接从 0 起（瞬间消失）、
 /// 收起中再 open 从 0 重跑（RM-1028-5 缺陷 1）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct PopupAnim {
     state: PopupState,
     overlay: FlyoutTrack,

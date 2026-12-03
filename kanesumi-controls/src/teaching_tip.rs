@@ -26,6 +26,7 @@ pub const TEACHING_CLOSE_SIZE: f32 = 40.0;
 
 /// 放置侧。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TeachingTipSide {
     Top,
     Bottom,
@@ -35,6 +36,7 @@ pub enum TeachingTipSide {
 
 /// 点击结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TeachingTipClick {
     None,
     Action,
@@ -43,6 +45,7 @@ pub enum TeachingTipClick {
 
 /// 放置结果。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TeachingTipPlacement {
     pub rect: Rect,
     pub side: TeachingTipSide,
@@ -99,6 +102,7 @@ pub fn place_teaching_tip(target: Rect, panel_h: f32, screen: Rect) -> TeachingT
 
 /// MetroTeachingTip —— 引导气泡。参 CONTROL_SPEC §26。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroTeachingTip {
     pub title: String,
     pub subtitle: String,
@@ -477,13 +481,11 @@ impl MetroTeachingTip {
         tip.anim.jump_to(1.0);
         ctx.open_popup(
             tip,
-            PopupSpec {
-                anchor: Some(target),
-                gap: TIP_GAP,
+            PopupSpec::default()
+                .with_anchor(Some(target))
+                .with_gap(TIP_GAP)
                 // 有关闭键 → 需显式关闭；无关闭键 → 允许轻触关闭。
-                light_dismiss: !self.closable,
-                ..PopupSpec::default()
-            },
+                .with_light_dismiss(!self.closable),
         )
     }
 
@@ -561,12 +563,7 @@ impl Widget for MetroTeachingTip {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: self.title.clone(),
-            value: Some(self.body.clone()),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, self.title.clone(), Some(self.body.clone()), None))
     }
 }
 
@@ -625,26 +622,22 @@ mod tree_tests {
         let target = h.tree.insert_with(
             h.root(),
             Anchor,
-            LayoutProps {
-                width: Some(100.0),
-                height: Some(32.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(40.0, 40.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(100.0))
+                .with_height(Some(32.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(40.0, 40.0, 0.0, 0.0)),
         );
         let mut t = tip(action);
         t.closable = closable;
         let opener = h.tree.insert_with(
             h.root(),
             Opener { tip: t, target },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(40.0, 200.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(40.0, 200.0, 0.0, 0.0)),
         );
         h.frame();
         (h, opener, target)

@@ -10,6 +10,7 @@ use kanesumi_anim::Progress;
 use crate::widget::{PaintCtx, UpdateCtx};
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct VisualState {
     progress: Progress,
     enter_secs: f64,

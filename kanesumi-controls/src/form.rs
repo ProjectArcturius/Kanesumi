@@ -98,10 +98,7 @@ fn text_block(
     tree.insert_with(
         parent,
         Label::new(text).style(style).color(color),
-        LayoutProps {
-            margin: Insets::new(0.0, 0.0, 0.0, mb),
-            ..LayoutProps::default()
-        },
+        LayoutProps::default().with_margin(Insets::new(0.0, 0.0, 0.0, mb)),
     )
 }
 
@@ -110,6 +107,7 @@ fn text_block(
 /// 链接点击动作：`target` 是应用自定义的跳转键（如 `"display"`），由应用映射到自己的
 /// 路由枚举。用字符串而非泛型，是为让控件层不依赖任何应用的路由类型。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FormLinkClicked {
     /// 跳转键。
     pub target: Arc<str>,
@@ -127,15 +125,13 @@ fn desc_block(tree: &mut Tree, parent: WidgetId, text: &str, mt: f32) -> WidgetI
             .style(s_label())
             .color(ThemeColor::OnSurfaceVariant)
             .wrap(None),
-        LayoutProps {
-            margin: Insets::new(0.0, mt, 0.0, 0.0),
-            ..LayoutProps::default()
-        },
+        LayoutProps::default().with_margin(Insets::new(0.0, mt, 0.0, 0.0)),
     )
 }
 
 /// 强调色链接（14）：点击投 [`FormLinkClicked`]。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MetroFormLink {
     /// 链接文字。
     pub text: String,
@@ -230,6 +226,7 @@ impl Widget for FormIcon {
 ///
 /// **本层不自带滚动**：内容高于窗口时由调用方把列放进 `MetroScrollView`（settings 的窗口
 /// 外壳就是这么做的）。直接把长页面塞进定高 Stack 会被布局压缩，表现为每行文字被裁掉下半。
+#[non_exhaustive]
 pub struct Form {
     parent: WidgetId,
     prev_mb: f32,
@@ -238,6 +235,7 @@ pub struct Form {
 /// [`Form::expander`] 建出的可折叠节：`expander` 是标题行控件（展开态 / 动画都在它身上），
 /// `body` 是它下面的内容列（整节重建时清这个节点，不要清展开器自己）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FormExpander {
     /// 展开器节点（`MetroExpander`）：点标题、按 Enter / 空格都由它处理。
     pub expander: WidgetId,
@@ -272,10 +270,7 @@ impl Form {
         tree.insert_with(
             self.parent,
             Stack::column(),
-            LayoutProps {
-                margin: Insets::new(0.0, top, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_margin(Insets::new(0.0, top, 0.0, 0.0)),
         )
     }
 
@@ -378,10 +373,7 @@ impl Form {
         let text_col = tree.insert_with(
             row,
             Stack::column(),
-            LayoutProps {
-                grow: 1.0,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_grow(1.0),
         );
         let label_id = text_block(tree, text_col, label, s_label(), ThemeColor::OnSurface, 0.0);
         let desc_id = match desc {
@@ -391,10 +383,7 @@ impl Form {
         let sw = tree.insert_with(
             row,
             MetroSwitch::new().with_checked(checked).with_state_text("开", "关"),
-            LayoutProps {
-                v_align: Align::Center,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_v_align(Align::Center),
         );
         (sw, Some(label_id), desc_id)
     }
@@ -412,13 +401,7 @@ impl Form {
         let button = tree.insert_with(
             block,
             MetroButton::new(label),
-            LayoutProps {
-                // 页面级最小宽：控件本身按 UWP 无 MinWidth（内容 + 内边距），两字按钮会窄到
-                // 44 宽、点不准；设置页的按钮行由页面语法给出 120 的下限。
-                min: Size::new(BUTTON_MIN_W, 0.0),
-                h_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_min(Size::new(BUTTON_MIN_W, 0.0)).with_h_align(Align::Start),
         );
         (button, desc_id)
     }
@@ -439,10 +422,7 @@ impl Form {
         let id = tree.insert_with(
             block,
             control,
-            LayoutProps {
-                h_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start),
         );
         if let Some(d) = desc {
             desc_block(tree, block, d, DESC_MT);
@@ -486,10 +466,7 @@ impl Form {
         tree.insert_with(
             block,
             MetroFormLink::new(text, target),
-            LayoutProps {
-                h_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start),
         )
     }
 
@@ -512,49 +489,33 @@ impl Form {
         let row = tree.insert_with(
             block,
             Stack::row().with_spacing(12.0),
-            LayoutProps {
-                min: Size::new(0.0, LIST_ROW_H),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_min(Size::new(0.0, LIST_ROW_H)),
         );
         match leading {
             Some(icon) => {
                 tree.insert_with(
                     row,
                     FormIcon { icon },
-                    LayoutProps {
-                        v_align: Align::Center,
-                        ..LayoutProps::default()
-                    },
+                    LayoutProps::default().with_v_align(Align::Center),
                 );
             }
             None => {
                 tree.insert_with(
                     row,
                     Stack::row(),
-                    LayoutProps {
-                        width: Some(LIST_ICON_SLOT),
-                        ..LayoutProps::default()
-                    },
+                    LayoutProps::default().with_width(Some(LIST_ICON_SLOT)),
                 );
             }
         }
         let title_id = tree.insert_with(
             row,
             Label::new(title).style(s_label()).color(ThemeColor::OnSurface),
-            LayoutProps {
-                grow: 1.0,
-                v_align: Align::Center,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_grow(1.0).with_v_align(Align::Center),
         );
         let secondary_id = tree.insert_with(
             row,
             Label::new(secondary).style(s_label()).color(ThemeColor::OnSurfaceVariant),
-            LayoutProps {
-                v_align: Align::Center,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_v_align(Align::Center),
         );
         (title_id, secondary_id)
     }
@@ -568,10 +529,7 @@ impl Form {
         let row = tree.insert_with(
             block,
             Stack::row().with_spacing(8.0),
-            LayoutProps {
-                h_align: Align::End,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::End),
         );
         labels
             .iter()
@@ -597,29 +555,19 @@ impl Form {
         let button = tree.insert_with(
             block,
             MetroRowButton { index, label: label.to_string(), selected: false },
-            LayoutProps {
-                min: Size::new(0.0, LIST_ROW_H),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_min(Size::new(0.0, LIST_ROW_H)),
         );
         // 内容槽模式：按钮画底色与交互态，子节点由框架按内容排版（参 CONTROL_SPEC §1）。
         let row = tree.insert(button, Stack::row().with_spacing(12.0));
         let title = tree.insert_with(
             row,
             Label::new(label).style(s_label()).color(ThemeColor::OnSurface),
-            LayoutProps {
-                grow: 1.0,
-                v_align: Align::Center,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_grow(1.0).with_v_align(Align::Center),
         );
         let secondary_id = tree.insert_with(
             row,
             Label::new(secondary).style(s_label()).color(ThemeColor::OnSurfaceVariant),
-            LayoutProps {
-                v_align: Align::Center,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_v_align(Align::Center),
         );
         (button, title, secondary_id)
     }
@@ -678,12 +626,10 @@ impl Form {
         let sid = tree.insert_with(
             block,
             slider,
-            LayoutProps {
-                height: Some(SLIDER_H),
-                h_align: Align::Stretch,
-                margin: Insets::new(0.0, LABEL_MB, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_height(Some(SLIDER_H))
+                .with_h_align(Align::Stretch)
+                .with_margin(Insets::new(0.0, LABEL_MB, 0.0, 0.0)),
         );
         if let Some(d) = desc {
             desc_block(tree, block, d, DESC_MT);
@@ -710,10 +656,7 @@ pub fn panel(tree: &mut Tree, parent: WidgetId, theme: MetroTheme, width: f32) -
         parent,
         // 控制中心 / 通知中心都是浮出层：带投影，与页面分层。
         MetroSurface::elevated(theme, kanesumi_canvas::Elevation::FLYOUT),
-        LayoutProps {
-            h_align: Align::Start,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default().with_h_align(Align::Start),
     );
     panel_in(tree, surface, width)
 }
@@ -734,11 +677,9 @@ pub fn panel_in(tree: &mut Tree, node: WidgetId, width: f32) -> WidgetId {
     tree.insert_with(
         node,
         Stack::column(),
-        LayoutProps {
-            width: Some(width),
-            margin: Insets::new(16.0, 16.0, 16.0, 16.0),
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_width(Some(width))
+            .with_margin(Insets::new(16.0, 16.0, 16.0, 16.0)),
     )
 }
 /// 整行可点的列表行：按钮外观 + 行内两列文本，点击投 [`RowButtonClicked`]（带行号）。
@@ -746,6 +687,7 @@ pub fn panel_in(tree: &mut Tree, node: WidgetId, width: f32) -> WidgetId {
 /// 为什么不用 `MetroButton`：按钮没有载荷，点哪一行都只能收到同一个 `ButtonClicked`，
 /// 分不出是哪一行；列表行必须带回行号（或身份键）才能路由。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MetroRowButton {
     /// 行号（调用方按自己的列表顺序给）。
     pub index: usize,
@@ -810,12 +752,10 @@ pub fn related(
     let column = tree.insert_with(
         parent,
         Stack::column(),
-        LayoutProps {
-            width,
-            shrink: 1.0,
-            margin: Insets::new(0.0, RELATED_TOP, 0.0, 0.0),
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_width(width)
+            .with_shrink(1.0)
+            .with_margin(Insets::new(0.0, RELATED_TOP, 0.0, 0.0)),
     );
     let mut form = Form::new(column);
     for (i, (title, links)) in sections.iter().enumerate() {

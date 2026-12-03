@@ -18,6 +18,7 @@ pub const MAX_LOG_BYTES: u64 = 1024 * 1024;
 
 /// 固定大小环形样本缓冲（i.e. 不分配）。
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub struct Ring {
     samples: [f32; RING],
     len: usize,
@@ -96,6 +97,7 @@ impl Ring {
 /// `host_frame_ms` ≤ `scene_ms`（`host_frame_ms` 还含 realize/animate 与 IME 上下文等
 /// 树内未拆部分）。参 docs/ELEMENT_TREE.md §Ⅴ-bis。
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[non_exhaustive]
 pub struct FrameTiming {
     /// 本帧之前的 App update（定时器 + App::tick + 各浮层 tick），毫秒。
     pub tick_ms: f32,
@@ -166,6 +168,7 @@ impl FrameTiming {
 
 /// 单表面三段耗时 + GPU 耗时 + 帧数（一窗）。
 #[derive(Default, Clone, Copy)]
+#[non_exhaustive]
 pub struct SurfacePerf {
     pub render: Ring,
     pub raster: Ring,
@@ -555,6 +558,7 @@ struct Activity {
 
 /// 客户端动画掉帧追踪器（纯逻辑，便于单测；运行期由 thread_local 持有）。
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct FramePacing {
     activities: Vec<Activity>,
     refresh_ms: f32,
@@ -813,6 +817,7 @@ fn summarize(v: &[f32]) -> Option<(f32, f32, f32)> {
 
 /// 一段动画的掉帧报表（纯数据，便于单测）。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct PacingReport {
     pub name: String,
     pub start_latency_ms: f32,

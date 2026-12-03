@@ -13,6 +13,7 @@ use kanesumi_core::{MetroTheme, Point, Rect, sizes};
 
 /// 行首图标位：给定槽矩形，算出居中的正方形（损伤盒与 blit 目标同一份）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroIconSlot {
     size: f32,
 }
@@ -90,6 +91,7 @@ impl MetroIconSlot {
 
 /// 状态簇的前置、中间与贴右槽位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StripSlot {
     Leading,
     Item(usize),
@@ -98,6 +100,7 @@ pub enum StripSlot {
 
 /// 固定数量、允许不同宽度的槽位条。参 CONTROL_SPEC §55.2。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroSlotStrip<const N: usize> {
     bounds: Rect,
     pub leading: Option<Rect>,
