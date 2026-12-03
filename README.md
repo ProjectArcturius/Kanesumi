@@ -3,8 +3,9 @@
 </p>
 
 <p align="center">
-  <a href="https://crates.io/crates/kanesumi-harness"><img src="https://img.shields.io/crates/v/kanesumi-harness?style=flat-square&color=E57812&label=crates.io" alt="crates.io"></a>
-  <a href="https://docs.rs/kanesumi-harness"><img src="https://img.shields.io/docsrs/kanesumi-harness?style=flat-square&label=docs.rs" alt="docs.rs"></a>
+  <a href="https://crates.io/crates/kanesumi-harness"><img src="https://img.shields.io/crates/v/kanesumi-harness?style=flat-square&color=E57812&label=crates.io&cacheSeconds=3600" alt="crates.io"></a>
+  <a href="https://docs.rs/kanesumi-harness"><img src="https://img.shields.io/docsrs/kanesumi-harness?style=flat-square&label=docs.rs&cacheSeconds=3600" alt="docs.rs"></a>
+  <a href="https://aur.archlinux.org/packages/kanesumi-runtime"><img src="https://img.shields.io/aur/version/kanesumi-runtime?style=flat-square&label=AUR&color=1793d1" alt="AUR"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1A1A1A?style=flat-square" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/MSRV-1.88-1A1A1A?style=flat-square" alt="MSRV 1.88">
   <img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20Wayland-1A1A1A?style=flat-square" alt="Platform: Linux · Wayland">
@@ -102,7 +103,7 @@ gallery 滚动帧耗时 p95：GPU 0.67–2.02 ms，CPU 8.63–10.53 ms（1× / 2
 
 `kanesumi-runtime` 只装**数据**：四语言 Fluent 语言包与 `VERSION` 标记；字体只声明发行版依赖。
 
-- Arch：[`packaging/kanesumi-runtime/PKGBUILD`](packaging/kanesumi-runtime/PKGBUILD)，`pacman -U` 已实装验证（`0.1.0-1`，11.37 KiB）。
+- Arch：AUR [`kanesumi-runtime`](https://aur.archlinux.org/packages/kanesumi-runtime) 已发布 `0.1.0-1`；仓内配方 [`packaging/kanesumi-runtime/PKGBUILD`](packaging/kanesumi-runtime/PKGBUILD) 是源码树变体，`pacman -U` 已实装验证。
 - deb：配方在 `packaging/kanesumi-runtime/debian/`，未在 dpkg 环境实跑。
 - 不装运行时包应用照常运行，文案回落 crate 内置的四语言资源。
 
