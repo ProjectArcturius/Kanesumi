@@ -21,6 +21,9 @@ kanesumi-i18n = { path = "../kanesumi-i18n", version = "0.1.0" }
 # 图标名来源（tp-b4）：MetroIconButton::with_theme_icon 走 freedesktop 主题查找。
 # 可选（F24 分层）：默认关，第三方只画按钮不必付 D-Bus 线程代价；需要图标名时开 `theme-icons`。
 kanesumi-platform = { path = "../kanesumi-platform", version = "0.1.0", optional = true }
+# 拼写检查（tp-a10）：spellbook 0.4.2 的 MSRV 是 1.70，低于本仓 1.88。
+# 只读 hunspell 词典，不做建议菜单；默认关，按控件开启。
+spellbook = "0.4.2"
 
 # 离屏像素门（tests/textbox_vcenter.rs）用 CanvasV2/GpuContext 光栅真实像素。
 [features]

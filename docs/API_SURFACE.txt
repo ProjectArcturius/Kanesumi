@@ -2430,6 +2430,10 @@ SidebarSlot.selected: bool [NE]
 SidebarSlot.text: Rect [NE]
 SortRequested.ascending: bool [NE]
 SortRequested.column: usize [NE]
+SpellIssue.end: usize [NE]
+SpellIssue.start: usize [NE]
+SpellUnavailable.reason: String [NE]
+SpellUnavailable.searched: Vec<PathBuf> [NE]
 SsdChromeMetrics.app_icon_gap: f32 [NE]
 SsdChromeMetrics.app_name_gap: f32 [NE]
 SsdChromeMetrics.btn_h: f32 [NE]
@@ -2610,6 +2614,7 @@ pub const GRID_PAD: f32 = sizes::GRID_PAD;
 pub const HEADER_H: f32 = 40.0;
 pub const HEADER_H: f32 = sizes::TABLE_HEADER_H;
 pub const HEIGHT: f32 = CLOCK_TOP
+pub const HUNSPELL_DIR: &str = "/usr/share/hunspell";
 pub const ICON: f32 = sizes::TABLE_ICON;
 pub const IGNORED: KeyOutcome = KeyOutcome {
 pub const INDENT: f32 = sizes::TABLE_INDENT;
@@ -2690,6 +2695,7 @@ pub const SLIDER_THUMB_W: f32 = 8.0;
 pub const SLIDER_TRACK_ALPHA: f32 = 0.4;
 pub const SLIDER_TRACK_H: f32 = 2.0;
 pub const SLIDER_TRACK_HOVER_ALPHA: f32 = 0.6;
+pub const SPELLCHECK_DEBOUNCE_SECS: f64 = 0.150;
 pub const SPLIT_DIVIDER_PX: f32 = kanesumi_core::sizes::SPLIT_DIVIDER_PX;
 pub const STATE_DISABLED: &str = "Disabled";
 pub const STATE_FOCUSED: &str = "Focused";
@@ -2901,6 +2907,8 @@ pub fn caret_xy(&self, cursor: usize, chars: &[char]) -> (usize, f32) {
 pub fn cell(&self, index: usize) -> Option<Rect> {
 pub fn cells(mut self, cells: Vec<String>) -> Self {
 pub fn check_gutter(&self) -> f32 {
+pub fn check_word(&self, word: &str) -> bool {
+pub fn checker(&self) -> Option<&SpellChecker> {
 pub fn chevron_progress(&self) -> f32 {
 pub fn chevron_rect(&self, rect: Rect) -> Rect {
 pub fn chevron_triangle(&self, rect: Rect) -> (Point, Point, Point) {
@@ -2994,6 +3002,7 @@ pub fn drop_target_at(&self, pos: Point) -> Option<WallDropTarget> {
 pub fn effective_pane_width(&self, rect: Rect) -> f32 {
 pub fn elevated(theme: MetroTheme, elevation: Elevation) -> Self {
 pub fn ellipsis_rect(&self, engine: &TextEngine, rect: Rect) -> Option<Rect> {
+pub fn enabled(&self) -> bool {
 pub fn end_frame(&mut self) {
 pub fn ensure_caret_visible(&mut self) {
 pub fn ensure_layout(&mut self, engine: &TextEngine, width: f32, size: f32, line_height: f32) {
@@ -3023,10 +3032,14 @@ pub fn focused(&self) -> Option<FocusId> {
 pub fn focused(&self) -> bool {
 pub fn focused_link(&self) -> Option<u32> {
 pub fn for_tree(owner: WidgetId, items: Vec<MenuItem>) -> Self {
+pub fn force(&mut self, text: &str) -> bool {
 pub fn foreground(&self, theme: &MetroTheme) -> kanesumi_core::Color {
 pub fn fraction(&self) -> f32 {
+pub fn from_dir(dir: impl AsRef<Path>, lang: &str) -> Result<Self, SpellUnavailable> {
 pub fn from_epoch_days(days: i64) -> Self {
+pub fn from_files(
 pub fn from_provider(
+pub fn from_result(result: Result<SpellChecker, SpellUnavailable>) -> Self {
 pub fn from_text(text: impl Into<String>) -> Self {
 pub fn gap(&self) -> f32 {
 pub fn gap(mut self) -> Self {
@@ -3158,6 +3171,8 @@ pub fn is_submenu(&self) -> bool {
 pub fn is_submenu_parent(&self, path: &[usize]) -> bool {
 pub fn is_top(self) -> bool {
 pub fn is_visible(&self) -> bool {
+pub fn issues(&self) -> &[SpellIssue] {
+pub fn issues(&self, text: &str) -> Vec<SpellIssue> {
 pub fn item_at(&self, p: Point) -> Option<(usize, usize)> {
 pub fn item_at(&self, pos: Point) -> Option<usize> {
 pub fn item_at(&self, viewport: Size, offset: f32, pos: Point) -> Option<usize> {
@@ -3179,6 +3194,7 @@ pub fn label(&self) -> String {
 pub fn label(&self, index: usize) -> Option<&str> {
 pub fn label_rect(&self, cell: Rect) -> Rect {
 pub fn labeled(
+pub fn language(&self) -> &str {
 pub fn last_page(&self) -> usize {
 pub fn layout(&self) -> &DockLayout {
 pub fn layout(&self) -> &EditorLayout {
@@ -3243,6 +3259,7 @@ pub fn move_right(&mut self, select: bool) {
 pub fn move_vertical(&self, cursor: usize, delta: isize, chars: &[char]) -> usize {
 pub fn nav_rects(&self, rect: Rect) -> (Rect, Rect, Rect) {
 pub fn nav_rects(self) -> (Rect, Rect) {
+pub fn needs_check(&self, text: &str) -> bool {
 pub fn nested(&self, parent: WidgetId) -> Self {
 pub fn new(
 pub fn new() -> Self {
@@ -3292,6 +3309,7 @@ pub fn new(rows: Vec<String>) -> Self {
 pub fn new(rows: usize, cols: usize) -> Self {
 pub fn new(runs: Vec<TextRun>) -> Self {
 pub fn new(slot: DialogButton, label: impl Into<String>) -> Self {
+pub fn new(start: usize, end: usize) -> Self {
 pub fn new(tabs: Vec<MetroTab>) -> Self {
 pub fn new(tabs: Vec<String>) -> Self {
 pub fn new(text: &str, target: &str) -> Self {
@@ -3398,6 +3416,7 @@ pub fn realized_node(&self, index: usize) -> Option<WidgetId> {
 pub fn rect(&self) -> Rect {
 pub fn rect(&self, slot: Rect) -> Rect {
 pub fn rects(&self) -> &[Rect] {
+pub fn refresh_spellcheck(&mut self) -> bool {
 pub fn register(&mut self, id: FocusId, tab_stop: bool, enabled: bool) {
 pub fn related(
 pub fn relayout(&mut self, available: Rect) {
@@ -3410,6 +3429,7 @@ pub fn release(&mut self, pos: Point) -> Option<DockActivated> {
 pub fn release(&mut self, pos: Point) -> WallRelease {
 pub fn release_month(&mut self, layout: CalendarFlyoutLayout, pos: Point) -> Option<Date> {
 pub fn remaining_ms(&self) -> f64 {
+pub fn remaining_secs(&self) -> Option<f64> {
 pub fn remove(&mut self, id: u64) -> bool {
 pub fn render(
 pub fn render(&mut self, theme: &MetroTheme, engine: &TextEngine, rect: Rect, scene: &mut Scene) {
@@ -3512,9 +3532,11 @@ pub fn selection(&self) -> Option<(usize, usize)> {
 pub fn selection_progress(&self) -> f32 {
 pub fn separator(mut self) -> Self {
 pub fn separator_rect(&self, rect: Rect) -> Rect {
+pub fn session(&self) -> Option<&SpellSession> {
 pub fn set(&mut self, name: &str, properties: StateProperties) -> bool {
 pub fn set_anchor_if_none(&mut self, anchor: usize) {
 pub fn set_checked(&mut self, checked: bool) {
+pub fn set_checker(&mut self, checker: SpellChecker) {
 pub fn set_close_hovered(&mut self, on: bool) {
 pub fn set_cluster_boundaries_override(&mut self, boundaries: Option<Vec<usize>>) {
 pub fn set_compat_metrics(&mut self, metrics: Option<TileWallMetrics>) {
@@ -3524,6 +3546,7 @@ pub fn set_cursor_byte(&mut self, byte: usize) {
 pub fn set_delete_icon(&mut self, icon: Option<Icon>) {
 pub fn set_delete_icon(&mut self, icon: Option<kanesumi_canvas::Icon>) {
 pub fn set_disabled(&mut self, index: usize, disabled: bool) {
+pub fn set_enabled(&mut self, enabled: bool) {
 pub fn set_expanded(&mut self, expanded: bool) {
 pub fn set_factory(&mut self, factory: impl ItemFactory) {
 pub fn set_ghosts(&mut self, ghosts: &[String]) {
@@ -3554,8 +3577,10 @@ pub fn set_scroll(&mut self, scroll: f32) {
 pub fn set_scroll_offset(&mut self, v: f32) {
 pub fn set_selected(&mut self, date: Date) {
 pub fn set_selected(&mut self, selected: bool) {
+pub fn set_session(&mut self, session: SpellSession) {
 pub fn set_show_entry(&mut self, on: bool) {
 pub fn set_sort(&mut self, column: usize, ascending: bool) {
+pub fn set_spell_checker(&mut self, checker: SpellChecker) {
 pub fn set_starting(&mut self, starting: &[String]) {
 pub fn set_starting_motion(&mut self, breathe: f32, jump: f32) {
 pub fn set_starting_progress(&mut self, progress: f32) {
@@ -3591,6 +3616,9 @@ pub fn snap_edge(v: f32) -> f32 {
 pub fn spacer(grow: f32) -> Self {
 pub fn span(&self) -> RangeInclusive<usize> {
 pub fn spectrum_rect(&self, rect: Rect) -> Option<Rect> {
+pub fn spellcheck_enabled(&self) -> bool {
+pub fn spellcheck_issues(&self) -> &[SpellIssue] {
+pub fn spellcheck_unavailable(&self) -> Option<&SpellUnavailable> {
 pub fn stack(item_extent: f32) -> Self {
 pub fn stack(item_extent: f32, factory: impl ItemFactory) -> Self {
 pub fn stack_horizontal(count: usize, item_width: f32) -> Self {
@@ -3615,6 +3643,8 @@ pub fn submenu_state(&self) -> Option<&crate::dropdown_menu::SubmenuState> {
 pub fn subtitle(mut self, text: impl Into<String>) -> Self {
 pub fn surrounding_text(&self, max_bytes: usize) -> (String, String, usize, usize) {
 pub fn symbol_rect(&self, button: Rect, raster: Size) -> Option<Rect> {
+pub fn system() -> Result<Self, SpellUnavailable> {
+pub fn system_language() -> String {
 pub fn tab_at(&self, engine: &TextEngine, rect: Rect, pos: Point) -> Option<usize> {
 pub fn tab_rect(&self, rect: Rect, k: usize) -> Rect {
 pub fn tab_width(&self, avail_w: f32) -> f32 {
@@ -3632,6 +3662,7 @@ pub fn text_rect(&self) -> Rect {
 pub fn text_rect(&self, theme: &MetroTheme, rect: Rect) -> Rect {
 pub fn tick(&mut self, dt_ms: f64) -> Vec<NotificationEvent> {
 pub fn tick(&mut self, dt_ms: f64) -> bool {
+pub fn tick(&mut self, text: &str, dt: f64) -> bool {
 pub fn tile_height(&self) -> f32 {
 pub fn title(&self) -> &str {
 pub fn title_part_rect(&self, titlebar: Rect, raster: Size, x: i32, right: i32, dy: i32) -> Option<Rect> {
@@ -3658,6 +3689,7 @@ pub fn track_rect(&self, rect: Rect, theme: &MetroTheme) -> Rect {
 pub fn try_indicator_rect(slot: &DockSlotLayout) -> Option<Rect> {
 pub fn try_path_at(&self, pos: Point) -> Option<MenuPath> {
 pub fn two_line(mut self, on: bool) -> Self {
+pub fn unavailable(&self) -> Option<&SpellUnavailable> {
 pub fn undo(&mut self) -> bool {
 pub fn unknown_state_fallbacks() -> u64 {
 pub fn up_button_rect(&self, theme: &MetroTheme, rect: Rect) -> Rect {
@@ -3690,12 +3722,14 @@ pub fn with_action(label: impl Into<String>, action: SwipeItemAction) -> Self {
 pub fn with_align(mut self, align: TextAlign) -> Self {
 pub fn with_app_tabs(mut self, indicator: TabIndicator) -> Self {
 pub fn with_checked(mut self, checked: bool) -> Self {
+pub fn with_checker(checker: SpellChecker) -> Self {
 pub fn with_children(label: impl Into<String>, children: Vec<TreeViewNode>) -> Self {
 pub fn with_close(mut self, visible: bool) -> Self {
 pub fn with_compact(mut self, compact: bool) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<Icon>) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<kanesumi_canvas::Icon>) -> Self {
 pub fn with_disabled(mut self, index: usize, disabled: bool) -> Self {
+pub fn with_enabled(enabled: bool) -> Self {
 pub fn with_expandable(mut self, expanded: bool) -> Self {
 pub fn with_expanded(mut self, expanded: bool) -> Self {
 pub fn with_gap(mut self, gap: f32) -> Self {
@@ -3745,6 +3779,8 @@ pub fn with_smooth_scroll(mut self, on: bool) -> Self {
 pub fn with_sort(mut self, column: usize, ascending: bool) -> Self {
 pub fn with_source_line_progress(mut self, source: usize, progress: f32) -> Self {
 pub fn with_source_offset(mut self, source: usize, dx: f32) -> Self {
+pub fn with_spell_checker(mut self, checker: SpellChecker) -> Self {
+pub fn with_spellcheck(mut self, enabled: bool) -> Self {
 pub fn with_state_text(mut self, on: impl Into<String>, off: impl Into<String>) -> Self {
 pub fn with_step(mut self, step: f64) -> Self {
 pub fn with_style(mut self, style: TextStyle) -> Self {
@@ -3944,6 +3980,11 @@ pub struct SidebarMetrics { [NE]
 pub struct SidebarSlot { [NE]
 pub struct SliderValueChanged(pub f64);
 pub struct SortRequested { [NE]
+pub struct SpellCheck {
+pub struct SpellChecker {
+pub struct SpellIssue { [NE]
+pub struct SpellSession {
+pub struct SpellUnavailable { [NE]
 pub struct SplitButtonInvoked;
 pub struct SsdChromeMetrics { [NE]
 pub struct SsdGeometry { [NE]
@@ -4048,6 +4089,7 @@ pub use scroll_view::{
 pub use selectable_text::{CopyRequested, MetroSelectableText};
 pub use selector_flyout::{MetroSelectorFlyout, SelectorSelectionChanged};
 pub use slider::{MetroSlider, SliderValueChanged, SLIDER_HEADER_MARGIN, SLIDER_MIN_H, SLIDER_MIN_W, SLIDER_THUMB_H, SLIDER_THUMB_W, SLIDER_TRACK_ALPHA, SLIDER_TRACK_H, SLIDER_TRACK_HOVER_ALPHA};
+pub use spellcheck::{
 pub use split_button::{MetroSplitButton, SplitButtonInvoked, SplitButtonClick, SplitButtonPart};
 pub use split_view::{MetroSplitView, SplitOrientation, SPLIT_DIVIDER_PX};
 pub use ssd_chrome::{MetroSsdChrome, SsdChromeMetrics, SsdGeometry, SsdTitleRow};

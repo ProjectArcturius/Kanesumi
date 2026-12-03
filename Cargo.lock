@@ -1364,6 +1364,7 @@ dependencies = [
  "kanesumi-i18n",
  "kanesumi-platform",
  "kanesumi-render",
+ "spellbook",
 ]
 
 [[package]]
@@ -2211,6 +2212,16 @@ name = "sokuou"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e4d598716c6dad1ae60dfdea6b4b54d7e189ce9bf64fa60a4abe9d3b044b4c2"
+
+[[package]]
+name = "spellbook"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
+dependencies = [
+ "foldhash 0.2.0",
+ "hashbrown 0.17.1",
+]
 
 [[package]]
 name = "spirv"
