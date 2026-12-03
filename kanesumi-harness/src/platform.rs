@@ -7149,11 +7149,9 @@ impl Dispatch<ZwpPrimarySelectionSourceV1, ()> for Shell {
                     let _ = file.write_all(bytes);
                 }
             }
-            PrimarySourceEvent::Cancelled => {
-                // 只有当前 source 的取消才清（旧 source 的取消会晚到，tp-a8 §5.2）。
-                if state.primary_owner.cancelled(&_proxy.id()) {
-                    state.primary_source = None;
-                }
+            // 只有当前 source 的取消才清（旧 source 的取消会晚到，tp-a8 §5.2）。
+            PrimarySourceEvent::Cancelled if state.primary_owner.cancelled(&_proxy.id()) => {
+                state.primary_source = None;
             }
             _ => {}
         }
