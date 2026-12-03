@@ -42,14 +42,16 @@
    （元素树发 `CopyRequested`，宿主落剪贴板）；Gallery Editor 页下半实拍。
 3. ✅ 富文本片段（2026-12-02）：`SceneCommand::RichText` + `layout_rich_text` + `MetroRichTextBlock`；
    多 run 字号 / 字重 / 颜色 / 链接，链接下划线、点击动作、跨 run 换行与 `max_lines` 省略。
-   斜体 / 删除线 / 背景高亮 / 行内代码与跨 run 选区未做（后续切片）。⚠️ 与 GTK/Qt 的像素对拍数字未做。
+   斜体 / 删除线 / 背景高亮 / 行内代码 ✅（tp-c3b），跨 run 选区与链接键盘焦点 ✅（tp-c3c，缺省关）。
+   ⚠️ 与 GTK/Qt 的像素对拍见 tp-c4：字形偏淡，根因是线性光混合，修复待定。
 
 验收：单测 + 离屏快照 + 与 GTK/Qt 同字号同字体的像素对拍数字。
 
 ### M4 · 标准对接（P1）
 
-剪贴板 ✅（文本 + 文本框 Ctrl+C/X/V；主选区 / 图片待补）、应用内 / 跨应用拖放、`wp-cursor-shape-v1` ✅（语义光标 + CSD 边缘缩放 + 文本 I 形）、
-单实例与 `xdg-activation`、portal（文件选择 / 打开 URI）✅（tp-b6；取消 / 父窗口导出待补）、通知客户端 ✅（tp-b7）。
+剪贴板 ✅（文本五种 MIME / uri-list / 图片、主选区、选择事件；tp-b1b）、应用内 / 跨应用拖放 ✅
+（图标 / Ask / 浮层，tp-b2b；Ether 侧图标合成待补）、`wp-cursor-shape-v1` ✅、单实例与 `xdg-activation` ✅、
+portal ✅（取消 / 父窗口导出，tp-b6b）、通知客户端 ✅（tp-b7）。
 每项单测 + 与一个 GTK 应用的实机转录（复制粘贴 / 拖放）。
 
 ### 剩余执行计划（2026-12-02）
@@ -60,8 +62,8 @@
 | 2 | b1 主选区 | `zwp_primary_selection_v1` 读写、选中即写、中键粘贴 | 与 GTK 应用互转 | ✅ 2026-12-02（图片 / uri-list 待补） |
 | 3 | b2 拖放 | 应用内 + 跨应用 `wl_data_device`、拖拽光标 | 与 GTK 应用互拖 | ✅ 2026-12-02（应用内协议闭环；外部文件管理器实拖待补） |
 | 4 | b5 生命周期 | 单实例、D-Bus 激活、打开文件、`xdg-activation` | 双开同一应用 / 文件关联 | ✅ 2026-12-02（双开与 gdbus Activate 实跑） |
-| 5 | a7 跨桌面门 | mutter / KWin / weston / sway 脚本 + 截图 + 帧耗时 | 四合成器各一次 | 待 |
-| 6 | P3 发布 | 公共面冻结、Sokuou 钉版本、MSRV、第三方模板、`kanesumi-runtime` | 仓外新项目三 DE 跑起来 | 待 |
+| 5 | a7 跨桌面门 | mutter / KWin / weston / sway 脚本 + 截图 + 帧耗时 | 四合成器各一次 | ✅ 2026-12-03（mutter 无无头截图通道；a8 实机补验另有 3 项 ❌） |
+| 6 | P3 发布 | 公共面冻结、Sokuou 钉版本、MSRV、第三方模板、`kanesumi-runtime` | 仓外新项目三 DE 跑起来 | ⚠️ d4 / d2 / d1 已交；d3 模板与 d4-final 待做 |
 
 ### M5 · 跨桌面门与发布
 
