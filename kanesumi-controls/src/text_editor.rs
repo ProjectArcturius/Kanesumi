@@ -18,6 +18,7 @@ use kanesumi_element::{
     Widget,
 };
 
+use crate::spellcheck::{SpellCheck, SpellChecker, SpellIssue, SpellUnavailable};
 use crate::state::{ControlState, control_state};
 use crate::text_box::{CARET_BLINK_HALF_PERIOD, TextChanged};
 use crate::text_field::{TextInputKey, TextField};
@@ -244,6 +245,8 @@ pub struct MetroTextEditor {
     dragging: bool,
     /// 上一次绘制的内容区高（键盘编辑后把光标滚入可见用）。
     viewport_h: f32,
+    /// 拼写检查（默认关；关时不建会话、零开销）。参 `spellcheck.rs`。
+    spellcheck: SpellCheck,
 }
 
 impl Default for MetroTextEditor {
@@ -261,6 +264,7 @@ impl Default for MetroTextEditor {
             blink_phase: 0.0,
             dragging: false,
             viewport_h: 0.0,
+            spellcheck: SpellCheck::default(),
         }
     }
 }
@@ -290,6 +294,43 @@ impl MetroTextEditor {
         self.layout_dirty = true;
     }
 
+    /// 链式开关拼写检查（默认关）。开启后错词区间画主题错误色下划线。
+    pub fn with_spellcheck(mut self, enabled: bool) -> Self {
+        self.spellcheck.set_enabled(enabled);
+        self
+    }
+
+    /// 链式注入自带词典（同时启用拼写检查）。
+    pub fn with_spell_checker(mut self, checker: SpellChecker) -> Self {
+        self.spellcheck.set_checker(checker);
+        self
+    }
+
+    /// 注入自带词典（同时启用拼写检查）。
+    pub fn set_spell_checker(&mut self, checker: SpellChecker) {
+        self.spellcheck.set_checker(checker);
+    }
+
+    pub fn spellcheck_enabled(&self) -> bool {
+        self.spellcheck.enabled()
+    }
+
+    /// 当前错词区间（字符下标）。
+    pub fn spellcheck_issues(&self) -> &[SpellIssue] {
+        self.spellcheck.issues()
+    }
+
+    /// 词典不可用原因；正常或未启用时为 `None`。
+    pub fn spellcheck_unavailable(&self) -> Option<&SpellUnavailable> {
+        self.spellcheck.unavailable()
+    }
+
+    /// 立即跑一次检查（程序化设值 / 截图 / 测试）；返回区间是否变化。
+    pub fn refresh_spellcheck(&mut self) -> bool {
+        let text = self.field.text();
+        self.spellcheck.force(&text)
+    }
+
     pub fn focus(&mut self) {
         self.focused = true;
         self.reset_blink();
@@ -301,8 +342,15 @@ impl MetroTextEditor {
         self.dragging = false;
     }
 
-    /// 推进光标闪烁。返回 true = 可见性翻转（宿主据此置脏重绘）。
+    /// 推进光标闪烁与拼写去抖。返回 true = 需要重绘。
     pub fn update(&mut self, dt: f64) -> bool {
+        let text = self.field.text();
+        let spell_changed = self.spellcheck.tick(&text, dt);
+        spell_changed || self.update_blink(dt)
+    }
+
+    /// 只推进光标闪烁。返回 true = 可见性翻转。
+    fn update_blink(&mut self, dt: f64) -> bool {
         let before = self.caret_visible();
         self.blink_phase += dt;
         self.caret_visible() != before
@@ -523,7 +571,7 @@ impl MetroTextEditor {
     }
 
     /// 渲染。调用前须 `ensure_layout`。
-    pub fn render(&self, theme: &MetroTheme, _engine: &TextEngine, rect: Rect, scene: &mut Scene) {
+    pub fn render(&self, theme: &MetroTheme, engine: &TextEngine, rect: Rect, scene: &mut Scene) {
         let colors = &theme.colors;
         let style = Self::style(theme);
         let corner = theme.tokens.corner_radius;
@@ -587,6 +635,29 @@ impl MetroTextEditor {
                     TextAlign::Left,
                 );
             }
+            // 拼写错误下划线：颜色走主题错误色令牌，几何按本视觉行的字符边界取。
+            if self.spellcheck.enabled() && !self.field.has_preedit() {
+                let critical = theme.status.critical;
+                let uy = y + engine.ascent(style.size) + 2.0;
+                // 区间按起点有序：先跳过整段在本行之前的，遇到起点越界即停。
+                let issues = self.spellcheck.issues();
+                let first = issues.partition_point(|issue| issue.end <= line.start);
+                for issue in &issues[first..] {
+                    if issue.start >= line.end {
+                        break;
+                    }
+                    let a = issue.start.max(line.start) - line.start;
+                    let b = issue.end.min(line.end) - line.start;
+                    let x0 = inner.origin.x + line.caret_x_at(a);
+                    let x1 = inner.origin.x + line.caret_x_at(b);
+                    if (x1 - x0).abs() > 0.0 {
+                        scene.fill_rect(
+                            critical,
+                            Rect::new(x0.min(x1), uy, (x1 - x0).abs().max(1.0), 1.0),
+                        );
+                    }
+                }
+            }
         }
 
         // 光标
@@ -616,7 +687,7 @@ impl MetroTextEditor {
                     style,
                     TextAlign::Left,
                 );
-                let w = _engine.measure(&preedit, style.size);
+                let w = engine.measure(&preedit, style.size);
                 scene.fill_rect(
                     colors.primary,
                     Rect::new(px, y + style.line_height - 2.0, w.max(1.0), 1.0),
@@ -871,6 +942,10 @@ impl Widget for MetroTextEditor {
         } else {
             control_state(state)
         };
+        // 非聚焦 / 无动画的编辑框也要推进拼写去抖：绘制期登记续帧，update 里累计 dt。
+        if self.spellcheck.needs_check(&self.field.text()) {
+            ctx.request_anim_frame();
+        }
         let rect = ctx.rect();
         let theme = *ctx.theme();
         let style = Self::style(&theme);
@@ -885,10 +960,20 @@ impl Widget for MetroTextEditor {
     }
 
     fn update(&mut self, ctx: &mut UpdateCtx, dt: f64) {
+        // 拼写检查与聚焦无关：失焦后仍要把最后一段文本检查完。
+        let text = self.field.text();
+        let spell_changed = self.spellcheck.tick(&text, dt);
+        if self.spellcheck.remaining_secs().is_some() {
+            // 去抖按帧推进：稀疏 timer 的 dt 只是帧间隔，累计不到真实 150 ms。
+            ctx.request_anim_frame();
+        }
         if !self.focused {
+            if spell_changed {
+                ctx.invalidate_paint();
+            }
             return;
         }
-        if MetroTextEditor::update(self, dt) {
+        if spell_changed || self.update_blink(dt) {
             ctx.invalidate_paint();
         }
         let half = CARET_BLINK_HALF_PERIOD as f64;

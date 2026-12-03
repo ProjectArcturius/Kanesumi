@@ -15,6 +15,7 @@ use kanesumi_core::sizes::ICON_16;
 use kanesumi_core::{MetroTheme, Point, Rect};
 
 use crate::ime::{ImeContentHint, ImeContext};
+use crate::spellcheck::{SpellCheck, SpellChecker, SpellIssue, SpellUnavailable};
 use crate::state::ControlState;
 use crate::text_field::{TextField, TextInputKey};
 
@@ -108,6 +109,8 @@ pub struct MetroTextBox {
     pub scroll: f32,
     /// 光标闪烁相位累加（update(dt) 推进）。
     blink_phase: f32,
+    /// 拼写检查（默认关；关时不建会话、零开销）。参 `spellcheck.rs`。
+    spellcheck: SpellCheck,
 }
 
 impl Default for MetroTextBox {
@@ -123,6 +126,7 @@ impl Default for MetroTextBox {
             delete_icon: None,
             scroll: 0.0,
             blink_phase: 0.0,
+            spellcheck: SpellCheck::default(),
         }
     }
 }
@@ -157,6 +161,43 @@ impl MetroTextBox {
     /// 直接以内容构造（等同 `new().with_text`）。
     pub fn from_text(text: impl Into<String>) -> Self {
         Self::new().with_text(text)
+    }
+
+    /// 链式开关拼写检查（默认关）。开启后错词区间画主题错误色下划线。
+    pub fn with_spellcheck(mut self, enabled: bool) -> Self {
+        self.spellcheck.set_enabled(enabled);
+        self
+    }
+
+    /// 链式注入自带词典（同时启用拼写检查）。第三方应用打包词典时用。
+    pub fn with_spell_checker(mut self, checker: SpellChecker) -> Self {
+        self.spellcheck.set_checker(checker);
+        self
+    }
+
+    /// 注入自带词典（同时启用拼写检查）。
+    pub fn set_spell_checker(&mut self, checker: SpellChecker) {
+        self.spellcheck.set_checker(checker);
+    }
+
+    pub fn spellcheck_enabled(&self) -> bool {
+        self.spellcheck.enabled()
+    }
+
+    /// 当前错词区间（字符下标）。
+    pub fn spellcheck_issues(&self) -> &[SpellIssue] {
+        self.spellcheck.issues()
+    }
+
+    /// 词典不可用原因；正常或未启用时为 `None`。
+    pub fn spellcheck_unavailable(&self) -> Option<&SpellUnavailable> {
+        self.spellcheck.unavailable()
+    }
+
+    /// 立即跑一次检查（程序化设值 / 截图 / 测试）；返回区间是否变化。
+    pub fn refresh_spellcheck(&mut self) -> bool {
+        let text = self.field.text();
+        self.spellcheck.force(&text)
     }
 
     /// 设置删除按钮图标（`None` 退回 `✕` 字体字形）。宿主注入 `window-close.svg` 位图，
@@ -200,8 +241,15 @@ impl MetroTextBox {
         self.field.set_cursor(self.field.cursor());
     }
 
-    /// 每帧推进光标闪烁。
+    /// 每帧推进光标闪烁与拼写去抖。
     pub fn update(&mut self, dt: f64) {
+        let text = self.field.text();
+        self.spellcheck.tick(&text, dt);
+        self.update_blink(dt);
+    }
+
+    /// 只推进光标闪烁（元素树路径把拼写 tick 单独提前，避免非聚焦时整段跳过）。
+    fn update_blink(&mut self, dt: f64) {
         if self.focused {
             self.blink_phase = (self.blink_phase + dt as f32) % (CARET_BLINK_HALF_PERIOD * 2.0);
         }
@@ -550,6 +598,9 @@ impl MetroTextBox {
             );
         }
 
+        // 拼写错误下划线：与正文同一视觉行，颜色走主题错误色令牌（不写死色值）。
+        self.render_spellcheck(theme, engine, content, line, alpha, scene);
+
         // 内容区裁剪结束（与上面的 push_clip 成对；删除键/边框在其外，不受裁剪）。
         scene.pop_clip();
 
@@ -618,6 +669,45 @@ impl MetroTextBox {
                 (cs.with_alpha(cs.a * alpha), 1.0)
             };
             scene.stroke_rounded_rect(stroke, inner, stroke_w, theme.tokens.corner_radius);
+        }
+    }
+
+    /// 拼写错误下划线：每段连续错误画 1px 实线（复用 `FillRect`，不新增 Scene 图元）。
+    ///
+    /// 组合态 / 密码掩码期间跳过 —— 前者显示流与编辑文本下标不一致，后者不该泄露词长。
+    fn render_spellcheck(
+        &self,
+        theme: &MetroTheme,
+        engine: &TextEngine,
+        content: Rect,
+        line: Rect,
+        alpha: f32,
+        scene: &mut Scene,
+    ) {
+        if !self.spellcheck.enabled()
+            || self.field.mask().is_some()
+            || self.field.has_preedit()
+            || self.spellcheck.issues().is_empty()
+        {
+            return;
+        }
+        let text = self.field.display_text();
+        let char_len = text.chars().count();
+        let style = theme.typography.body;
+        let geometry = engine.line_geometry(&text, style.size, style.letter_spacing_em);
+        let critical = theme.status.critical;
+        let color = critical.with_alpha(critical.a * alpha);
+        let x0 = content.origin.x - self.scroll;
+        // 与 preedit 下划线同一纵向口径：基线下方 2px。
+        let y = line.origin.y + engine.ascent(style.size) + 2.0;
+        for issue in self.spellcheck.issues() {
+            if issue.start >= char_len {
+                continue;
+            }
+            let end = issue.end.min(char_len);
+            for (a, b) in geometry.selection_spans(issue.start, end) {
+                scene.fill_rect(color, Rect::new(x0 + a, y, (b - a).max(1.0), 1.0));
+            }
         }
     }
 
@@ -974,17 +1064,30 @@ impl kanesumi_element::Widget for MetroTextBox {
         };
         // UWP ButtonStates：有内容且聚焦时显示删除键。
         self.show_delete = s.focused && !self.field.is_empty();
+        // 非聚焦 / 无动画的输入框也要推进拼写去抖：绘制期登记续帧，update 里累计 dt。
+        if self.spellcheck.needs_check(&self.field.text()) {
+            ctx.request_anim_frame();
+        }
         let rect = ctx.rect();
         let theme = *ctx.theme();
         self.render(&theme, ctx.engine(), rect, scene);
     }
 
     fn update(&mut self, ctx: &mut kanesumi_element::UpdateCtx, dt: f64) {
+        // 拼写检查与聚焦无关：失焦后仍要把最后一段文本检查完。
+        let text = self.field.text();
+        if self.spellcheck.tick(&text, dt) {
+            ctx.invalidate_paint();
+        }
+        if self.spellcheck.remaining_secs().is_some() {
+            // 去抖按帧推进：稀疏 timer 的 dt 只是帧间隔，累计不到真实 150 ms。
+            ctx.request_anim_frame();
+        }
         if !self.focused {
             return;
         }
         let before = self.caret_visible();
-        MetroTextBox::update(self, dt);
+        self.update_blink(dt);
         if self.caret_visible() != before {
             ctx.invalidate_paint();
         }

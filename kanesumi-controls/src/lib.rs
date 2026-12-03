@@ -80,6 +80,7 @@ pub(crate) fn scroll_meter_line(kind: &str, off: f32, extra: &str) {
 }
 pub mod selector_flyout;
 pub mod slider;
+pub mod spellcheck;
 pub mod split_view;
 pub mod status_bar;
 pub mod split_button;
@@ -216,6 +217,10 @@ pub use teaching_tip::{
 pub use text::MetroText;
 pub use rich_text::{LinkActivated, MetroRichTextBlock};
 pub use selectable_text::{CopyRequested, MetroSelectableText};
+pub use spellcheck::{
+    HUNSPELL_DIR, SPELLCHECK_DEBOUNCE_SECS, SpellCheck, SpellChecker, SpellIssue, SpellSession,
+    SpellUnavailable, system_language,
+};
 pub use text_editor::MetroTextEditor;
 pub use text_box::{MetroTextBox, TextChanged, TextSubmitted};
 pub use text_field::{TextInputKey, TextField};
