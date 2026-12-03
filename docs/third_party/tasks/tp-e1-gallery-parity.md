@@ -12,8 +12,9 @@
 ## 装包（已获批，范围仅限下面这些）
 
 用户批的是三组演示程序：GTK4 的 `gtk4-demo` / `gtk4-widget-factory`，Qt6 的 Widgets Gallery 与 Quick Controls Gallery，
-以及 `kirigami-gallery`。**2026-12-03 更正：t14p 现为 Arch Linux**（DMI ThinkPad T14p Gen 3，IP 10.175.209.247），
-包名就是 LATER 里的 Arch 名 `gtk4-demos` / `qt6-examples` / `kirigami-gallery`；旧稿「t14p 是 Debian」已过时。
+以及 `kirigami-gallery`。**2026-12-03 更正：t14p 是双系统**（Arch 在 `nvme0n1p3`，Debian 在 `nvme0n1p4`）。当前会话在 Arch，
+用 LATER 里的 Arch 包名 `gtk4-demos` / `qt6-examples` / `kirigami-gallery`；Debian 侧对应包名（`gtk-4-examples`
+一类）本次不切分区验证。
 
 1. 先用 `apt-cache search` / `apt-cache show` 查出 Debian 上对应的包名（预期是 `gtk-4-examples` 一类），把查询输出贴进报告。
 2. 只装能提供上面这些程序的包。Debian 上没有对应包的，**不从源码编、不加第三方源**，报告里写明缺哪个，转第 4 步用文档补。

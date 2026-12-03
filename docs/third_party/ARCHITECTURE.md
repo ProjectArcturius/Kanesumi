@@ -82,8 +82,9 @@ Kanesumi 自身的配置目录为 `$XDG_CONFIG_HOME/kanesumi/`，诊断日志为
 
 - **Windows**：只跑跨平台 crate 的 `cargo test -p`，产物固定在 `D:/kanesumi-target`，每轮结束清理。
   需要先按用户选择放行权限（见 `tasks/README.md` §环境）。
-- **Linux（t14p，本机 Arch）**：一切 Wayland / D-Bus 相关的编译与验收。t14p 在 2026-12-03 已是
-  Arch Linux（DMI ThinkPad T14p Gen 3，IP 10.175.209.247）；在它本机直接执行，`ssh ether` 别名只在
-  别的机器上才有。先 `export PATH=$HOME/.cargo/bin:$PATH`。
+- **Linux（t14p，双系统）**：一切 Wayland / D-Bus 相关的编译与验收。t14p 是 ThinkPad T14p Gen 3
+  （IP 10.175.209.247），Arch 在 `nvme0n1p3`、Debian 在 `nvme0n1p4`；当前工作区在 Arch，直接本机执行，
+  `ssh ether` 别名只在别的机器上需要。需要 Debian 侧验收时切分区 / 挂载后再跑，不要把两个系统当成同一个
+  包管理器。先 `export PATH=$HOME/.cargo/bin:$PATH`。
 - **跨桌面**：KWin、mutter、weston、sway 的无头或嵌套运行由 tp-a7 定型；装软件包前先问用户。
   真会话截图（GNOME / KDE 各一次）由用户补拍，工人不得声称「真机通过」。
