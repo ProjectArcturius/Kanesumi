@@ -1054,6 +1054,11 @@ pub(crate) struct Shell {
     viewporter: Option<WpViewporter>,
     _fractional_scale: Option<WpFractionalScaleV1>,
     viewport: Option<WpViewport>,
+    /// 分数倍率来源的最近值（1/120 精度）；有 viewporter 时它压过整数通告。
+    fractional_hint: Option<f32>,
+    /// 整数倍率来源的最近值：`wl_surface.preferred_buffer_scale`（wl_compositor v6），
+    /// 或 sctk 由 `wl_output.scale` + `wl_surface.enter` 合成的同一通道。
+    buffer_hint: Option<f32>,
     /// 逻辑尺寸（configure 后有效）。
     width: f32,
     height: f32,
@@ -1153,6 +1158,10 @@ pub(crate) struct Shell {
     appmenu_rx: Option<std::sync::mpsc::Receiver<i32>>,
     /// 首帧诊断日志是否已输出。
     diag_logged: bool,
+    /// 上次诊断输出的光栅倍率（倍率变化后重新输出一行，热切换可读）。
+    diag_scale: f32,
+    /// 诊断是否已见过首次 configure（首帧常发生在 configure 之前，尺寸是初始窗口值）。
+    diag_configured: bool,
     /// 渲染帧计数（诊断：验证静止唤醒是否重启渲染）。
     frame_count: u64,
     /// CSD 策略（`KANESUMI_CSD`）；默认 Auto，按合成器 configure 决定。
@@ -2032,6 +2041,8 @@ impl Shell {
             floating_raster_size: vec![None; floating.len()],
             floating_visible_cache: vec![false; floating.len()],
             scale: 1.0,
+            fractional_hint: None,
+            buffer_hint: None,
             _fractional_scale_manager: fractional_scale_manager,
             viewporter,
             _fractional_scale: fractional_scale,
@@ -2083,6 +2094,8 @@ impl Shell {
             appmenu,
             appmenu_rx,
             diag_logged: false,
+            diag_scale: 0.0,
+            diag_configured: false,
             frame_count: 0,
             csd_policy,
             decoration_mode: None,
@@ -3571,10 +3584,16 @@ impl Shell {
                 ),
             );
         }
-        // 首帧诊断：确认逻辑尺寸与 scale（排查合成器下 TopBar 显示不全/卡一半）。
-        // 写入 /tmp/ether-kanesumi-diag.txt 便于会话内查看（无日志 UI）。
-        if !self.diag_logged {
+        // 首帧 / 倍率变化诊断：确认逻辑尺寸与 scale。热切换（1 ↔ 2 ↔ 1.5）后重新输出，
+        // 否则只有首帧那一行（启动时倍率事件尚未到达）会一直写 scale 1，被误读成
+        // 「harness 没采纳倍率」（参 reports/tp-c4.md §8 的误判、tp-a9 §1）。
+        // 只在倍率变化 / 首次 configure 时追加重发，尺寸拖动不刷屏。
+        let scale_changed = (self.scale - self.diag_scale).abs() > 1e-3;
+        let first_configured = self.configured && !self.diag_configured;
+        self.diag_configured = self.configured;
+        if !self.diag_logged || scale_changed || first_configured {
             self.diag_logged = true;
+            self.diag_scale = self.scale;
             let mut lines = format!(
                 "harness 主表面：逻辑 {:.0}x{:.0}，scale {}，buffer 物理 {:.0}x{:.0}\n",
                 self.width,
@@ -4197,6 +4216,17 @@ impl Shell {
         );
     }
 
+    /// 主表面倍率来源刷新：按 `select_scale` 的优先级选值后走 `apply_scale`。
+    ///
+    /// 三条来源分属不同协议、到达顺序不固定（`WAYLAND_DEBUG` 实测：sway 启动时
+    /// preferred_buffer_scale 与 fractional preferred_scale 同一批到达），所以统一收到
+    /// 这里再挑，避免「后到的整数通告把分数倍率盖回 2」。
+    fn refresh_main_scale(&mut self) {
+        if let Some((scale, _)) = select_scale(self.fractional_hint, self.buffer_hint) {
+            self.apply_scale(scale);
+        }
+    }
+
     /// 应用新缩放：重配渲染器物理尺寸 + buffer_scale。
     ///
     /// 无 `wp_viewport` 的表面只能经整数 `buffer_scale` 通报倍率，故其**光栅倍率必须
@@ -4320,7 +4350,13 @@ impl Dispatch<WpFractionalScaleV1, FractionalScaleData> for Shell {
         _qh: &QueueHandle<Self>,
     ) {
         if let FractionalScaleEvent::PreferredScale { scale } = event {
-            state.apply_surface_scale(&data.surface, scale as f32 / 120.0);
+            let scale = scale as f32 / 120.0;
+            if data.surface == state.surface {
+                state.fractional_hint = Some(scale);
+                state.refresh_main_scale();
+            } else {
+                state.apply_surface_scale(&data.surface, scale);
+            }
         }
     }
 }
@@ -4444,9 +4480,12 @@ impl CompositorHandler for Shell {
         if new_factor <= 0 {
             return;
         }
-        if *surface == self.surface && self.viewport.is_none() {
-            self.apply_surface_scale(surface, new_factor as f32);
-        } else if let Some(index) = self.floating_idx(surface)
+        if *surface == self.surface {
+            self.buffer_hint = Some(new_factor as f32);
+            self.refresh_main_scale();
+            return;
+        }
+        if let Some(index) = self.floating_idx(surface)
             && self.floating[index].viewport.is_none()
         {
             self.apply_surface_scale(surface, new_factor as f32);
@@ -6209,6 +6248,35 @@ fn effective_raster_scale(scale: f32, has_viewport: bool) -> f32 {
     }
 }
 
+/// 倍率来源，按优先级从高到低排列（参 tp-a9 §做什么 2）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ScaleSource {
+    /// `wp_fractional_scale_v1.preferred_scale`：1/120 精度，唯一能表达 1.25 / 1.5。
+    Fractional,
+    /// 整数通告：`wl_surface.preferred_buffer_scale`（wl_compositor v6），或 sctk 把
+    /// `wl_output.scale` + `wl_surface.enter` 合成到同一回调里的值（取已进入输出的最大 scale）。
+    Integer,
+}
+
+/// 从两条协议通道里挑出本轮采用的有效倍率。
+///
+/// 为什么必须定优先级：sway 整数 2× 时同时发分数 240/120 与整数 2，而 1.5× 时整数通告是
+/// 向上取整的 2。若按到达顺序各自生效，热切换 1 → 1.5 会先按 2 出一帧再过一帧改 1.5；
+/// 分数倍率是权威值，必须压过整数通告。
+/// 返回 `None` 表示尚无任何来源：维持现值，别把启动期默认的 1.0 覆盖掉已生效的倍率。
+fn select_scale(fractional: Option<f32>, integer: Option<f32>) -> Option<(f32, ScaleSource)> {
+    let valid = |v: f32| v.is_finite() && v > 0.0;
+    for (value, source) in [
+        (fractional, ScaleSource::Fractional),
+        (integer, ScaleSource::Integer),
+    ] {
+        if let Some(v) = value.filter(|v| valid(*v)) {
+            return Some((v, source));
+        }
+    }
+    None
+}
+
 impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for Shell {
     fn event(
         state: &mut Self,
@@ -7234,6 +7302,58 @@ mod tests {
         // 坏值不得放大缓冲。
         assert_eq!(effective_raster_scale(0.0, true), 1.0);
         assert_eq!(effective_raster_scale(f32::NAN, true), 1.0);
+    }
+
+    /// 整数倍率来源：`preferred_buffer_scale` 与 `wl_output.scale` + `enter` 走同一通道
+    /// （sctk 把后者合成为同一回调），都必须能单独生效（tp-a9 §做什么 2）。
+    #[test]
+    fn integer_scale_from_either_output_or_surface_is_adopted() {
+        // 只有 output scale：老合成器没有 wl_compositor v6，sctk 由已进入输出的最大 scale 合成。
+        assert_eq!(
+            select_scale(None, Some(2.0)),
+            Some((2.0, ScaleSource::Integer))
+        );
+        // wl_compositor v6 的 preferred_buffer_scale：数值直接来自表面通告。
+        assert_eq!(
+            select_scale(None, Some(3.0)),
+            Some((3.0, ScaleSource::Integer))
+        );
+    }
+
+    /// 分数协议压过整数通告（sway 在整数 2× 下两者都发 2；1.5× 下整数是向上取整的 2）。
+    #[test]
+    fn fractional_scale_beats_integer_announcement() {
+        assert_eq!(
+            select_scale(Some(1.5), Some(2.0)),
+            Some((1.5, ScaleSource::Fractional))
+        );
+        assert_eq!(
+            select_scale(Some(2.0), Some(2.0)),
+            Some((2.0, ScaleSource::Fractional))
+        );
+        // 全无来源 → None：维持现值，不回落到 1.0。
+        assert_eq!(select_scale(None, None), None);
+        // 坏值不参与（0 / NaN / 负数）。
+        assert_eq!(select_scale(Some(f32::NAN), Some(0.0)), None);
+        assert_eq!(select_scale(Some(-1.5), None), None);
+    }
+
+    /// 倍率热切换：同一会话里 1 → 2 → 1.5 → 1，每次都必须选到新值。
+    ///
+    /// 序列取自无头 sway 的 `WAYLAND_DEBUG`：分数协议始终在，整数通告在 1.5× 时是
+    /// 向上取整的 2。若选择逻辑按到达顺序生效，1.5 会先按 2 出一帧缓冲。
+    #[test]
+    fn scale_source_follows_hot_switch_sequence() {
+        let frames = [(1.0_f32, 1.0_f32), (2.0, 2.0), (1.5, 2.0), (1.0, 1.0)];
+        let seen: Vec<f32> = frames
+            .iter()
+            .map(|(frac, int)| {
+                select_scale(Some(*frac), Some(*int))
+                    .expect("热切换后必须有来源")
+                    .0
+            })
+            .collect();
+        assert_eq!(seen, vec![1.0, 2.0, 1.5, 1.0]);
     }
 
     // ── 选择源生命周期（tp-a8 §5.2）：旧 source 的 cancelled 不得清新内容 ──
