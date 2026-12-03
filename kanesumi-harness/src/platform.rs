@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign};
-use kanesumi_core::{FontWeight, MetroTheme, Rect, Size, TextStyle, TextVAlign};
+use kanesumi_core::{FontWeight, MetroTheme, Point, Rect, Size, TextStyle, TextVAlign};
 use kanesumi_platform::{RequestId, SelectionKind};
 use smithay_client_toolkit::reexports::{
     calloop::EventLoop, calloop_wayland_source::WaylandSource,
@@ -749,13 +749,14 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
         shell.step(&qh);
         // 掉帧计数：渲染前声明各表面的动画状态（边沿开始 / 结束）。参 perf.rs。
         shell.sync_pacing();
+        // CSD 外框画在主表面里：外观变化（悬停 / 标题 / 主题）→ 下一帧整幅重画，
+        // 不再有独立子表面与独立提交路径（tp-a2d §设计 2）。
+        if shell.chrome_dirty() {
+            shell.dirty = true;
+        }
         // 脏 → 渲染 + commit（I-1：CPU 缓冲恒就绪，无条件成功）。
         if shell.dirty {
             shell.render_and_commit(&qh);
-        }
-        // CSD 外框独立子表面：悬停 / 状态变化时重画（与主表面解耦）。
-        if shell.chrome_dirty() {
-            shell.render_chrome(&qh);
         }
         for i in 0..shell.floating.len() {
             if shell.floating_dirty[i] {
@@ -1046,7 +1047,6 @@ pub(crate) struct Shell {
     /// 主表面光栅化缩放。布局仍使用逻辑像素；支持 1.25 / 1.5 等分数比例。
     scale: f32,
     _fractional_scale_manager: Option<WpFractionalScaleManagerV1>,
-    viewporter: Option<WpViewporter>,
     _fractional_scale: Option<WpFractionalScaleV1>,
     viewport: Option<WpViewport>,
     /// 分数倍率来源的最近值（1/120 精度）；有 viewporter 时它压过整数通告。
@@ -2039,7 +2039,6 @@ impl Shell {
             fractional_hint: None,
             buffer_hint: None,
             _fractional_scale_manager: fractional_scale_manager,
-            viewporter,
             _fractional_scale: fractional_scale,
             viewport,
             width,
@@ -2587,24 +2586,55 @@ impl Shell {
         }
         self.height = h;
         self.pending_height = Some(h);
+        // layer 表面没有外框：主表面尺寸 = 内容尺寸。
+        let surface = self.main_surface_size();
         if let Some(r) = self.renderer.as_mut() {
-            r.resize(self.width, self.height, self.scale);
+            r.resize(surface.width, surface.height, self.scale);
         }
         if let Some(cpu) = self.cpu.as_mut() {
-            cpu.resize(self.width, self.height, self.scale);
+            cpu.resize(surface.width, surface.height, self.scale);
         }
         self.dirty = true; // 尺寸变化 → 呈现新高度（I-3）。
         if let Some(viewport) = self.viewport.as_ref() {
             viewport.set_destination(
-                self.width.round().max(1.0) as i32,
-                self.height.round().max(1.0) as i32,
+                surface.width.round().max(1.0) as i32,
+                surface.height.round().max(1.0) as i32,
             );
         }
     }
 
-    /// 逻辑尺寸。
+    /// 逻辑尺寸（内容区：元素树排版 / 命中 / 无障碍都用它）。
     fn size(&self) -> Size {
         Size::new(self.width, self.height)
+    }
+
+    /// 主表面（整窗）逻辑尺寸：CSD 时 = configure 尺寸（含标题栏与边线），
+    /// 服务端装饰 / layer 表面 = 内容尺寸。渲染器与缓冲按它出（tp-a2d §设计 1）。
+    fn main_surface_size(&self) -> Size {
+        self.chrome
+            .as_ref()
+            .map_or_else(|| self.size(), |c| c.chrome.window_size())
+    }
+
+    /// 内容坐标原点（主表面空间）。SSD / layer 表面为 (0,0)（tp-a2d §设计 4）。
+    fn content_origin(&self) -> Point {
+        self.chrome
+            .as_ref()
+            .map_or(Point::new(0.0, 0.0), |c| c.chrome.insets().content_origin())
+    }
+
+    /// 主表面坐标 → 内容坐标（指针 / 滚轮 / 拖放 / 命中）。
+    fn content_point(&self, p: Point) -> Point {
+        self.chrome
+            .as_ref()
+            .map_or(p, |c| c.chrome.window_to_content(p))
+    }
+
+    /// 内容矩形 → 主表面矩形（IME 光标 / 弹层锚点 / a11y bounds / 图层位置）。
+    fn content_rect_to_window(&self, r: Rect) -> Rect {
+        self.chrome
+            .as_ref()
+            .map_or(r, |c| c.chrome.content_rect_to_window(r))
     }
 
     /// S4：累积局部损坏矩形（取并集；用于菜单悬停高亮这类小区域变化）。
@@ -2719,7 +2749,8 @@ impl Shell {
             &format!("{reason}；已回退 CPU 光栅（xdg 窗口）\n"),
         );
         // CPU 光栅无失败模式：Vec 分配即就绪（与 layer 主表面一致）。
-        self.cpu = Some(CpuRenderer::new(self.width, self.height, self.scale));
+        let surface = self.main_surface_size();
+        self.cpu = Some(CpuRenderer::new(surface.width, surface.height, self.scale));
         // CPU 局部光栅只重画 damage 区 → App 可按 damage 剔除拼接。
         self.app.set_damage_cull(true);
         crate::timeline::note_once("cpu_renderer_ready");
@@ -2729,6 +2760,8 @@ impl Shell {
         if self.renderer.is_some() || self.cpu.is_some() {
             return;
         }
+        // 主表面缓冲 = 整窗（CSD 时含标题栏与边线），不是内容尺寸。
+        let surface = self.main_surface_size();
         if matches!(self.role.surface_kind(), SurfaceKind::XdgShell) {
             let wl_surface = if let Some(w) = &self.window {
                 w.wl_surface().clone()
@@ -2749,13 +2782,13 @@ impl Shell {
                 ctx,
                 &self.conn,
                 &wl_surface,
-                self.width,
-                self.height,
+                surface.width,
+                surface.height,
                 self.scale,
                 false,
             ) {
                 Ok(r) => {
-                    log::info!("wgpu 渲染器已创建（{:.0}x{:.0}）", self.width, self.height);
+                    log::info!("wgpu 渲染器已创建（{:.0}x{:.0}）", surface.width, surface.height);
                     if matches!(r, SurfaceRenderer::V2(_)) && !crate::canvas_v2::canvas_full_forced() {
                         self.app.set_damage_cull(true);
                     }
@@ -2771,7 +2804,7 @@ impl Shell {
 
         // layer-shell 主表面：按「面积 × 预期刷新频率」选渲染器。
         let class = SurfaceClass::LayerMain;
-        let area = ((self.width * self.scale).max(0.0) * (self.height * self.scale).max(0.0)) as u64;
+        let area = ((surface.width * self.scale).max(0.0) * (surface.height * self.scale).max(0.0)) as u64;
         let hz = default_expected_hz(class);
         let gpu_ok = self.gpu_available();
         let one_canvas = crate::renderer_policy::one_canvas();
@@ -2795,8 +2828,8 @@ impl Shell {
                     ctx,
                     &self.conn,
                     &surf,
-                    self.width,
-                    self.height,
+                    surface.width,
+                    surface.height,
                     self.scale,
                     false,
                 ) {
@@ -2818,11 +2851,11 @@ impl Shell {
             }
         }
         // CPU 光栅化。无失败模式：Vec 分配即就绪（I-1）。
-        let cpu = CpuRenderer::new(self.width, self.height, self.scale);
+        let cpu = CpuRenderer::new(surface.width, surface.height, self.scale);
         log::info!(
             "CPU 光栅化器已创建（{:.0}x{:.0}，scale {}）",
-            self.width,
-            self.height,
+            surface.width,
+            surface.height,
             self.scale,
         );
         self.cpu = Some(cpu);
@@ -3296,10 +3329,16 @@ impl Shell {
                 chrome.mark_dirty();
             }
         }
-        // 尺寸约束按主表面尺寸下发：自绘外框在主表面之外，不占内容尺寸（tp-a2c §3）。
+        // 尺寸约束是**内容尺寸**语义（App 看到的是内容区）；主表面 = 整窗后要加上
+        // 外框内缩，否则最小 / 最大内容尺寸会被标题栏吃掉一层（tp-a2d §设计 2）。
+        let insets = self
+            .chrome
+            .as_ref()
+            .map_or(chrome::ChromeInsets::ZERO, |c| c.chrome.insets());
         let limits = self.app.window_size_limits();
         if let Some(limits) = self.window_sync.take_limits(limits) {
             let px = |s: kanesumi_core::Size| {
+                let s = chrome::window_size_from_content(s, insets);
                 (
                     s.width.round().max(1.0) as u32,
                     s.height.round().max(1.0) as u32,
@@ -3644,10 +3683,20 @@ impl Shell {
         }
         self.scene_buf = scene_buf;
 
-        // 右键菜单叠加（主表面渲染，App 内容之上）。
+        // 右键菜单叠加（主表面渲染，App 内容之上）。菜单坐标同样是内容坐标。
         if self.ctx_menu.is_visible() {
             self.ctx_menu
                 .render(&self.app.theme(), &self.engine, &mut self.scene_buf);
+        }
+        // 主表面 = 整窗（tp-a2d）：元素树 / 菜单都按内容坐标排版，绘制前整体平移到内容原点；
+        // 外框随后画在同一块主表面缓冲上（不再有子表面）。
+        let content_origin = self.content_origin();
+        if content_origin != Point::new(0.0, 0.0) {
+            self.scene_buf.translate(content_origin);
+        }
+        if let Some(state) = self.chrome.as_mut() {
+            let theme = self.app.theme();
+            state.chrome.paint(&theme, &mut self.scene_buf);
         }
         let render_ms = t_render.elapsed().as_secs_f32() * 1000.0;
         // 只在显式诊断时记录纯 a 测试串长度，不记录任意用户文本。
@@ -3666,6 +3715,15 @@ impl Shell {
         // 输出分派：layer-shell → CPU 光栅化 + SHM 提交；xdg-shell → wgpu 直出。
         // S4：本帧局部损坏矩形（CPU 光栅只重绘该区；GPU 直出全量，恒定消费）。
         let mut damage = self.take_damage();
+        // 外框重画（悬停 / 主题 / 配置变化）必然改动内容区之外：局部损伤覆盖不到，
+        // 本帧退回整幅。
+        if self.chrome.as_mut().is_some_and(|state| state.take_dirty()) {
+            damage = None;
+        }
+        // 损伤与内容坐标同源：先平移再加回内容原点，CPU 光栅才落在正确像素上。
+        if content_origin != Point::new(0.0, 0.0) {
+            damage = damage.map(|d| self.content_rect_to_window(d));
+        }
         if !target_valid {
             damage = None;
         }
@@ -4204,7 +4262,8 @@ impl Shell {
             _ => (ContentHint::None, ContentPurpose::Normal),
         };
         ti.set_content_type(hint, purpose);
-        let r = ctx.caret_rect;
+        // 光标矩形：内容坐标 → 主表面坐标（IME 候选窗按主表面坐标摆放，tp-a2d §设计 3）。
+        let r = self.content_rect_to_window(ctx.caret_rect);
         ti.set_cursor_rectangle(
             r.origin.x as i32,
             r.origin.y as i32,
@@ -4237,17 +4296,19 @@ impl Shell {
         self.scale = scale;
         // 图标等应用侧预光栅资产按此缩放出物理像素（参 kanesumi-canvas scale 模块）。
         set_surface_scale(scale);
+        // 缓冲按整窗尺寸（CSD 时含外框），不是内容尺寸。
+        let surface = self.main_surface_size();
         if let Some(r) = self.renderer.as_mut() {
-            r.resize(self.width, self.height, scale);
+            r.resize(surface.width, surface.height, scale);
         }
         if let Some(cpu) = self.cpu.as_mut() {
-            cpu.resize(self.width, self.height, scale);
+            cpu.resize(surface.width, surface.height, scale);
         }
         self.dirty = true; // 缩放变化 → 呈现新尺寸（I-3）。
         if let Some(viewport) = self.viewport.as_ref() {
             viewport.set_destination(
-                self.width.round().max(1.0) as i32,
-                self.height.round().max(1.0) as i32,
+                surface.width.round().max(1.0) as i32,
+                surface.height.round().max(1.0) as i32,
             );
             self.surface.set_buffer_scale(1);
         } else {
@@ -4302,7 +4363,10 @@ impl Shell {
         }
     }
 
-    /// 应用新逻辑尺寸。
+    /// 应用新逻辑内容尺寸。
+    ///
+    /// `width` / `height` 是**内容区**尺寸（元素树坐标系）；主表面缓冲按整窗尺寸出
+    /// （CSD 时 = 内容 + 外框内缩），所以渲染器 / viewport 一律取 [`Shell::main_surface_size`]。
     fn apply_size(&mut self, width: f32, height: f32) {
         if width > 0.0 {
             self.width = width;
@@ -4310,16 +4374,17 @@ impl Shell {
         if height > 0.0 {
             self.height = height;
         }
+        let surface = self.main_surface_size();
         if let Some(r) = self.renderer.as_mut() {
-            r.resize(self.width, self.height, self.scale);
+            r.resize(surface.width, surface.height, self.scale);
         }
         if let Some(cpu) = self.cpu.as_mut() {
-            cpu.resize(self.width, self.height, self.scale);
+            cpu.resize(surface.width, surface.height, self.scale);
         }
         if let Some(viewport) = self.viewport.as_ref() {
             viewport.set_destination(
-                self.width.round().max(1.0) as i32,
-                self.height.round().max(1.0) as i32,
+                surface.width.round().max(1.0) as i32,
+                surface.height.round().max(1.0) as i32,
             );
         }
     }
@@ -4586,22 +4651,27 @@ impl WindowHandler for Shell {
     fn configure(
         &mut self,
         _conn: &Connection,
-        qh: &QueueHandle<Self>,
+        _qh: &QueueHandle<Self>,
         _window: &Window,
         configure: WindowConfigure,
         _serial: u32,
     ) {
         crate::timeline::note_once("configure_enter");
-        let w = configure
-            .new_size
-            .0
-            .map(|v| v.get() as f32)
-            .unwrap_or(self.width);
-        let h = configure
-            .new_size
-            .1
-            .map(|v| v.get() as f32)
-            .unwrap_or(self.height);
+        // configure 给的是**主表面（整窗）**尺寸（tp-a2c §3）；没给新尺寸（纯状态变化）时
+        // 沿用当前主表面尺寸，而不是内容尺寸。
+        let current = self.main_surface_size();
+        let window = Size::new(
+            configure
+                .new_size
+                .0
+                .map(|v| v.get() as f32)
+                .unwrap_or(current.width),
+            configure
+                .new_size
+                .1
+                .map(|v| v.get() as f32)
+                .unwrap_or(current.height),
+        );
         // 装饰模式：记录并在变化时写一次诊断；Auto 策略据此启用/关闭外框。
         if self.decoration_mode != Some(configure.decoration_mode) {
             self.decoration_mode = Some(configure.decoration_mode);
@@ -4615,24 +4685,24 @@ impl WindowHandler for Shell {
                 if client { "绘制自绘外框" } else { "沿用服务端装饰" }
             );
         }
-        // CSD：按合成器要求的主表面尺寸建四块子表面并设窗口几何。
-        // 尺寸语义见 `chrome::content_size_from_configure`（tp-a2c §3 实测：configure 是主表面尺寸）。
+        // CSD：主表面就是整窗。`sync_chrome` 按外框内缩算内容矩形、设窗口几何、
+        // 按整窗尺寸重配缓冲（尺寸语义见 `chrome::content_size_from_window`）。
         self.sync_chrome(
-            qh,
-            Size::new(w, h),
+            window,
             configure.is_maximized(),
             configure.is_fullscreen(),
             configure.is_activated(),
             configure.decoration_mode == DecorationMode::Client,
         );
         if self.chrome.is_none() {
-            self.apply_size(w, h);
+            // 服务端装饰：内容 = 主表面，偏移 0（逐像素与旧行为一致）。
+            self.apply_size(window.width, window.height);
             if let Some(win) = self.window.as_ref() {
                 win.set_window_geometry(
                     0,
                     0,
-                    w.round().max(1.0) as u32,
-                    h.round().max(1.0) as u32,
+                    window.width.round().max(1.0) as u32,
+                    window.height.round().max(1.0) as u32,
                 );
             }
         }
@@ -5004,31 +5074,46 @@ impl PointerHandler for Shell {
             if let PointerEventKind::Press { serial, .. } = &event.kind {
                 self.last_input_serial = Some(*serial);
             }
-            // CSD 外框子表面：坐标换算回框架空间后交外框状态机（按下即发 move/resize）。
-            if let Some(idx) = self.chrome_strip_at(&event.surface) {
-                let local = kanesumi_core::Point::new(pos.0, pos.1);
-                let frame = self.chrome_frame_point(idx, local);
+            // 主表面：外框优先（标题栏 / 按钮 / 框内缩放带，主表面空间）。
+            // 外框消费掉的事件不再交给元素树；内容区继续走下面的通用分支，
+            // 并在这里把坐标换算成内容坐标（tp-a2d §设计 3：换算只在 client_chrome 定义）。
+            if event.surface == self.surface && self.chrome.is_some() {
+                let win = kanesumi_core::Point::new(pos.0, pos.1);
+                let was_over = self
+                    .chrome
+                    .as_ref()
+                    .is_some_and(|c| c.chrome.hover().is_some());
                 let serial = match &event.kind {
                     PointerEventKind::Press { serial, .. } => Some(*serial),
                     _ => None,
                 };
                 let window = self.window.clone();
                 let seat = self.seat.clone();
-                self.chrome_pointer(
-                    idx,
-                    frame,
+                let consumed = self.chrome_pointer(
+                    win,
                     &event.kind,
                     serial,
                     window.as_ref(),
                     seat.as_ref(),
                 );
-                let kind = self
+                let over = self
                     .chrome
                     .as_ref()
-                    .map(|c| c.cursor_at(idx, frame))
-                    .unwrap_or(CursorKind::Default);
-                self.apply_cursor(conn, kind);
-                continue;
+                    .is_some_and(|c| c.chrome.hover().is_some());
+                // 从内容区进入外框：应用要先收到 PointerLeft（悬停高亮 / 提示窗要撤下）。
+                // 只对 Motion 发：直接 Enter 到标题栏时应用本来就不持有指针。
+                if over && !was_over && !matches!(event.kind, PointerEventKind::Enter { .. }) {
+                    self.route_input(None, InputEvent::PointerLeft);
+                }
+                if consumed {
+                    let kind = self
+                        .chrome
+                        .as_ref()
+                        .map(|c| c.cursor_kind(win))
+                        .unwrap_or(CursorKind::Default);
+                    self.apply_cursor(conn, kind);
+                    continue;
+                }
             }
             // 子弹层表面：事件原样（弹层局部坐标）交给 App，App 平移回树坐标。
             if let Some(key) = self.popup_key(&event.surface) {
@@ -5081,6 +5166,13 @@ impl PointerHandler for Shell {
                 None
             } else {
                 self.floating_idx(&event.surface)
+            };
+            // 主表面坐标 → 内容坐标（按外框内缩）；浮层表面没有外框，原样。
+            let pos = if event.surface == self.surface {
+                let p = self.content_point(kanesumi_core::Point::new(pos.0, pos.1));
+                (p.x, p.y)
+            } else {
+                pos
             };
             match &event.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
@@ -5594,7 +5686,12 @@ impl DataDeviceHandler for Shell {
         let mimes = offer.with_mime_types(|m| m.to_vec());
         let actions = dnd_actions_from(offer.source_actions);
         self.dnd_mimes = mimes.clone();
-        self.dnd_pos = kanesumi_core::Point::new(x as f32, y as f32);
+        // 主表面拖入：坐标是主表面空间，换算到内容坐标再交给元素树（tp-a2d §设计 3）。
+        let pos = kanesumi_core::Point::new(x as f32, y as f32);
+        self.dnd_pos = match target {
+            DndTarget::Main => self.content_point(pos),
+            DndTarget::Floating(_) => pos,
+        };
         self.dnd_target = Some(target);
         self.dnd_selected_action = kanesumi_element::DndActions::NONE;
         self.dnd_ask_decided = None;
@@ -5632,7 +5729,11 @@ impl DataDeviceHandler for Shell {
         let Some(offer) = self.data_device.as_ref().and_then(|d| d.data().drag_offer()) else {
             return;
         };
-        self.dnd_pos = kanesumi_core::Point::new(x as f32, y as f32);
+        let pos = kanesumi_core::Point::new(x as f32, y as f32);
+        self.dnd_pos = match self.dnd_target {
+            Some(DndTarget::Main) => self.content_point(pos),
+            _ => pos,
+        };
         let actions = dnd_actions_from(offer.source_actions);
         let accepted = match self.dnd_target {
             Some(DndTarget::Floating(i)) => {

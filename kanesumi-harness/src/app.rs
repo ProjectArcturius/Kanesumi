@@ -845,6 +845,13 @@ pub trait App {
     /// 输入事件（指针位置为表面本地逻辑坐标）。控件命中测试由 App 负责（参 HANDOVER §2 输入层）。
     fn handle_input(&mut self, _event: InputEvent) {}
 
+    /// 外壳告知「主表面坐标 ↔ 内容坐标」的偏移（CSD 外框内缩的原点）。
+    ///
+    /// 外壳的指针 / IME / 弹层 / 拖放换算都在 `client_chrome` 一处完成；App 自己申报
+    /// 坐标的通道（目前是无障碍快照的 bounds）要自己补这个偏移。服务端装饰与浮层表面
+    /// 偏移恒为 (0,0)，默认实现即空操作（tp-a2d §设计 3–4）。
+    fn set_content_origin(&mut self, _origin: Point) {}
+
     /// IME 焦点上下文。返回 `Some(ImeContext)` = 当前有文本输入焦点（TextBox/PasswordBox 等），
     /// 外壳据此 enable text-input 并灌周边文本/光标矩形；`None` = 无 IME（默认）。
     fn ime_focus(&self) -> Option<ImeContext> {

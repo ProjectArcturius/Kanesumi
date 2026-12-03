@@ -561,6 +561,12 @@ pub struct TreeHost<A: TreeApp> {
     /// 都有测试，适配器那边只剩「把槽里的树转出去」。
     #[cfg(feature = "a11y")]
     a11y_slot: Option<kanesumi_a11y::SnapshotSlot>,
+    /// 内容坐标 → 主表面坐标的偏移（CSD 外框内缩的原点）。
+    ///
+    /// 元素树按内容尺寸排版，无障碍快照里的 bounds 也因此是内容坐标；读屏要的是窗口里的
+    /// 实际位置，故发布时补这个偏移（tp-a2d §设计 3）。服务端装饰 / 浮层表面恒为 (0,0)。
+    #[cfg(feature = "a11y")]
+    content_origin: Point,
     /// AT-SPI 适配器（feature `a11y` 且 Linux）。`None` = 没接读屏。
     ///
     /// 为什么不在 `new()` 里默认装：装上它就把一条 D-Bus 线程与一套 AT-SPI 对象树拉进
@@ -631,6 +637,8 @@ impl<A: TreeApp> TreeHost<A> {
             last_cmd_last: None,
             #[cfg(feature = "a11y")]
             a11y_slot: None,
+            #[cfg(feature = "a11y")]
+            content_origin: Point::new(0.0, 0.0),
             #[cfg(all(feature = "a11y", target_os = "linux"))]
             a11y_bridge: None,
             platform: None,
@@ -1046,7 +1054,8 @@ impl<A: TreeApp> TreeHost<A> {
     #[cfg(feature = "a11y")]
     fn publish_a11y(&mut self, visible: bool) {
         if let Some(slot) = self.a11y_slot.as_ref() {
-            let mut update = kanesumi_a11y::update_for_tree(&self.tree);
+            let mut update =
+                kanesumi_a11y::update_for_tree_offset(&self.tree, self.content_origin);
             if !visible {
                 // 整个候选表面已隐藏，只撤下 AT 视图；不改应用保留树与输入状态。
                 let root = self.tree.root().to_u64();
@@ -1107,6 +1116,18 @@ impl<A: TreeApp> TreeHost<A> {
 impl<A: TreeApp> App for TreeHost<A> {
     fn config(&self) -> &AppConfig {
         self.app.config()
+    }
+
+    /// 外壳告知外框内缩：无障碍快照的 bounds 从内容坐标补到主表面坐标。
+    fn set_content_origin(&mut self, origin: Point) {
+        #[cfg(feature = "a11y")]
+        {
+            self.content_origin = origin;
+        }
+        #[cfg(not(feature = "a11y"))]
+        {
+            let _ = origin;
+        }
     }
 
     fn on_capabilities(&mut self, caps: &crate::capabilities::Capabilities) {

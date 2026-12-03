@@ -450,7 +450,15 @@ impl Shell {
         } else {
             None
         };
-        let (px, py) = parent.map_or((0.0, 0.0), |p| (p.rect.origin.x, p.rect.origin.y));
+        // 父偏移：挂在别的弹层上时按那层的树坐标；挂主表面时带上外框内缩
+        // （树坐标是内容坐标，positioner 锚点要主表面坐标，tp-a2d §设计 3）。
+        let (px, py) = match parent {
+            Some(p) => (p.rect.origin.x, p.rect.origin.y),
+            None => {
+                let origin = self.content_origin();
+                (-origin.x, -origin.y)
+            }
+        };
         let Ok(positioner) = XdgPositioner::new(wm_base) else {
             log::warn!("子弹层：xdg_positioner 创建失败");
             return;

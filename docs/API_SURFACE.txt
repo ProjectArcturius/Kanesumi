@@ -4788,6 +4788,8 @@ pub fn set_window_focused(&mut self, focused: bool) {
 pub fn slot(&self) -> &SnapshotSlot {
 pub fn update(snapshot: &AccessNode, focus: Option<WidgetId>) -> TreeUpdate {
 pub fn update_for_tree(tree: &ElementTree) -> TreeUpdate {
+pub fn update_for_tree_offset(tree: &ElementTree, origin: kanesumi_core::Point) -> TreeUpdate {
+pub fn update_with_offset(
 pub fn with_slot(slot: SnapshotSlot) -> Self {
 pub struct AtspiBridge {
 pub struct SnapshotSlot(std::sync::Arc<std::sync::Mutex<Option<TreeUpdate>>>);
