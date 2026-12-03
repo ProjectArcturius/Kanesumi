@@ -19,6 +19,11 @@ set -u
 OUT=${1:?用法：bash scripts/field/gallery_parity/run.sh <持久输出目录> [--only <节>]}
 ONLY=""
 if [ "${2:-}" = "--only" ]; then ONLY=${3:-}; fi
+# 未知 --only 必须报错：静默当成「什么都不跑」会让人以为门跑过且通过。
+case "$ONLY" in
+  ""|gtk4-demo|widget-factory|kirigami) ;;
+  *) echo "未知 --only：$ONLY（可用：gtk4-demo / widget-factory / kirigami）" >&2; exit 2 ;;
+esac
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 INJ=$ROOT/scripts/field/wl_inject.py
 LOG=$OUT/logs
