@@ -4614,6 +4614,7 @@ pub fn from_env() -> Self {
 pub fn get(&self, mime: &str) -> Option<&[u8]> {
 pub fn gpu_kill_switch() -> bool {
 pub fn gpu_timing_supported(&self) -> bool {
+pub fn handle_a11y_action(&mut self, request: kanesumi_a11y::A11yActionRequest) -> bool {
 pub fn handle_pointer(
 pub fn held(&self) -> Option<u64> {
 pub fn hex(c: Color) -> String { [hidden]
@@ -4868,14 +4869,19 @@ pub use tree_host::{TreeApp, TreeHost};
 
 ## kanesumi-a11y
 pub const TOOLKIT_NAME: &str = "Kanesumi";
+pub enum A11yAction { [NE]
+pub fn actions(&self) -> ActionQueue {
 pub fn current(&self) -> Option<TreeUpdate> {
+pub fn drain(&self) -> Vec<ActionRequest> {
 pub fn flush(&mut self) {
 pub fn install() -> Self {
 pub fn is_ready(&self) -> bool {
+pub fn map_action(
 pub fn new() -> Self {
 pub fn node_id(id: WidgetId) -> NodeId {
 pub fn publish(&mut self, update: TreeUpdate) {
 pub fn publish(&self, update: TreeUpdate) {
+pub fn push(&self, request: ActionRequest) {
 pub fn set_window_focused(&mut self, focused: bool) {
 pub fn slot(&self) -> &SnapshotSlot {
 pub fn update(snapshot: &AccessNode, focus: Option<WidgetId>) -> TreeUpdate {
@@ -4883,6 +4889,7 @@ pub fn update_for_tree(tree: &ElementTree) -> TreeUpdate {
 pub fn update_for_tree_offset(tree: &ElementTree, origin: kanesumi_core::Point) -> TreeUpdate {
 pub fn update_with_offset(
 pub fn with_slot(slot: SnapshotSlot) -> Self {
+pub struct ActionQueue(std::sync::Arc<std::sync::Mutex<Vec<ActionRequest>>>);
 pub struct AtspiBridge {
 pub struct SnapshotSlot(std::sync::Arc<std::sync::Mutex<Option<TreeUpdate>>>);
 pub use accesskit::{
