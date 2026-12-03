@@ -1082,6 +1082,14 @@ AccessNode.value: Option<String> [NE]
 AccessViolation.detail: String [NE]
 AccessViolation.id: WidgetId [NE]
 AccessViolation.kind: AccessViolationKind [NE]
+ActionConflict.existing: ActionId [NE]
+ActionConflict.incoming: ActionId [NE]
+ActionConflict.keys: String [NE]
+ActionEntry.enabled: bool [NE]
+ActionEntry.id: ActionId [NE]
+ActionEntry.mnemonic: Option<char> [NE]
+ActionEntry.name: String [NE]
+ActionEntry.shortcut: Option<Keyspec> [NE]
 AdaptiveColumns.cell_width: f32
 AdaptiveColumns.columns: usize
 Border.background: Option<Brush> [NE]
@@ -1141,6 +1149,11 @@ Insets.bottom: f32
 Insets.left: f32
 Insets.right: f32
 Insets.top: f32
+Keyspec.alt: bool
+Keyspec.ctrl: bool
+Keyspec.key: String
+Keyspec.logo: bool
+Keyspec.shift: bool
 Label.align: TextAlign [NE]
 Label.color: Option<Brush> [NE]
 Label.max_lines: Option<usize> [NE]
@@ -1279,6 +1292,7 @@ pub const fn with_span(mut self, row_span: usize, col_span: usize) -> Self {
 pub const fn with_super(mut self, on: bool) -> Self {
 pub enum AccessRole { [NE]
 pub enum AccessViolationKind { [NE]
+pub enum ActionError { [NE]
 pub enum Align { [NE]
 pub enum Axis { [NE]
 pub enum DragIcon { [NE]
@@ -1303,6 +1317,8 @@ pub enum Transition { [NE]
 pub fn accept_drop(&mut self, actions: crate::drag::DndActions) {
 pub fn access_snapshot(&self) -> crate::access::AccessNode {
 pub fn access_snapshot(&self) -> crate::access::AccessNode { [hidden]
+pub fn actions(&self) -> &ActionRegistry {
+pub fn actions_mut(&mut self) -> &mut ActionRegistry {
 pub fn adaptive_columns(available: f32, min_cell: f32, max_columns: usize, gap: f32) -> AdaptiveColumns {
 pub fn align(mut self, align: TextAlign) -> Self {
 pub fn all_ids(&self) -> Vec<WidgetId> {
@@ -1312,6 +1328,7 @@ pub fn animate_layer_clip(&mut self, id: WidgetId, spec: LayerClipSpec) {
 pub fn animate_layer_clip_gated_on(&mut self, id: WidgetId, gate: WidgetId, spec: LayerClipSpec) {
 pub fn animate_layer_gated_on(&mut self, id: WidgetId, gate: WidgetId, spec: LayerAnimSpec) {
 pub fn arrange_child(&mut self, child: WidgetId, slot: Rect) {
+pub fn as_str(&self) -> &str {
 pub fn assert_access_contract(&self) { [hidden]
 pub fn assert_contained(&self) { [hidden]
 pub fn assert_no_hit_outside(&self, id: WidgetId) { [hidden]
@@ -1350,6 +1367,7 @@ pub fn columns_for(available: f32, min_cell: f32, max_columns: usize, col_gap: f
 pub fn command_is_finite(cmd: &SceneCommand) -> bool {
 pub fn commit(&mut self, text: String) -> bool {
 pub fn composed_scroll_enabled() -> bool {
+pub fn conflict_key(&self) -> String {
 pub fn contains(&self, id: WidgetId) -> bool {
 pub fn contains(self, other: Self) -> bool {
 pub fn content_motion_rows(&self, popup: WidgetId) -> Option<u32> {
@@ -1365,6 +1383,7 @@ pub fn deliver_scroller_offset(&mut self, id: WidgetId, x: f32, y: f32, present_
 pub fn deliver_scroller_state(&mut self, id: WidgetId, phase: u32, serial: u32) {
 pub fn detached_popups(&self) -> bool {
 pub fn disable_all_scrollers(&mut self) {
+pub fn disabled(mut self) -> Self {
 pub fn dismiss_popups(&mut self) {
 pub fn double_click_at(&mut self, pos: Point) { [hidden]
 pub fn drag_data(&mut self, mime: String, bytes: Vec<u8>) {
@@ -1406,8 +1425,10 @@ pub fn frame_with_layout(&mut self, after_layout: impl FnOnce(&mut Tree)) -> &Fr
 pub fn frame_with_layout_into(
 pub fn from_bits(bits: u8) -> Self {
 pub fn from_evdev(button: u32) -> Self {
+pub fn get(&self, id: &ActionId) -> Option<&ActionEntry> {
 pub fn get(&self, mime: &str) -> Option<&[u8]> {
 pub fn get<T: Widget>(&self, id: WidgetId) -> Option<&T> {
+pub fn get_mut(&mut self, id: &ActionId) -> Option<&mut ActionEntry> {
 pub fn grid(columns: usize) -> Self {
 pub fn grow(self, size: Size) -> Size {
 pub fn has_active_transition(&self, id: WidgetId) -> bool {
@@ -1439,6 +1460,7 @@ pub fn invalidate_paint(&mut self) {
 pub fn invalidate_paint(&mut self, id: WidgetId) {
 pub fn invalidate_realize(&mut self) {
 pub fn invalidate_realize(&mut self, id: WidgetId) {
+pub fn invoke_action(&mut self, id: &ActionId) -> bool {
 pub fn is_ancestor_or_self(&self, ancestor: WidgetId, id: WidgetId) -> bool {
 pub fn is_empty(&self) -> bool {
 pub fn is_empty(self) -> bool {
@@ -1446,11 +1468,13 @@ pub fn is_enabled(&self, id: WidgetId) -> bool {
 pub fn is_focus_related(&self, node: WidgetId) -> bool {
 pub fn is_gliding(&self) -> bool {
 pub fn is_layer(&self, id: WidgetId) -> bool {
+pub fn is_modifier_only(&self) -> bool {
 pub fn is_paint_dirty(&self, id: WidgetId) -> bool {
 pub fn is_sampled(&self) -> bool {
 pub fn is_scroller(&self, id: WidgetId) -> bool {
 pub fn is_stacked(&self) -> bool {
 pub fn is_visible(&self, id: WidgetId) -> bool {
+pub fn iter(&self) -> impl Iterator<Item = &ActionEntry> {
 pub fn jump(&mut self, on: bool) {
 pub fn key(&mut self, key: Key) -> bool { [hidden]
 pub fn key_down(&mut self, key: Key, modifiers: Modifiers) -> bool {
@@ -1458,10 +1482,15 @@ pub fn key_down_ex(&mut self, key: Key, modifiers: Modifiers, repeat: bool) -> b
 pub fn key_with(&mut self, key: Key, modifiers: Modifiers) -> bool { [hidden]
 pub fn label(self) -> &'static str {
 pub fn last_hit(&self) -> Option<WidgetId> {
+pub fn len(&self) -> usize {
+pub fn lookup_mnemonic(&self, mnemonic: char) -> Option<&ActionEntry> {
+pub fn lookup_shortcut(&self, key: Key, modifiers: Modifiers) -> Option<&ActionEntry> {
+pub fn matches(&self, key: Key, modifiers: Modifiers) -> bool {
 pub fn max_offset(&self) -> f32 {
 pub fn measure_child(&mut self, child: WidgetId, available: Size) -> Size {
 pub fn mimes(&self) -> Vec<String> {
 pub fn min_width(props: &LayoutProps) -> f32 {
+pub fn mnemonics_visible(&self) -> bool {
 pub fn move_to(&mut self, pos: Point) { [hidden]
 pub fn needs_frame(&self) -> bool {
 pub fn new(
@@ -1470,6 +1499,8 @@ pub fn new(actions: DndActions) -> Self {
 pub fn new(anchor: Rect, size: Size, bounds: Rect) -> Self {
 pub fn new(data: DragData) -> Self {
 pub fn new(enter_secs: f64, exit_secs: f64) -> Self {
+pub fn new(id: impl Into<ActionId>, name: impl Into<String>) -> Self {
+pub fn new(id: impl Into<String>) -> Self {
 pub fn new(max_offset: f32) -> Self {
 pub fn new(min_cell: f32, max_columns: usize) -> Self {
 pub fn new(role: AccessRole, name: impl Into<String>, bounds: Rect) -> Self {
@@ -1493,6 +1524,8 @@ pub fn padding(mut self, p: Insets) -> Self {
 pub fn painted(&self, id: WidgetId) -> &[SceneCommand] {
 pub fn parent(&self) -> Option<WidgetId> {
 pub fn parent(&self, id: WidgetId) -> Option<WidgetId> {
+pub fn parse(raw: &str) -> Result<Self, KeyspecError> {
+pub fn parse_keyspec(raw: &str) -> Result<Keyspec, KeyspecError> {
 pub fn path_of(&self, id: WidgetId) -> String {
 pub fn place(req: PlacementRequest) -> Placement {
 pub fn place_on_outputs(req: PlacementRequest, outputs: &[OutputArea]) -> Placement {
@@ -1528,10 +1561,13 @@ pub fn rect(&self) -> Rect {
 pub fn rect(&self, id: WidgetId) -> Option<Rect> {
 pub fn rect(&self, id: WidgetId) -> Rect { [hidden]
 pub fn rect_is_sane(rect: Rect) -> bool {
+pub fn register(&mut self, entry: ActionEntry) -> Result<(), ActionError> {
 pub fn release(&mut self) -> bool {
 pub fn release_at(&mut self, pos: Point, button: PointerButton) { [hidden]
 pub fn remove(&mut self, id: WidgetId) {
 pub fn remove_child(&mut self, child: WidgetId) {
+pub fn render(&self) -> String {
+pub fn render_keyspec(spec: &Keyspec) -> String {
 pub fn report_compositor_content_committed(&mut self, id: WidgetId) -> Vec<WidgetId> {
 pub fn report_content_committed(&mut self, painted: &[WidgetId]) -> Vec<WidgetId> {
 pub fn request_anim_frame(&mut self) {
@@ -1565,6 +1601,7 @@ pub fn set_damage_cull(&mut self, on: bool) {
 pub fn set_detached_popups(&mut self, on: bool) {
 pub fn set_drag_data(&mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) {
 pub fn set_drag_icon(&mut self, icon: crate::drag::DragIcon) {
+pub fn set_enabled(&mut self, id: &ActionId, enabled: bool) -> bool {
 pub fn set_enabled(&mut self, id: WidgetId, enabled: bool) {
 pub fn set_focus_group(&mut self, id: WidgetId, spec: Option<FocusGroupSpec>) {
 pub fn set_handled(&mut self) {
@@ -1573,16 +1610,20 @@ pub fn set_layer_clip(&mut self, id: WidgetId, insets: LayerInsets) {
 pub fn set_layer_offset(&mut self, id: WidgetId, x: f32, y: f32) {
 pub fn set_layer_opacity(&mut self, id: WidgetId, opacity: f32) {
 pub fn set_max_offset(&mut self, max_offset: f32) {
+pub fn set_mnemonics_visible(&mut self, visible: bool) {
 pub fn set_phase_timing(&mut self, on: bool) {
 pub fn set_popup_bounds(&mut self, bounds: Option<Rect>) {
 pub fn set_primary_text(&mut self, text: impl Into<String>) {
 pub fn set_scroller(&mut self, id: WidgetId, on: bool) -> bool {
 pub fn set_settings(&mut self, settings: InteractionSettings) {
+pub fn set_shortcut(
 pub fn set_strict_for_test(on: Option<bool>) { [hidden]
 pub fn set_theme(&mut self, theme: MetroTheme) {
 pub fn set_tooltip(&mut self, id: WidgetId, text: impl Into<String>) {
 pub fn settle(&mut self) { [hidden]
 pub fn shift_tab(&mut self) { [hidden]
+pub fn shortcut_text(&self) -> Option<String> {
+pub fn shortcut_text(&self, id: &ActionId) -> Option<String> {
 pub fn shrink(self, size: Size) -> Size {
 pub fn size(mut self, width: f32, height: f32) -> Self {
 pub fn spanning(mut self, row_span: usize, col_span: usize) -> Self {
@@ -1598,6 +1639,7 @@ pub fn tab(&mut self) { [hidden]
 pub fn take<A: 'static>(&mut self) -> Vec<(WidgetId, A)> { [hidden]
 pub fn take_actions(&mut self) -> Vec<(WidgetId, Action)> {
 pub fn take_actions(&mut self) -> Vec<(WidgetId, Action)> { [hidden]
+pub fn take_commands(&mut self) -> Vec<ActionId> {
 pub fn take_drag_start(&mut self) -> Option<crate::drag::DragStart> {
 pub fn take_layer_ops(&mut self) -> Vec<LayerOp> {
 pub fn test_engine() -> TextEngine { [hidden]
@@ -1622,6 +1664,7 @@ pub fn touch_up(&mut self, id: u32, pos: Point) {
 pub fn tracks(&self) -> (usize, usize) {
 pub fn type_name(&self, id: WidgetId) -> &'static str {
 pub fn type_text(&mut self, text: &str) { [hidden]
+pub fn unregister(&mut self, id: &ActionId) -> bool {
 pub fn update_props(&mut self, id: WidgetId, f: impl FnOnce(&mut LayoutProps)) {
 pub fn value(&self) -> f32 {
 pub fn velocity(&self) -> f32 {
@@ -1650,17 +1693,20 @@ pub fn with_height(mut self, height: impl Into<Option<f32>>) -> Self {
 pub fn with_hovered(mut self, on: bool) -> Self {
 pub fn with_icon(mut self, icon: DragIcon) -> Self {
 pub fn with_keyboard_focused(mut self, on: bool) -> Self {
+pub fn with_keyspec(mut self, spec: Keyspec) -> Self {
 pub fn with_light_dismiss(mut self, light_dismiss: bool) -> Self {
 pub fn with_margin(mut self, margin: Insets) -> Self {
 pub fn with_margin(mut self, margin: f32) -> Self {
 pub fn with_max(mut self, max: Size) -> Self {
 pub fn with_min(mut self, min: Size) -> Self {
 pub fn with_min_main(mut self, min_main: f32) -> Self {
+pub fn with_mnemonic(mut self, mnemonic: char) -> Self {
 pub fn with_modal(mut self, modal: bool) -> Self {
 pub fn with_motion(mut self, motion: PopupMotion) -> Self {
 pub fn with_passthrough(mut self, passthrough: bool) -> Self {
 pub fn with_pressed(mut self, on: bool) -> Self {
 pub fn with_scrim(mut self, scrim: bool) -> Self {
+pub fn with_shortcut(mut self, raw: &str) -> Result<Self, KeyspecError> {
 pub fn with_shrink(mut self, shrink: f32) -> Self {
 pub fn with_side(mut self, side: PopupSide) -> Self {
 pub fn with_spacing(mut self, spacing: f32) -> Self {
@@ -1674,6 +1720,10 @@ pub struct AccessInfo { [NE]
 pub struct AccessItem { [NE]
 pub struct AccessNode { [NE]
 pub struct AccessViolation { [NE]
+pub struct ActionConflict { [NE]
+pub struct ActionEntry { [NE]
+pub struct ActionId(String);
+pub struct ActionRegistry { [NE]
 pub struct AdaptiveColumns {
 pub struct AdaptiveGrid { [NE]
 pub struct AdaptiveStack { [NE]
@@ -1696,6 +1746,8 @@ pub struct GridChild {
 pub struct Image { [NE]
 pub struct ImeContext { [NE]
 pub struct Insets {
+pub struct Keyspec {
+pub struct KeyspecError(pub String);
 pub struct Label { [NE]
 pub struct LayerAnimSpec { [NE]
 pub struct LayerClipSpec { [NE]
@@ -1730,6 +1782,7 @@ pub struct WidgetId {
 pub trait Widget: Any {
 pub type Action = Box<dyn Any>;
 pub use access::{
+pub use action::{
 pub use adaptive::{AdaptiveGrid, AdaptiveStack, fits_in_row, min_width};
 pub use border::Border;
 pub use clipboard::{ClipboardWrite, PrimarySelectionWrite};
@@ -1775,8 +1828,11 @@ Column.align: ColumnAlign [NE]
 Column.header: String [NE]
 Column.width: ColumnWidth [NE]
 CommandButton.action: CommandBarAction [NE]
+CommandButton.action_id: Option<ActionId> [NE]
 CommandButton.glyph: String [NE]
 CommandButton.name: String [NE]
+CommandButton.shortcut: Option<String> [NE]
+CommandInvoked.action: Option<ActionId> [NE]
 CommandInvoked.index: usize [NE]
 CommandInvoked.owner: kanesumi_element::WidgetId [NE]
 ControlShape.background: Color [NE]
@@ -1974,15 +2030,18 @@ ListWindow.last: usize [NE]
 ListWindow.last_visible: usize [NE]
 MenuBarItem.items: Vec<MenuItem> [NE]
 MenuBarItem.label: String [NE]
+MenuInvoked.action: Option<ActionId> [NE]
 MenuInvoked.checked: bool [NE]
 MenuInvoked.label: String [NE]
 MenuInvoked.owner: WidgetId [NE]
 MenuInvoked.path: MenuPath [NE]
+MenuItem.action: Option<ActionId> [NE]
 MenuItem.checked: bool [NE]
 MenuItem.enabled: bool [NE]
 MenuItem.gap_after: bool [NE]
 MenuItem.icon: Option<String> [NE]
 MenuItem.label: String [NE]
+MenuItem.mnemonic: Option<char> [NE]
 MenuItem.radio_group: Option<String> [NE]
 MenuItem.separator_after: bool [NE]
 MenuItem.shortcut: Option<String> [NE]
@@ -3066,10 +3125,12 @@ pub fn focused(&self) -> Option<(usize, usize)> {
 pub fn focused(&self) -> Option<FocusId> {
 pub fn focused(&self) -> bool {
 pub fn focused_link(&self) -> Option<u32> {
+pub fn for_action(registry: &ActionRegistry, id: impl AsRef<str>) -> Option<Self> {
 pub fn for_tree(owner: WidgetId, items: Vec<MenuItem>) -> Self {
 pub fn force(&mut self, text: &str) -> bool {
 pub fn foreground(&self, theme: &MetroTheme) -> kanesumi_core::Color {
 pub fn fraction(&self) -> f32 {
+pub fn from_action(
 pub fn from_dir(dir: impl AsRef<Path>, lang: &str) -> Result<Self, SpellUnavailable> {
 pub fn from_epoch_days(days: i64) -> Self {
 pub fn from_files(
@@ -3678,6 +3739,7 @@ pub fn submenu_state(&self) -> Option<&crate::dropdown_menu::SubmenuState> {
 pub fn subtitle(mut self, text: impl Into<String>) -> Self {
 pub fn surrounding_text(&self, max_bytes: usize) -> (String, String, usize, usize) {
 pub fn symbol_rect(&self, button: Rect, raster: Size) -> Option<Rect> {
+pub fn sync_actions(&mut self, registry: &ActionRegistry) {
 pub fn system() -> Result<Self, SpellUnavailable> {
 pub fn system_language() -> String {
 pub fn tab_at(&self, engine: &TextEngine, rect: Rect, pos: Point) -> Option<usize> {
@@ -3789,6 +3851,7 @@ pub fn with_meta(rows: Vec<String>, meta: Vec<ListRowMeta>) -> Self {
 pub fn with_metrics(m: SsdChromeMetrics) -> Self {
 pub fn with_min(mut self, min: f64) -> Self {
 pub fn with_min_sizes(mut self, first: f32, second: f32) -> Self {
+pub fn with_mnemonic(mut self, mnemonic: char) -> Self {
 pub fn with_name(name: impl Into<String>) -> Self {
 pub fn with_on(mut self, index: usize, on: bool) -> Self {
 pub fn with_overflow(mut self, overflow: TextOverflow) -> Self {
@@ -4571,6 +4634,7 @@ pub enum BackdropTarget { [NE]
 pub enum ContextMenuAction { [NE]
 pub enum CursorKind { [NE]
 pub enum EtherRole { [NE]
+pub enum HostAction { [NE]
 pub enum ImeAction { [NE]
 pub enum InputEvent { [NE]
 pub enum LayerCommand { [NE]
@@ -4622,6 +4686,7 @@ pub fn decision_reason(
 pub fn default_expected_hz(class: SurfaceClass) -> f32 {
 pub fn default_repeatable(key: &kanesumi_element::Key) -> bool {
 pub fn diagnostics(&self) -> String {
+pub fn dispatch_action(&mut self, action: HostAction) -> bool {
 pub fn dmabuf_probe_entry() {
 pub fn double_click(&mut self, label: &str, surface: Surface, at: Point) { [hidden]
 pub fn drain(&mut self) -> Vec<(Option<usize>, InputEvent)> {
@@ -4900,7 +4965,7 @@ pub use kanesumi_render::{
 pub use key_repeat::{KeyRepeat, RepeatConfig, key_id};
 pub use renderer_policy::{RendererKind, SurfaceClass, choose_renderer};
 pub use role::{EtherRole, RoleParseError, SurfaceKind};
-pub use tree_host::{TreeApp, TreeHost};
+pub use tree_host::{HostAction, TreeApp, TreeHost};
 
 ## kanesumi-a11y
 pub const TOOLKIT_NAME: &str = "Kanesumi";

@@ -19,6 +19,7 @@ use kanesumi_element::{
 };
 
 use crate::dropdown_menu::{MenuPath, MenuItem, MetroDropdownMenu};
+use kanesumi_element::ActionId;
 
 /// 元素树动作：菜单项被选中。来源 id 是弹层自身；按 `owner` 区分是哪个控件的菜单。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +32,9 @@ pub struct MenuInvoked {
     pub label: String,
     /// 选中后该项的勾选状态（单选组项为 true；普通项为其 `checked` 原值）。
     pub checked: bool,
+    /// 该项绑定的注册表动作（tp-b3）：应用可直接交给
+    /// `TreeHost::dispatch_action(HostAction::Registry(id))`，与快捷键走同一条命令。
+    pub action: Option<ActionId>,
 }
 
 #[non_exhaustive]
@@ -239,6 +243,41 @@ mod tests {
         assert_eq!(acts[0].1.owner, owner);
         assert_eq!(acts[0].1.label, "新建");
         assert!(h.tree.popups().next().is_none(), "选中后关闭");
+    }
+
+    #[test]
+    fn menu_invoked_carries_registry_action() {
+        let mut registry = kanesumi_element::ActionRegistry::new();
+        registry
+            .register(
+                kanesumi_element::ActionEntry::new("save", "保存")
+                    .with_shortcut("Ctrl+S")
+                    .unwrap(),
+            )
+            .unwrap();
+        let mut h = TestHarness::new(600.0, 400.0);
+        let owner = h.tree.insert_with(
+            h.root(),
+            Opener {
+                items: vec![MenuItem::for_action(&registry, "save").unwrap()],
+                closed: 0,
+            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(20.0, 20.0, 0.0, 0.0)),
+        );
+        h.frame();
+        h.click(owner);
+        let pr = h.rect(popup(&h));
+        h.click_at(Point::new(pr.origin.x + 20.0, pr.origin.y + 16.0));
+        let acts = h.take::<MenuInvoked>();
+        assert_eq!(acts.len(), 1);
+        assert_eq!(
+            acts[0].1.action,
+            Some(kanesumi_element::ActionId::new("save")),
+            "菜单项绑定的动作随 MenuInvoked 交给应用"
+        );
     }
 
     #[test]

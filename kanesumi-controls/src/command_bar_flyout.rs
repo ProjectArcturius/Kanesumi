@@ -14,6 +14,7 @@ use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_core::{MetroTheme, Point, Rect};
 use kanesumi_element::placement::{self, PopupSide};
 use kanesumi_element::props::Align;
+use kanesumi_element::{ActionId, ActionRegistry};
 
 use crate::popup::{PopupAnim, PopupState, popup_gap};
 
@@ -47,6 +48,10 @@ pub struct CommandButton {
     pub name: String,
     /// 动作。
     pub action: CommandBarAction,
+    /// 绑定的注册表动作（tp-b3）：`Some` 时名称 / 快捷键随注册表刷新。
+    pub action_id: Option<ActionId>,
+    /// 快捷键文本（从注册表取得，宿主拼 tooltip / 无障碍播报用；不在按钮上另画）。
+    pub shortcut: Option<String>,
 }
 
 impl CommandButton {
@@ -55,7 +60,28 @@ impl CommandButton {
             glyph: glyph.into(),
             name: name.into(),
             action,
+            action_id: None,
+            shortcut: None,
         }
+    }
+
+    /// 从动作注册表构造命令按钮（tp-b3）：名称与快捷键文本取注册表，
+    /// `action` 记按钮序号（沿用 `CommandInvoked { index }` 的分派方式）。
+    pub fn from_action(
+        glyph: impl Into<String>,
+        index: usize,
+        registry: &ActionRegistry,
+        id: impl AsRef<str>,
+    ) -> Option<Self> {
+        let id = ActionId::new(id.as_ref());
+        let entry = registry.get(&id)?;
+        Some(Self {
+            glyph: glyph.into(),
+            name: entry.name.clone(),
+            action: CommandBarAction::Custom(index),
+            action_id: Some(entry.id.clone()),
+            shortcut: entry.shortcut_text(),
+        })
     }
 
     /// 标准文本命令构造（Copy/Cut/Paste/SelectAll）。
@@ -114,6 +140,23 @@ impl MetroCommandBarFlyout {
     /// 默认文本命令条（Copy/Cut/Paste/SelectAll）。
     pub fn text_commands() -> Self {
         Self::new(CommandButton::text_command_bar())
+    }
+
+    /// 从注册表刷新绑定命令的名称 / 快捷键文本（tp-b3）。
+    pub fn sync_actions(&mut self, registry: &ActionRegistry) {
+        for command in &mut self.commands {
+            if let Some(id) = command.action_id.clone()
+                && let Some(entry) = registry.get(&id)
+            {
+                if command.name != entry.name {
+                    command.name = entry.name.clone();
+                }
+                let shortcut = entry.shortcut_text();
+                if command.shortcut != shortcut {
+                    command.shortcut = shortcut;
+                }
+            }
+        }
     }
 
     /// 在 `anchor`（选中矩形）下方打开命令条。命令条宽 = 按钮数 × 40 + 边框。
@@ -236,11 +279,13 @@ impl MetroCommandBarFlyout {
 
 /// 元素树动作：命令条上第 `index` 个命令被点击（对应 `commands[index]`）。
 /// `owner` = 打开命令条的控件（与 `MenuInvoked` 同一语义，App 按 owner 分派）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CommandInvoked {
     pub owner: kanesumi_element::WidgetId,
     pub index: usize,
+    /// 被点按钮绑定的注册表动作（tp-b3）；未绑定时为 `None`。
+    pub action: Option<ActionId>,
 }
 
 impl MetroCommandBarFlyout {
@@ -301,9 +346,10 @@ impl MetroCommandBarFlyout {
 impl kanesumi_element::Widget for MetroCommandBarFlyout {
     fn measure(
         &mut self,
-        _ctx: &mut kanesumi_element::MeasureCtx,
+        ctx: &mut kanesumi_element::MeasureCtx,
         _available: kanesumi_core::Size,
     ) -> kanesumi_core::Size {
+        self.sync_actions(ctx.actions());
         self.panel_size()
     }
 
@@ -313,6 +359,7 @@ impl kanesumi_element::Widget for MetroCommandBarFlyout {
 
     fn paint(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut Scene) {
         let theme = *ctx.theme();
+        self.sync_actions(ctx.actions());
         self.render(&theme, ctx.engine(), scene);
         if matches!(self.state(), PopupState::Opening | PopupState::Closing) {
             ctx.request_anim_frame();
@@ -350,7 +397,8 @@ impl kanesumi_element::Widget for MetroCommandBarFlyout {
                 if let Some(idx) = self.command_index_at(*pos) {
                     // tree_owner 仅在经 open_* 打开时为 Some；直接插入覆盖层时以自身为 owner。
                     let owner = self.tree_owner.unwrap_or(ctx.id());
-                    ctx.emit(CommandInvoked { owner, index: idx });
+                    let action = self.commands.get(idx).and_then(|c| c.action_id.clone());
+                    ctx.emit(CommandInvoked { owner, index: idx, action });
                     ctx.close_popup(ctx.id());
                 }
                 ctx.set_handled();
@@ -457,7 +505,7 @@ mod tree_tests {
         h.click_at(first_button_center(h.rect(p)));
         assert_eq!(
             h.take::<CommandInvoked>(),
-            vec![(p, CommandInvoked { owner, index: 0 })]
+            vec![(p, CommandInvoked { owner, index: 0, action: None })]
         );
         assert!(h.tree.popups().next().is_none(), "点命令后关闭");
     }
@@ -747,5 +795,33 @@ mod tests {
             "稳态关闭第一帧面板进度 {}，不得跳 0",
             bar.anim.panel_progress()
         );
+    }
+
+    /// 命令按钮的名称 / 快捷键文本取自注册表，改绑后 `sync_actions` 跟着变（tp-b3）。
+    #[test]
+    fn command_button_reads_registry_name_and_shortcut() {
+        let mut registry = kanesumi_element::ActionRegistry::new();
+        registry
+            .register(
+                kanesumi_element::ActionEntry::new("save", "保存")
+                    .with_shortcut("Ctrl+S")
+                    .unwrap(),
+            )
+            .unwrap();
+        let button = CommandButton::from_action("S", 0, &registry, "save").unwrap();
+        assert_eq!(button.name, "保存");
+        assert_eq!(button.shortcut.as_deref(), Some("Ctrl+S"));
+        assert_eq!(button.action, CommandBarAction::Custom(0));
+
+        let mut bar = MetroCommandBarFlyout::new(vec![button]);
+        registry
+            .set_shortcut(
+                &kanesumi_element::ActionId::new("save"),
+                Some(kanesumi_element::parse_keyspec("Ctrl+Shift+S").unwrap()),
+            )
+            .unwrap();
+        bar.sync_actions(&registry);
+        assert_eq!(bar.commands[0].shortcut.as_deref(), Some("Ctrl+Shift+S"));
+        assert!(CommandButton::from_action("S", 0, &registry, "missing").is_none());
     }
 }

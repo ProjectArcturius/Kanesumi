@@ -13,6 +13,7 @@ use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, SceneCommand};
 use kanesumi_core::{MetroTheme, Point, Rect, Size};
 
+use crate::action::{ActionId, ActionRegistry};
 use crate::scene_identity::{self, Phase, SceneCommandKey};
 use crate::diagnostics;
 use crate::event::{Event, Key, Modifiers, PointerButton, ScrollInput};
@@ -588,6 +589,12 @@ pub struct Tree {
     /// 弹层表面动画状态（与 `popups` 同 key 的子集：只有开了动画的弹层在这里有一项）。
     popup_motions: Vec<(WidgetId, PopupMotionState)>,
     actions: Vec<(WidgetId, Action)>,
+    /// 应用内动作注册表（tp-b3）：快捷键 / Alt 助记符与菜单共用同一份真相。
+    action_registry: ActionRegistry,
+    /// 助记符下划线是否可见（Alt 按下发布；只影响视觉，不动布局）。
+    mnemonics_visible: bool,
+    /// 待交给应用的动作触发（快捷键 / 助记符命中）。
+    pending_commands: Vec<ActionId>,
     /// 待绘节点集合（去重）。`invalidate_paint` / 新建 / 排列改矩形时入队，
     /// `frame` 只处理这些节点，不再每帧递归整棵树找 `needs_paint`（参 ELEMENT_TREE）。
     paint_queue: Vec<WidgetId>,
@@ -714,6 +721,15 @@ pub struct Tree {
     drop_request: Option<String>,
 }
 
+/// Alt 自身按键的原始 keysym（Alt_L / Alt_R）。
+///
+/// 为什么按键路由需要它：`wl_keyboard.modifiers` 与按键事件是两条事件，修饰状态可能
+/// 晚一拍到达；此时 Alt 按下会以 `Key::Unknown(0xffe9)` + `alt = false` 出现，若不认
+/// keysym，助记符下划线就要等到下一次按键才出现。参 tp-b3 §做什么 3。
+fn is_alt_keysym(key: Key) -> bool {
+    matches!(key, Key::Unknown(0xffe9 | 0xffea))
+}
+
 impl Tree {
     pub fn new(theme: MetroTheme) -> Self {
         let mut tree = Self {
@@ -734,6 +750,9 @@ impl Tree {
             popups: Vec::new(),
             popup_motions: Vec::new(),
             actions: Vec::new(),
+            action_registry: ActionRegistry::new(),
+            mnemonics_visible: false,
+            pending_commands: Vec::new(),
             paint_queue: Vec::new(),
             anim: Vec::new(),
             timers: Vec::new(),
@@ -1639,6 +1658,50 @@ impl Tree {
         std::mem::take(&mut self.actions)
     }
 
+    // ── 应用内动作注册表（tp-b3）────────────────────────────────────────────
+
+    /// 动作注册表（菜单 / 命令条在 measure / paint 里读显示名与快捷键文本）。
+    pub fn actions(&self) -> &ActionRegistry {
+        &self.action_registry
+    }
+
+    /// 动作注册表（应用在 `TreeApp::build` 里注册 / 改绑）。
+    pub fn actions_mut(&mut self) -> &mut ActionRegistry {
+        &mut self.action_registry
+    }
+
+    /// 助记符下划线是否可见（Alt 按下时由键盘路由发布）。
+    pub fn mnemonics_visible(&self) -> bool {
+        self.mnemonics_visible
+    }
+
+    /// 发布助记符下划线状态。状态变化时整幅重画：菜单可能在弹层表面里，
+    /// 逐节点失效拿不到它们的 id，而 Alt 的按下 / 收起是低频动作，整幅的代价可接受。
+    pub fn set_mnemonics_visible(&mut self, visible: bool) {
+        if self.mnemonics_visible == visible {
+            return;
+        }
+        self.mnemonics_visible = visible;
+        self.request_full_repaint();
+    }
+
+    /// 触发一个注册表动作：入队 [`Self::take_commands`]，由外壳交给应用。
+    ///
+    /// 返回是否接受（动作存在且可用）。读屏动作与快捷键共用这条队列 ——
+    /// 两条来源最后都落到外壳的同一次派发里（参 tp-b3 §做什么 4）。
+    pub fn invoke_action(&mut self, id: &ActionId) -> bool {
+        if !self.action_registry.get(id).is_some_and(|e| e.enabled) {
+            return false;
+        }
+        self.pending_commands.push(id.clone());
+        true
+    }
+
+    /// 取走待派发的动作标识（外壳在输入处理后调用）。
+    pub fn take_commands(&mut self) -> Vec<ActionId> {
+        std::mem::take(&mut self.pending_commands)
+    }
+
     /// 是否需要出新帧（有失效 / 动画 / 状态变化）。
     pub fn needs_frame(&self) -> bool {
         // 有挂起动画时须持续出帧以推进超时（空表判断，非遍历）。
@@ -2509,6 +2572,8 @@ impl Tree {
     pub fn pointer_down(&mut self, pos: Point, button: PointerButton, modifiers: Modifiers) {
         self.diagnose_empty_hit_table("pointer_down");
         self.pointer = Some(pos);
+        // 指针按下即收起助记符下划线（Alt 状态已不再有意义）。
+        self.set_mnemonics_visible(false);
         // 上一次外点若留下未配对的释放（例如在表面外松手），不能吞掉这一次。
         self.swallow_up = None;
         // 按下即消失：提示在指针按下时立刻收起（正典 §Ⅲ，UWP 行为）。
@@ -2827,6 +2892,32 @@ impl Tree {
     pub fn key_down_ex(&mut self, key: Key, modifiers: Modifiers, repeat: bool) -> bool {
         // 键盘输入即收起提示（UWP：键盘交互优先于提示）。
         self.hide_tooltip();
+        // Alt 按住期间助记符出下划线；松开 Alt 后的第一个普通键收起（只视觉）。
+        // 修饰键事件可能晚于 Alt 自身的按键到达，故同时认 Alt_L / Alt_R 的原始 keysym。
+        self.set_mnemonics_visible(modifiers.alt || is_alt_keysym(key));
+        // 应用内快捷键先于焦点控件（tp-b3）：命中即消费，未命中按原路径投递。
+        // 按住连发只派发一次，但必须吞掉重复键 —— 否则 Ctrl+S 按住会在文本框里灌入 s。
+        if let Some(id) = self
+            .action_registry
+            .lookup_shortcut(key, modifiers)
+            .map(|e| e.id.clone())
+        {
+            if !repeat {
+                self.invoke_action(&id);
+            }
+            return true;
+        }
+        // Alt+助记符（Ctrl / Super 组合不受理，避免抢系统级 Alt 组合）。
+        if !repeat && modifiers.alt && !modifiers.ctrl && !modifiers.super_key
+            && let Key::Char(c) = key
+            && let Some(id) = self
+                .action_registry
+                .lookup_mnemonic(c)
+                .map(|e| e.id.clone())
+        {
+            self.invoke_action(&id);
+            return true;
+        }
         let handled = match self.focus {
             Some(f) => self.deliver(f, &Event::KeyDown { key, modifiers, repeat }),
             None => false,

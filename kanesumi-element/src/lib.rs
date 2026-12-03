@@ -11,6 +11,7 @@
 mod alloc_budget;
 
 pub mod access;
+pub mod action;
 pub mod clipboard;
 pub mod diagnostics;
 pub mod drag;
@@ -34,6 +35,10 @@ pub mod widget;
 pub mod widgets;
 
 pub use diagnostics::{STRICT_ENV, set_strict_for_test, strict};
+pub use action::{
+    ActionConflict, ActionEntry, ActionError, ActionId, ActionRegistry, Keyspec, KeyspecError,
+    parse_keyspec, render_keyspec,
+};
 pub use access::{
     AccessNode, AccessViolation, AccessViolationKind, check_access_contract, check_bounds_hit,
     check_disabled_state, check_focusable_named,

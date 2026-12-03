@@ -22,8 +22,10 @@ use kanesumi_canvas::text::TextEngine;
 use kanesumi_controls::{MenuItem, MetroContextMenu};
 use kanesumi_core::{MetroTheme, Point, Rect, Size};
 use kanesumi_element::{
-    Action, Key, Modifiers, PointerButton, PopupSpec, Tree, WidgetId,
+    Action, ActionId, Key, Modifiers, PopupSpec, Tree, WidgetId,
 };
+#[cfg(feature = "a11y")]
+use kanesumi_element::PointerButton;
 
 use crate::app::{
     App, AppConfig, CursorKind, FloatingLayer, ImeContext, InputEvent, LockEvent, PopupRequest,
@@ -58,6 +60,12 @@ pub trait TreeApp {
     fn on_key(&mut self, _tree: &mut Tree, _key: Key, _modifiers: Modifiers) -> bool {
         false
     }
+
+    /// 注册表动作被触发（tp-b3）：快捷键 / Alt 助记符命中后按 `ActionId` 分派。
+    ///
+    /// 与无障碍动作共用 `TreeHost::dispatch_action` 之后的派发路径 —— 应用只需在这里
+    /// 实现一次命令，菜单、快捷键、读屏拿到的是同一份行为。
+    fn on_command(&mut self, _tree: &mut Tree, _id: &ActionId) {}
 
     /// 初始主题（默认 Ether 深色）。之后外壳推送的系统主题由 `TreeHost` 直接交给树。
     fn theme(&self) -> MetroTheme {
@@ -479,6 +487,7 @@ fn feed(t: &mut Tree, pointer: &mut Point, event: InputEvent) -> Option<(Key, Mo
             t.scroll_ex(*pointer, input);
         }
         InputEvent::KeyPressed { key, modifiers, repeat } => {
+            // 树内先查动作注册表（tp-b3）：命中即消费；未命中走原来的焦点 / 树序路径。
             if !t.key_down_ex(key, modifiers, repeat) {
                 return Some((key, modifiers));
             }
@@ -499,6 +508,21 @@ fn feed(t: &mut Tree, pointer: &mut Point, event: InputEvent) -> Option<(Key, Mo
         }
     }
     None
+}
+
+/// 统一动作派发的来源（tp-b3）。
+///
+/// 应用内注册表命中的快捷键 / Alt 助记符，与读屏送来的 `ActionRequest`，都从
+/// [`TreeHost::dispatch_action`] 进；两条来源最后都落到 `drain_actions` 的同一次派发，
+/// 避免「菜单能点、快捷键走另一套」的分叉。
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum HostAction {
+    /// 注册表动作（快捷键 / Alt 助记符命中）。
+    Registry(ActionId),
+    /// 读屏 `ActionRequest`（tp-g1；`a11y` feature）。
+    #[cfg(feature = "a11y")]
+    A11y(kanesumi_a11y::A11yActionRequest),
 }
 
 /// 把 `TreeApp` 接成外壳可运行的 `App`。
@@ -913,6 +937,11 @@ impl<A: TreeApp> TreeHost<A> {
     fn drain_actions(&mut self) {
         for _ in 0..16 {
             let mut any = false;
+            // 注册表命令先于控件动作：命令处理里可能再改树 / 再产生动作，排到空为止。
+            for id in self.tree.take_commands() {
+                any = true;
+                self.app.on_command(&mut self.tree, &id);
+            }
             let actions = self.tree.take_actions();
             any |= !actions.is_empty();
             // harness 右键菜单的树弹层已不在树上（任何原因关闭）→ 清跟踪 id，
@@ -1110,40 +1139,57 @@ impl<A: TreeApp> TreeHost<A> {
         self.a11y_slot.as_ref().and_then(|s| s.current())
     }
 
+    /// 统一动作入口（tp-b3）：应用内注册表动作与读屏 `ActionRequest` 都从这里派发。
+    ///
+    /// 注册表动作经 [`Tree::invoke_action`] 入队，再由 `drain_actions` 交给
+    /// `TreeApp::on_command`；读屏动作沿用 tp-g1 的映射与真实输入路由。返回值 =
+    /// 是否真的执行了一步。
+    pub fn dispatch_action(&mut self, action: HostAction) -> bool {
+        match action {
+            HostAction::Registry(id) => {
+                let accepted = self.tree.invoke_action(&id);
+                self.drain_actions();
+                accepted
+            }
+            #[cfg(feature = "a11y")]
+            HostAction::A11y(request) => {
+                let snapshot = self.tree.access_snapshot();
+                // 按**内容坐标**（offset 0）生成映射用的树：发布给读屏的那份带外框偏移，只用于
+                // 「读屏看到的位置」，不能拿来当命中坐标。
+                let update = kanesumi_a11y::update(&snapshot, self.tree.focused());
+                let Some(action) = kanesumi_a11y::map_action(&request, &update, &snapshot) else {
+                    return false;
+                };
+                match action {
+                    kanesumi_a11y::A11yAction::Click { at } => {
+                        self.pointer = at;
+                        self.tree.pointer_move(at);
+                        self.tree.pointer_down(at, PointerButton::Left, Modifiers::NONE);
+                        self.tree.pointer_up(at, PointerButton::Left, Modifiers::NONE);
+                    }
+                    kanesumi_a11y::A11yAction::Focus { target } => {
+                        if !self.tree.focus(target, false) {
+                            return false;
+                        }
+                    }
+                    // `#[non_exhaustive]`：将来新增意图而这里没接分支时，宁可报「没做」。
+                    _ => return false,
+                }
+                self.drain_actions();
+                true
+            }
+        }
+    }
+
     /// 读屏动作入口（tp-g1）：`ActionRequest` → 元素树动作，走与真实输入相同的路由。
     ///
     /// 返回是否真的执行了一步。映射不成立（陈旧 NodeId / 未声明 / 禁用 / 不支持的动
     /// 作）时返回 `false` 且不改树 —— 读屏发来的东西一律当不可信输入。
     ///
-    /// **坐标不叠外框内缩**：动作矩形取自元素树快照（内容坐标），合成点击也直接投进
-    /// 树的内容坐标系；`content_origin` 只用于把 bounds 报给读屏。a2d 之后主表面是整窗，
-    /// 若这里再补一次偏移，点击会整体落在标题栏以下（tp-g1 §3、§验收）。
+    /// 与注册表快捷键共用 [`Self::dispatch_action`]（tp-b3），不另开一条派发路径。
     #[cfg(feature = "a11y")]
     pub fn handle_a11y_action(&mut self, request: kanesumi_a11y::A11yActionRequest) -> bool {
-        let snapshot = self.tree.access_snapshot();
-        // 按**内容坐标**（offset 0）生成映射用的树：发布给读屏的那份带外框偏移，只用于
-        // 「读屏看到的位置」，不能拿来当命中坐标。
-        let update = kanesumi_a11y::update(&snapshot, self.tree.focused());
-        let Some(action) = kanesumi_a11y::map_action(&request, &update, &snapshot) else {
-            return false;
-        };
-        match action {
-            kanesumi_a11y::A11yAction::Click { at } => {
-                self.pointer = at;
-                self.tree.pointer_move(at);
-                self.tree.pointer_down(at, PointerButton::Left, Modifiers::NONE);
-                self.tree.pointer_up(at, PointerButton::Left, Modifiers::NONE);
-            }
-            kanesumi_a11y::A11yAction::Focus { target } => {
-                if !self.tree.focus(target, false) {
-                    return false;
-                }
-            }
-            // `#[non_exhaustive]`：将来新增意图而这里没接分支时，宁可报「没做」。
-            _ => return false,
-        }
-        self.drain_actions();
-        true
+        self.dispatch_action(HostAction::A11y(request))
     }
 
     /// 取走适配器线程攒下的动作并逐个执行（每帧 `update` 开头调用）。
@@ -2627,6 +2673,68 @@ mod tests {
                 .text(),
             "粘贴"
         );
+    }
+
+    /// 注册表动作从外壳统一入口派发（tp-b3）：快捷键、Alt 助记符、
+    /// `dispatch_action(HostAction::Registry)` 三条路落到同一个 `on_command`。
+    struct CommandApp {
+        config: AppConfig,
+        hits: Vec<ActionId>,
+    }
+
+    impl TreeApp for CommandApp {
+        fn config(&self) -> &AppConfig {
+            &self.config
+        }
+        fn build(&mut self, tree: &mut Tree) {
+            tree.actions_mut()
+                .register(
+                    kanesumi_element::ActionEntry::new("save", "保存")
+                        .with_shortcut("Ctrl+S")
+                        .unwrap()
+                        .with_mnemonic('s'),
+                )
+                .unwrap();
+        }
+        fn on_action(&mut self, _: &mut Tree, _: WidgetId, _: Action) {}
+        fn on_command(&mut self, _: &mut Tree, id: &ActionId) {
+            self.hits.push(id.clone());
+        }
+    }
+
+    #[test]
+    fn registry_actions_dispatch_through_host_entry() {
+        let mut host = TreeHost::new(CommandApp {
+            config: AppConfig::new("org.ether.test", "test", EtherRole::Browser, 400.0, 300.0),
+            hits: Vec::new(),
+        });
+        // Ctrl+S（Shift+s 的产物，事件带 shift）命中注册表并先于控件处理。
+        host.handle_input(InputEvent::KeyPressed {
+            key: Key::Char('S'),
+            modifiers: Modifiers { ctrl: true, shift: true, ..Modifiers::NONE },
+            repeat: false,
+        });
+        assert_eq!(host.app().hits, vec![ActionId::new("save")]);
+
+        // Alt 发布下划线状态；Alt+s 走助记符。
+        host.handle_input(InputEvent::KeyPressed {
+            key: Key::Unknown(0xffe9),
+            modifiers: Modifiers { alt: true, ..Modifiers::NONE },
+            repeat: false,
+        });
+        assert!(host.tree().mnemonics_visible());
+        host.handle_input(InputEvent::KeyPressed {
+            key: Key::Char('s'),
+            modifiers: Modifiers { alt: true, ..Modifiers::NONE },
+            repeat: false,
+        });
+        assert_eq!(host.app().hits.len(), 2);
+
+        // 与无障碍动作共用的统一入口。
+        assert!(host.dispatch_action(HostAction::Registry(ActionId::new("save"))));
+        assert_eq!(host.app().hits.len(), 3);
+        assert!(!host.dispatch_action(HostAction::Registry(ActionId::new("missing"))));
+        assert_eq!(host.app().hits.len(), 3, "未知动作不得派发");
     }
 
     /// 外壳注入剪贴板后，树与 App 侧都能读到。
