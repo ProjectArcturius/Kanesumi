@@ -4122,6 +4122,24 @@ OpenUriOptions.parent_window: String [NE]
 OpenUriOptions.writable: bool [NE]
 Sourced.source: SettingSource [NE]
 Sourced.value: Option<T> [NE]
+TrayItem.attention_icon_name: String [NE]
+TrayItem.icon_name: String [NE]
+TrayItem.icon_pixmap: Option<TrayPixmap> [NE]
+TrayItem.id: String [NE]
+TrayItem.item_is_menu: bool [NE]
+TrayItem.menu_path: Option<String> [NE]
+TrayItem.path: String [NE]
+TrayItem.service: String [NE]
+TrayItem.status: TrayStatus [NE]
+TrayItem.title: String [NE]
+TrayItem.tooltip: Option<TrayTooltip> [NE]
+TrayPixmap.height: u32 [NE]
+TrayPixmap.rgba: Vec<u8> [NE]
+TrayPixmap.width: u32 [NE]
+TrayTooltip.description: String [NE]
+TrayTooltip.icon_name: String [NE]
+TrayTooltip.icon_pixmap: Option<TrayPixmap> [NE]
+TrayTooltip.title: String [NE]
 pub const APPEARANCE_NAMESPACE: &str = "org.freedesktop.appearance";
 pub const KEY_ACCENT_COLOR: &str = "accent-color";
 pub const KEY_COLOR_SCHEME: &str = "color-scheme";
@@ -4141,10 +4159,14 @@ pub enum PlatformEvent { [NE]
 pub enum ReloadOutcome { [NE]
 pub enum SelectionKind { [NE]
 pub enum SettingSource { [NE]
+pub enum TrayActivation { [NE]
+pub enum TrayEvent { [NE]
+pub enum TrayStatus { [NE]
 pub enum Urgency { [NE]
 pub enum Value { [hidden]
 pub fn accent(r: f64, g: f64, b: f64) -> Option<AccentColor> {
 pub fn acquire_single_instance(
+pub fn activate_tray(
 pub fn args_to_uris(args: &[String]) -> Vec<String> {
 pub fn as_bool(&self) -> Option<bool> { [hidden]
 pub fn as_float(&self) -> Option<f64> { [hidden]
@@ -4159,6 +4181,8 @@ pub fn clear_reader() { [hidden]
 pub fn close_notification(&self, server_id: u32) -> RequestId {
 pub fn color_scheme(value: u32) -> Option<ColorSchemePreference> {
 pub fn contrast(value: u32) -> Option<ContrastPreference> {
+pub fn decode_icon(&self, size_px: u32) -> Option<TrayPixmap> {
+pub fn decode_icon_name(name: &str, size_px: u32) -> Option<TrayPixmap> {
 pub fn default_parent_window() -> Option<String> { [hidden]
 pub fn defaults_path(&self) -> Option<PathBuf> {
 pub fn escape_body(body: &str) -> String {
@@ -4184,6 +4208,7 @@ pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
 pub fn new(name: impl Into<String>) -> Self {
 pub fn new(summary: impl Into<String>) -> Self {
 pub fn new(waker: Arc<dyn Fn() + Send + Sync>) -> Self {
+pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Self {
 pub fn notification_capabilities(&self) -> RequestId {
 pub fn notify(&self, notification: crate::notify::Notification) -> RequestId {
 pub fn open(app_id: &str) -> Result<SettingsStore, crate::PlatformError> {
@@ -4207,6 +4232,7 @@ pub fn reload_if_changed(&self) -> Result<ReloadOutcome, crate::PlatformError> {
 pub fn remove(&mut self, key: &str) -> bool { [hidden]
 pub fn remove(&self, key: &str) -> bool {
 pub fn render(&self) -> String { [hidden]
+pub fn request_tray_menu(
 pub fn resolve(inputs: &AppearanceInputs) -> Self {
 pub fn revert_to_default(&self, key: &str) -> bool {
 pub fn save_file(&self, options: crate::portal::FileDialogOptions) -> RequestId {
@@ -4229,6 +4255,7 @@ pub fn try_recv(&self) -> Option<LifecycleEvent> {
 pub fn values(
 pub fn watch_appearance(&self) -> RequestId {
 pub fn watch_notifications(&self) -> RequestId {
+pub fn watch_tray(&self) -> RequestId {
 pub fn with_accent(mut self, accent: impl Into<Option<AccentColor>>) -> Self {
 pub fn with_accept_label(mut self, label: impl Into<String>) -> Self {
 pub fn with_action(mut self, key: impl Into<String>, label: impl Into<String>) -> Self {
@@ -4273,6 +4300,9 @@ pub struct RequestId(u64);
 pub struct SettingsStore { [NE]
 pub struct Sourced<T> { [NE]
 pub struct StoreDoc { [hidden]
+pub struct TrayItem { [NE]
+pub struct TrayPixmap { [NE]
+pub struct TrayTooltip { [NE]
 pub type PlatformData = BTreeMap<String, String>;
 pub use selection::SelectionKind;
 

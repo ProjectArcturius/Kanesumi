@@ -28,6 +28,9 @@ pub(super) struct LinuxBackend {
     portal_pending: Arc<Mutex<HashMap<RequestId, PendingPortal>>>,
     /// 信号泵线程是否已起：一次进程一次，且必须先订阅再发请求（规范要求，避免丢信号）。
     portal_pump: bool,
+    /// 托盘订阅句柄（tp-d12）：`None` = 尚未订阅。协议线程在后台跑，
+    /// 平台服务线程只做非阻塞的入队。
+    tray: Option<crate::tray::linux::TrayHandle>,
 }
 
 /// 一条还在等 `Response` 的门户请求。
@@ -46,6 +49,7 @@ impl LinuxBackend {
             own_notifications: Arc::new(Mutex::new(OwnNotifications::default())),
             portal_pending: Arc::new(Mutex::new(HashMap::new())),
             portal_pump: false,
+            tray: None,
         }
     }
 
@@ -798,6 +802,48 @@ impl super::Backend for LinuxBackend {
             log::debug!("kanesumi-platform：取消 {id:?} 时 Request.Close 未成功，按已取消交付");
         }
         (entry.sink)(Err(PlatformError::Cancelled));
+    }
+
+    fn watch_tray(
+        &mut self,
+        sink: crate::tray::TraySink,
+    ) -> Result<(), PlatformError> {
+        // 幂等：重复订阅只算已建立，不重开第二条连接（避免同一进程两份 watcher 列表）。
+        if self.tray.is_some() {
+            return Ok(());
+        }
+        let handle = crate::tray::linux::TrayHandle::start(sink)?;
+        self.tray = Some(handle);
+        Ok(())
+    }
+
+    fn activate_tray(
+        &mut self,
+        request: RequestId,
+        id: String,
+        activation: crate::tray::TrayActivation,
+        x: i32,
+        y: i32,
+    ) -> Result<(), PlatformError> {
+        let handle = self
+            .tray
+            .as_ref()
+            .ok_or_else(|| PlatformError::unavailable("托盘尚未订阅"))?;
+        handle.activate(request, id, activation, x, y)
+    }
+
+    fn request_tray_menu(
+        &mut self,
+        request: RequestId,
+        id: String,
+        x: i32,
+        y: i32,
+    ) -> Result<(), PlatformError> {
+        let handle = self
+            .tray
+            .as_ref()
+            .ok_or_else(|| PlatformError::unavailable("托盘尚未订阅"))?;
+        handle.menu(request, id, x, y)
     }
 }
 
