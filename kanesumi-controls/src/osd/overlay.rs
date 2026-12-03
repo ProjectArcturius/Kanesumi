@@ -34,6 +34,7 @@ pub struct OsdOverlayIcons {
 }
 
 /// 一帧的媒体行内容，不持有系统后端数据。
+#[derive(Default)]
 #[non_exhaustive]
 pub struct OsdOverlayMedia<'a> {
     pub title: &'a str,
@@ -45,6 +46,7 @@ pub struct OsdOverlayMedia<'a> {
 }
 
 /// 一帧的基本提示与媒体行。无标题时用整行显示状态文字。
+#[derive(Default)]
 #[non_exhaustive]
 pub struct OsdOverlayContent<'a> {
     pub caption: Option<&'a str>,

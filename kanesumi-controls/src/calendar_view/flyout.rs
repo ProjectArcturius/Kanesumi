@@ -104,6 +104,7 @@ impl CalendarFlyoutLayout {
 }
 
 /// 由调用方更新的时钟、今日和设置入口文案。
+#[derive(Default)]
 #[non_exhaustive]
 pub struct CalendarFlyoutContent<'a> {
     pub time: &'a str,

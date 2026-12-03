@@ -47,6 +47,14 @@ pub struct Date {
     pub day: u8,
 }
 
+impl Default for Date {
+    /// 纪元日（1970-01-01）。`#[non_exhaustive]` 输出结构的 `Default` 用它占位，
+    /// 调用方总是显式覆盖「今天」。
+    fn default() -> Self {
+        Self::new(1970, 1, 1)
+    }
+}
+
 impl Date {
     pub const fn new(year: i32, month: u8, day: u8) -> Self {
         Self { year, month, day }
@@ -725,7 +733,12 @@ impl MetroCalendarView {
             // 纵向交给 TextVAlign::Center（与手算 (inner.h−lh)/2 逐位同值）。参 o4 纵向对齐。
             scene.label(
                 date.day.to_string(),
-                Rect::new(inner.origin.x, inner.origin.y, inner.size.width, inner.size.height),
+                Rect::new(
+                    inner.origin.x,
+                    inner.origin.y,
+                    inner.size.width,
+                    inner.size.height,
+                ),
                 fg,
                 body.with_v_align(TextVAlign::Center),
                 TextAlign::Center,
@@ -766,7 +779,12 @@ impl MetroCalendarView {
             // 纵向交给 TextVAlign::Center（与手算 (inner.h−lh)/2 逐位同值）。参 o4 纵向对齐。
             scene.label(
                 label,
-                Rect::new(inner.origin.x, inner.origin.y, inner.size.width, inner.size.height),
+                Rect::new(
+                    inner.origin.x,
+                    inner.origin.y,
+                    inner.size.width,
+                    inner.size.height,
+                ),
                 fg,
                 body.with_v_align(TextVAlign::Center),
                 TextAlign::Center,
@@ -865,9 +883,13 @@ impl kanesumi_element::Widget for MetroCalendarView {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, String::from("日历"), self
-                .selected
-                .map(|d| format!("{}年{}月{}日", d.year, d.month, d.day)), None))
+        Some(kanesumi_element::AccessInfo::new(
+            kanesumi_element::AccessRole::Group,
+            String::from("日历"),
+            self.selected
+                .map(|d| format!("{}年{}月{}日", d.year, d.month, d.day)),
+            None,
+        ))
     }
 }
 
@@ -948,7 +970,9 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroCalendarView::new(Date::new(2026, 10, 1)),
-            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
