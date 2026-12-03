@@ -55,7 +55,7 @@
 | **L2 文本** | [tp-c4b](tp-c4b-text-coverage-compensation.md) `tp/c4b` | 只读调用 L3 的 `scripts/field/raster_compare/` |
 | **L4 发布** | [tp-x3](tp-x3-freeze-mechanical.md) `tp/x3` → [tp-d5](tp-d5-publish-structure.md) `tp/d5` → d1 dry-run 正式轮 | x3 改各 crate 的可见性与属性，**和 L1 / L2 的独占文件会有交叠**：x3 只加属性、不改函数体，冲突由后合入的一方 rebase 解决 |
 
-| **L3 跨桌面** | [tp-e1](tp-e1-gallery-parity.md) `tp/e1` | 装演示包已获批（Debian 包名先查再装）；不改产品代码 |
+| **L3 跨桌面** | [tp-e1](tp-e1-gallery-parity.md) `tp/e1` | 装演示包已获批；t14p 双系统，当前分区用 Arch 包名，Debian 侧本次不切；不改产品代码 |
 | **Windows 侧** | [tp-g2a](tp-g2a-high-contrast-canon.md)（不开分支） | 只写文档；产物经用户过目后 tp-g2b 才成书 |
 
 d1 dry-run 正式轮在 x3、d5 都合入后开，任务书沿用 `tp-d1-publish-manifest.md`，报告另起 `tp-d1-final.md`。

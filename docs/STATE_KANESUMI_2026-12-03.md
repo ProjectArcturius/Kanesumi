@@ -27,6 +27,7 @@
 | `ac3eaff` | tp-a2c：configure 按主表面尺寸解释、窗口几何取主表面框 | sway 连续缩放不再坍缩；标题栏落在窗口盒外，结构修法待拍板 |
 | `13cf347` | tp-d3：第三方应用模板 + 入门指南 | 仓外冷编；sway / weston / KWin 首屏与判门通过；仅以 patch 模拟已发布 |
 | `7539752` | tp-x2：句柄字段私有化（RequestId / LayerId）、CanvasV2 内部化、富文本输出结构 NE、testing 模块 doc(hidden)、API_STABILITY 补 platform 与第三方类型责任 | F10–F12 / F14 / N3 关闭；F3 / F4 / F15 / F16 等结构性项未动 |
+| `bd3bb51` | tp-a9：倍率诊断重发 + `select_scale` 来源优先级（分数压整数、整数退路不再被 viewport 门挡住） | 无头 sway scale 2 在 a2c 后已是真 2×；c4 §8 的 1× 结论来自首帧诊断误读。老合成器（无 v6 / 分数协议）与 mutter / KWin 真机未跑 |
 
 ## 二、门（合并后实测）
 
@@ -63,8 +64,9 @@ L3 `tp-e1`；L4 `tp-x3` → `tp-d5` → d1 dry-run 正式轮；Windows 侧 `tp-g
 
 - **a8 实机缺陷**：sway 右下角连续缩放坍缩已由 tp-a2c 修复（§一）；GTK4 第二次写主选区读回为空已由
   `tp-b1b` §5.2 修复，**合入后还没复跑确认**。
-- **harness 不采纳整数输出倍率（12-03 补登）**：c4 §8 实测无头 sway `scale 2` 时 harness 仍按 1× 出缓冲区。
-  之前没进 STATE；a2b 是否已顺带修好不确定，→ tp-a9 先复现。
+- **harness 整数输出倍率（12-03 已收口）**：tp-a9 在 a2c 合入后的 main 上复现为真 2×（2×2 块同色率 0.967，
+  对照 GTK 0.976 / c4 的 1× 放大样本 1.000）；c4 §8 的 1× 结论来自只输出一次的首帧诊断行，现已重发。
+  余项：只有 `wl_output.scale` 的老合成器未实跑（单测覆盖），1.25 / 1.75 未截图。
 - **冻结**：x1 / x2 已关 F5 / F6 / F7 / F10 / F11 / F12 / F14 / N1 / N2 / N3。机械项 F3 / F4 / F15 / F19 / F20 / F21 /
   F23 / F26 与 F24 → tp-x3；F8 / F9 / F13 / F16 / F17 / F18 / F25 / F28 豁免到 0.2（x3 写进 `API_STABILITY.md`）。
   F22 的兼容责任已由 x2 写进 `API_STABILITY.md`；F27 的 `$XDG_DATA_DIRS` 一路仍是可选项，未排。
