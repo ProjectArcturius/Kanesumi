@@ -303,7 +303,16 @@ ether 12 / ether-ceyboard 2 / ether-launcher 33 / ether-librarian 1 / ether-sett
 
 截图：无（本轮不改渲染行为）。
 
-## 七、范围外发现（未修）
+## 七、边界
+
+- 允许范围内：各发布 crate 的 `src/`（可见性、属性、Default / 构造器）、`kanesumi-controls/Cargo.toml`、
+  扫描器与示例、`docs/API_SURFACE.txt`、`docs/API_STABILITY.md`、本报告。
+- 必要连带：`kanesumi-render` / `kanesumi-cli` / `kanesumi-gallery` 与各 crate 的 `tests/ examples/`
+  只做了「NE 后的构造写法 / 穷举兜底」改动，没有新功能，也没有改任何既有变体的分支语义。
+- 未动：`Cargo.toml` 的版本与元数据（仅 controls 的 feature）、子模块指针、`docs/STATE_*` / `ROADMAP_*`、
+  `tasks/README.md` 队列、Ether 主仓任何文件；未推送、未 force-push、未清理他人 worktree。
+
+## 八、范围外发现（未修）
 
 - `kanesumi-element/src/widgets/image.rs` 的 `Peek` 匹配原先在 `_` 分支之后还有具体分支的写法在
   本轮之前不存在；本轮只在末尾补兜底，没有重排其它文件。
