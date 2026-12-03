@@ -690,6 +690,7 @@ TextLineGeometry.width: f32 [NE]
 TextRenderTuning.contrast: f32 [NE]
 TextRenderTuning.gamma: f32 [NE]
 TextRenderTuning.outline_embolden_px: f32 [NE]
+TextRenderTuning.srgb_compensation: f32 [NE]
 TextRenderTuning.stem_darken_px: f32 [NE]
 TextRun.code: bool [NE]
 TextRun.color: Color [NE]
@@ -729,6 +730,7 @@ pub const fn with_gamma(mut self, gamma: f32) -> Self {
 pub const fn with_italic(mut self, italic: bool) -> Self {
 pub const fn with_monospace(mut self, monospace: bool) -> Self {
 pub const fn with_outline_embolden_px(mut self, px: f32) -> Self {
+pub const fn with_srgb_compensation(mut self, compensation: f32) -> Self {
 pub const fn with_stem_darken_px(mut self, px: f32) -> Self {
 pub enum CrossAlign { [NE]
 pub enum Event { [hidden]
@@ -779,7 +781,7 @@ pub fn coverage(&self, i: usize) -> Option<CoverageRanges<'_>> { [hidden]
 pub fn coverage(&self, i: usize) -> Option<CoverageRanges<'a>> { [hidden]
 pub fn coverage(&self, idx: &Index<'a>) -> CoverageRanges<'a> { [hidden]
 pub fn coverage_builds() -> u64 {
-pub fn coverage_lut(&self, color: [f32; 4]) -> Option<[u8; 256]> {
+pub fn coverage_lut(&self, color: [f32; 4], size_px: f32) -> Option<[u8; 256]> {
 pub fn coverage_owned(&self, i: usize) -> Option<OwnedCoverage> { [hidden]
 pub fn create_line(
 pub fn custom(tag: &'static str, source: impl Into<String>, target: (u32, u32)) -> Self {
@@ -925,6 +927,7 @@ pub fn shape_line_styled(
 pub fn shape_line_weighted(
 pub fn size(&self) -> kanesumi_core::Size {
 pub fn spacer(grow: f32) -> Self {
+pub fn srgb_compensation_for_size(&self, size_px: f32) -> f32 {
 pub fn stats(&self) -> DecodeStats {
 pub fn stem_darken_for_size(&self, size_px: f32) -> f32 {
 pub fn strikeout_position(&self, size: f32) -> f32 {
@@ -946,7 +949,7 @@ pub fn triangle(&mut self, p0: Point, p1: Point, p2: Point, color: Color) {
 pub fn triangulate_arc(
 pub fn triangulate_fill(rect: Rect, radius: f32) -> Vec<Triangle> {
 pub fn triangulate_stroke(rect: Rect, radius: f32, thickness: f32) -> Vec<Triangle> {
-pub fn tune_coverage(&self, cov: f32, color: [f32; 4]) -> f32 {
+pub fn tune_coverage(&self, cov: f32, color: [f32; 4], size_px: f32) -> f32 {
 pub fn wait_idle(&self, timeout: Duration) -> bool {
 pub fn wght_axis(bytes: &[u8], collection_index: u32) -> Option<(f32, f32)> { [hidden]
 pub fn with_code(mut self, code: bool) -> Self {
