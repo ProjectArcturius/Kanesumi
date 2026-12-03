@@ -1045,7 +1045,7 @@ pub(crate) struct Shell {
     /// 主表面光栅化缩放。布局仍使用逻辑像素；支持 1.25 / 1.5 等分数比例。
     scale: f32,
     _fractional_scale_manager: Option<WpFractionalScaleManagerV1>,
-    _viewporter: Option<WpViewporter>,
+    viewporter: Option<WpViewporter>,
     _fractional_scale: Option<WpFractionalScaleV1>,
     viewport: Option<WpViewport>,
     /// 逻辑尺寸（configure 后有效）。
@@ -2027,7 +2027,7 @@ impl Shell {
             floating_visible_cache: vec![false; floating.len()],
             scale: 1.0,
             _fractional_scale_manager: fractional_scale_manager,
-            _viewporter: viewporter,
+            viewporter,
             _fractional_scale: fractional_scale,
             viewport,
             width,

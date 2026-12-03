@@ -11,13 +11,15 @@
 // 用 `Scene::translate` 平移到自身原点后交 CPU 光栅 —— 外框面积小、改动稀疏，
 // 不值得占 GPU 交换链（与任务书一致）。
 //
-// 倍率：子表面只能 `set_buffer_scale`（整数），分数倍率按上取整光栅并通报；
-// 1.5× 下的亚像素偏差是已知缺口，记在报告里。
+// 倍率（tp-a2b）：有 viewporter 时按分数倍率出缓冲区（`set_buffer_scale(1)` +
+// `set_destination(逻辑尺寸)`），没有时退回整数 `set_buffer_scale`。外框各块边界先
+// 吸附到设备像素网格，四块相邻边用同一取整，避免 1.5× 下漏缝。
 
 use kanesumi_canvas::Scene;
 use kanesumi_core::{Rect, Size};
 use smithay_client_toolkit::shell::xdg::window::Window;
 use wayland_client::protocol::{wl_subsurface::WlSubsurface, wl_surface::WlSurface};
+use wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
 use wayland_client::QueueHandle;
 use smithay_client_toolkit::seat::pointer::PointerEventKind;
 use smithay_client_toolkit::shell::xdg::XdgSurface as _;
@@ -34,15 +36,17 @@ pub(super) struct ChromeStrip {
     out: ShmBuffers,
     /// 该块在框架空间的矩形（逻辑坐标，可为负）。
     rect: Rect,
-    /// 通报给合成器的整数倍率。
-    buffer_scale: i32,
+    /// 光栅倍率（分数倍率下不是整数）。
+    scale: f32,
+    /// 分数倍率的目标尺寸通道；无 viewporter 时为 None。
+    viewport: Option<WpViewport>,
 }
 
 impl ChromeStrip {
     fn physical(&self) -> (u32, u32) {
         (
-            (self.rect.size.width * self.buffer_scale as f32).round().max(1.0) as u32,
-            (self.rect.size.height * self.buffer_scale as f32).round().max(1.0) as u32,
+            (self.rect.size.width * self.scale).round().max(1.0) as u32,
+            (self.rect.size.height * self.scale).round().max(1.0) as u32,
         )
     }
 }
@@ -162,6 +166,9 @@ impl Shell {
     fn drop_chrome(&mut self) {
         if let Some(state) = self.chrome.take() {
             for s in state.strips {
+                if let Some(vp) = s.viewport {
+                    vp.destroy();
+                }
                 s._subsurface.destroy();
                 s.surface.destroy();
             }
@@ -176,11 +183,26 @@ impl Shell {
             return;
         };
         for s in state.strips.drain(..) {
+            if let Some(vp) = s.viewport {
+                vp.destroy();
+            }
             s._subsurface.destroy();
             s.surface.destroy();
         }
         let scale = state.chrome.scale;
-        let buffer_scale = scale.ceil().max(1.0) as i32;
+        // 有 viewporter 且倍率不是整数 → 缓冲区按分数倍率光栅，目标尺寸给逻辑尺寸；
+        // 整数倍率仍走 `set_buffer_scale`，避免多一次协议对象。
+        let fractional = (scale - scale.round()).abs() > 1e-4;
+        let use_viewport = fractional && self.viewporter.is_some();
+        log::info!(
+            "外框子表面：scale {scale:.3}，{}",
+            if use_viewport {
+                "走 viewporter 分数倍率"
+            } else {
+                "走整数 buffer_scale"
+            }
+        );
+        let buffer_scale = if use_viewport { 1 } else { scale.ceil().max(1.0) as i32 };
         let strips = strip_rects(&state.chrome);
         for rect in strips {
             let (subsurface, surface) = sub.create_subsurface(self.surface.clone(), qh);
@@ -188,6 +210,16 @@ impl Shell {
             subsurface.set_position(rect.origin.x.round() as i32, rect.origin.y.round() as i32);
             subsurface.place_below(&self.surface);
             surface.set_buffer_scale(buffer_scale);
+            let viewport = self
+                .viewporter
+                .as_ref()
+                .map(|vp| vp.get_viewport(&surface, qh, ()));
+            if let Some(vp) = viewport.as_ref() {
+                vp.set_destination(
+                    rect.size.width.round().max(1.0) as i32,
+                    rect.size.height.round().max(1.0) as i32,
+                );
+            }
             // 输入区默认即整个缓冲；外框块本身就是热区，无需额外 region。
             state.strips.push(ChromeStrip {
                 surface,
@@ -195,11 +227,12 @@ impl Shell {
                 cpu: CpuRenderer::new(
                     rect.size.width.max(1.0),
                     rect.size.height.max(1.0),
-                    buffer_scale as f32,
+                    scale,
                 ),
                 out: ShmBuffers::default(),
                 rect,
-                buffer_scale,
+                scale,
+                viewport,
             });
         }
         state.dirty = true;
@@ -239,7 +272,7 @@ impl Shell {
                     pw,
                     ph,
                     &rgba,
-                    s.buffer_scale as f32,
+                    s.scale,
                     (None, true),
                 );
             }
@@ -354,6 +387,11 @@ impl Shell {
 /// 四块子表面的框架空间矩形（顶 / 底 / 左 / 右，含缩放热区）。
 fn strip_rects(chrome: &ClientChrome) -> Vec<Rect> {
     let l = chrome.layout();
+    let snap = |v: f32| {
+        let scale = chrome.scale.max(1e-4);
+        (v * scale).round() / scale
+    };
+    let snapped = |r: Rect| Rect::new(snap(r.origin.x), snap(r.origin.y), snap(r.size.width), snap(r.size.height));
     let g = l.geometry;
     let m = l.margin;
     if chrome.fullscreen {
@@ -377,6 +415,7 @@ fn strip_rects(chrome: &ClientChrome) -> Vec<Rect> {
     );
     [top, bottom, left, right]
         .into_iter()
+        .map(snapped)
         .filter(|r| r.size.width > 0.5 && r.size.height > 0.5)
         .collect()
 }
@@ -397,6 +436,37 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strips_snap_to_device_pixels_at_fractional_scales() {
+        for scale in [1.25f32, 1.5, 1.75, 2.0] {
+            let mut chrome = ClientChrome::new("测试", 800.0, 600.0, scale);
+            chrome.content_w = 800.0;
+            chrome.content_h = 600.0;
+            let strips = strip_rects(&chrome);
+            assert_eq!(strips.len(), 4, "{scale}× 四块");
+            for r in &strips {
+                for v in [r.origin.x, r.origin.y, r.size.width, r.size.height] {
+                    let px = v * scale;
+                    assert!(
+                        (px - px.round()).abs() < 1e-3,
+                        "{scale}× 边界 {v} 未落设备像素（{px}）"
+                    );
+                }
+            }
+            // 相邻块共用同一条边：顶 / 底同 x 范围，左 / 右同 y 范围，且与内容区对齐。
+            let top = &strips[0];
+            let bottom = &strips[1];
+            let left = &strips[2];
+            let right = &strips[3];
+            assert!((top.origin.x - left.origin.x).abs() < 1e-3, "{scale}× 顶左同边");
+            assert!((top.right() - right.right()).abs() < 1e-3, "{scale}× 顶右同边");
+            assert!((left.bottom() - right.bottom()).abs() < 1e-3, "{scale}× 左右同底");
+            assert!((left.right() - 0.0).abs() < 1e-3, "{scale}× 左块贴内容左边");
+            assert!((right.origin.x - 800.0).abs() < 1e-3, "{scale}× 右块贴内容右边");
+            assert!((bottom.origin.y - 600.0).abs() < 1e-3, "{scale}× 底块贴内容底边");
+        }
+    }
 
     #[test]
     fn strips_cover_titlebar_borders_and_margins() {
