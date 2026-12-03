@@ -16,9 +16,10 @@ include = ["src/**", "protocol/**", "Cargo.toml", "README.md"]
 [dependencies]
 kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
 kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.1.0" }
-kanesumi-render = { path = "../kanesumi-render", version = "0.1.0" }
+# 实现 crate（用户 2026-12-03 裁定上架但不承诺稳定）：精确钉版本，render 的
+# 0.1.x 之间也不作兼容承诺。参 THIRD_PARTY_PLAN.md §〇-2 第 10 条。
+kanesumi-render = { path = "../kanesumi-render", version = "=0.1.0" }
 kanesumi-anim = { path = "../kanesumi-anim", version = "0.1.0" }
-kanesumi-structure = { path = "../kanesumi-structure", version = "0.1.0" }
 kanesumi-controls = { path = "../kanesumi-controls", version = "0.1.0" }
 # 平台服务层（设置 / portal / 图标 / 通知 / 生命周期）：harness 依赖它（主题、图标要在
 # 出首帧前就绪），它不依赖 harness。参 docs/third_party/ARCHITECTURE.md §1。

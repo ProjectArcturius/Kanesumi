@@ -108,33 +108,33 @@ impl GlyphName {
     pub fn svg(self) -> &'static str {
         match self {
             GlyphName::ChevronDown => {
-                include_str!("../../assets/kanesumi-assets/glyphs/chevron-down.svg")
+                include_str!("../assets/glyphs/chevron-down.svg")
             }
             GlyphName::ChevronUp => {
-                include_str!("../../assets/kanesumi-assets/glyphs/chevron-up.svg")
+                include_str!("../assets/glyphs/chevron-up.svg")
             }
             GlyphName::ChevronLeft => {
-                include_str!("../../assets/kanesumi-assets/glyphs/chevron-left.svg")
+                include_str!("../assets/glyphs/chevron-left.svg")
             }
             GlyphName::ChevronRight => {
-                include_str!("../../assets/kanesumi-assets/glyphs/chevron-right.svg")
+                include_str!("../assets/glyphs/chevron-right.svg")
             }
-            GlyphName::Check => include_str!("../../assets/kanesumi-assets/glyphs/check.svg"),
-            GlyphName::Minus => include_str!("../../assets/kanesumi-assets/glyphs/minus.svg"),
-            GlyphName::Close => include_str!("../../assets/kanesumi-assets/glyphs/close.svg"),
-            GlyphName::Hamburger => include_str!("../../assets/kanesumi-assets/glyphs/hamburger.svg"),
+            GlyphName::Check => include_str!("../assets/glyphs/check.svg"),
+            GlyphName::Minus => include_str!("../assets/glyphs/minus.svg"),
+            GlyphName::Close => include_str!("../assets/glyphs/close.svg"),
+            GlyphName::Hamburger => include_str!("../assets/glyphs/hamburger.svg"),
             GlyphName::MoreHorizontal => {
-                include_str!("../../assets/kanesumi-assets/glyphs/more-horizontal.svg")
+                include_str!("../assets/glyphs/more-horizontal.svg")
             }
             GlyphName::MoreVertical => {
-                include_str!("../../assets/kanesumi-assets/glyphs/more-vertical.svg")
+                include_str!("../assets/glyphs/more-vertical.svg")
             }
-            GlyphName::Search => include_str!("../../assets/kanesumi-assets/glyphs/search.svg"),
-            GlyphName::Add => include_str!("../../assets/kanesumi-assets/glyphs/add.svg"),
-            GlyphName::Star => include_str!("../../assets/kanesumi-assets/glyphs/star.svg"),
-            GlyphName::Info => include_str!("../../assets/kanesumi-assets/glyphs/info.svg"),
-            GlyphName::Warning => include_str!("../../assets/kanesumi-assets/glyphs/warning.svg"),
-            GlyphName::Error => include_str!("../../assets/kanesumi-assets/glyphs/error.svg"),
+            GlyphName::Search => include_str!("../assets/glyphs/search.svg"),
+            GlyphName::Add => include_str!("../assets/glyphs/add.svg"),
+            GlyphName::Star => include_str!("../assets/glyphs/star.svg"),
+            GlyphName::Info => include_str!("../assets/glyphs/info.svg"),
+            GlyphName::Warning => include_str!("../assets/glyphs/warning.svg"),
+            GlyphName::Error => include_str!("../assets/glyphs/error.svg"),
         }
     }
 

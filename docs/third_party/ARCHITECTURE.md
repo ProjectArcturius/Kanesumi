@@ -72,9 +72,14 @@ Kanesumi 自身的配置目录为 `$XDG_CONFIG_HOME/kanesumi/`，诊断日志为
 ## §7 发布
 
 - crates.io 发布这些：core、anim、canvas、element、controls、a11y、i18n、harness、
-  appmenu、platform，以及 Sokuou。render、structure、gallery、cli 不发布
-  （render / structure 的 `Cargo.toml` 已 `publish = false`，名单以 `Cargo.toml` 为准；
-  参 `reports/tp-d4-final.md` F2）。
+  appmenu、platform，以及 Sokuou。
+- **render：发布 · 实现 crate**（用户 2026-12-03 裁定，修正 12-02 的「不发布」字面）：
+  harness 对 render 是正式依赖并把 `canvas_v2` 类型重导出到公共面，render 不上架 harness
+  就发不出去。文档写明「实现 crate，不面向应用，无 semver 承诺」，harness 以 `=0.1.0`
+  精确钉版本；Ether 裁定 §132 的「独立 kanesumi-render」保持不变。参 `THIRD_PARTY_PLAN.md` §〇-2 第 10 条。
+- **structure：不发布**（`Cargo.toml` 已 `publish = false`）。二维网格求解器已并入
+  `kanesumi-element`，structure 只做重导出；gallery / cli 也不发布。名单以 `Cargo.toml` 为准；
+  参 `reports/tp-d4-final.md` F2、`reports/tp-d5.md`。
 - 运行时资源包 `kanesumi-runtime`（AUR + deb）只装数据，内容由 tp-d2 按普查定稿。
 - **本阶段不占名、不上传**（用户 2026-11-28：先把产品造出来）；发布任务只做 `cargo publish --dry-run`。
 

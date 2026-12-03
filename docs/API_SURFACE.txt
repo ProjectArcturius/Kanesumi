@@ -1055,6 +1055,8 @@ AccessNode.value: Option<String> [NE]
 AccessViolation.detail: String [NE]
 AccessViolation.id: WidgetId [NE]
 AccessViolation.kind: AccessViolationKind [NE]
+AdaptiveColumns.cell_width: f32
+AdaptiveColumns.columns: usize
 Border.background: Option<Brush> [NE]
 Border.padding: Insets [NE]
 Border.stroke: Option<(Brush, f32)> [NE]
@@ -1091,6 +1093,10 @@ FramePhases.measure_ms: f32 [NE]
 FramePhases.paint_ms: f32 [NE]
 FramePhases.realize_ms: f32 [NE]
 Grid.grid: MetroGrid [NE]
+GridChild.col: usize
+GridChild.col_span: usize
+GridChild.row: usize
+GridChild.row_span: usize
 Image.height: Option<f32> [NE]
 Image.opacity: Option<f32> [NE]
 Image.scale: f32 [NE]
@@ -1143,6 +1149,9 @@ LayoutProps.shrink: f32 [NE]
 LayoutProps.v_align: Align [NE]
 LayoutProps.visible: bool [NE]
 LayoutProps.width: Option<f32> [NE]
+MetroGrid.cols: Vec<GridLength>
+MetroGrid.gap: (f32, f32)
+MetroGrid.rows: Vec<GridLength>
 Modifiers.alt: bool
 Modifiers.ctrl: bool
 Modifiers.shift: bool
@@ -1229,12 +1238,16 @@ pub const STRICT_ENV: &str = "KANESUMI_STRICT";
 pub const TOOLTIP_GAP: f32 = 4.0;
 pub const ZERO: Insets = Insets::all(0.0);
 pub const fn all(v: f32) -> Self {
+pub const fn at(row: usize, col: usize) -> Self {
+pub const fn auto() -> Self {
 pub const fn for_transition(t: Transition) -> Self {
 pub const fn new(left: f32, top: f32, right: f32, bottom: f32) -> Self {
+pub const fn star() -> Self {
 pub const fn symmetric(h: f32, v: f32) -> Self {
 pub const fn with_alt(mut self, on: bool) -> Self {
 pub const fn with_ctrl(mut self, on: bool) -> Self {
 pub const fn with_shift(mut self, on: bool) -> Self {
+pub const fn with_span(mut self, row_span: usize, col_span: usize) -> Self {
 pub const fn with_super(mut self, on: bool) -> Self {
 pub enum AccessRole { [NE]
 pub enum AccessViolationKind { [NE]
@@ -1244,6 +1257,7 @@ pub enum DragIcon { [NE]
 pub enum Edge { [NE]
 pub enum Event { [NE]
 pub enum FocusGroupAxis { [NE]
+pub enum GridLength {
 pub enum ImageSource { [NE]
 pub enum ImeContentHint { [NE]
 pub enum Key { [NE]
@@ -1261,6 +1275,7 @@ pub enum Transition { [NE]
 pub fn accept_drop(&mut self, actions: crate::drag::DndActions) {
 pub fn access_snapshot(&self) -> crate::access::AccessNode {
 pub fn access_snapshot(&self) -> crate::access::AccessNode { [hidden]
+pub fn adaptive_columns(available: f32, min_cell: f32, max_columns: usize, gap: f32) -> AdaptiveColumns {
 pub fn align(mut self, align: TextAlign) -> Self {
 pub fn all_ids(&self) -> Vec<WidgetId> {
 pub fn animate<A: Animation>(&mut self, anim: &mut A) -> f64 {
@@ -1286,6 +1301,7 @@ pub fn check_disabled_state(tree: &Tree, root: &AccessNode) -> Vec<AccessViolati
 pub fn check_focusable_named(root: &AccessNode) -> Vec<AccessViolation> {
 pub fn check_items(root: &AccessNode) -> Vec<AccessViolation> {
 pub fn child_props(&self, child: WidgetId) -> LayoutProps {
+pub fn child_rect(
 pub fn child_visible(&self, child: WidgetId) -> bool {
 pub fn children(&self) -> Vec<WidgetId> {
 pub fn children(&self, id: WidgetId) -> &[WidgetId] {
@@ -1497,6 +1513,7 @@ pub fn request_full_repaint(&mut self) {
 pub fn request_timer(&mut self, secs: f64) {
 pub fn reset(&mut self) {
 pub fn resize(&mut self, width: f32, height: f32) { [hidden]
+pub fn resolve(
 pub fn right_click(&mut self, id: WidgetId) { [hidden]
 pub fn root(&self) -> WidgetId {
 pub fn root(&self) -> WidgetId { [hidden]
@@ -1622,6 +1639,7 @@ pub struct AccessInfo { [NE]
 pub struct AccessItem { [NE]
 pub struct AccessNode { [NE]
 pub struct AccessViolation { [NE]
+pub struct AdaptiveColumns {
 pub struct AdaptiveGrid { [NE]
 pub struct AdaptiveStack { [NE]
 pub struct ArrangeCtx<'a> { [NE]
@@ -1639,6 +1657,7 @@ pub struct FocusGroupSpec { [NE]
 pub struct FrameOutput { [NE]
 pub struct FramePhases { [NE]
 pub struct Grid { [NE]
+pub struct GridChild {
 pub struct Image { [NE]
 pub struct ImeContext { [NE]
 pub struct Insets {
@@ -1648,6 +1667,7 @@ pub struct LayerClipSpec { [NE]
 pub struct LayerInsets {
 pub struct LayoutProps { [NE]
 pub struct MeasureCtx<'a> { [NE]
+pub struct MetroGrid {
 pub struct Modifiers {
 pub struct OutputArea { [NE]
 pub struct PaintCtx<'a> { [NE]

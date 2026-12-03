@@ -4,7 +4,7 @@
 // 否则就回到了「每个控件各算一套几何」的老路。
 
 use kanesumi_core::{Rect, Size};
-use kanesumi_structure::GridChild;
+use crate::layout::GridChild;
 
 /// 四边距（外边距 / 内边距）。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
