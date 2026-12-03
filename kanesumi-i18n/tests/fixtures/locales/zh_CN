@@ -1,0 +1,41 @@
+comment_char %
+escape_char /
+
+% 最小 glibc 片段：zh_CN（简体中文，24 小时制，两位月日）。
+% 值取自 glibc 2.41 /usr/share/i18n/locales/zh_CN，删去本模块不读的键。
+
+LC_TIME
+abday	"日";"一";"二";"三";"四";"五";"六"
+day	"星期日";"星期一";"星期二";"星期三";"星期四";"星期五";"星期六"
+abmon	"1月";"2月";"3月";"4月";"5月";"6月";"7月";"8月";"9月";"10月";"11月";"12月"
+mon	"一月";"二月";"三月";"四月";"五月";"六月";"七月";"八月";"九月";"十月";"十一月";"十二月"
+d_t_fmt "%Y年%m月%d日 %A %H:%M:%S"
+d_fmt   "%Y年%m月%d日"
+t_fmt   "%H:%M:%S"
+am_pm   "上午";"下午"
+t_fmt_ampm "%p %I:%M:%S"
+% glibc 实际用 date_fmt；任务书称 d_tstamp，两个键都认，这里用 d_tstamp 覆盖别名。
+d_tstamp "%Y年%m月%d日 %A %H:%M:%S"
+END LC_TIME
+
+LC_NUMERIC
+decimal_point   "."
+thousands_sep   ","
+grouping        3
+END LC_NUMERIC
+
+LC_MONETARY
+currency_symbol "¥"
+mon_decimal_point "."
+mon_thousands_sep ","
+mon_grouping 3
+positive_sign ""
+negative_sign "-"
+frac_digits 2
+p_cs_precedes 1
+p_sep_by_space 0
+n_cs_precedes 1
+n_sep_by_space 0
+p_sign_posn 1
+n_sign_posn 1
+END LC_MONETARY

@@ -6,6 +6,7 @@
 // 一个目录都读不到时退到内置资源。界面语言进程启动时判定一次。
 
 mod locale;
+pub mod format;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -25,6 +26,9 @@ pub const RUNTIME_DIR: &str = "/usr/share/kanesumi/i18n";
 
 /// Ether 兼容语言包目录（旧 deb 安装处，保留一个版本周期）。
 pub const SYSTEM_DIR: &str = "/usr/share/ether/i18n";
+
+/// `$XDG_DATA_DIRS` 未设时的规范缺省值（XDG Base Directory Specification）。
+const XDG_DATA_DIRS_DEFAULT: [&str; 2] = ["/usr/local/share", "/usr/share"];
 
 /// 一个文案域：名字 + 内置的四种语言资源（下标同 [`UiLocale::ALL`]）。
 #[derive(Debug, Clone, Copy)]
@@ -64,23 +68,43 @@ macro_rules! domain {
 pub const COMMON: Domain = domain!("common", "i18n");
 
 /// 运行时资源目录，优先级从高到低（参 `docs/third_party/ARCHITECTURE.md` §3）：
-/// `KANESUMI_I18N_DIR`（别名 `ETHER_I18N_DIR`，可多个目录）→ [`RUNTIME_DIR`] →
-/// [`SYSTEM_DIR`] → 内置资源（不在列表里，由 [`Catalog`] 兜底）。
+/// `KANESUMI_I18N_DIR`（别名 `ETHER_I18N_DIR`，可多个目录）→ `$XDG_DATA_DIRS` 下每个数据根的
+/// `kanesumi/i18n` → [`RUNTIME_DIR`] → [`SYSTEM_DIR`] → 内置资源（不在列表里，由 [`Catalog`] 兜底）。
 /// 目录不必存在：`Catalog` 只覆盖读得到的文件，读不到自然落下一级。
+///
+/// XDG 一路是发行版把语言包装进 `/usr/local/share` 等前缀时的标准位置（任务书 tp-d2b）；
+/// `$XDG_DATA_DIRS` 未设时按规范取 `/usr/local/share:/usr/share`，相对路径与空项忽略。
 pub fn default_dirs() -> Vec<PathBuf> {
     dirs_from(
         std::env::var_os("KANESUMI_I18N_DIR").or_else(|| std::env::var_os("ETHER_I18N_DIR")),
+        std::env::var_os("XDG_DATA_DIRS"),
     )
 }
 
 /// [`default_dirs`] 的纯函数内核：环境变量取进程环境会污染并行测试，
 /// 故把「环境变量值」当参数传入，测试直接给出候选项。
-fn dirs_from(env: Option<std::ffi::OsString>) -> Vec<PathBuf> {
+fn dirs_from(
+    env: Option<std::ffi::OsString>,
+    xdg_data_dirs: Option<std::ffi::OsString>,
+) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = env
         .map(|v| std::env::split_paths(&v).filter(|p| !p.as_os_str().is_empty()).collect())
         .unwrap_or_default();
+    let data_dirs: Vec<PathBuf> = xdg_data_dirs
+        .map(|v| std::env::split_paths(&v).collect())
+        .unwrap_or_else(|| XDG_DATA_DIRS_DEFAULT.iter().map(PathBuf::from).collect());
+    for base in data_dirs {
+        // XDG 规范：相对路径无效，空项忽略。
+        if base.as_os_str().is_empty() || !base.is_absolute() {
+            continue;
+        }
+        dirs.push(base.join("kanesumi").join("i18n"));
+    }
     dirs.push(PathBuf::from(RUNTIME_DIR));
     dirs.push(PathBuf::from(SYSTEM_DIR));
+    // XDG 缺省含 `/usr/share`，会与 RUNTIME_DIR 撞成同一个目录；同目录重复读一遍没有意义。
+    let mut seen = HashSet::new();
+    dirs.retain(|d| seen.insert(d.clone()));
     dirs
 }
 
@@ -374,24 +398,44 @@ demo-only-source = 只有源语言
         let env = override_dir("zh-CN", "demo-hello = 环境\n");
         let runtime = override_dir("zh-CN", "demo-hello = 运行时\n");
         let ether = override_dir("zh-CN", "demo-hello = Ether\n");
+        let xdg = override_dir("zh-CN", "demo-hello = XDG\n");
 
         // 环境变量必须排在最前，且多目录按给出顺序。
-        let with_env = dirs_from(Some(std::env::join_paths([&env, &ether]).unwrap()));
+        let with_env = dirs_from(
+            Some(std::env::join_paths([&env, &ether]).unwrap()),
+            Some(std::env::join_paths([&xdg]).unwrap()),
+        );
         assert_eq!(&with_env[0], &env);
         assert_eq!(&with_env[1], &ether);
-        assert_eq!(with_env[2], PathBuf::from(RUNTIME_DIR));
-        assert_eq!(with_env[3], PathBuf::from(SYSTEM_DIR));
+        // XDG 数据根排在其后，目录名固定追加 `kanesumi/i18n`。
+        assert_eq!(&with_env[2], &xdg.join("kanesumi").join("i18n"));
+        assert_eq!(&with_env[3], &PathBuf::from(RUNTIME_DIR));
+        assert_eq!(&with_env[4], &PathBuf::from(SYSTEM_DIR));
 
-        // 不设环境变量：运行时根在 Ether 根之前。
+        // 不设任何变量：XDG 取规范缺省两目录（`/usr/share` 与运行时根重合只留一份）。
         assert_eq!(
-            dirs_from(None),
+            dirs_from(None, None),
+            vec![
+                PathBuf::from("/usr/local/share/kanesumi/i18n"),
+                PathBuf::from(RUNTIME_DIR),
+                PathBuf::from(SYSTEM_DIR),
+            ]
+        );
+
+        // 相对路径与空项按 XDG 规范忽略。
+        assert_eq!(
+            dirs_from(None, Some(std::ffi::OsString::from("rel/share::"))),
             vec![PathBuf::from(RUNTIME_DIR), PathBuf::from(SYSTEM_DIR)]
         );
 
         // 逐级摘掉高优先目录，验证链上每一级的胜者。
-        let mut c = Catalog::new(UiLocale::ZhCn, vec![env, runtime.clone(), ether.clone()]);
+        let chain = vec![env, xdg.clone(), runtime.clone(), ether.clone()];
+        let mut c = Catalog::new(UiLocale::ZhCn, chain);
         c.add_domain(DEMO);
         assert_eq!(c.tr("demo-hello"), "环境");
+        let mut c = Catalog::new(UiLocale::ZhCn, vec![xdg, runtime.clone(), ether.clone()]);
+        c.add_domain(DEMO);
+        assert_eq!(c.tr("demo-hello"), "XDG");
         let mut c = Catalog::new(UiLocale::ZhCn, vec![runtime, ether.clone()]);
         c.add_domain(DEMO);
         assert_eq!(c.tr("demo-hello"), "运行时");

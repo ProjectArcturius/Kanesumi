@@ -1,0 +1,2 @@
+这个文件不是 glibc 区域定义：没有任何 LC_TIME / LC_NUMERIC / LC_MONETARY 键。
+用来验证「文件在但解析不出可用键」时回落 C 语义，而不是把坏数据当真。

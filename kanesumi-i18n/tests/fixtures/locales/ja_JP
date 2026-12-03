@@ -1,0 +1,41 @@
+comment_char %
+escape_char /
+
+% 最小 glibc 片段：ja_JP（24 小时制带汉字单位；货币 0 位小数、符号位 4）。
+% `abmon` 的前导空格是 glibc 原文（`" 1月"`），保留以覆盖「月名带空格」的情况。
+
+LC_TIME
+abday	"日";"月";"火";"水";"木";"金";"土"
+day	"日曜日";"月曜日";"火曜日";"水曜日";"木曜日";"金曜日";"土曜日"
+abmon	" 1月";" 2月";" 3月";" 4月";" 5月";" 6月";/
+	" 7月";" 8月";" 9月";"10月";"11月";"12月"
+mon	"1月";"2月";"3月";"4月";"5月";"6月";/
+	"7月";"8月";"9月";"10月";"11月";"12月"
+d_t_fmt	"%Y年%m月%d日 %H時%M分%S秒"
+d_fmt	"%Y年%m月%d日"
+t_fmt	"%H時%M分%S秒"
+am_pm	"午前";"午後"
+t_fmt_ampm "%p%I時%M分%S秒"
+END LC_TIME
+
+LC_NUMERIC
+decimal_point	"."
+thousands_sep	","
+grouping	3
+END LC_NUMERIC
+
+LC_MONETARY
+currency_symbol	"￥"
+mon_decimal_point	"."
+mon_thousands_sep	","
+mon_grouping		3
+positive_sign		""
+negative_sign		"-"
+frac_digits		0
+p_cs_precedes		1
+p_sep_by_space		0
+n_cs_precedes		1
+n_sep_by_space		0
+p_sign_posn		4
+n_sign_posn		4
+END LC_MONETARY
