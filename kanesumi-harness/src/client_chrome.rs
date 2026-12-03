@@ -86,7 +86,10 @@ pub(crate) struct ChromeLayout {
     pub minimize: Rect,
     pub maximize: Rect,
     pub close: Rect,
-    /// 窗口几何（交给 `xdg_surface.set_window_geometry`）：标题栏 + 内容 + 边线，不含缩放热区。
+    /// 可见外框的外接矩形（标题栏 + 内容 + 边线，原点可为负）。
+    ///
+    /// 注意它**不是**交给 `xdg_surface.set_window_geometry` 的那个矩形：合成器按主表面尺寸
+    /// 记账，窗口几何只能是主表面框（参 `platform/chrome.rs` 的 `geometry_from_content`）。
     pub geometry: Rect,
     /// 标题可用右界（最左可见按钮左缘 − 右留白；无可见按钮时为几何右缘 − 右留白）。
     pub title_right: f32,

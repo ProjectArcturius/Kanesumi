@@ -3288,24 +3288,13 @@ impl Shell {
                 chrome.mark_dirty();
             }
         }
-        // CSD 下 xdg 的尺寸约束含外框；把外框增量加回去。
-        let (extra_w, extra_h) = self
-            .chrome
-            .as_ref()
-            .map(|c| {
-                let l = c.chrome.layout();
-                (
-                    l.geometry.size.width - c.chrome.content_w,
-                    l.geometry.size.height - c.chrome.content_h,
-                )
-            })
-            .unwrap_or((0.0, 0.0));
+        // 尺寸约束按主表面尺寸下发：自绘外框在主表面之外，不占内容尺寸（tp-a2c §3）。
         let limits = self.app.window_size_limits();
         if let Some(limits) = self.window_sync.take_limits(limits) {
             let px = |s: kanesumi_core::Size| {
                 (
-                    (s.width + extra_w).round().max(1.0) as u32,
-                    (s.height + extra_h).round().max(1.0) as u32,
+                    s.width.round().max(1.0) as u32,
+                    s.height.round().max(1.0) as u32,
                 )
             };
             win.set_min_size(limits.min.map(px));
@@ -4589,7 +4578,8 @@ impl WindowHandler for Shell {
                 if client { "绘制自绘外框" } else { "沿用服务端装饰" }
             );
         }
-        // CSD：按窗口几何扣外框，建四块子表面并设窗口几何。
+        // CSD：按合成器要求的主表面尺寸建四块子表面并设窗口几何。
+        // 尺寸语义见 `chrome::content_size_from_configure`（tp-a2c §3 实测：configure 是主表面尺寸）。
         self.sync_chrome(
             qh,
             Size::new(w, h),
