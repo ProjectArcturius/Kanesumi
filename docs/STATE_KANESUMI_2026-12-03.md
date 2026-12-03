@@ -37,6 +37,7 @@
 | `3b079f1` | tp-d12：托盘 SNI 客户端（watcher / Item / Activate / dbusmenu / 图标） | 私有 dbus 集成测试覆盖注册、增删、属性变化、菜单解析；真机会话未测 |
 | `7cfc87f` | tp-a10：spellbook + hunspell 拼写检查，文本框 / 多行编辑器按控件开启 | 本机无 `/usr/share/hunspell`，系统路径未验证；真实词典截图与耗时已交 |
 | `ffaa617` | tp-g1：AccessKit ActionRequest → 元素树动作，Click / Focus 走真实路由 | AT-SPI 私有总线 DoAction 实测点按钮成功；Expand / Collapse / SetValue 不声明 |
+| `cc29325` | tp-g5 + d2b：RegionalFormat / glibc 子集、XDG_DATA_DIRS、portal Recommends | i18n 31 + 8 测试通过；deb Recommends 未跑（无 dpkg）；时区与相对时间未做 |
 
 ## 二、门（合并后实测）
 
