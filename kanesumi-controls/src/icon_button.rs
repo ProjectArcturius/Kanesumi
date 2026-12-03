@@ -12,6 +12,7 @@ use crate::state::ControlState;
 /// 取 32 / 40 并登记为临时项 T24（`docs/CANON_VS_TEMPORARY.md`）。默认 [`Normal`]，
 /// 现有外观不变。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum IconButtonSize {
     /// 默认：纯图标 48×48 / 带标签 68×56（`AppBarThemeMinHeight`）。
     #[default]
@@ -25,6 +26,7 @@ pub enum IconButtonSize {
 /// - 常态背景 Transparent；PointerOver 白 10%、Pressed 白 20%；
 /// - 点击不夺焦点（`AllowFocusOnInteraction=false`）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroIconButton {
     /// 图标 glyph（字体字符，如 `\u{E72D}`）。`icon_bitmap` 为 `Some` 时优先用位图。
     pub icon: String,
@@ -83,6 +85,7 @@ impl MetroIconButton {
     /// 主题（含继承与回退链），再走与 [`Self::with_svg`] 同一条光栅化路径。
     /// `size_pt` 为图标标称尺寸（逻辑 pt），`scale` 为目标倍率；查不到返回 `None`，
     /// 调用方按不可用降级（框架不为图标名造占位位图）。
+    #[cfg(feature = "theme-icons")]
     pub fn with_theme_icon(
         name: impl AsRef<str>,
         size_pt: f32,
@@ -269,16 +272,11 @@ impl kanesumi_element::Widget for MetroIconButton {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Button,
-            name: if self.label.is_empty() {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, if self.label.is_empty() {
                 self.icon.clone()
             } else {
                 self.label.clone()
-            },
-            value: None,
-            checked: None,
-        })
+            }, None, None))
     }
 }
 
@@ -293,11 +291,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroIconButton::with_label("\u{E72D}", "分享"),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -328,11 +322,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroIconButton::new("\u{E72D}").with_size(IconButtonSize::Compact),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         assert_eq!(h.rect(id).size, kanesumi_core::Size::new(32.0, 32.0));

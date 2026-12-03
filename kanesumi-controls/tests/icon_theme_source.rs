@@ -1,3 +1,5 @@
+#![cfg(feature = "theme-icons")]
+
 // icon_theme_source.rs —— MetroIconButton::with_theme_icon 的图标名来源（tp-b4）。
 //
 // 夹具复用 kanesumi-platform/tests/fixtures/home（hicolor scalable 里有一枚 vector.svg）；
