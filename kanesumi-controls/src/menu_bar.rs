@@ -457,6 +457,10 @@ impl kanesumi_element::Widget for MetroMenuBar {
         ctx: &mut kanesumi_element::MeasureCtx,
         available: kanesumi_core::Size,
     ) -> kanesumi_core::Size {
+        // 菜单项绑定注册表动作时，显示名与快捷键以注册表为准（tp-b3）。
+        for flyout in &mut self.flyouts {
+            flyout.sync_actions(ctx.actions());
+        }
         let w = self.total_width(ctx.engine());
         let w = if available.width.is_finite() {
             w.min(available.width)
@@ -468,6 +472,11 @@ impl kanesumi_element::Widget for MetroMenuBar {
 
     fn paint(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut Scene) {
         let theme = *ctx.theme();
+        // 助记符下划线状态与注册表同步都在绘制前发布（只视觉）。
+        for flyout in &mut self.flyouts {
+            flyout.sync_actions(ctx.actions());
+            flyout.set_mnemonics_visible(ctx.mnemonics_visible());
+        }
         self.render(&theme, ctx.engine(), ctx.rect(), ctx.surface(), scene);
     }
 

@@ -11,6 +11,7 @@ use kanesumi_canvas::Scene;
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_core::{MetroTheme, Point, Rect, Size};
 
+use crate::action::ActionRegistry;
 use crate::event::Event;
 use crate::id::WidgetId;
 use crate::ime::ImeContext;
@@ -348,6 +349,10 @@ impl MeasureCtx<'_> {
     pub fn theme(&self) -> &MetroTheme {
         self.tree.theme()
     }
+    /// 元素树动作注册表（菜单 / 命令条取显示名与快捷键文本的唯一来源，tp-b3）。
+    pub fn actions(&self) -> &ActionRegistry {
+        self.tree.actions()
+    }
     pub fn children(&self) -> Vec<WidgetId> {
         self.tree.children(self.id).to_vec()
     }
@@ -447,6 +452,14 @@ impl PaintCtx<'_> {
     }
     pub fn theme(&self) -> &MetroTheme {
         self.tree.theme()
+    }
+    /// 元素树动作注册表（菜单 / 命令条取显示名与快捷键文本的唯一来源，tp-b3）。
+    pub fn actions(&self) -> &ActionRegistry {
+        self.tree.actions()
+    }
+    /// 助记符下划线是否可见（Alt 按住期间；只影响视觉，tp-b3）。
+    pub fn mnemonics_visible(&self) -> bool {
+        self.tree.mnemonics_visible()
     }
     /// 本节点 arrange 后的矩形 —— 绘制的唯一依据。
     pub fn rect(&self) -> Rect {

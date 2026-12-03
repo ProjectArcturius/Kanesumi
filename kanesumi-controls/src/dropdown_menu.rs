@@ -6,8 +6,8 @@ use kanesumi_core::sizes::ICON_12;
 use kanesumi_core::{MetroTheme, Point, Rect, Size, TextStyle, TextVAlign};
 
 use kanesumi_element::{
-    AccessInfo, AccessRole, ArrangeCtx, Event, EventCtx, Insets, Key, MeasureCtx, PaintCtx,
-    PointerButton, UpdateCtx, Widget,
+    AccessInfo, AccessRole, ActionId, ActionRegistry, ArrangeCtx, Event, EventCtx, Insets, Key,
+    MeasureCtx, PaintCtx, PointerButton, UpdateCtx, Widget,
 };
 
 use crate::popup::{PopupAnim, PopupState, place_submenu, render_overlay, snap_edge};
@@ -51,6 +51,11 @@ pub struct MenuItem {
     /// 文字按禁用透明度画。剪切 / 粘贴这类「现在做不了」的命令必须有这个状态，
     /// 否则应用只能把项删掉或让它点了没反应。
     pub enabled: bool,
+    /// Alt 助记符（单字符）。Alt 按住时在标签里该字符下画下划线（只视觉，tp-b3）。
+    pub mnemonic: Option<char>,
+    /// 绑定的注册表动作（tp-b3）。`Some` 时显示名 / 快捷键 / 助记符随注册表刷新，
+    /// 菜单不再各自保存一份显示串。
+    pub action: Option<ActionId>,
 }
 
 impl MenuItem {
@@ -65,6 +70,8 @@ impl MenuItem {
             gap_after: false,
             submenu: Vec::new(),
             enabled: true,
+            mnemonic: None,
+            action: None,
         }
     }
 
@@ -77,6 +84,32 @@ impl MenuItem {
     /// 右侧快捷键提示（纯展示，不注册加速键；加速键归应用 `on_key`）。
     pub fn with_shortcut(mut self, text: impl Into<String>) -> Self {
         self.shortcut = Some(text.into());
+        self
+    }
+
+    /// 从动作注册表构造菜单项（tp-b3）：显示名、快捷键文本、助记符、可用态都取注册表，
+    /// 应用不再手抄一份快捷键串。动作不存在时返回 `None`（宁可少一项，也不画假命令）。
+    pub fn for_action(registry: &ActionRegistry, id: impl AsRef<str>) -> Option<Self> {
+        let id = ActionId::new(id.as_ref());
+        let entry = registry.get(&id)?;
+        Some(Self {
+            label: entry.name.clone(),
+            icon: None,
+            shortcut: entry.shortcut_text(),
+            checked: false,
+            radio_group: None,
+            separator_after: false,
+            gap_after: false,
+            submenu: Vec::new(),
+            enabled: entry.enabled,
+            mnemonic: entry.mnemonic,
+            action: Some(entry.id.clone()),
+        })
+    }
+
+    /// 设 Alt 助记符（手写菜单项用；注册表构造的项由注册表给）。
+    pub fn with_mnemonic(mut self, mnemonic: char) -> Self {
+        self.mnemonic = Some(mnemonic);
         self
     }
 
@@ -115,6 +148,36 @@ impl MenuItem {
     pub fn is_submenu(&self) -> bool {
         !self.submenu.is_empty()
     }
+}
+
+/// 把注册表里的动作信息同步进菜单项（递归子菜单）。返回是否有字段变化。
+fn sync_items(items: &mut [MenuItem], registry: &ActionRegistry) -> bool {
+    let mut changed = false;
+    for item in items.iter_mut() {
+        if let Some(id) = item.action.clone()
+            && let Some(entry) = registry.get(&id)
+        {
+            if item.label != entry.name {
+                item.label = entry.name.clone();
+                changed = true;
+            }
+            let shortcut = entry.shortcut_text();
+            if item.shortcut != shortcut {
+                item.shortcut = shortcut;
+                changed = true;
+            }
+            if item.mnemonic != entry.mnemonic {
+                item.mnemonic = entry.mnemonic;
+                changed = true;
+            }
+            if item.enabled != entry.enabled {
+                item.enabled = entry.enabled;
+                changed = true;
+            }
+        }
+        changed |= sync_items(&mut item.submenu, registry);
+    }
+    changed
 }
 
 /// 子菜单状态 —— 顶层菜单某嵌套项展开的二级菜单。
@@ -187,6 +250,8 @@ pub struct MetroDropdownMenu {
     pub submenu_gap: f32,
     /// 正在拖动右侧滚动指示条（拖动期间不改悬停项、不触发项激活）。
     hint_drag: bool,
+    /// Alt 助记符下划线是否可见（由 `PaintCtx::mnemonics_visible` 每帧写入，只视觉）。
+    mnemonics_visible: bool,
 }
 
 impl MetroDropdownMenu {
@@ -205,7 +270,27 @@ impl MetroDropdownMenu {
             max_height: kanesumi_core::sizes::menu_max_height(),
             submenu_gap: 2.0,
             hint_drag: false,
+            mnemonics_visible: false,
         }
+    }
+
+    /// 从注册表刷新绑定项的显示名 / 快捷键 / 助记符（tp-b3）。
+    ///
+    /// 只有 `action: Some(..)` 的项会被刷新（含可用态：动作绑定项的启用与否以注册表为准）；
+    /// 手写项（`with_shortcut` / `with_mnemonic`）原样保留 —— 第三方可以渐进迁移。任何字段
+    /// 变化都会清掉 `panel_size` 缓存。
+    pub fn sync_actions(&mut self, registry: &ActionRegistry) {
+        if sync_items(&mut self.items, registry) {
+            self.invalidate_layout();
+        }
+        if let Some(sub) = self.submenu.as_mut() {
+            sub.menu.sync_actions(registry);
+        }
+    }
+
+    /// 设置助记符下划线状态（外壳 / 父控件在绘制前发布；只视觉）。
+    pub(crate) fn set_mnemonics_visible(&mut self, visible: bool) {
+        self.mnemonics_visible = visible;
     }
 
     /// 清空 `panel_size` 缓存 —— 修改 `items` / `item_height` / 字体大小后必须调。
@@ -626,6 +711,26 @@ impl MetroDropdownMenu {
                 style.with_v_align(TextVAlign::Center),
                 TextAlign::Left,
             );
+            // Alt 助记符下划线（tp-b3）：只画在助记字符下方，不改布局与量测。
+            // 右界夹到 text_right，快捷键 / 省略号区域不上墨。
+            if self.mnemonics_visible
+                && let Some(m) = item.mnemonic
+                && let Some((byte, ch)) = item
+                    .label
+                    .char_indices()
+                    .find(|(_, c)| c.eq_ignore_ascii_case(&m))
+            {
+                let ch_end = byte + ch.len_utf8();
+                let left = x + engine.measure(&item.label[..byte], style.size);
+                let width = engine.measure(&item.label[byte..ch_end], style.size);
+                if width > 0.0 && left + width <= text_right {
+                    let top = y + self.item_height / 2.0 + style.size * 0.42;
+                    scene.fill_rect(
+                        dim(colors.on_surface),
+                        Rect::new(left, top, width, 1.0),
+                    );
+                }
+            }
             // 子菜单指示（chevron right）
             if item.is_submenu() {
                 let chevron_rect = Rect::new(
@@ -928,9 +1033,9 @@ impl MetroDropdownMenu {
                 self.select_submenu(path);
             }
         }
-        let (label, checked) = self
+        let (label, checked, action) = self
             .item(path)
-            .map(|it| (it.label.clone(), it.checked))
+            .map(|it| (it.label.clone(), it.checked, it.action.clone()))
             .unwrap_or_default();
         if let Some(owner) = self.owner {
             ctx.emit(crate::menu_flyout::MenuInvoked {
@@ -938,6 +1043,7 @@ impl MetroDropdownMenu {
                 path,
                 label,
                 checked,
+                action,
             });
         }
         ctx.close_popup(ctx.id());
@@ -988,6 +1094,7 @@ fn icon_style() -> TextStyle {
 // = 打开它的控件）并关闭自身；任何原因的关闭都由框架交还焦点（`close_popup` 契约）。
 impl Widget for MetroDropdownMenu {
     fn measure(&mut self, ctx: &mut MeasureCtx, _available: Size) -> Size {
+        self.sync_actions(ctx.actions());
         self.panel_size(ctx.engine())
     }
 
@@ -999,6 +1106,11 @@ impl Widget for MetroDropdownMenu {
 
     fn paint(&mut self, ctx: &mut PaintCtx, scene: &mut Scene) {
         let theme = *ctx.theme();
+        self.sync_actions(ctx.actions());
+        self.mnemonics_visible = ctx.mnemonics_visible();
+        if let Some(sub) = self.submenu.as_mut() {
+            sub.menu.set_mnemonics_visible(self.mnemonics_visible);
+        }
         self.render_panel(&theme, ctx.engine(), scene);
         self.render_submenu(&theme, ctx.engine(), scene);
         if self.is_animating() {
@@ -2144,5 +2256,79 @@ mod tests {
             dim < 1.0 && dim > 0.0,
             "禁用项按 disabled_opacity 降透明度（实得 {dim}）"
         );
+    }
+
+    /// 菜单项从注册表取显示名 / 快捷键 / 助记符；注册表改绑后 `sync_actions` 跟着变。
+    #[test]
+    fn menu_items_read_shortcut_and_mnemonic_from_registry() {
+        let mut registry = ActionRegistry::new();
+        registry
+            .register(
+                kanesumi_element::ActionEntry::new("save", "保存")
+                    .with_shortcut("Ctrl+S")
+                    .unwrap()
+                    .with_mnemonic('存'),
+            )
+            .unwrap();
+
+        let mut menu = MetroDropdownMenu::new(vec![MenuItem::for_action(&registry, "save").unwrap()]);
+        assert_eq!(menu.items[0].label, "保存");
+        assert_eq!(menu.items[0].shortcut.as_deref(), Some("Ctrl+S"));
+        assert_eq!(menu.items[0].mnemonic, Some('存'));
+
+        // 注册表改绑 → 菜单显示串随之前移，不需要应用再手改一遍。
+        registry
+            .set_shortcut(
+                &ActionId::new("save"),
+                Some(kanesumi_element::parse_keyspec("Ctrl+Shift+S").unwrap()),
+            )
+            .unwrap();
+        menu.sync_actions(&registry);
+        assert_eq!(menu.items[0].shortcut.as_deref(), Some("Ctrl+Shift+S"));
+
+        // 可用态也以注册表为准（菜单不另存一份）。
+        registry.set_enabled(&ActionId::new("save"), false);
+        menu.sync_actions(&registry);
+        assert!(!menu.items[0].enabled);
+        registry.set_enabled(&ActionId::new("save"), true);
+        menu.sync_actions(&registry);
+        assert!(menu.items[0].enabled);
+
+        // 未注册的动作不给项（不画假命令）。
+        assert!(MenuItem::for_action(&registry, "missing").is_none());
+    }
+
+    /// Alt 助记符下划线只在状态发布时多画一条 1px 线，不改变布局。
+    #[test]
+    fn mnemonic_underline_is_visual_only() {
+        let Some(engine) = find_engine() else { return };
+        let theme = MetroTheme::ether_dark();
+        let mut menu = MetroDropdownMenu::new(vec![MenuItem::new("保存").with_mnemonic('保')]);
+        menu.open(Rect::new(0.0, 0.0, 160.0, 32.0));
+        menu.anim.open();
+
+        let underlines = |menu: &MetroDropdownMenu| -> usize {
+            let mut scene = Scene::default();
+            menu.render_panel(&theme, &engine, &mut scene);
+            scene
+                .commands
+                .iter()
+                .filter(|c| {
+                    matches!(
+                        c,
+                        kanesumi_canvas::SceneCommand::FillRect { rect, .. }
+                            if rect.size.height == 1.0
+                    )
+                })
+                .count()
+        };
+
+        let width = menu.panel_size(&engine).width;
+        menu.set_mnemonics_visible(false);
+        let hidden = underlines(&menu);
+        menu.set_mnemonics_visible(true);
+        let shown = underlines(&menu);
+        assert_eq!(shown, hidden + 1, "助记符可见时多一条下划线");
+        assert_eq!(menu.panel_size(&engine).width, width, "只视觉，不改量测");
     }
 }

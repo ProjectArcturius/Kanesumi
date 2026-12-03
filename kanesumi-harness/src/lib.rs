@@ -100,7 +100,7 @@ pub use frame_clock::{FrameClock, InputCoalescer, MonoBase, PacingThrottle, mono
 pub use key_repeat::{KeyRepeat, RepeatConfig, key_id};
 pub use renderer_policy::{RendererKind, SurfaceClass, choose_renderer};
 pub use role::{EtherRole, RoleParseError, SurfaceKind};
-pub use tree_host::{TreeApp, TreeHost};
+pub use tree_host::{HostAction, TreeApp, TreeHost};
 
 // 元素树（参 docs/ELEMENT_TREE.md）。重导出，元素树应用只需依赖 harness。
 pub use kanesumi_element as element;
