@@ -63,7 +63,7 @@ portal ✅（取消 / 父窗口导出，tp-b6b）、通知客户端 ✅（tp-b7�
 | 3 | b2 拖放 | 应用内 + 跨应用 `wl_data_device`、拖拽光标 | 与 GTK 应用互拖 | ✅ 2026-12-02（应用内协议闭环；外部文件管理器实拖待补） |
 | 4 | b5 生命周期 | 单实例、D-Bus 激活、打开文件、`xdg-activation` | 双开同一应用 / 文件关联 | ✅ 2026-12-02（双开与 gdbus Activate 实跑） |
 | 5 | a7 跨桌面门 | mutter / KWin / weston / sway 脚本 + 截图 + 帧耗时 | 四合成器各一次 | ✅ 2026-12-03（mutter 无无头截图通道；a8 实机补验另有 3 项 ❌） |
-| 6 | P3 发布 | 公共面冻结、Sokuou 钉版本、MSRV、第三方模板、`kanesumi-runtime` | 仓外新项目三 DE 跑起来 | ⚠️ d4 / d2 / d1 已交；d3 模板与 d4-final 待做 |
+| 6 | P3 发布 | 公共面冻结、Sokuou 钉版本、MSRV、第三方模板、`kanesumi-runtime` | 仓外新项目三 DE 跑起来 | ⚠️ d1 / d2 / d3 / d4 已交；d3 模板三 DE 通过，但 crate 未上架、冻结清单未清零 |
 
 ### M5 · 跨桌面门与发布
 
