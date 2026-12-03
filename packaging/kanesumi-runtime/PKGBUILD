@@ -14,6 +14,12 @@ url='https://github.com/ProjectArcturius/kanesumi'
 license=('Apache-2.0')
 # 字体只声明依赖；CJK 与西文分开，发行版可各自替换等价包。
 depends=('noto-fonts' 'noto-fonts-cjk')
+# 门户列为可选依赖（与 deb 的 Recommends 对应）：缺它应用照常启动，平台服务返回不可用。
+# 参 THIRD_PARTY_PLAN.md §〇-3 第 13 条、tp-d2b。
+optdepends=(
+  'xdg-desktop-portal: 文件选择、打开 URI 与外观设置（portal 前端）'
+  'xdg-desktop-portal-gtk: 桌面未自带 portal 后端时的通用后端'
+)
 source=()
 sha256sums=()
 

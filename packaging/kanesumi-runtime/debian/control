@@ -10,6 +10,10 @@ Package: kanesumi-runtime
 Architecture: all
 # 字体只声明依赖，不打包字体文件（参 tp-d2 第 1 条）。
 Depends: ${misc:Depends}, fonts-noto-core, fonts-noto-cjk
+# 门户（文件选择 / 打开 URI / 外观设置）列为 Recommends：没有它应用照常启动，
+# 只是平台服务返回 Unavailable（用户裁定见 THIRD_PARTY_PLAN.md §〇-3 第 13 条 / tp-d2b）。
+# xdg-desktop-portal 是前端，桌面自带后端时不装 gtk 后端也能用；后者作为通用兜底。
+Recommends: xdg-desktop-portal, xdg-desktop-portal-gtk
 Description: Kanesumi runtime resources (data only)
  Shared UI translations and version stamp for applications built on
  Kanesumi. The package installs data under /usr/share/kanesumi/ and
