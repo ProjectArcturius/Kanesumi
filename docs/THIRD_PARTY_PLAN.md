@@ -58,6 +58,22 @@
 16. **tp-e1 同意在 t14p 装 `gtk4-demos`、`qt6-examples`、`kirigami-gallery`**，只用来截图对照，用完可以卸。
 17. **留在 LATER、暂不排期**：从右到左布局镜像（G6）、运行时切换语言（G4）。
 
+## 〇-4 用户裁定（2026-12-03 夜，Windows 侧）
+
+18. **高对比正典定稿**（Ether `docs/KANESUMI_DESIGN.md` §Ⅵ，取证 `docs/research/high_contrast/`）。草案 §Ⅵ-6 的七条按调度者建议定：
+    1. 语义状态色照搬 UWP：高对比下严重度只靠图标字形区分，不保留成组状态色（§Ⅲ-3 的例外）。
+    2. TreeView 按 OS 字典（乙族）；WinUI 2 的 SplitButton、TeachingTip 关闭钮按甲族，不照抄反常值。
+    3. 一手源里写死的颜色不采：弹层底取 ButtonFace，错误文字取 WindowText。
+    4. 无 UWP 对应的控件：StatusBar 按乙族；TextEditor 按文本框规则；SelectableText / RichTextBlock 按页面规则
+       （Window / WindowText，选区 Highlight / HighlightText，链接 Hotlight）；SplitView 窗格取 Window；
+       MetroTitleBar 标题取 WindowText、按钮按乙族（不用 WinUI 2 的红色哨兵键）。
+    5. 高对比下去掉浮出层投影，靠 ButtonText 边框分层（§Ⅳ-6 的例外）。
+    6. 预置四套 Windows 色板，默认「高对比黑」；用户自定义颜色暂不做。
+    7. 默认值用 Windows 11 新版「高对比黑」（`#202020` 底、`#8EE3F0` 高亮）。
+    落点 tp-g2b（L2）。
+19. **Kanesumi 首发版本保持 `0.1.0`**，不改称 0.9.0 或 1.0.0。用户原话大意：还没有实战经历，等在 PezMax-One 或
+    Ncrust 上实际跑起来再看。Sokuou 已发布的 `1.0.0` 不受影响。
+
 调度者按惯例补定（不属用户裁定，用户可推翻）：F27 的 `$XDG_DATA_DIRS` 一路照 XDG Base Directory 规范接上，
 并入 tp-x3 之后的 i18n 小改。
 

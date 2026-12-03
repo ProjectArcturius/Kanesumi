@@ -3,6 +3,14 @@
 > 上位：`docs/THIRD_PARTY_PLAN.md`（P0–P3）、`docs/ROADMAP_ACTIVE_2026-12-01.md`。
 > 前一份：`STATE_KANESUMI_2026-12-02.md`。细则见 `docs/third_party/reports/`。
 
+## 〇-0、Windows 侧收口（2026-12-03 夜）
+
+- **tp-g2a 完成**：取证 `docs/research/high_contrast/`（`f2bc326`）；正典 Ether `docs/KANESUMI_DESIGN.md` §Ⅵ 已定稿。
+- **用户裁定**：§Ⅵ-6 七条按调度者建议定，记在 `THIRD_PARTY_PLAN.md` §〇-4 第 18 条。第 19 条：Kanesumi 首发版本保持
+  `0.1.0`，不改称 0.9.0 / 1.0.0。
+- **tp-g2b 已成书**（`docs/third_party/tasks/tp-g2b-high-contrast-impl.md`，L2），可以派。实机截图那一步要先问用户。
+- 下面 §〇 的步骤 2、3 已经执行完，保留作记录。
+
 ## 〇、Windows 最后一轮交接（2026-12-03 收起）
 
 本轮所有可执行分支已合入 `main` 并推送；Linux 侧工作树干净，没有未合入的本轮分支。Windows 侧拉取后：

@@ -41,7 +41,7 @@
 | ~~tp-a2d~~ | CSD 主表面整窗化 | L1 | 已成书 [tp-a2d](tp-a2d-csd-whole-window.md) |
 | ~~tp-e1~~ | Gallery 对照元件完整性（装包已批准） | L3 | 已成书 [tp-e1](tp-e1-gallery-parity.md) |
 | ~~tp-g2a~~ | 高对比一手源取证 + 正典节草案（Windows 侧，只写文档） | 调度者 / Windows | 已成书 [tp-g2a](tp-g2a-high-contrast-canon.md) |
-| tp-g2b | 高对比实现：portal `contrast` 键 → 8 系统色 → 控件状态映射 | L2 | 正典节经用户过目 |
+| ~~tp-g2b~~ | 高对比实现：portal `contrast` 键 → 8 系统色 → 控件状态映射 | L2 | 已成书 [tp-g2b](tp-g2b-high-contrast-impl.md)（正典 12-03 定稿，裁定 §〇-4 第 18 条） |
 | tp-g1 | 无障碍动作回灌：AccessKit `ActionRequest` → 元素树事件，Orca 点按钮可用 | L1 | a2d 合入（坐标换算唯一入口定型） |
 | tp-b5 | 触摸事件 API：`wl_touch` → 元素树（点、长按、拖动；捏合可后补） | L1 | a2d 合入 |
 | tp-b3 | 动作注册表与快捷键：统一注册、菜单快捷键生效、冲突检测、Alt 助记符（补 G3） | L1 | b5 合入（同改 `tree_host.rs` 的输入路由） |
