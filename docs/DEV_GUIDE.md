@@ -412,8 +412,14 @@ usr/share/icons/hicolor/scalable/apps/<图标>.svg    # 有 assets/<图标>.svg 
 **打包不需要 `dpkg-deb`**：deb 就是 ar + tar + gzip，工具链自己写（`kanesumi-cli/src/deb.rs`），
 所以 Windows 开发机也能出包；已用真机 `dpkg-deb -I/-c` 验证过 control 与数据树。
 
-当前限制：组件只发了 git 依赖（无 crates.io 版本），`new` 生成的 `Cargo.toml` 用
-`git = "https://github.com/ProjectArcturius/Kanesumi"`；本仓内开发时改成 `path = "../../..."` 即可。
+**发布状态与第三方模板**：发布名单是 core / i18n / anim / canvas / element / a11y / controls /
+platform / harness / appmenu 十个 crate（`render` / `structure` 不发布、`gallery` / `cli` 是
+`publish = false`，参 `docs/third_party/reports/tp-d1.md`）；截至 2026-12-03 尚未上传 crates.io，
+所以 `new` 生成的 `Cargo.toml` 仍写 git 依赖，本仓内开发改成 `path = "../../..."`。
+完整的第三方起步路径（仓外模板、发布名单依赖 + `[patch.crates-io]` 模拟已发布、`.desktop` /
+`.service` 生成、运行时包、三个桌面上的验收）见 **`docs/GETTING_STARTED.md`**；
+模板在 `templates/kanesumi-app/`。
+
 ## 二·五、写一个设置页（页面语法 `form`）
 
 设置页 / 偏好页 / 表单页的结构是高度重复的：**分区标题 → 一行一个设置项 → 标签在上、控件在中、
