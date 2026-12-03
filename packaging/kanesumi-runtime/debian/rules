@@ -1,0 +1,21 @@
+#!/usr/bin/make -f
+# 运行时资源包只装数据：没有配置 / 编译 / 测试步骤，数据在 build 阶段落进 debian/tmp，
+# 再由 debian/install 按显式清单装到 /usr/share/kanesumi/（参 tp-d2 第 1、4 条）。
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	install -d debian/tmp/usr/share/kanesumi/i18n
+	for tag in en-US ja-JP zh-CN zh-TW; do \
+		install -Dm644 ../../kanesumi-i18n/i18n/$$tag/common.ftl \
+			debian/tmp/usr/share/kanesumi/i18n/$$tag/common.ftl; \
+	done
+	# VERSION 直接取 changelog 版本，只维护一处。
+	printf '%s\n' "$$(dpkg-parsechangelog -SVersion)" >debian/tmp/usr/share/kanesumi/VERSION
+
+override_dh_auto_test:
+
+override_dh_auto_install:
+	# 数据已由 override_dh_auto_build 放进 debian/tmp，交给 dh_install 按 debian/install 搬。

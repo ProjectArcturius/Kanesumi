@@ -5,8 +5,17 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
+repository = "https://github.com/ProjectArcturius/Kanesumi"
+readme = "README.md"
+keywords = ["animation", "easing", "spring", "gui"]
+categories = ["graphics", "gui"]
+rust-version = "1.88"
+include = ["src/**", "Cargo.toml", "README.md"]
 
 [dependencies]
 # Sokuou（即応エンジン）是动画唯一真源（参 Ether-main PLAN.md §2.1/§6.3）。
-# Ether monorepo 侧以 [patch."https://github.com/GuitaristRin/Sokuou"] 收敛到本地 submodule。
-sokuou = { git = "https://github.com/GuitaristRin/Sokuou", version = "0.1" }
+# crates.io 不接受 git 依赖，故这里只写 registry 版本；开发构建由根 Cargo.toml 的
+# Sokuou 1.0.0 已上架 crates.io（2026-12-02）。Ether monorepo 侧消费本仓时，
+# 根 Cargo.toml 以 `[patch.crates-io] sokuou = { path = "shared/sokuou" }` 指向本地
+# submodule 即可；Kanesumi 独立检出直接走 registry。参 docs/third_party/reports/tp-d1.md。
+sokuou = { version = "1.0" }

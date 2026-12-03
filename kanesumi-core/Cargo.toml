@@ -5,3 +5,10 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
+repository = "https://github.com/ProjectArcturius/Kanesumi"
+readme = "README.md"
+keywords = ["gui", "theme", "design-tokens", "typography"]
+categories = ["gui", "graphics"]
+rust-version = "1.88"
+# 只发库源：测试夹具（tests/data 金样 CSV）与示例不进包，控制体积。
+include = ["src/**", "Cargo.toml", "README.md"]

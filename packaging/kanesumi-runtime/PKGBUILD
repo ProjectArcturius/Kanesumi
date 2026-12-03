@@ -1,0 +1,49 @@
+# Maintainer: Project Arcturius <dev@arcturius.local>
+# 运行时资源包：只装数据（语言包 / VERSION），字体只声明依赖、不打包字体文件。
+# 参 docs/third_party/ARCHITECTURE.md §7、docs/third_party/tasks/tp-d2-runtime-package.md。
+#
+# 本配方只用于源码树内构建：资源从仓库 `kanesumi-i18n/i18n/` 直接拷贝，
+# 不在 packaging/ 下另存一份（真源唯一）。上传 AUR 时须改为打整仓 tarball 的 source。
+
+pkgname=kanesumi-runtime
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Kanesumi runtime resources: UI translations, version stamp (data only)'
+arch=('any')
+url='https://github.com/ProjectArcturius/kanesumi'
+license=('Apache-2.0')
+# 字体只声明依赖；CJK 与西文分开，发行版可各自替换等价包。
+depends=('noto-fonts' 'noto-fonts-cjk')
+source=()
+sha256sums=()
+
+_repo_root="$(cd "$startdir/../.." && pwd)"
+
+# VERSION 由 pkgver 生成，pkgver 必须等于 kanesumi-i18n 的 crate 版本；
+# 两处真值不一致时直接失败，避免装出「版本标记与库不符」的资源包。
+_check_version() {
+  local crate_ver
+  crate_ver=$(sed -n 's/^version = "\(.*\)"/\1/p' "$_repo_root/kanesumi-i18n/Cargo.toml" | head -n1)
+  if [[ $crate_ver != "$pkgver" ]]; then
+    error "pkgver=$pkgver 与 kanesumi-i18n 版本 $crate_ver 不一致"
+    return 1
+  fi
+}
+
+build() {
+  _check_version
+  install -d "$srcdir/data/i18n"
+  for tag in en-US ja-JP zh-CN zh-TW; do
+    install -Dm644 "$_repo_root/kanesumi-i18n/i18n/$tag/common.ftl" \
+      "$srcdir/data/i18n/$tag/common.ftl"
+  done
+  printf '%s\n' "$pkgver" >"$srcdir/data/VERSION"
+  install -Dm644 "$_repo_root/LICENSE" "$srcdir/data/LICENSE"
+}
+
+package() {
+  install -d "$pkgdir/usr/share/kanesumi/i18n"
+  cp -a "$srcdir/data/i18n/." "$pkgdir/usr/share/kanesumi/i18n/"
+  install -Dm644 "$srcdir/data/VERSION" "$pkgdir/usr/share/kanesumi/VERSION"
+  install -Dm644 "$srcdir/data/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -20,6 +20,9 @@ resolver = "2"
 # 各 crate manifest 自包含（显式 version/edition/license/authors），
 # 便于被 Ether monorepo 以 [patch] 作为 path 依赖消费（跨 workspace 时 X.workspace = true 解析失败）。
 
-# kanesumi-anim 以 git 依赖声明 sokuou（GuitaristRin/Sokuou）——Kanesumi 仓独立可建。
-# Ether monorepo 侧在根 Cargo.toml 用 [patch."https://github.com/GuitaristRin/Sokuou"]
-# 将 sokuou 统一收敛到本地 submodule（shared/sokuou）。参 Ether-main PLAN.md §6.3。
+# kanesumi-anim 以 registry 版本声明 sokuou（GuitaristRin/Sokuou）——crates.io 不接受
+# git 依赖。Sokuou 1.0.0 已于 2026-12-02 上架，故这里不再 patch：独立检出直接走 registry，
+# 与外部消费者同一条路径。
+# Ether monorepo 侧消费本仓时，根 Cargo.toml 用 `[patch.crates-io] sokuou = { path = … }`
+# 指向本地 submodule（旧的 `[patch."https://github.com/GuitaristRin/Sokuou"]` 键已失效，
+# 因为依赖源从 git 变成了 registry）。参 docs/third_party/reports/tp-d1.md。

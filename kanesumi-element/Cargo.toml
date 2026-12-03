@@ -5,12 +5,18 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
+repository = "https://github.com/ProjectArcturius/Kanesumi"
+readme = "README.md"
+keywords = ["gui", "retained", "layout", "widgets"]
+categories = ["gui", "graphics"]
+rust-version = "1.88"
+include = ["src/**", "Cargo.toml", "README.md"]
 
 [dependencies]
-kanesumi-core = { path = "../kanesumi-core" }
-kanesumi-canvas = { path = "../kanesumi-canvas" }
-kanesumi-anim = { path = "../kanesumi-anim" }
+kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
+kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.1.0" }
+kanesumi-anim = { path = "../kanesumi-anim", version = "0.1.0" }
 # 等宽网格的列数 / 单元宽求解器（`grid::adaptive_columns`）—— 自适应格栅控件复用结构层
 # 已有的求解器，不在元素层再写一套（参 widgets/adaptive.rs 头注）。
-kanesumi-structure = { path = "../kanesumi-structure" }
+kanesumi-structure = { path = "../kanesumi-structure", version = "0.1.0" }
 log = "0.4"

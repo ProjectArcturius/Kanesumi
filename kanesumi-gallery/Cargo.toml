@@ -5,18 +5,20 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
+# 演示程序，不上 crates.io（架构 §7）；它也不构成应用侧契约（API_STABILITY §二）。
+publish = false
 
 [dependencies]
-kanesumi-core = { path = "../kanesumi-core" }
-kanesumi-canvas = { path = "../kanesumi-canvas" }
-kanesumi-anim = { path = "../kanesumi-anim" }
-kanesumi-structure = { path = "../kanesumi-structure" }
-kanesumi-controls = { path = "../kanesumi-controls" }
+kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
+kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.1.0" }
+kanesumi-anim = { path = "../kanesumi-anim", version = "0.1.0" }
+kanesumi-structure = { path = "../kanesumi-structure", version = "0.1.0" }
+kanesumi-controls = { path = "../kanesumi-controls", version = "0.1.0" }
 
 # daily driver 接 harness 外壳（Linux 上 platform::run）。Phase 3 续（HANDOVER §1）。
-kanesumi-harness = { path = "../kanesumi-harness" }
+kanesumi-harness = { path = "../kanesumi-harness", version = "0.1.0" }
 # 应用设置持久化（tp-b8 演示：记住窗口宽高与主题选择）。
-kanesumi-platform = { path = "../kanesumi-platform" }
+kanesumi-platform = { path = "../kanesumi-platform", version = "0.1.0" }
 # 示例读写 PNG（acrylic_preview）；与 kanesumi-canvas 同版本，不引入新依赖树。
 resvg = "0.44"
 log = "0.4"
