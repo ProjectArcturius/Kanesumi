@@ -1,13 +1,15 @@
 // chrome.rs —— 自绘外框（CSD）接线的决策与几何（tp-a2 / M1）。
 //
 // 本文件只放**平台无关**的部分：策略解析、装饰模式判定、窗口几何 ↔ 内容尺寸换算。
-// Wayland 子表面、缓冲与输入分流在 M1.2 / M1.3 接进 platform.rs。
+// 主表面整窗、缓冲与输入分流在 csd.rs / platform.rs；本文件不碰协议。
 //
 // 为什么单独一层：mutter 不提供服务端装饰，窗口必须有 CSD 才有标题栏（参
 // docs/THIRD_PARTY_PLAN.md §Ⅲ P0-①）；但外框几何、尺寸扣减是纯计算，先在这里
 // 用单测锁住，平台侧只负责协议调用。
 
 use kanesumi_core::{Rect, Size};
+
+pub(crate) use crate::client_chrome::ChromeInsets;
 
 /// CSD 策略（`KANESUMI_CSD`）。
 ///
@@ -46,29 +48,31 @@ impl CsdPolicy {
     }
 }
 
-/// 合成器 configure 的尺寸 → 主表面内容尺寸。
+/// 主表面（整窗）尺寸 → 内容尺寸：按外框内缩（标题栏 + 边线）。
 ///
 /// 定性（tp-a2c 实测，sway 1.12 无头 + `WAYLAND_DEBUG` + `get_tree`，见
 /// `docs/third_party/reports/tp-a2c.md` §3）：`xdg_toplevel.configure` 的宽高是合成器要
-/// **主表面 wl_surface** 成为的尺寸。xdg-shell 的措辞是「窗口几何坐标」，但 wlroots 把客户端
-/// 申报的窗口几何裁到表面树，并按主表面尺寸记账——客户端提交一块更小的主表面后，回弹的
-/// configure 恰好就是这块主表面的尺寸。
+/// **主表面 wl_surface** 成为的尺寸；wlroots 把窗口几何裁到表面树后按主表面尺寸记账。
+/// 所以 tp-a2d 起主表面就是整窗（含标题栏与边线），内容只是它按外框内缩的一块。
 ///
-/// 自绘外框画在主表面**之外**的子表面上（参 tp-a2 任务书 §设计 2），所以内容尺寸必须原样
-/// 采用 configure。若再减去标题栏与边线，每轮回弹都会再少一层外框：实测一次 +60/+40 的拖动
-/// 触发 467 次 configure，窗口缩到 148×29（参 reports/tp-a8.md §5.1 与 tp-a2c §3）。
-pub(crate) fn content_size_from_configure(configure: Size) -> Size {
-    Size::new(configure.width.max(0.0), configure.height.max(0.0))
+/// 换算的唯一实现是 [`ChromeInsets`]（`client_chrome.rs`）；本函数只把「configure →
+/// 内容」这条链路写清楚，便于平台侧调用与单测。
+pub(crate) fn content_size_from_window(window: Size, insets: ChromeInsets) -> Size {
+    insets.content_size(window)
 }
 
-/// 内容尺寸 → 交给 `xdg_surface.set_window_geometry` 的窗口几何。
+/// 内容尺寸 → 主表面（整窗）尺寸（`content_size_from_window` 的逆运算）。
+pub(crate) fn window_size_from_content(content: Size, insets: ChromeInsets) -> Size {
+    insets.window_size(content)
+}
+
+/// 交给 `xdg_surface.set_window_geometry` 的窗口几何：整窗，原点恒为 (0,0)。
 ///
-/// 只能是主表面框（原点 0,0）：几何一旦大于主表面，wlroots 会裁回主表面尺寸并把它当作窗口
-/// 尺寸重新 configure，于是每轮再少一层外框（自缩）。外框在主表面之外，故窗口几何不含
-/// 标题栏与边线——这是「外框画在子表面」这一结构的直接后果；长期修法是把主表面做成整窗、
-/// 内容内缩绘制，需另立任务（参 tp-a2c §5）。
-pub(crate) fn geometry_from_content(content: Size) -> Rect {
-    Rect::new(0.0, 0.0, content.width.max(1.0), content.height.max(1.0))
+/// 几何必须覆盖整块主表面：tp-a2c §3.3 的控制变量法里，「几何比主表面小」（`C−(2,29)`）
+/// 与「几何含框外区域」（`(0,-28,C+2,C+29)`）两种映射都让 wlroots 反复 configure
+/// （3 次 / 124 次，后者反向膨胀）。主表面 = 整窗后几何与主表面同值，是不动点。
+pub(crate) fn window_geometry(window: Size) -> Rect {
+    Rect::new(0.0, 0.0, window.width.max(1.0), window.height.max(1.0))
 }
 
 #[cfg(test)]
@@ -96,47 +100,72 @@ mod tests {
         assert!(!CsdPolicy::Off.draws_client_chrome(false));
     }
 
-    /// 内容 ↔ 窗口几何往返不漂移：内容 → 几何 → 内容仍是同一尺寸。
+    /// 整窗 → 内容 → 整窗往返不漂移，窗口几何恒为整窗且原点 (0,0)。
     #[test]
-    fn window_geometry_round_trips_to_content_size() {
+    fn window_and_content_round_trip_through_insets() {
+        let insets = ChromeInsets { left: 1.0, top: 28.0, right: 1.0, bottom: 1.0 };
         for (w, h) in [(800.0f32, 600.0f32), (960.0, 600.0), (1020.0, 640.0)] {
-            let content = content_size_from_configure(Size::new(w, h));
-            let geometry = geometry_from_content(content);
+            let content = content_size_from_window(Size::new(w, h), insets);
+            assert_eq!(content, Size::new(w - 2.0, h - 29.0));
+            let window = window_size_from_content(content, insets);
+            assert_eq!(window, Size::new(w, h));
+            let geometry = window_geometry(window);
             assert_eq!(geometry.origin, Point::new(0.0, 0.0));
-            assert_eq!(geometry.size.width, w);
-            assert_eq!(geometry.size.height, h);
-            let back = content_size_from_configure(geometry.size);
-            assert_eq!(back.width, content.width);
-            assert_eq!(back.height, content.height);
+            assert_eq!(geometry.size, Size::new(w, h));
         }
     }
 
-    /// 连续两次各 +60/+40 的缩放：缺口不累积（旧语义每轮少一层外框）。
+    /// 连续两次各 +60/+40 的缩放：缺口不累积（旧「外框在框外」语义每轮会少一层外框）。
     #[test]
     fn two_consecutive_resizes_do_not_accumulate_frame_gap() {
-        let mut content = Size::new(960.0, 600.0);
+        let insets = ChromeInsets { left: 1.0, top: 28.0, right: 1.0, bottom: 1.0 };
+        let mut window = Size::new(960.0, 600.0);
         for _ in 0..2 {
-            // 当前状态申报的几何覆盖整块主表面。
-            assert_eq!(geometry_from_content(content).size.width, content.width);
-            let configure = Size::new(content.width + 60.0, content.height + 40.0);
-            content = content_size_from_configure(configure);
+            let content = content_size_from_window(window, insets);
+            assert_eq!(window_size_from_content(content, insets), window);
+            window = Size::new(content.width + 60.0 + 2.0, content.height + 40.0 + 29.0);
         }
-        assert_eq!(content, Size::new(1080.0, 680.0));
+        assert_eq!(window, Size::new(1080.0, 680.0));
     }
 
-    /// wlroots 回弹的 configure 就是主表面尺寸：再映射回去必须是不动点（原缺陷每轮缩一层）。
+    /// wlroots 回弹的 configure 就是主表面尺寸：再映射回去必须是不动点。
     #[test]
     fn echoed_surface_size_is_a_fixpoint() {
-        let mut content = Size::new(1020.0, 640.0);
+        let insets = ChromeInsets { left: 1.0, top: 28.0, right: 1.0, bottom: 1.0 };
+        let mut window = Size::new(1020.0, 640.0);
         for _ in 0..3 {
-            content = content_size_from_configure(geometry_from_content(content).size);
+            window = window_size_from_content(content_size_from_window(window, insets), insets);
         }
-        assert_eq!(content, Size::new(1020.0, 640.0));
+        assert_eq!(window, Size::new(1020.0, 640.0));
+    }
+
+    /// 服务端装饰 / 全屏：内缩为 0，内容 = 主表面（SSD 路径逐像素不变）。
+    #[test]
+    fn zero_insets_are_identity() {
+        let window = Size::new(960.0, 600.0);
+        assert_eq!(content_size_from_window(window, ChromeInsets::ZERO), window);
+        assert_eq!(window_size_from_content(window, ChromeInsets::ZERO), window);
+        assert_eq!(window_geometry(window), Rect::new(0.0, 0.0, 960.0, 600.0));
+    }
+
+    /// IME 光标矩形与弹层锚点：内容坐标 → 主表面坐标各加一个内缩量，且往返一致。
+    #[test]
+    fn ime_caret_and_popup_anchor_carry_the_inset() {
+        let insets = ChromeInsets { left: 1.0, top: 28.0, right: 1.0, bottom: 1.0 };
+        let caret = Rect::new(16.0, 166.0, 2.0, 20.0);
+        assert_eq!(
+            insets.to_window_rect(caret),
+            Rect::new(17.0, 194.0, 2.0, 20.0),
+            "IME set_cursor_rectangle 用主表面坐标"
+        );
+        let anchor = Point::new(220.0, 260.0);
+        assert_eq!(insets.to_window_point(anchor), Point::new(221.0, 288.0), "xdg_popup 锚点同理");
+        assert_eq!(insets.to_content(insets.to_window_point(anchor)), anchor);
     }
 
     #[test]
     fn never_returns_negative_content_size() {
-        let content = content_size_from_configure(Size::new(-5.0, 0.0));
+        let content = content_size_from_window(Size::new(0.0, 10.0), ChromeInsets { left: 1.0, top: 28.0, right: 1.0, bottom: 1.0 });
         assert_eq!(content.width, 0.0);
         assert_eq!(content.height, 0.0);
     }

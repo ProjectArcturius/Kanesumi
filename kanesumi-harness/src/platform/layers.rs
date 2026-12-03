@@ -61,6 +61,9 @@ pub(super) struct CompLayer {
     pub(super) out: SurfaceOutput,
     cpu: Option<CpuRenderer>,
     rect: Rect,
+    /// 内容坐标 → 父主表面坐标的偏移（CSD 外框内缩；浮层 / SSD 为 0）。
+    /// 图层矩形来自元素树（内容坐标），子表面位置与合成器视口要主表面坐标（tp-a2d §设计 3）。
+    frame_origin: (f32, f32),
     scale: f32,
     /// 回落模式下模拟的视觉偏移（有协议时不用）。
     offset: (f32, f32),
@@ -97,6 +100,32 @@ impl Composition {
 }
 
 impl Shell {
+    /// 外框内缩变化（CSD 开关 / 最大化 / 全屏）后，主表面图层的坐标系原点跟着变：
+    /// 图层矩形来自元素树（内容坐标），子表面位置与滚动器视口要主表面坐标，
+    /// 重算后立即重放（tp-a2d §设计 3 的「合成图层子表面位置」一条）。
+    pub(super) fn replace_main_layers(&mut self) {
+        let origin = self.content_origin();
+        let main = self.surface.clone();
+        for l in &mut self.comp.layers {
+            if l.parent != main {
+                continue;
+            }
+            l.frame_origin = (origin.x, origin.y);
+            match &l.scroller {
+                Some(s) => {
+                    s.set_viewport(
+                        (l.rect.origin.x + origin.x).round() as i32,
+                        (l.rect.origin.y + origin.y).round() as i32,
+                        l.rect.size.width.round() as i32,
+                        l.rect.size.height.round() as i32,
+                    );
+                    l.surface.commit();
+                }
+                None => place(l),
+            }
+        }
+    }
+
     /// 每帧（App::update 之后）取走 App 的图层命令并执行。
     pub(super) fn process_layer_commands(&mut self, qh: &QueueHandle<Shell>) {
         self.retry_pending_layers(qh);
@@ -283,8 +312,8 @@ impl Shell {
                 let l = &self.comp.layers[i];
                 let Some(s) = &l.scroller else { return };
                 s.set_viewport(
-                    viewport.origin.x.round() as i32,
-                    viewport.origin.y.round() as i32,
+                    (viewport.origin.x + l.frame_origin.0).round() as i32,
+                    (viewport.origin.y + l.frame_origin.1).round() as i32,
                     viewport.size.width.round() as i32,
                     viewport.size.height.round() as i32,
                 );
@@ -320,10 +349,13 @@ impl Shell {
             log::warn!("合成器无 wl_subcompositor，无法创建图层 {id:?}");
             return;
         };
-        let (parent_surface, scale) = match parent {
-            LayerParent::Main => (self.surface.clone(), self.scale),
+        let (parent_surface, scale, frame_origin) = match parent {
+            LayerParent::Main => {
+                let o = self.content_origin();
+                (self.surface.clone(), self.scale, (o.x, o.y))
+            }
             LayerParent::Floating(i) => match self.floating.get(i) {
-                Some(f) => (f.surface.clone(), f.scale),
+                Some(f) => (f.surface.clone(), f.scale, (0.0, 0.0)),
                 None => {
                     log::warn!("图层 {id:?} 的父浮层 {i} 不存在");
                     return;
@@ -354,6 +386,7 @@ impl Shell {
             out,
             cpu: None,
             rect,
+            frame_origin,
             scale,
             offset: (0.0, 0.0),
             last_scene: None,
@@ -400,10 +433,13 @@ impl Shell {
             log::warn!("合成器无 wl_subcompositor，无法创建滚动器图层 {id:?}");
             return;
         };
-        let (parent_surface, scale) = match parent {
-            LayerParent::Main => (self.surface.clone(), self.scale),
+        let (parent_surface, scale, frame_origin) = match parent {
+            LayerParent::Main => {
+                let o = self.content_origin();
+                (self.surface.clone(), self.scale, (o.x, o.y))
+            }
             LayerParent::Floating(i) => match self.floating.get(i) {
-                Some(f) => (f.surface.clone(), f.scale),
+                Some(f) => (f.surface.clone(), f.scale, (0.0, 0.0)),
                 None => return,
             },
         };
@@ -422,9 +458,10 @@ impl Shell {
         let Some(m) = self.comp.manager.clone() else { return };
         let visual = m.get_visual(&surface, qh, id);
         let scroller = m.get_scroller(&visual, qh, id);
+        // 视口给主表面坐标（元素树给的是内容坐标）。
         scroller.set_viewport(
-            viewport.origin.x.round() as i32,
-            viewport.origin.y.round() as i32,
+            (viewport.origin.x + frame_origin.0).round() as i32,
+            (viewport.origin.y + frame_origin.1).round() as i32,
             viewport.size.width.round() as i32,
             viewport.size.height.round() as i32,
         );
@@ -442,6 +479,7 @@ impl Shell {
             out,
             cpu: None,
             rect: viewport,
+            frame_origin,
             scale,
             offset: (0.0, 0.0),
             last_scene: None,
@@ -477,8 +515,8 @@ impl Shell {
         if committed {
             if let Some(s) = &l.scroller {
                 s.set_realized(
-                    realized.origin.x.round() as i32,
-                    realized.origin.y.round() as i32,
+                    (realized.origin.x + l.frame_origin.0).round() as i32,
+                    (realized.origin.y + l.frame_origin.1).round() as i32,
                     w as i32,
                     h as i32,
                 );
@@ -691,8 +729,11 @@ fn scene_damage(prev: Option<&Scene>, next: &Scene, size: kanesumi_core::Size) -
 /// 子表面位置 = 图层矩形原点（+ 回落模式下的模拟偏移）。位置随父表面下次提交生效 → 立即空提交父表面。
 fn place(l: &mut CompLayer) {
     let (ox, oy) = l.offset;
-    l.subsurface
-        .set_position((l.rect.origin.x + ox).round() as i32, (l.rect.origin.y + oy).round() as i32);
+    let (fx, fy) = l.frame_origin;
+    l.subsurface.set_position(
+        (l.rect.origin.x + ox + fx).round() as i32,
+        (l.rect.origin.y + oy + fy).round() as i32,
+    );
     l.parent.commit();
 }
 

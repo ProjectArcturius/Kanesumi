@@ -82,12 +82,15 @@ pub fn node_id(id: WidgetId) -> NodeId {
 }
 
 /// 元素的坐标 → AccessKit 的矩形（同一种坐标系：都是逻辑像素、y 向下、绝对位置）。
-fn rect(r: KRect) -> accesskit::Rect {
+///
+/// `offset` 把元素树的内容坐标补到主表面坐标（CSD 外框内缩；服务端装饰为 0）。
+/// 读屏拿到的是窗口里的实际位置，必须与用户看到的一致（参 tp-a2d §设计 3）。
+fn rect(r: KRect, offset: (f32, f32)) -> accesskit::Rect {
     accesskit::Rect {
-        x0: r.origin.x as f64,
-        y0: r.origin.y as f64,
-        x1: (r.origin.x + r.size.width) as f64,
-        y1: (r.origin.y + r.size.height) as f64,
+        x0: (r.origin.x + offset.0) as f64,
+        y0: (r.origin.y + offset.1) as f64,
+        x1: (r.origin.x + offset.0 + r.size.width) as f64,
+        y1: (r.origin.y + offset.1 + r.size.height) as f64,
     }
 }
 
@@ -123,15 +126,33 @@ pub fn update_for_tree(tree: &ElementTree) -> TreeUpdate {
     update(&tree.access_snapshot(), tree.focused())
 }
 
+/// 同 [`update_for_tree`]，但把 bounds 从内容坐标平移 `origin`（CSD 外框内缩的原点）。
+///
+/// 元素树按内容尺寸排版；主表面是整窗时二者差一个标题栏 + 边线。外壳在 configure 后
+/// 把偏移推给 TreeHost，发布快照时用它补到主表面坐标（tp-a2d §设计 3）。
+pub fn update_for_tree_offset(tree: &ElementTree, origin: kanesumi_core::Point) -> TreeUpdate {
+    update_with_offset(&tree.access_snapshot(), tree.focused(), (origin.x, origin.y))
+}
+
 /// 快照 → 一帧 AccessKit 更新（纯函数：同一快照必得同一份更新，便于测试与重放）。
 ///
 /// 直接产出**全量**节点表：AccessKit 允许增量，但增量需要「哪块变了」的差分，而元素树手里
 /// 最便宜且最准确的那份信息就是快照本身。等真机量出瓶颈再谈增量（届时本函数签名不变，
 /// 只多一个 `&mut AccessKitSession` 之类的入参，属新增）。
 pub fn update(snapshot: &AccessNode, focus: Option<WidgetId>) -> TreeUpdate {
+    update_with_offset(snapshot, focus, (0.0, 0.0))
+}
+
+/// 带坐标偏移的版本：bounds 在内容坐标上各加 `offset`（主表面坐标）。
+pub fn update_with_offset(
+    snapshot: &AccessNode,
+    focus: Option<WidgetId>,
+    offset: (f32, f32),
+) -> TreeUpdate {
     let mut builder = Builder {
         nodes: Vec::new(),
         next_synthetic: SYNTHETIC_ID_BASE,
+        offset,
     };
     let root = builder.push_tree(snapshot);
     let focus = focus
@@ -153,6 +174,8 @@ pub fn update(snapshot: &AccessNode, focus: Option<WidgetId>) -> TreeUpdate {
 struct Builder {
     nodes: Vec<(NodeId, Node)>,
     next_synthetic: u64,
+    /// 内容坐标 → 主表面坐标的平移（CSD 外框内缩；默认 0）。
+    offset: (f32, f32),
 }
 
 impl Builder {
@@ -210,7 +233,7 @@ impl Builder {
         if let Some(checked) = snapshot.checked {
             node.set_toggled(Toggled::from(checked));
         }
-        node.set_bounds(rect(snapshot.bounds));
+        node.set_bounds(rect(snapshot.bounds, self.offset));
         node.set_children(children);
         self.nodes.push((id, node));
         id
@@ -243,9 +266,38 @@ impl Builder {
         if let Some(checked) = item.checked {
             node.set_toggled(Toggled::from(checked));
         }
-        node.set_bounds(rect(item.bounds));
+        node.set_bounds(rect(item.bounds, self.offset));
         node.set_children(children);
         self.nodes.push((id, node));
         id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kanesumi_element::testing::TestHarness;
+    use kanesumi_element::widgets::Border;
+
+    /// 外框内缩：快照 bounds 整体平移，读屏看到的是窗口里的实际位置（tp-a2d §设计 3）。
+    #[test]
+    fn offset_shifts_every_bound_by_the_content_origin() {
+        let mut h = TestHarness::new(320.0, 240.0);
+        let child = h.tree.insert(h.root(), Border::new());
+        h.frame();
+        let base = update_for_tree(&h.tree);
+        let shifted = update_for_tree_offset(&h.tree, kanesumi_core::Point::new(1.0, 28.0));
+        let bounds = |u: &TreeUpdate, id: NodeId| {
+            u.nodes
+                .iter()
+                .find(|(i, _)| *i == id)
+                .and_then(|(_, n)| n.bounds())
+                .expect("节点必须带矩形")
+        };
+        let b0 = bounds(&base, node_id(child));
+        let b1 = bounds(&shifted, node_id(child));
+        assert!((b1.x0 - b0.x0 - 1.0).abs() < 1e-6, "x 整体右移边线宽");
+        assert!((b1.y0 - b0.y0 - 28.0).abs() < 1e-6, "y 整体下移标题栏高");
+        assert!((b1.x1 - b1.x0) - (b0.x1 - b0.x0) < 1e-6, "宽度不变");
     }
 }
