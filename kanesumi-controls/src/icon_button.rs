@@ -149,16 +149,29 @@ impl MetroIconButton {
         }
         if self.state == ControlState::Focused {
             // 正典 §Ⅳ 双层焦点视觉：外 2px + 内 1px（图标按钮直角）。
-            crate::focus::draw_focus_ring(
-                scene,
-                indication.focus_stroke,
-                theme.scheme,
-                rect,
-                kanesumi_core::CornerRadius::Square,
-            );
+            match theme.high_contrast_palette() {
+                Some(p) => crate::focus::draw_focus_ring_colors(
+                    scene,
+                    p.button_text,
+                    p.button_face,
+                    rect,
+                    kanesumi_core::CornerRadius::Square,
+                ),
+                None => crate::focus::draw_focus_ring(
+                    scene,
+                    indication.focus_stroke,
+                    theme.scheme,
+                    rect,
+                    kanesumi_core::CornerRadius::Square,
+                ),
+            }
         }
 
-        let fg = if self.state == ControlState::Disabled {
+        // 高对比乙族（AppBarButton L3637–3648；正典 §Ⅵ-4）：悬停 / 按下底 Highlight、
+        // 字与图标 HighlightText；静止 ButtonText；禁用 GrayText。
+        let fg = if let Some(p) = theme.high_contrast_palette() {
+            crate::hc::item(p, self.state, false).foreground
+        } else if self.state == ControlState::Disabled {
             colors
                 .on_surface
                 .with_alpha(colors.on_surface.a * indication.disabled_opacity)

@@ -15,9 +15,10 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::SystemTime;
 
-use kanesumi_core::{Accent, Color, ColorScheme, MetroTheme};
+use kanesumi_core::{Accent, Color, ColorScheme, HighContrastPalette, MetroTheme};
 use kanesumi_platform::settings::{
     AccentColor, Appearance, AppearanceInputs, AppearanceValues, ColorSchemePreference,
+    ContrastPreference,
 };
 
 // ── 进程级固定主题（测试夹具）──
@@ -207,7 +208,23 @@ fn appearance_from_theme_text(raw: &str) -> AppearanceValues {
 }
 
 /// 解析结果 → `MetroTheme`：配色缺省浅色、强调色缺省默认（与 [`parse`] 的缺省一致）。
+///
+/// 高对比（正典 §Ⅵ-1）：门户 / 覆盖的 `contrast == High` 时整体换成高对比主题，
+/// 与深浅切换走同一条通路 —— 外壳每帧 / 每次外观重解析后调本函数即可即时切换。
+/// 色板只由 `KANESUMI_HC_PALETTE` 一个 Override 级入口选择（默认 `HC_BLACK`），
+/// 登记于 `docs/CANON_VS_TEMPORARY.md` T55。
 pub fn theme_from(appearance: &Appearance) -> MetroTheme {
+    theme_from_with_palette(appearance, std::env::var("KANESUMI_HC_PALETTE").ok().as_deref())
+}
+
+/// [`theme_from`] 的可注入版本（测试用，避免改进程环境带来的用例互踩）。
+fn theme_from_with_palette(appearance: &Appearance, palette_name: Option<&str>) -> MetroTheme {
+    if appearance.contrast.value == Some(ContrastPreference::High) {
+        let palette = palette_name
+            .and_then(HighContrastPalette::from_name)
+            .unwrap_or(HighContrastPalette::HC_BLACK);
+        return MetroTheme::high_contrast(palette);
+    }
     let scheme = match appearance.color_scheme.value {
         Some(ColorSchemePreference::Dark) => ColorScheme::Dark,
         Some(ColorSchemePreference::Light) => ColorScheme::Light,
@@ -315,6 +332,46 @@ mod tests {
         let theme = theme_from(&Appearance::resolve(&AppearanceInputs::default()));
         assert_eq!(theme.scheme, ColorScheme::Light);
         assert_eq!(theme.colors.primary, Accent::default().base);
+    }
+
+    /// 高对比：门户的 `contrast = 1`（`ContrastPreference::High`）→ 高对比主题，
+    /// 色板默认高对比黑；`KANESUMI_HC_PALETTE` 可换四套预置之一，未知值回退默认。
+    #[test]
+    fn high_contrast_pref_selects_theme_and_palette() {
+        let mut inputs = AppearanceInputs::default();
+        inputs.portal = Some(
+            AppearanceValues::NONE.with_contrast(ContrastPreference::High),
+        );
+        let appearance = Appearance::resolve(&inputs);
+
+        let default = theme_from_with_palette(&appearance, None);
+        assert!(default.is_high_contrast(), "contrast=High 必须给出高对比主题");
+        assert_eq!(default.high_contrast_palette(), Some(HighContrastPalette::HC_BLACK));
+
+        let white = theme_from_with_palette(&appearance, Some("white"));
+        assert_eq!(white.high_contrast_palette(), Some(HighContrastPalette::HC_WHITE));
+        assert_eq!(white.colors.background, HighContrastPalette::HC_WHITE.window);
+
+        let unknown = theme_from_with_palette(&appearance, Some("neon"));
+        assert_eq!(
+            unknown.high_contrast_palette(),
+            Some(HighContrastPalette::HC_BLACK),
+            "未知色板名不猜，回退默认高对比黑"
+        );
+    }
+
+    /// 同一份外观重新解析、对比度翻转 → 主题在高对比 / 普通之间即时切换（无缓存）。
+    #[test]
+    fn contrast_change_switches_theme_immediately() {
+        let mut inputs = AppearanceInputs::default();
+        inputs.portal = Some(AppearanceValues::NONE.with_contrast(ContrastPreference::High));
+        let on = theme_from_with_palette(&Appearance::resolve(&inputs), None);
+        assert!(on.is_high_contrast());
+
+        inputs.portal = Some(AppearanceValues::NONE.with_contrast(ContrastPreference::Normal));
+        let off = theme_from_with_palette(&Appearance::resolve(&inputs), None);
+        assert!(!off.is_high_contrast());
+        assert_eq!(off.scheme, ColorScheme::Light);
     }
 
     /// Ether 级（`theme.toml`）解析：只认 6 位十六进制与 known scheme。

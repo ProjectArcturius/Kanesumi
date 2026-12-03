@@ -653,11 +653,28 @@ impl MetroDropdownMenu {
             }
 
             // 禁用项整体降透明度：文字 / 图标 / 快捷键 / chevron 一起暗，不单暗一个。
+            // 高对比（MenuFlyout L3504–3529、L2640–2655、L3860–3863；正典 §Ⅵ-4 乙族）：
+            // 悬停 / 展开底 Highlight、字 HighlightText；禁用字 GrayText（不靠透明度）。
+            let hc = theme.high_contrast_palette().map(|p| {
+                crate::hc::item(
+                    p,
+                    if !item.enabled {
+                        crate::state::ControlState::Disabled
+                    } else if self.hovered == Some(i)
+                        || self.submenu.as_ref().map(|s| s.parent) == Some(i)
+                    {
+                        crate::state::ControlState::Hovered
+                    } else {
+                        crate::state::ControlState::Normal
+                    },
+                    false,
+                )
+            });
             let dim = |c: kanesumi_core::Color| {
-                if item.enabled {
-                    c
-                } else {
+                if !item.enabled {
                     c.with_alpha(theme.indication.disabled_opacity)
+                } else {
+                    c
                 }
             };
             let mut x = self.panel_rect.origin.x + 11.0;
@@ -670,7 +687,7 @@ impl MetroDropdownMenu {
                         ICON_12,
                         ICON_12,
                     );
-                    kanesumi_canvas::glyph::check(scene, check_rect, dim(colors.on_surface));
+                    kanesumi_canvas::glyph::check(scene, check_rect, dim(hc.map_or(colors.on_surface, |c| c.foreground)));
                 }
                 x += MENU_CHECK_GUTTER;
             }            // 图标
@@ -679,7 +696,7 @@ impl MetroDropdownMenu {
                 scene.text(
                     icon.clone(),
                     icon_rect,
-                    dim(colors.on_surface),
+                    dim(hc.map_or(colors.on_surface, |c| c.foreground)),
                     icon_style(),
                     TextAlign::Center,
                 );
@@ -707,7 +724,7 @@ impl MetroDropdownMenu {
             scene.label(
                 item.label.clone(),
                 text_rect,
-                dim(colors.on_surface),
+                dim(hc.map_or(colors.on_surface, |c| c.foreground)),
                 style.with_v_align(TextVAlign::Center),
                 TextAlign::Left,
             );
@@ -726,7 +743,7 @@ impl MetroDropdownMenu {
                 if width > 0.0 && left + width <= text_right {
                     let top = y + self.item_height / 2.0 + style.size * 0.42;
                     scene.fill_rect(
-                        dim(colors.on_surface),
+                        dim(hc.map_or(colors.on_surface, |c| c.foreground)),
                         Rect::new(left, top, width, 1.0),
                     );
                 }
@@ -742,7 +759,7 @@ impl MetroDropdownMenu {
                 kanesumi_canvas::glyph::chevron_right(
                     scene,
                     chevron_rect,
-                    dim(colors.on_surface_variant),
+                    dim(hc.map_or(colors.on_surface_variant, |c| c.foreground)),
                 );
             }
             // 快捷键（右侧）：矩形由面板右缘派生并夹到可用宽，单行省略号。
@@ -757,7 +774,7 @@ impl MetroDropdownMenu {
                 scene.label(
                     sc,
                     sc_rect,
-                    dim(colors.on_surface_variant),
+                    dim(hc.map_or(colors.on_surface_variant, |c| c.foreground)),
                     style.with_v_align(TextVAlign::Center),
                     TextAlign::Right,
                 );
@@ -2330,5 +2347,67 @@ mod tests {
         let shown = underlines(&menu);
         assert_eq!(shown, hidden + 1, "助记符可见时多一条下划线");
         assert_eq!(menu.panel_size(&engine).width, width, "只视觉，不改量测");
+    }
+
+    /// tp-g2b：高对比五态取色（MenuFlyout L3504–3529 / L2640–2655；正典 §Ⅵ-4 乙族）。
+    /// 面板底 ButtonFace、边 ButtonText；项悬停 / 选中底 Highlight、字 HighlightText；
+    /// 静止字 ButtonText；禁用字 GrayText；不画 Elevation 投影。
+    #[test]
+    fn high_contrast_five_states_match_canon() {
+        let Some(engine) = find_engine() else { return };
+        use kanesumi_canvas::SceneCommand;
+        use kanesumi_core::HighContrastPalette;
+        let p = HighContrastPalette::HC_BLACK;
+        let theme = MetroTheme::high_contrast(p);
+
+        let render = |hovered: Option<usize>, checked: bool, disabled: bool| {
+            let mut items = vec![MenuItem::new("打开"), MenuItem::new("保存").with_shortcut("Ctrl+S")];
+            items[0].checked = checked;
+            if disabled {
+                items[1] = items[1].clone().disabled();
+            }
+            let mut menu = MetroDropdownMenu::new(items);
+            menu.hovered = hovered;
+            menu.panel_rect = Rect::new(0.0, 0.0, 180.0, 64.0);
+            menu.anim.open();
+            menu.update(1.0);
+            let mut scene = Scene::default();
+            menu.render_panel(&theme, &engine, &mut scene);
+            let fills: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::FillRect { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let strokes: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::StrokeRect { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let texts: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::Text { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let shadows = scene.commands.iter().filter(|c| matches!(c, SceneCommand::Shadow { .. })).count();
+            (fills, strokes, texts, shadows)
+        };
+
+        let (fills, strokes, texts, shadows) = render(None, false, false);
+        assert!(fills.contains(&p.button_face), "面板底 = ButtonFace");
+        assert!(strokes.contains(&p.button_text), "面板边 / 分隔 = ButtonText");
+        assert!(texts.contains(&p.button_text), "项静止字 = ButtonText");
+        assert_eq!(shadows, 0, "高对比不画 Elevation 投影");
+
+        let (fills, _, texts, _) = render(Some(0), false, false);
+        assert!(fills.contains(&p.highlight), "项悬停底 = Highlight");
+        assert!(texts.contains(&p.highlight_text), "项悬停字 = HighlightText");
+
+        let (fills, _, texts, _) = render(Some(0), true, false);
+        assert!(fills.contains(&p.highlight), "勾选项底 = Highlight");
+        assert!(texts.contains(&p.highlight_text), "勾选项字 = HighlightText");
+
+        let (_, _, texts, _) = render(None, false, true);
+        assert!(texts.contains(&p.gray_text), "禁用项字 = GrayText");
+
+        // 「按下」在菜单里与悬停同色（乙族：选中 + 悬停不再变色）。
+        let (fills, _, _, _) = render(Some(1), false, false);
+        assert!(fills.contains(&p.highlight));
     }
 }

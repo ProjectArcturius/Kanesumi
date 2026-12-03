@@ -1,5 +1,6 @@
 use crate::accent::{Accent, ColorScheme};
 use crate::color::Color;
+use crate::high_contrast::HighContrastPalette;
 
 /// Kanesumi 颜色令牌 —— 语义层。参 `KANESUMI_DESIGN.md` §Ⅲ.3（深底 / 浅底 + 单一强调色）。
 ///
@@ -161,6 +162,44 @@ impl MetroColors {
             control_fill: Color::from_rgba(0x00_00_00_33),
             control_stroke: Color::from_rgba(0x00_00_00_66),
             control_stroke_strong: Color::from_rgba(0x00_00_00_CC),
+        }
+    }
+
+    /// 高对比方案：把每个字段归到正典 §Ⅵ-3 的角色，再取 8 色之一。
+    ///
+    /// 映射表（完整对照表见 `docs/third_party/reports/tp-g2b.md`）：
+    /// - 页面底 / 页面正文 → `window` / `window_text`；
+    /// - 中性分层（`surface` / `surface_variant` / 控件底）→ `button_face`（UWP `Background*`）；
+    /// - 控件文字 / 图标 / 边框 / 分隔线 → `button_text`（UWP `Foreground*`）；
+    /// - 强调色的全部用途 → `highlight`（实色），其上的字 → `highlight_text`；
+    /// - 选中 / 选区叠色 → `highlight` 实色（高对比下不再半透明）；
+    /// - 轨道底 → `window`（UWP `ProgressBarBackground`）；
+    /// - 焦点描边 → `button_text`。
+    ///
+    /// `surface` 取 `button_face` 而不是 `window`：四套 Windows 色板里两者同色，
+    /// 但语义上它是「控件 / 弹层面」（UWP `Background*` → ButtonFace），不是页面底。
+    pub fn high_contrast(palette: HighContrastPalette) -> Self {
+        Self {
+            background: palette.window,
+            surface: palette.button_face,
+            surface_variant: palette.button_face,
+            divider: palette.button_text,
+            primary: palette.highlight,
+            primary_hover: palette.highlight,
+            primary_pressed: palette.highlight,
+            on_primary: palette.highlight_text,
+            on_background: palette.window_text,
+            on_surface: palette.button_text,
+            // 高对比没有「次级文字」这一档：UWP `Foreground*` 整族坍缩到 ButtonText
+            // （取证 §3.1）。半透明衰减会破坏「除遮罩外 alpha 全为 1」的契约。
+            on_surface_variant: palette.button_text,
+            selection_tint: palette.highlight,
+            text_selection_tint: palette.highlight,
+            track_subtle: palette.window,
+            focus_stroke: palette.button_text,
+            control_fill: palette.button_face,
+            control_stroke: palette.button_text,
+            control_stroke_strong: palette.button_text,
         }
     }
 

@@ -15,6 +15,7 @@
 
 use crate::accent::ColorScheme;
 use crate::color::Color;
+use crate::high_contrast::HighContrastPalette;
 
 /// 语义状态色组。**方案感知**：深浅两套，字段一一对应。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -98,6 +99,36 @@ impl StatusColors {
         match scheme {
             ColorScheme::Dark => Self::dark(),
             ColorScheme::Light => Self::light(),
+        }
+    }
+
+    /// 高对比方案：正典 §Ⅵ-4「强调色与状态色」的照搬。
+    ///
+    /// 四种严重度的**面板底**全部收成 `window`（UWP `SystemColorWindowColorBrush`），
+    /// 图标字形统一 `highlight_text`、图标底 `highlight`，只靠图标区分严重度；
+    /// 错误指示条 `hotlight`、暂停 `window_text`。Kanesumi 的字段没有一一对应的 UWP
+    /// 键位，逐字段归法见报告「StatusColors 字段到角色」表：
+    /// - `success/caution/critical` 是**图标字形**色 → `highlight_text`；
+    /// - `neutral` 是中性前景 → `window_text`；
+    /// - `solid_neutral` 是实心中性填充 → `button_face`；
+    /// - `attention_background` 是强调面板底 → `highlight`（attention 即 accent）。
+    pub fn high_contrast(palette: HighContrastPalette) -> Self {
+        Self {
+            success: palette.highlight_text,
+            success_background: palette.window,
+            caution: palette.highlight_text,
+            caution_background: palette.window,
+            critical: palette.highlight_text,
+            critical_background: palette.window,
+            neutral: palette.window_text,
+            neutral_background: palette.window,
+            solid_neutral: palette.button_face,
+            attention_background: palette.highlight,
+            // 进度条错误 = Hotlight（正典 §Ⅵ-4；取证 §3.2 R13）。
+            error_fill: palette.hotlight,
+            // UWP 无 SwipeItem Danger 的高对比取值（取证 §5-7）：归到交互高亮实色，
+            // 保证它是「可辨的实心填充」而非写死色。
+            danger_fill: palette.highlight,
         }
     }
 }

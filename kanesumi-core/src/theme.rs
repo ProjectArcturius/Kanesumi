@@ -1,6 +1,7 @@
 use crate::accent::{Accent, ColorScheme};
 use crate::color::Color;
 use crate::colors::MetroColors;
+use crate::high_contrast::HighContrastPalette;
 use crate::indicator::MetroIndication;
 use crate::status::StatusColors;
 use crate::tokens::Tokens;
@@ -10,6 +11,10 @@ use crate::typography::MetroTypography;
 ///
 /// 由 `(scheme, accent)` 唯一决定：**不存在「暗色写死一套、亮色另写一套」的两份常量**，
 /// 因此不可能出现「改了 accent、某个控件忘了跟着变」。
+///
+/// 高对比是深浅之外的**第三种方案**（正典 §Ⅵ-1），由 [`MetroTheme::high_contrast`] 构造；
+/// `scheme` 仍是 dark / light 之一，`high_contrast` 字段标记色板来源。`ColorScheme`
+/// **不新增变体** —— 它没有 `#[non_exhaustive]`，加变体会打破 Ether 的穷举 match。
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct MetroTheme {
@@ -25,6 +30,8 @@ pub struct MetroTheme {
     pub typography: MetroTypography,
     pub tokens: Tokens,
     pub indication: MetroIndication,
+    /// 高对比色板。`None` = 普通深浅方案；`Some` = 高对比（第三种方案）。
+    pub high_contrast: Option<HighContrastPalette>,
     /// 弹层遮罩色（对话框 / 下拉）。
     ///
     /// 暗色：黑 70% 强压背景 —— Ether 的 `surface` 只比 `background` 亮一档，
@@ -46,6 +53,7 @@ impl MetroTheme {
             typography: MetroTypography::metro(),
             tokens: Tokens::ether(),
             indication,
+            high_contrast: None,
             overlay_color: Color::BLACK.with_alpha(0.7),
         }
     }
@@ -61,8 +69,39 @@ impl MetroTheme {
             typography: MetroTypography::metro(),
             tokens: Tokens::ether(),
             indication,
+            high_contrast: None,
             overlay_color: Color::WHITE.with_alpha(0.6),
         }
+    }
+
+    /// 高对比方案（正典 §Ⅵ）。`palette` 决定 8 个系统色的取值，默认 `HC_BLACK`。
+    ///
+    /// 强调色仍传 `Accent::default()`：高对比下强调色的**全部用途**都被 `highlight`
+    /// 取代（取证 §3.1 `HighlightAccent` → Highlight），`accent` 字段只为类型自洽保留。
+    /// 遮罩 = `Window × 0.6`（正典 §Ⅵ-4 弹层；唯一允许的半透明例外）。
+    pub fn high_contrast(palette: HighContrastPalette) -> Self {
+        let scheme = palette.scheme();
+        Self {
+            scheme,
+            accent: Accent::default(),
+            colors: MetroColors::high_contrast(palette),
+            status: StatusColors::high_contrast(palette),
+            typography: MetroTypography::metro(),
+            tokens: Tokens::ether(),
+            indication: MetroIndication::high_contrast(palette),
+            high_contrast: Some(palette),
+            overlay_color: palette.window.with_alpha(0.6),
+        }
+    }
+
+    /// 是否高对比方案（第三种方案的可查询标记）。
+    pub fn is_high_contrast(&self) -> bool {
+        self.high_contrast.is_some()
+    }
+
+    /// 当前高对比色板；普通方案返回 `None`。
+    pub fn high_contrast_palette(&self) -> Option<HighContrastPalette> {
+        self.high_contrast
     }
 
     /// 按方案分派。
@@ -149,4 +188,44 @@ mod tests {
         assert!(l.colors.background.relative_luminance() > 0.8);
         assert_ne!(d.overlay_color, l.overlay_color, "遮罩方向必须随方案翻转");
     }
+
+    /// 高对比主题：8 色按正典 §Ⅵ-3 角色表填进既有令牌，标记可查询，
+    /// 并且除遮罩（Window × 0.6）外没有半透明色。
+    #[test]
+    fn high_contrast_theme_maps_roles() {
+        let p = crate::HighContrastPalette::HC_BLACK;
+        let t = MetroTheme::high_contrast(p);
+        assert!(t.is_high_contrast());
+        assert_eq!(t.high_contrast_palette(), Some(p));
+        assert_eq!(t.scheme, ColorScheme::Dark, "黑底色板归暗色路径");
+        let c = t.colors;
+        assert_eq!((c.background, c.surface, c.control_fill), (p.window, p.button_face, p.button_face));
+        assert_eq!((c.on_background, c.on_surface), (p.window_text, p.button_text));
+        assert_eq!((c.primary, c.primary_hover, c.primary_pressed), (p.highlight, p.highlight, p.highlight));
+        assert_eq!(c.on_primary, p.highlight_text);
+        assert_eq!((c.selection_tint, c.text_selection_tint), (p.highlight, p.highlight));
+        assert_eq!((c.control_stroke, c.control_stroke_strong, c.divider), (p.button_text, p.button_text, p.button_text));
+        assert_eq!(t.status.error_fill, p.hotlight);
+        assert_eq!(t.overlay_color, p.window.with_alpha(0.6));
+        for (name, color) in [
+            ("background", c.background), ("surface", c.surface), ("divider", c.divider),
+            ("primary", c.primary), ("on_primary", c.on_primary), ("on_surface", c.on_surface),
+            ("selection_tint", c.selection_tint), ("track_subtle", c.track_subtle),
+            ("control_fill", c.control_fill), ("focus_stroke", c.focus_stroke),
+        ] {
+            assert_eq!(color.a, 1.0, "高对比 {name} 必须是实色");
+        }
+        assert_eq!(t.indication.hover_tint, p.highlight, "交互叠色改实色");
+        assert_eq!(t.indication.disabled_opacity, 1.0);
+    }
+
+    /// 普通方案必须保持 `high_contrast = None`：不能让高对比成为「另一套深浅」。
+    #[test]
+    fn normal_themes_are_not_high_contrast() {
+        for t in [MetroTheme::dark(Accent::default()), MetroTheme::light(Accent::default())] {
+            assert!(!t.is_high_contrast());
+            assert_eq!(t.high_contrast_palette(), None);
+        }
+    }
+
 }

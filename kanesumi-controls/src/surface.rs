@@ -85,6 +85,20 @@ impl MetroSurface {
         if let Some(e) = self.elevation {
             e.paint(scene, scheme, rect, self.shape.corner_radius);
         }
+        self.render_body(rect, scene);
+    }
+
+    /// 按主题渲染：高对比下去掉投影（正典 §Ⅵ-5 第 5 条），其余同 [`Self::render_for`]。
+    pub fn render_for_theme(&self, rect: Rect, scene: &mut Scene, theme: &MetroTheme) {
+        if let Some(e) = self.elevation
+            && !theme.is_high_contrast()
+        {
+            e.paint(scene, theme.scheme, rect, self.shape.corner_radius);
+        }
+        self.render_body(rect, scene);
+    }
+
+    fn render_body(&self, rect: Rect, scene: &mut Scene) {
         scene.fill_rounded_rect(self.shape.background, rect, self.shape.corner_radius);
         if let Some(tint) = self.tint {
             scene.fill_rounded_rect(tint, rect, self.shape.corner_radius);
@@ -112,7 +126,8 @@ impl kanesumi_element::Widget for MetroSurface {
     }
 
     fn paint(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut Scene) {
-        self.render_for(ctx.rect(), scene, ctx.theme().scheme);
+        let theme = *ctx.theme();
+        self.render_for_theme(ctx.rect(), scene, &theme);
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {

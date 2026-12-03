@@ -83,6 +83,8 @@ pub struct MetroTabRow {
     pub indicator: TabIndicator,
     /// 页签条水平滚动偏移（逻辑 px，>= 0）。溢出时由滚轮 / 拖动 / 翻页键推进。
     pub scroll: f32,
+    /// 整条页签的交互状态（高对比需要区分禁用；普通方案只认 hovered / selected）。
+    pub state: crate::state::ControlState,
     /// 上一次选中（切换动画起点）。首次 select 前 = selected 自身（无动画）。
     prev_selected: usize,
     /// 管道位置动画（value ∈ [0, 1]，0 = prev、1 = current）。
@@ -111,6 +113,7 @@ impl Default for MetroTabRow {
             variant: TabRowVariant::Pivot,
             indicator: TabIndicator::Bottom,
             scroll: 0.0,
+            state: crate::state::ControlState::Normal,
             prev_selected: 0,
             select_anim: anim,
             needs_scroll: false,
@@ -391,19 +394,34 @@ impl MetroTabRow {
         let strip = self.strip_rect(engine, rect);
         let geoms = self.label_geoms(engine, rect);
         let progress = self.select_anim.value().clamp(0.0, 1.0) as f32;
+        // 高对比（Pivot L2677–2692；正典 §Ⅵ-4 乙族）：静止透明底 + ButtonText；
+        // 悬停 / 按下 / 选中底 Highlight、字 HighlightText；禁用字 GrayText、无底。
+        let hc = theme.high_contrast_palette();
+        let hc_disabled = self.state == crate::state::ControlState::Disabled;
 
         // 容器语义 = 裁到自身矩形（2026-09-22 审计 P0-2）：页签按内容定宽，总宽可超控件宽。
         // 溢出时另裁到页签条区（strip），避免页签画到左右翻页按钮下面。
         scene.push_clip(strip);
 
         // 应用页签：悬停 / 选中给格底浅叠（WinUI TabViewItem 观感），Pivot 不加底。
-        if self.is_app_tab() {
+        // 高对比下两种形态都给实色底：选中 / 悬停 = Highlight（UWP Pivot 同款）。
+        if self.is_app_tab() || hc.is_some() {
             let tab_rects = self.tab_rects(engine, rect);
-            if let Some(i) = self.hovered
+            if !hc_disabled
+                && let Some(i) = self.hovered
                 && let Some(r) = tab_rects.get(i)
                 && i != self.selected
             {
-                scene.fill_rect(theme.indication.hover_tint, *r);
+                scene.fill_rect(
+                    hc.map_or(theme.indication.hover_tint, |p| p.highlight),
+                    *r,
+                );
+            }
+            if hc.is_some()
+                && !hc_disabled
+                && let Some(r) = tab_rects.get(self.selected)
+            {
+                scene.fill_rect(hc.map_or(colors.primary, |p| p.highlight), *r);
             }
         }
 
@@ -411,12 +429,28 @@ impl MetroTabRow {
             let (label_x, label_w) = geoms[i];
 
             // 文字色：切换中两个头 crossfade；其它按普通规则（hover=on_surface，否则 variant）
-            let base = if self.hovered == Some(i) {
+            let base = if let Some(p) = hc {
+                if hc_disabled {
+                    p.gray_text
+                } else if self.hovered == Some(i) {
+                    p.highlight_text
+                } else {
+                    p.button_text
+                }
+            } else if self.hovered == Some(i) {
                 colors.on_surface
             } else {
                 colors.on_surface_variant
             };
-            let fg = if i == self.selected {
+            let fg = if let Some(p) = hc {
+                if hc_disabled {
+                    p.gray_text
+                } else if i == self.selected {
+                    p.highlight_text
+                } else {
+                    base
+                }
+            } else if i == self.selected {
                 // current：progress 0 → variant，progress 1 → on_surface
                 Color::lerp(base, colors.on_surface, progress as f64)
             } else if i == self.prev_selected && self.prev_selected != self.selected {
@@ -479,7 +513,11 @@ impl MetroTabRow {
             _ => Some(rect.bottom() - 4.0),
         };
         if let Some(y) = pipe_y {
-            scene.fill_rect(colors.primary, Rect::new(pipe_x, y, pipe_w, 2.0));
+            // 高对比：Pivot 选中 / 焦点管道 = HighlightText（L2691–2692）。
+            scene.fill_rect(
+                hc.map_or(colors.primary, |p| p.highlight_text),
+                Rect::new(pipe_x, y, pipe_w, 2.0),
+            );
         }
 
         scene.pop_clip();
@@ -551,7 +589,10 @@ impl kanesumi_element::Widget for MetroTabRow {
         // 顺手缓存每个页签的矩形给无障碍快照（宽要量文字，见字段注释）。
         self.last_tab_rects = self.tab_rects(ctx.engine(), ctx.rect());
         // render 自己成对 PushClip/PopClip 到 rect，无需再加裁剪。
+        let saved = self.state;
+        self.state = crate::state::control_state(ctx.state());
         self.render(ctx.theme(), ctx.engine(), ctx.rect(), scene);
+        self.state = saved;
     }
 
     fn update(&mut self, ctx: &mut kanesumi_element::UpdateCtx, dt: f64) {
@@ -1396,5 +1437,56 @@ mod tests {
         assert!(!row.is_animating(), "0.25s 后应到稳态");
     }
 
+    /// tp-g2b：高对比五态取色（Pivot L2677–2692；正典 §Ⅵ-4 乙族）。
+    #[test]
+    fn high_contrast_five_states_match_canon() {
+        let Some(engine) = find_engine() else { return };
+        use kanesumi_core::HighContrastPalette;
+        use kanesumi_canvas::SceneCommand;
+        let p = HighContrastPalette::HC_BLACK;
+        let theme = MetroTheme::high_contrast(p);
+        let rect = Rect::new(0.0, 0.0, 320.0, 48.0);
+
+        let render = |selected: usize, hovered: Option<usize>, state: crate::state::ControlState| {
+            let mut row = MetroTabRow::new(vec![MetroTab::new("A"), MetroTab::new("B")]);
+            row.selected = selected;
+            row.prev_selected = selected;
+            row.hovered = hovered;
+            row.state = state;
+            let mut scene = Scene::default();
+            row.render(&theme, &engine, rect, &mut scene);
+            let fills: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::FillRect { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let texts: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::Text { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            (fills, texts)
+        };
+
+        let (fills, texts) = render(0, None, crate::state::ControlState::Normal);
+        assert!(fills.contains(&p.highlight), "选中页签底 = Highlight");
+        assert_eq!(texts[0], p.highlight_text, "选中页签字 = HighlightText");
+        assert!(texts.contains(&p.button_text), "未选中页签字 = ButtonText");
+
+        let (fills, texts) = render(0, Some(1), crate::state::ControlState::Normal);
+        assert!(fills.contains(&p.highlight), "悬停底 = Highlight");
+        assert_eq!(texts[1], p.highlight_text, "悬停字 = HighlightText");
+
+        let (fills, texts) = render(0, Some(1), crate::state::ControlState::Pressed);
+        assert!(fills.contains(&p.highlight), "按下底 = Highlight");
+        assert_eq!(texts[1], p.highlight_text, "按下字 = HighlightText");
+
+        let (fills, texts) = render(1, None, crate::state::ControlState::Normal);
+        assert!(fills.contains(&p.highlight), "选中底 = Highlight");
+        assert!(fills.contains(&p.highlight_text), "选中管道 = HighlightText");
+        assert_eq!(texts[1], p.highlight_text, "选中字 = HighlightText");
+
+        let (fills, texts) = render(0, None, crate::state::ControlState::Disabled);
+        assert!(!fills.contains(&p.highlight), "禁用无 Highlight 底");
+        assert!(texts.iter().all(|c| *c == p.gray_text), "禁用字 = GrayText");
+    }
 }
 

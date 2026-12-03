@@ -27,6 +27,7 @@ pub mod dropdown_menu;
 pub mod expander;
 pub mod focus;
 pub mod form;
+mod hc;
 pub mod icon_button;
 pub mod icon_slot;
 pub mod ime;
