@@ -20,6 +20,7 @@ pub mod key_repeat;
 pub mod layers;
 pub mod perf;
 mod clipboard;
+pub use clipboard::{ClipboardData, IMAGE_MIMES, TEXT_MIMES, URI_LIST_MIME, parse_uri_list};
 mod window_state;
 #[cfg(any(target_os = "linux", test))]
 mod pixel_copy;

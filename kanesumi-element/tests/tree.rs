@@ -1810,7 +1810,14 @@ impl Widget for DragProbe {
                 assert!(actions.contains(DndActions::COPY));
                 ctx.accept_drop(DndActions::COPY);
             }
-            Event::Drop { .. } => ctx.request_drop("text/plain"),
+            Event::Drop { action, .. } => {
+                if *action != DndActions::NONE {
+                    self.log
+                        .borrow_mut()
+                        .push(format!("drop-action:{}", action.bits()));
+                }
+                ctx.request_drop("text/plain");
+            }
             Event::DropData { mime, bytes } => {
                 self.log
                     .borrow_mut()
@@ -1865,6 +1872,28 @@ fn drop_routes_to_accepting_widget_and_reads_data() {
     assert_eq!(mime, "text/plain");
     h.tree.drag_data(mime, b"from outside".to_vec());
     assert_eq!(log.borrow().as_slice(), ["text/plain:from outside"]);
+}
+
+#[test]
+fn drop_carries_selected_action() {
+    let mut h = TestHarness::new(400.0, 200.0);
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let id = h.tree.insert_with(
+        h.root(),
+        DragProbe { log: log.clone() },
+        fixed(120.0, 40.0),
+    );
+    h.frame();
+    let c = h.center(id);
+    h.tree.drag_enter(c, vec!["text/plain".into()], DndActions::COPY);
+    h.tree
+        .drag_drop_with_action(c, vec!["text/plain".into()], DndActions::MOVE)
+        .expect("Drop 必须请求读数据");
+    assert_eq!(
+        log.borrow().as_slice(),
+        ["drop-action:2"],
+        "Ask 协商后的最终动作要随 Drop 到达控件（2 = MOVE）"
+    );
 }
 
 #[test]

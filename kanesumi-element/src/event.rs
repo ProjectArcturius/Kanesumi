@@ -233,7 +233,14 @@ pub enum Event {
     /// 拖动离开（未放下）。
     DragLeave,
     /// 在本控件上放下；控件可经 `EventCtx::request_drop` 选择要读的 MIME。
-    Drop { pos: Point, mimes: Vec<String> },
+    /// `action` = 源 / 合成器最终选定的动作（Ask 协商后才有 Copy / Move，未协商时可能是
+    /// `ASK` 或 `NONE`）；字段按任务书要求保持可扩展。
+    #[non_exhaustive]
+    Drop {
+        pos: Point,
+        mimes: Vec<String>,
+        action: crate::drag::DndActions,
+    },
     /// 宿主异步读回的拖入数据（送到收到 `Drop` 的同一控件）。
     DropData { mime: String, bytes: Vec<u8> },
 }

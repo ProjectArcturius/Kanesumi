@@ -414,6 +414,42 @@ pub trait App {
         None
     }
 
+    /// 应用的**多格式**剪贴板数据（图片等，tp-b1b）；外壳取走一次后清空。
+    ///
+    /// 文本仍可继续用 [`App::take_clipboard_copy`]；两者同时返回时本方法优先
+    /// （数据包可以同时含文本，`ClipboardData::text` 即五种文本 MIME）。
+    fn take_clipboard_data(&mut self) -> Option<crate::clipboard::ClipboardData> {
+        None
+    }
+
+    /// 应用要写入主选区的多格式数据（tp-b1b）；语义同 [`App::take_clipboard_data`]。
+    fn take_primary_data(&mut self) -> Option<crate::clipboard::ClipboardData> {
+        None
+    }
+
+    /// 选择区（剪贴板 / 主选区）的可用 MIME 列表变了（tp-b1b，订阅推送）。
+    ///
+    /// 应用据此决定能否粘贴、走哪种格式；具体字节按 MIME 发
+    /// `Platform::read_selection` 请求，结果走 [`App::on_selection_data`]。
+    fn on_selection_changed(
+        &mut self,
+        _selection: kanesumi_platform::SelectionKind,
+        _mimes: Vec<String>,
+    ) {
+    }
+
+    /// 按 MIME 读回的选择区原始字节（tp-b1b）。`result` 失败带原因文本。
+    ///
+    /// `text/uri-list` 用 [`crate::parse_uri_list`] 解析；图片不解码。
+    fn on_selection_data(
+        &mut self,
+        _id: kanesumi_platform::RequestId,
+        _selection: kanesumi_platform::SelectionKind,
+        _mime: String,
+        _result: Result<Vec<u8>, String>,
+    ) {
+    }
+
     /// 应用请求启动一次拖出（tp-b2）；外壳取走一次后清空。
     fn take_drag_start(&mut self) -> Option<kanesumi_element::DragStart> {
         None
@@ -447,8 +483,76 @@ pub trait App {
         None
     }
 
+    /// 放下（带最终动作，tp-b2b）：Ask 协商结束后，源 / 合成器选定的动作在这里到达；
+    /// 缺省转给 [`Self::dnd_drop`]，旧实现者不用改。
+    fn dnd_drop_with_action(
+        &mut self,
+        pos: kanesumi_core::Point,
+        mimes: Vec<String>,
+        _action: kanesumi_element::DndActions,
+    ) -> Option<String> {
+        self.dnd_drop(pos, mimes)
+    }
+
     /// 拖入数据已读回（在 `dnd_drop` 选中的 MIME）。
     fn dnd_data(&mut self, _mime: String, _bytes: Vec<u8>) {}
+
+    /// 源端收到 `ask`（tp-b2b）：目标选中了 Ask，源应用在这里决定最终动作。
+    /// 缺省在允许集合里优先 Copy，其次 Move；都不允许则 NONE（合成器按取消处理）。
+    fn dnd_ask_action(
+        &mut self,
+        allowed: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        use kanesumi_element::DndActions;
+        if allowed.contains(DndActions::COPY) {
+            DndActions::COPY
+        } else if allowed.contains(DndActions::MOVE) {
+            DndActions::MOVE
+        } else {
+            DndActions::NONE
+        }
+    }
+
+    // ── 浮层表面的拖入（tp-b2b）：与主表面同一套语义，`index` 对应 `floating_layers` ──
+
+    /// 拖动进入浮层：返回浮层树接受的动作；`NONE` = 不接收。
+    fn floating_dnd_enter(
+        &mut self,
+        _index: usize,
+        _pos: kanesumi_core::Point,
+        _mimes: Vec<String>,
+        _actions: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        kanesumi_element::DndActions::NONE
+    }
+
+    /// 拖动在浮层上移动：返回接受的动作。
+    fn floating_dnd_over(
+        &mut self,
+        _index: usize,
+        _pos: kanesumi_core::Point,
+        _mimes: Vec<String>,
+        _actions: kanesumi_element::DndActions,
+    ) -> kanesumi_element::DndActions {
+        kanesumi_element::DndActions::NONE
+    }
+
+    /// 拖动离开浮层。
+    fn floating_dnd_leave(&mut self, _index: usize) {}
+
+    /// 在浮层上放下：返回要异步读取的 MIME。
+    fn floating_dnd_drop_with_action(
+        &mut self,
+        _index: usize,
+        _pos: kanesumi_core::Point,
+        _mimes: Vec<String>,
+        _action: kanesumi_element::DndActions,
+    ) -> Option<String> {
+        None
+    }
+
+    /// 浮层的拖入数据已读回。
+    fn floating_dnd_data(&mut self, _index: usize, _mime: String, _bytes: Vec<u8>) {}
 
     /// 另一个进程请求激活本应用（tp-b5）。`platform_data` 可能带激活令牌。
     fn on_activate(

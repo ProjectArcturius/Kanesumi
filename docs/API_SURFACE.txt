@@ -383,6 +383,7 @@ pub enum AccessRole {
 pub enum AccessViolationKind {
 pub enum Align {
 pub enum Axis {
+pub enum DragIcon {
 pub enum Edge {
 pub enum Event {
 pub enum FocusGroupAxis {
@@ -466,6 +467,7 @@ pub fn dismiss_popups(&mut self) {
 pub fn double_click_at(&mut self, pos: Point) {
 pub fn drag_data(&mut self, mime: String, bytes: Vec<u8>) {
 pub fn drag_drop(&mut self, pos: Point, mimes: Vec<String>) -> Option<String> {
+pub fn drag_drop_with_action(
 pub fn drag_enter(
 pub fn drag_leave(&mut self) {
 pub fn drag_over(
@@ -564,6 +566,7 @@ pub fn new(
 pub fn new() -> Self {
 pub fn new(actions: DndActions) -> Self {
 pub fn new(anchor: Rect, size: Size, bounds: Rect) -> Self {
+pub fn new(data: DragData) -> Self {
 pub fn new(enter_secs: f64, exit_secs: f64) -> Self {
 pub fn new(max_offset: f32) -> Self {
 pub fn new(min_cell: f32, max_columns: usize) -> Self {
@@ -657,6 +660,7 @@ pub fn set_content_motion(&mut self, popup: WidgetId, rows: u32) {
 pub fn set_damage_cull(&mut self, on: bool) {
 pub fn set_detached_popups(&mut self, on: bool) {
 pub fn set_drag_data(&mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) {
+pub fn set_drag_icon(&mut self, icon: crate::drag::DragIcon) {
 pub fn set_enabled(&mut self, id: WidgetId, enabled: bool) {
 pub fn set_focus_group(&mut self, id: WidgetId, spec: Option<FocusGroupSpec>) {
 pub fn set_handled(&mut self) {
@@ -720,6 +724,7 @@ pub fn wheel(dx: f32, dy: f32, modifiers: Modifiers) -> Self {
 pub fn widget_id(self) -> WidgetId {
 pub fn with_gap(mut self, row_gap: f32, col_gap: f32) -> Self {
 pub fn with_gaps(mut self, row_gap: f32, col_gap: f32) -> Self {
+pub fn with_icon(mut self, icon: DragIcon) -> Self {
 pub fn with_spacing(mut self, spacing: f32) -> Self {
 pub fn with_spacing(spacing: f32) -> Self {
 pub fn with_theme(width: f32, height: f32, theme: MetroTheme) -> Self {
@@ -2034,6 +2039,7 @@ pub enum LifecycleEvent {
 pub enum PlatformError {
 pub enum PlatformEvent {
 pub enum ReloadOutcome {
+pub enum SelectionKind {
 pub enum SettingSource {
 pub enum Urgency {
 pub enum Value {
@@ -2046,10 +2052,14 @@ pub fn as_int(&self) -> Option<i64> {
 pub fn as_list(&self) -> Option<&[String]> {
 pub fn as_str(&self) -> Option<&str> {
 pub fn as_str(self) -> &'static str {
+pub fn cancel(&self, id: RequestId) {
 pub fn clear_cache() {
+pub fn clear_default_parent_window() {
+pub fn clear_reader() {
 pub fn close_notification(&self, server_id: u32) -> RequestId {
 pub fn color_scheme(value: u32) -> Option<ColorSchemePreference> {
 pub fn contrast(value: u32) -> Option<ContrastPreference> {
+pub fn default_parent_window() -> Option<String> {
 pub fn defaults_path(&self) -> Option<PathBuf> {
 pub fn escape_body(body: &str) -> String {
 pub fn find(name: &str, size_pt: f32, scale: f32) -> Option<IconFile> {
@@ -2086,7 +2096,9 @@ pub fn parse(text: &str) -> Self {
 pub fn path(&self) -> std::path::PathBuf {
 pub fn ping(&self, payload: impl Into<String>) -> RequestId {
 pub fn poll_events(&self) -> Vec<PlatformEvent> {
+pub fn publish(&self, event: PlatformEvent) {
 pub fn read_appearance(&self) -> RequestId {
+pub fn read_selection(
 pub fn reduced_motion(value: u32) -> Option<bool> {
 pub fn reduced_motion_from_gnome(enable_animations: bool) -> Option<bool> {
 pub fn reload(&self) -> Result<ReloadOutcome, crate::PlatformError> {
@@ -2099,8 +2111,10 @@ pub fn revert_to_default(&self, key: &str) -> bool {
 pub fn save_file(&self, options: crate::portal::FileDialogOptions) -> RequestId {
 pub fn set(&mut self, key: &str, value: Value) {
 pub fn set_bool(&self, key: &str, v: bool) {
+pub fn set_default_parent_window(parent: impl Into<String>) {
 pub fn set_f64(&self, key: &str, v: f64) {
 pub fn set_i64(&self, key: &str, v: i64) {
+pub fn set_reader(reader: impl Fn(RequestId, SelectionKind, String) -> bool + Send + Sync + 'static) {
 pub fn set_string(&self, key: &str, v: impl Into<String>) {
 pub fn set_string_list(&self, key: &str, v: Vec<String>) {
 pub fn set_theme(name: Option<String>) {
@@ -2120,6 +2134,7 @@ pub fn with_app_name(mut self, name: impl Into<String>) -> Self {
 pub fn with_body(mut self, body: impl Into<String>) -> Self {
 pub fn with_body_markup(mut self) -> Self {
 pub fn with_category(mut self, category: impl Into<String>) -> Self {
+pub fn with_current_folder(mut self, folder: impl Into<String>) -> Self {
 pub fn with_desktop_entry(mut self, entry: impl Into<String>) -> Self {
 pub fn with_directory(mut self) -> Self {
 pub fn with_filter(mut self, filter: FileFilter) -> Self {
@@ -2240,6 +2255,7 @@ pub fn format_pacing_line(r: &PacingReport) -> String {
 pub fn frame_phases_enabled() -> bool {
 pub fn frames(&self) -> &Frames {
 pub fn from_env() -> Self {
+pub fn get(&self, mime: &str) -> Option<&[u8]> {
 pub fn gpu_kill_switch() -> bool {
 pub fn gpu_timing_supported(&self) -> bool {
 pub fn handle_pointer(
@@ -2247,6 +2263,7 @@ pub fn held(&self) -> Option<u64> {
 pub fn hex(c: Color) -> String {
 pub fn hover(&mut self, label: &str, surface: Surface, at: Point) {
 pub fn hovered_rects(&self) -> Vec<kanesumi_core::Rect> {
+pub fn image_png(bytes: impl Into<Vec<u8>>) -> Self {
 pub fn instant_of(&self, mono: Duration) -> Instant {
 pub fn interaction_signature(&self) -> MenuInteractionSignature {
 pub fn interval_secs(&self) -> f64 {
@@ -2279,6 +2296,7 @@ pub fn log_path() -> Option<PathBuf> {
 pub fn mark(
 pub fn max(&self) -> f32 {
 pub fn maybe_spike(proc: &str, role: &str, surface: &str, t: &FrameTiming) -> bool {
+pub fn mimes(&self) -> Vec<String> {
 pub fn mono_base(&self) -> &MonoBase {
 pub fn mono_of(&self, t: Instant) -> Duration {
 pub fn monotonic_now() -> Duration {
@@ -2321,6 +2339,7 @@ pub fn panel_size(&self, engine: &TextEngine) -> kanesumi_core::Size {
 pub fn parse(raw: &str) -> InteractionSettings {
 pub fn parse(raw: &str) -> MetroTheme {
 pub fn parse_backdrop(raw: &str) -> Backdrop {
+pub fn parse_uri_list(bytes: &[u8]) -> Vec<String> {
 pub fn parts_mut(&mut self) -> (&mut A, &mut Tree) {
 pub fn payload_message(payload: &(dyn std::any::Any + Send)) -> String {
 pub fn pending(&self) -> bool {
@@ -2396,8 +2415,10 @@ pub fn surface_kind(self) -> SurfaceKind {
 pub fn take(&mut self) -> Vec<LayerCommand> {
 pub fn take_acquire_ms(&mut self) -> Option<f32> {
 pub fn take_frame_timing(&mut self) -> crate::perf::FrameTiming {
+pub fn text(text: impl AsRef<str>) -> Self {
 pub fn text_at(scene: &Scene, p: Point) -> Option<&str> {
 pub fn text_tuning(&self) -> TextRenderTuning {
+pub fn text_utf8(&self) -> Option<&str> {
 pub fn texts(scene: &Scene) -> Vec<&str> {
 pub fn texts_in(scene: &Scene, region: Rect) -> Vec<&str> {
 pub fn theme_from(appearance: &Appearance) -> MetroTheme {
@@ -2412,6 +2433,7 @@ pub fn type_text(&mut self, text: &str) {
 pub fn unpin() {
 pub fn update(&mut self, dt: f64) {
 pub fn wait(&mut self, secs: f64) {
+pub fn with(mut self, mime: impl Into<String>, bytes: impl Into<Vec<u8>>) -> Self {
 pub fn with_context(
 pub fn with_floating(mut self, index: usize, width: f32, height: f32) -> Self {
 pub fn with_pinned_theme(self, theme: MetroTheme) -> Self {
@@ -2424,6 +2446,7 @@ pub struct Backdrop {
 pub struct BackdropMaterial {
 pub struct CanvasV2(pub kanesumi_render::CanvasV2);
 pub struct Capabilities {
+pub struct ClipboardData {
 pub struct ContextMenuState {
 pub struct DmabufBuffers {
 pub struct DmabufDevice {
