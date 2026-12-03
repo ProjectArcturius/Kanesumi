@@ -104,6 +104,12 @@ L3 `tp-e1`；L4 `tp-x3` → `tp-d5` → d1 dry-run 正式轮；Windows 侧 `tp-g
 剩余只有环境 / 裁定门：tp-g2a 需 Windows SDK，tp-g2b 等正典过目；e1 的 Qt Gallery 缺可执行文件；
 a2d 的 mutter 无截图通道；c4b 的 1× 20 pt 与显著差异需另立 hinting / 大字专项。
 
+## 三-4、0.1.0 已发布（2026-12-03 夜）
+
+11 个 crate 全部上传 crates.io（`0.1.0`），上传中遇到新 crate 频率限制与索引下载失败，按 RELEASE
+清单重试后全部成功；GitHub draft release `v0.1.0` 已建并附 Arch / Debian 运行时包。正式 tag 由
+用户点发布时创建。日志 `~/.local/state/kanesumi/publish-0.1.0/`。
+
 ## 三-3、第四轮（2026-12-03 深夜，发布前收口）
 
 g2b 已合入；d6 第一段已合入、第二段运行中；a8b 运行中。`RELEASE_0.1.0.md` 数字待 d6 第二段填实。

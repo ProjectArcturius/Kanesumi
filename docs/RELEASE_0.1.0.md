@@ -1,7 +1,8 @@
-# Kanesumi 0.1.0 首发上传清单（未执行）
+# Kanesumi 0.1.0 首发上传清单（已执行）
 
-> **状态：第二段已实测（2026-12-03，基于 `main` `47054e8`，含 tp-g2b）。** 下方命令与数字来自本检出
-> `/home/rain/kt/l4c` 的真实运行；**仍未上传、未打 tag、未推送**。真发布只在用户明确下令后执行。
+> **状态：已按本清单发布（2026-12-03，用户明令）。** 11 个 crate 按依赖序上传 crates.io 成功，
+> 全部 `0.1.0`；GitHub draft release `v0.1.0` 已建，附运行时包。上传日志
+> `~/.local/state/kanesumi/publish-0.1.0/`。draft 未发布前 tag 不存在，正式 tag 由用户点发布时创建。
 >
 > 依据：`docs/THIRD_PARTY_PLAN.md` §〇-4 第 19 条（首发保持 `0.1.0`）、
 > `docs/API_STABILITY.md` §五-2（八条结构化豁免）、`docs/third_party/reports/tp-d1-final.md`
@@ -222,12 +223,16 @@ namcap 的该条不会消失。这是配方注释里已写明的已知限制，�
 | 上传中途失败 | 已成功的 crate 保留；从失败那个继续，不重传已成功的版本 |
 | tag 打错 | 未推送前可删本地 tag；已推送后不改写历史，另发修正说明 |
 
-## 七、本次未做
+## 七、执行结果（2026-12-03）
 
-- 未 `cargo publish`、未占名、未打 tag、未推送。
-- 运行时包已构建、`tar -tf` 与 `namcap` 已跑，并经用户批准 `pacman -U` 装入本机（`kanesumi-runtime 0.1.0-1`，11.37 KiB）；
-  deb 未在 dpkg 环境跑。
-- 未为 crates.io 服务端校验（分类 / 所有者 / 名字冲突）做在线复核之外的任何操作；
-  名字可用性仍是 2026-12-03 的 404 结果，未占名。
-- 未改版本号、公共 API、`docs/API_SURFACE.txt`；`API_SURFACE.txt` 的 26 行增量来自 main 上的
-  tp-g2b，不是本段改动。
+- **11 / 11 已上传**，版本全部 `0.1.0`，核对接口均 200：
+  `core` / `i18n` / `anim` / `canvas` / `render` / `element` / `a11y` / `appmenu` / `platform` /
+  `controls` / `harness`。
+- 上传途中遇到两次 crates.io 侧限制，均按本页「出错处理」重试后成功：
+  新 crate 频率限制（429，`core` 之后的第 6 个起）；索引 `config.json` 下载失败（网络，重试 30 秒）。
+  已成功的 crate 未重传。
+- 运行时包：Arch 配方已构建并经用户批准 `pacman -U` 实装（`kanesumi-runtime 0.1.0-1`，11.37 KiB）；
+  Debian 包在无 `dpkg-deb` 环境下用 `ar` / `tar` 组装，control 与文件清单已核对，未做 dpkg 安装验证。
+- GitHub：draft release `v0.1.0` 已建，附 `kanesumi-runtime-0.1.0-1-any.pkg.tar.zst`、
+  `kanesumi-runtime_0.1.0_all.deb`、`SHA256SUMS` 与两张横幅。**未点发布、未创建正式 tag。**
+- 未改版本号、公共 API、`docs/API_SURFACE.txt`。
