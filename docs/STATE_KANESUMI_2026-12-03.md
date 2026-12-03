@@ -34,6 +34,7 @@
 | `95f05c6` | tp-a2d：CSD 主表面整窗化，外框与内容同缓冲，坐标换算统一走 `ChromeInsets` | sway 贴上沿 / 瓦片 / 全屏与 KWin CSD 最大化实拍；脚本按下点修正后 a2-sway 3/3（`c31a4ad`）；mutter 无截图通道 |
 | `75ecbff` | tp-d5：glyph 随 canvas 包发布、网格求解器并入 element、harness 摘掉 structure、render 上架为实现 crate | 11 crate 包清单闭包；canvas 独立包复现通过；structure 计数 element / harness 均为 0 |
 | `a3e9992` | tp-d1-final：11 crate `cargo publish --workspace --dry-run` 整链通过 | 含 render 共 11 个 crate 从临时 registry 解包后 verify 全过；Sokuou 阻塞归零；只交报告，未改清单、未真 publish |
+| `3b079f1` | tp-d12：托盘 SNI 客户端（watcher / Item / Activate / dbusmenu / 图标） | 私有 dbus 集成测试覆盖注册、增删、属性变化、菜单解析；真机会话未测 |
 
 ## 二、门（合并后实测）
 
