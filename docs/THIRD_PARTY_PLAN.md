@@ -36,6 +36,31 @@
     「独立 kanesumi-render」保持不变。`kanesumi-structure` 仍然不发布（grid 并入 element，harness 里没用到的依赖删掉）。
     落点 tp-d5。
 
+## 〇-3 用户裁定（2026-12-03 晚，LATER 清账）
+
+`tasks/LATER.md` 里「需要用户先拍板」的事项一次定完，各项落点与成书条件见 LATER 的「已裁定、待成书」表。
+
+11. **区域格式（G5）用 glibc locale 子集**：`nl_langinfo` / `strftime` 读系统 locale（月份与星期名、日期时间格式、
+    小数点与千分位），与 GLib 的做法一致，不引入 ICU4X。公共 API 做成 trait，以后可以换成 ICU4X 后端；
+    相对时间与数字缩写不做；musl 上只有 C locale，文档写明。仍属 P1。
+12. **高对比（G2）照搬 UWP 高对比模型**：8 个系统色（WindowText / Window / Hotlight / GrayText / Highlight /
+    HighlightText / ButtonText / ButtonFace），加上「控件状态 → 8 色」的映射规则；一手源是 Windows SDK 的 HighContrast
+    主题字典。通过 portal `org.freedesktop.appearance` 的 `contrast` 键启用，默认色取 Windows「高对比黑」。
+    **先在设计正典 `KANESUMI_DESIGN.md` 写一节，再改代码。**
+13. **没有 portal 时不自绘文件选择框（D5）**：portal 列为运行时依赖，`kanesumi-runtime` 的 deb / AUR 配方写成 Recommends，
+    `Unavailable` 时由应用决定怎么提示。
+14. **排进框架**：无障碍动作回灌（G1）、托盘 SNI 客户端（D12，托盘菜单复用 `kanesumi-appmenu` 的 dbusmenu）、
+    拼写检查（A10，用纯 Rust 的 spellbook 读系统 hunspell 词典，默认关闭，不做中文）、
+    动作注册表与快捷键（B3，含菜单快捷键生效、键位冲突检测、Alt 助记符，一并补 G3）、触摸事件 API（B5）。
+15. **打印（H12）与媒体播放（H11）不进 0.x，记为 1.x**：打印只走 portal Print + Scene 渲染成 PDF；
+    媒体做成可选的独立 crate（暂名 `kanesumi-media`，封装 GStreamer，视频走 dmabuf 纹理），第一个消费方是 Ether 1.0
+    的多媒体应用。Ncrust 的音频播放由应用自选库。
+16. **tp-e1 同意在 t14p 装 `gtk4-demos`、`qt6-examples`、`kirigami-gallery`**，只用来截图对照，用完可以卸。
+17. **留在 LATER、暂不排期**：从右到左布局镜像（G6）、运行时切换语言（G4）。
+
+调度者按惯例补定（不属用户裁定，用户可推翻）：F27 的 `$XDG_DATA_DIRS` 一路照 XDG Base Directory 规范接上，
+并入 tp-x3 之后的 i18n 小改。
+
 ## Ⅰ 现状：缺口三层
 
 | 层 | 现状（证据见普查对应编号） |
@@ -68,6 +93,7 @@
 | **P1 Qt 级标准对接** | 剪贴板（含主选区，`wl_data_device` + primary-selection）、应用内与跨应用拖放、`wp-cursor-shape-v1`（缺失回退 Xcursor）、freedesktop 图标主题查找、`xdg-activation`、单实例与 D-Bus 激活、portal FileChooser / OpenURI、通知客户端、减少动效、区域格式 | 每项单测；跨应用复制粘贴 / 拖放各一条实机转录（Kanesumi 应用 ↔ 一个 GTK 应用） | 同上 |
 | **P2 文本** | 多行编辑框、可选中只读文字、富文本片段；hinting 是否做先给对拍数字再定 | 截图对拍 + 数字（与 GTK/Qt 同字号同字体的像素差） | 同上 |
 | **P3 发布** | 逐 crate 冻结公共面（确认 `non_exhaustive` / `Default` 覆盖）、Sokuou 钉版本、定 MSRV、第三方应用模板 + 入门文档、`kanesumi-runtime` AUR / deb 配方 | 一个**仓外**新项目只靠已发布 crate + 运行时包能编过并在三个 DE 上跑起来 | 发布前任一闸门红 → 不发 |
+| **P4 框架补齐**（12-03 排入，§〇-3） | 无障碍动作回灌（G1）、托盘 SNI（D12）、动作注册表与快捷键（B3 + G3）、触摸事件 API（B5）、高对比（G2，正典先行）、拼写检查（A10）；区域格式（G5）仍算 P1 | 每项单测 + 至少一条实机转录（读屏点按钮、托盘菜单点击、触摸注入、高对比截图） | 同上；加法项可在 0.1.0 之后以小版本发布 |
 
 平台服务层（P1 中与窗口无关的部分：通知、打开 URL、文件选择、MIME、图标主题等）建一组独立 crate
 （暂名 `kanesumi-platform`，名待定），实现**一律走 portal / freedesktop 规范**；
