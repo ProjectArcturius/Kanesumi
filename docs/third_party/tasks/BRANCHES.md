@@ -84,5 +84,8 @@ L2 [tp-a10](tp-a10-spellcheck.md) `tp/a10`；`tp-g2b` 等 g2a 正典过目。L5 
 合入顺序：g2b → d6 第一段（可先合）→ a8b、d6 第二段 → 若 a8b 出新 ❌，修复书合入后 a8b 与 d6 第二段重跑。
 三张都收口后，调度者把 `RELEASE_0.1.0.md` 交用户；**`cargo publish` 只在用户明确下令后执行**。
 
+a8b 交件后开出的修复书：[tp-b2c](tp-b2c-dnd-source-actions.md) `tp/b2c`（拖出源重复 `set_actions`）；
+b1 中键粘贴抖动另立 `tp-b1c`。修复合入后 a8b 的 b2 项与 d6 第二段按需重跑。
+
 **不在本轮**（发布后再排）：tp-e1 指出的四件控件（工具栏、按钮变体、分组 / 卡片、页栈）、hinting 与 1× 大字专项、
 Qt Gallery 对照、mutter 截图通道、b5b 尾巴（多窗口定向激活、令牌端到端）、Ether 侧 DnD 图标与 launcher transcript 隔离。
