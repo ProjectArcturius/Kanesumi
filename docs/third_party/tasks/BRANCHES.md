@@ -60,9 +60,11 @@
 
 d1 dry-run 正式轮在 x3、d5 都合入后开，任务书沿用 `tp-d1-publish-manifest.md`，报告另起 `tp-d1-final.md`。
 
-**第三轮预排**（条件与内容见 `LATER.md`「已裁定、待成书」）：L1 `tp-g1` → `tp-b5` → `tp-b3`（等 a2d）；
-新增 **L5 平台服务道**（独占 `kanesumi-platform/`、`kanesumi-appmenu/`、`kanesumi-i18n/`，从 L1 分出）
-`tp-d12` → `tp-g5`（+ `tp-d2b`）（等 x3）；L2 `tp-a10`（等 c4b）、`tp-g2b`（等正典过目）。
+**第三轮（2026-12-03 成书）**：L1 [tp-g1](tp-g1-a11y-actions.md) `tp/g1` →
+[tp-b5](tp-b5-touch-input.md) `tp/b5` → [tp-b3](tp-b3-action-registry.md) `tp/b3`；
+L5 [tp-d12](tp-d12-tray-sni.md) `tp/d12` → [tp-g5](tp-g5-regional-format.md) `tp/g5`（含 d2b）；
+L2 [tp-a10](tp-a10-spellcheck.md) `tp/a10`；`tp-g2b` 等 g2a 正典过目。L5 独占
+`kanesumi-platform/`、`kanesumi-appmenu/`、`kanesumi-i18n/`。
 
 ## 五、同机多道
 
