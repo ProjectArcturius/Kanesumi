@@ -13,12 +13,13 @@ use accesskit::{
 };
 use accesskit_unix::Adapter;
 
-use crate::SnapshotSlot;
+use crate::{ActionQueue, SnapshotSlot};
 
 /// AT-SPI 桥：外壳持有一个，每帧把最新的树 `publish` 进来。
 pub struct AtspiBridge {
     adapter: Adapter,
     slot: SnapshotSlot,
+    actions: ActionQueue,
 }
 
 impl AtspiBridge {
@@ -32,12 +33,19 @@ impl AtspiBridge {
     /// 适配器只负责把槽里的树转给 AT-SPI。分成「发布」与「转交」两件事，是为了让
     /// 发布路径能在任意平台测试，而这条适配器路径只在 Linux 上真的跑起来。
     pub fn with_slot(slot: SnapshotSlot) -> Self {
+        let actions = ActionQueue::new();
         let adapter = Adapter::new(
             Activation { slot: slot.clone() },
-            IgnoreActions,
+            ForwardActions {
+                actions: actions.clone(),
+            },
             Deactivate,
         );
-        Self { adapter, slot }
+        Self {
+            adapter,
+            slot,
+            actions,
+        }
     }
 
     /// 把槽里最新的树推给 AT-SPI。
@@ -65,6 +73,11 @@ impl AtspiBridge {
     pub fn slot(&self) -> &SnapshotSlot {
         &self.slot
     }
+
+    /// 读屏动作队列。外壳每帧 `drain` 后交给 `TreeHost` 走真实输入路由（tp-g1）。
+    pub fn actions(&self) -> ActionQueue {
+        self.actions.clone()
+    }
 }
 
 /// 读屏激活时来要首帧树：直接给最近发布的那份。
@@ -78,16 +91,19 @@ impl ActivationHandler for Activation {
     }
 }
 
-/// 动作回灌尚未实现（本轮只读桥）。**什么也不做**是协议要求的行为：
-/// `ActionHandler::do_action` 对不支持的动作就必须「什么都不做」。
+/// 读屏动作回灌入口（tp-g1）：适配器线程只入队，不碰元素树。
 ///
-/// 也正因为如此，`update()` 里不声明任何 `Action`（参 src/lib.rs 头注）：声明了却做不到，
-/// 读屏会显示一堆按了没反应的按钮。等动作回灌通了，这里改成把请求投回元素树事件队列，
-/// 同时补上动作声明 —— 那时是纯新增。
-struct IgnoreActions;
+/// 为什么不在回调里直接执行：`do_action` 在 D-Bus 线程上被调，而元素树只活在 UI 线程、
+/// 且不是 `Sync`。入队后由外壳下一帧取走，走与真实指针 / 键盘相同的路由 —— 控件语义与
+/// 命中算法一行都不改。
+struct ForwardActions {
+    actions: ActionQueue,
+}
 
-impl ActionHandler for IgnoreActions {
-    fn do_action(&mut self, _request: ActionRequest) {}
+impl ActionHandler for ForwardActions {
+    fn do_action(&mut self, request: ActionRequest) {
+        self.actions.push(request);
+    }
 }
 
 struct Deactivate;

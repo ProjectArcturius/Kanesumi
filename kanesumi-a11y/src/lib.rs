@@ -13,20 +13,26 @@
 //    平台验。两者拆开后，Windows 上就能把「角色 / 名字 / 子节点 / 焦点 / 合成项」全部钉死，
 //    Linux 上只剩「把这份树接上 D-Bus」这一小步。
 //
-// 本轮范围（**只读**）：读屏能枚举整棵树、读到名字 / 值 / 状态 / 矩形与当前焦点。
-// 动作回灌（读屏按「点击」→ 树里发事件）尚未接：AccessKit 的 `Action` 一旦声明，适配器就会
-// 把它转给可访问性客户端，而我们还没有把动作转成树事件的通路 —— 声明了却做不到，
-// 比不声明更糟（读屏会显示一堆按了没反应的按钮）。动作回灌与 `Action::Focus` / `Click`
-// 一起在下一步做，届时不改本 crate 的现有签名（只加函数与映射）。
+// 两条通路，方向相反：
+// 1. **发布**（UI 线程 → 读屏）：快照 → `TreeUpdate`，本 crate 的纯函数，任意平台可测。
+// 2. **回灌**（读屏 → UI 线程）：`ActionRequest` → [`A11yAction`] → 外壳执行（tp-g1）。
+//    适配器回调在别的线程，故经 [`ActionQueue`] 过一手，UI 线程每帧取走。
+//
+// 回灌只声明**树真能做到**的动作（[`map_action`] 与发布时声明用同一张表）：`Click` 走与
+// 真实指针相同的命中路由，`Focus` 走 `Tree::focus`。元素树的事件表没有「展开 / 收起」
+// 事件，`Commit` 也只是「在光标处插入」而非「替换整个值」，故 `Expand` / `Collapse` /
+// `SetValue` 不声明、不映射 —— 声明了却做不到，比不声明更糟（读屏会显示按了没反应的按钮）。
 
-use accesskit::{Node, NodeId, Role, Toggled, TreeInfo, TreeUpdate};
+use accesskit::{Action, ActionRequest, Node, NodeId, Role, Toggled, TreeInfo, TreeUpdate};
+use kanesumi_core::Point as KPoint;
 use kanesumi_core::Rect as KRect;
-use kanesumi_element::{AccessNode, AccessRole, Tree as ElementTree, WidgetId};
+use kanesumi_element::{AccessItem, AccessNode, AccessRole, Tree as ElementTree, WidgetId};
 
 /// 重导出树更新类型与角色表：调用方（外壳 / 测试）不必自己再声明一次 `accesskit` 依赖，
 /// 也就不会出现「两个 crate 的 `TreeUpdate` 类型对不上」这种只能靠链接期发现的问题。
 pub use accesskit::{
-    Node as A11yNode, NodeId as A11yNodeId, Role as A11yRole, TreeUpdate as A11yUpdate,
+    Action as A11yActionKind, ActionRequest as A11yActionRequest, Node as A11yNode,
+    NodeId as A11yNodeId, Role as A11yRole, TreeId as A11yTreeId, TreeUpdate as A11yUpdate,
 };
 
 /// Linux 读屏（AT-SPI）适配器。**默认关**：feature `at-spi` 同时用于「接线」与「编译
@@ -38,6 +44,135 @@ pub mod atspi;
 
 /// 工具名（AccessKit 用来向读屏自我介绍）。
 pub const TOOLKIT_NAME: &str = "Kanesumi";
+
+/// 读屏动作 → 元素树能执行的一步。纯数据，由外壳在 UI 线程执行（参 [`map_action`]）。
+///
+/// 只有「树真能做到」的动作才会出现：`Click` 走与真实指针相同的命中路由，`Focus` 走
+/// `Tree::focus`。展开 / 收起 / 整值替换不在表里（元素树事件表表达不了，见文件头注）。
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum A11yAction {
+    /// 在目标节点矩形中心合成一次左键点击。
+    ///
+    /// 坐标是**元素树内容坐标**：树的外壳输入本来就吃这套坐标。a2d 之后主表面是整窗，
+    /// 内容原点只用来把 bounds 报给读屏，**不进命中路径** —— 执行方不得再叠
+    /// `ChromeInsets` / `content_origin`（tp-g1 §3）。
+    Click { at: KPoint },
+    /// 程序化聚焦。`keyboard = false`：读屏聚焦与指针聚焦同属「非键盘」，不画键盘焦点框。
+    Focus { target: WidgetId },
+}
+
+/// 读屏线程 → UI 线程的动作队列（与 [`SnapshotSlot`] 方向相反的另一条交接点）。
+///
+/// 适配器的 `do_action` 在 D-Bus 线程上被调；元素树只活在 UI 线程且不是 `Sync`，所以
+/// 回调里只能入队。UI 线程每帧取走、按快照映射成 [`A11yAction`] 后走真实输入路由。
+#[derive(Debug, Clone, Default)]
+pub struct ActionQueue(std::sync::Arc<std::sync::Mutex<Vec<ActionRequest>>>);
+
+impl ActionQueue {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 入队（读屏线程调用）。
+    pub fn push(&self, request: ActionRequest) {
+        self.0.lock().expect("无障碍动作队列锁中毒").push(request);
+    }
+
+    /// 取走当前全部请求（UI 线程每帧调用）。顺序 = 到达顺序。
+    pub fn drain(&self) -> Vec<ActionRequest> {
+        std::mem::take(&mut *self.0.lock().expect("无障碍动作队列锁中毒"))
+    }
+}
+
+/// 可点激活的角色（读屏「点击」= 指针点在它身上）。
+fn clickable(role: Option<AccessRole>) -> bool {
+    matches!(
+        role,
+        Some(AccessRole::Button)
+            | Some(AccessRole::CheckBox)
+            | Some(AccessRole::Switch)
+            | Some(AccessRole::ListItem)
+            | Some(AccessRole::TreeItem)
+            | Some(AccessRole::TabItem)
+            | Some(AccessRole::MenuItem)
+    )
+}
+
+/// 快照节点要声明的动作（发布时写进 `Node`，映射时按同一张表校验）。
+///
+/// 禁用节点不声明任何动作：读屏点一个禁用按钮应当是「按不动」，而不是「按了没反应」。
+fn actions_for_node(node: &AccessNode) -> Vec<Action> {
+    let mut actions = Vec::new();
+    if node.disabled {
+        return actions;
+    }
+    if clickable(node.role) {
+        actions.push(Action::Click);
+    }
+    // 合成项不在此列：它们没有框架节点 id，`Tree::focus` 寻不到目标。
+    if node.focusable {
+        actions.push(Action::Focus);
+    }
+    actions
+}
+
+/// 合成项（菜单条目 / 列表行）要声明的动作：只有点击，且由真实命中路由到宿主控件。
+fn actions_for_item(item: &AccessItem) -> Vec<Action> {
+    if item.disabled || !clickable(Some(item.role)) {
+        return Vec::new();
+    }
+    vec![Action::Click]
+}
+
+/// 动作请求 → 元素树动作。**纯函数**：不支持 / 未声明 / 陈旧 / 禁用一律 `None`。
+///
+/// `update` 是读屏看到的那份树（声明与矩形都以它为准）；`snapshot` 用来把 AccessKit
+/// 节点 id 换回框架 `WidgetId`（焦点动作需要）。两棵同源、同帧生成。
+///
+/// 为什么不在请求里信任目标 id：读屏可能在树更新后还持有旧 id（陈旧 NodeId），而旧矩形
+/// 上的点击仍应走**真实命中**——用户看到的就是旧位置。映射只负责「点哪儿 / 聚焦谁」，
+/// 命中与控件语义一概不碰。
+pub fn map_action(
+    request: &ActionRequest,
+    update: &TreeUpdate,
+    snapshot: &AccessNode,
+) -> Option<A11yAction> {
+    let (_, node) = update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == request.target_node)?;
+    if node.is_disabled() || !node.supports_action(request.action) {
+        return None;
+    }
+    match request.action {
+        Action::Click => {
+            let b = node.bounds()?;
+            let (w, h) = (b.x1 - b.x0, b.y1 - b.y0);
+            // 零面积节点没有可点的中心：报「做不到」比点 (0,0) 更诚实。
+            if !(w > 0.0 && h > 0.0) {
+                return None;
+            }
+            Some(A11yAction::Click {
+                at: KPoint::new(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32),
+            })
+        }
+        Action::Focus => Some(A11yAction::Focus {
+            target: find_widget(snapshot, request.target_node)?,
+        }),
+        // 未声明的动作走不到这里；将来若给某角色加了动作而忘了执行分支，这里返回 None
+        // 而不是 panic（读屏发来的东西一律当不可信输入）。
+        _ => None,
+    }
+}
+
+/// 按 AccessKit 节点 id 在快照里找框架节点（合成项没有框架 id → `None`）。
+fn find_widget(node: &AccessNode, id: NodeId) -> Option<WidgetId> {
+    if node_id(node.id) == id {
+        return Some(node.id);
+    }
+    node.children.iter().find_map(|c| find_widget(c, id))
+}
 
 /// 最近一帧的树更新 —— 无障碍适配器在**别的线程**上要树，而元素树只活在 UI 线程。
 ///
@@ -233,6 +368,10 @@ impl Builder {
         if let Some(checked) = snapshot.checked {
             node.set_toggled(Toggled::from(checked));
         }
+        // 声明读屏能触发的动作：与 `map_action` 的可执行范围同一张表（tp-g1）。
+        for action in actions_for_node(snapshot) {
+            node.add_action(action);
+        }
         node.set_bounds(rect(snapshot.bounds, self.offset));
         node.set_children(children);
         self.nodes.push((id, node));
@@ -265,6 +404,9 @@ impl Builder {
         }
         if let Some(checked) = item.checked {
             node.set_toggled(Toggled::from(checked));
+        }
+        for action in actions_for_item(item) {
+            node.add_action(action);
         }
         node.set_bounds(rect(item.bounds, self.offset));
         node.set_children(children);

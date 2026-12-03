@@ -272,21 +272,43 @@ fn tri_state_and_disabled_round_trip() {
     assert!(!node.is_disabled());
 }
 
-/// 未实现的动作**不要声明**：本轮是只读桥。声明了 `Action::Click` 而没有回灌通路，
-/// 读屏会显示可按但按了没反应的按钮 —— 比不声明更糟。参 src/lib.rs 头注。
+/// 声明的动作必须**都能执行**（tp-g1 起有回灌通路）：每个声明了 Click / Focus 的节点，
+/// `map_action` 都要给出可执行的一步；反过来不得声明表外的动作。
+///
+/// 立件前这里断言「一个动作都不声明」（当时是只读桥，声明了按不动比不声明更糟）。
+/// 回灌接通后契约翻转为「声明即可执行」——同一个判据，方向相反。
 #[test]
-fn no_actions_are_advertised_yet() {
+fn advertised_actions_are_all_executable() {
     let mut h = TestHarness::new(320.0, 240.0);
-    h.tree.insert(h.root(), FixtureButton { name: "保存", focused: false });
+    let button = h.tree.insert(h.root(), FixtureButton { name: "保存", focused: false });
     h.frame();
     let update = update_for_tree(&h.tree);
+    let snapshot = h.tree.access_snapshot();
+    let request = |action, target| accesskit::ActionRequest {
+        action,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: target,
+        data: None,
+    };
+    let mut declared = 0;
     for (id, node) in &update.nodes {
-        assert!(
-            !node.supports_action(accesskit::Action::Click)
-                && !node.supports_action(accesskit::Action::Focus),
-            "本轮不声明动作（节点 {id:?}）"
-        );
+        for action in [accesskit::Action::Click, accesskit::Action::Focus] {
+            if node.supports_action(action) {
+                declared += 1;
+                assert!(
+                    kanesumi_a11y::map_action(&request(action, *id), &update, &snapshot).is_some(),
+                    "节点 {id:?} 声明了 {action:?} 却映射不出动作"
+                );
+            }
+        }
+        // 表外动作一律不声明：声明了却没有执行分支 = 读屏按了没反应。
+        assert!(!node.supports_action(accesskit::Action::Expand));
+        assert!(!node.supports_action(accesskit::Action::Collapse));
+        assert!(!node.supports_action(accesskit::Action::SetValue));
     }
+    assert!(declared >= 2, "按钮应声明 Click 与 Focus（实际 {declared} 条）");
+    assert!(update.nodes.iter().any(|(id, n)| *id == node_id(button)
+        && n.supports_action(accesskit::Action::Click)));
 }
 
 #[test]

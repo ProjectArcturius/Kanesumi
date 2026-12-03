@@ -21,7 +21,9 @@ use kanesumi_canvas::scene::SceneCommand;
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_controls::{MenuItem, MetroContextMenu};
 use kanesumi_core::{MetroTheme, Point, Rect, Size};
-use kanesumi_element::{Action, Key, Modifiers, PopupSpec, Tree, WidgetId};
+use kanesumi_element::{
+    Action, Key, Modifiers, PointerButton, PopupSpec, Tree, WidgetId,
+};
 
 use crate::app::{
     App, AppConfig, CursorKind, FloatingLayer, ImeContext, InputEvent, LockEvent, PopupRequest,
@@ -561,6 +563,12 @@ pub struct TreeHost<A: TreeApp> {
     /// 都有测试，适配器那边只剩「把槽里的树转出去」。
     #[cfg(feature = "a11y")]
     a11y_slot: Option<kanesumi_a11y::SnapshotSlot>,
+    /// 读屏动作队列（feature `a11y`，tp-g1）。适配器在 D-Bus 线程入队，本宿主每帧取走。
+    ///
+    /// `None` = 没装无障碍；装了但平台没有适配器（非 Linux）时也留一个空队列，便于
+    /// 测试与将来的 UIA 后端用同一入口投递。
+    #[cfg(feature = "a11y")]
+    a11y_actions: Option<kanesumi_a11y::ActionQueue>,
     /// 内容坐标 → 主表面坐标的偏移（CSD 外框内缩的原点）。
     ///
     /// 元素树按内容尺寸排版，无障碍快照里的 bounds 也因此是内容坐标；读屏要的是窗口里的
@@ -637,6 +645,8 @@ impl<A: TreeApp> TreeHost<A> {
             last_cmd_last: None,
             #[cfg(feature = "a11y")]
             a11y_slot: None,
+            #[cfg(feature = "a11y")]
+            a11y_actions: None,
             #[cfg(feature = "a11y")]
             content_origin: Point::new(0.0, 0.0),
             #[cfg(all(feature = "a11y", target_os = "linux"))]
@@ -1046,7 +1056,14 @@ impl<A: TreeApp> TreeHost<A> {
         #[cfg(target_os = "linux")]
         if self.a11y_bridge.is_none() {
             let slot = self.a11y_slot.clone().expect("刚建好");
-            self.a11y_bridge = Some(kanesumi_a11y::atspi::AtspiBridge::with_slot(slot));
+            let bridge = kanesumi_a11y::atspi::AtspiBridge::with_slot(slot);
+            self.a11y_actions = Some(bridge.actions());
+            self.a11y_bridge = Some(bridge);
+        }
+        // 非 Linux 没有 AT-SPI 适配器：仍留一个队列，动作入口与测试路径保持一致。
+        #[cfg(not(target_os = "linux"))]
+        if self.a11y_actions.is_none() {
+            self.a11y_actions = Some(kanesumi_a11y::ActionQueue::new());
         }
     }
 
@@ -1083,6 +1100,54 @@ impl<A: TreeApp> TreeHost<A> {
     #[cfg(feature = "a11y")]
     pub fn a11y_update(&self) -> Option<kanesumi_a11y::A11yUpdate> {
         self.a11y_slot.as_ref().and_then(|s| s.current())
+    }
+
+    /// 读屏动作入口（tp-g1）：`ActionRequest` → 元素树动作，走与真实输入相同的路由。
+    ///
+    /// 返回是否真的执行了一步。映射不成立（陈旧 NodeId / 未声明 / 禁用 / 不支持的动
+    /// 作）时返回 `false` 且不改树 —— 读屏发来的东西一律当不可信输入。
+    ///
+    /// **坐标不叠外框内缩**：动作矩形取自元素树快照（内容坐标），合成点击也直接投进
+    /// 树的内容坐标系；`content_origin` 只用于把 bounds 报给读屏。a2d 之后主表面是整窗，
+    /// 若这里再补一次偏移，点击会整体落在标题栏以下（tp-g1 §3、§验收）。
+    #[cfg(feature = "a11y")]
+    pub fn handle_a11y_action(&mut self, request: kanesumi_a11y::A11yActionRequest) -> bool {
+        let snapshot = self.tree.access_snapshot();
+        // 按**内容坐标**（offset 0）生成映射用的树：发布给读屏的那份带外框偏移，只用于
+        // 「读屏看到的位置」，不能拿来当命中坐标。
+        let update = kanesumi_a11y::update(&snapshot, self.tree.focused());
+        let Some(action) = kanesumi_a11y::map_action(&request, &update, &snapshot) else {
+            return false;
+        };
+        match action {
+            kanesumi_a11y::A11yAction::Click { at } => {
+                self.pointer = at;
+                self.tree.pointer_move(at);
+                self.tree.pointer_down(at, PointerButton::Left, Modifiers::NONE);
+                self.tree.pointer_up(at, PointerButton::Left, Modifiers::NONE);
+            }
+            kanesumi_a11y::A11yAction::Focus { target } => {
+                if !self.tree.focus(target, false) {
+                    return false;
+                }
+            }
+            // `#[non_exhaustive]`：将来新增意图而这里没接分支时，宁可报「没做」。
+            _ => return false,
+        }
+        self.drain_actions();
+        true
+    }
+
+    /// 取走适配器线程攒下的动作并逐个执行（每帧 `update` 开头调用）。
+    #[cfg(feature = "a11y")]
+    fn poll_a11y_actions(&mut self) {
+        let Some(queue) = self.a11y_actions.as_ref() else {
+            return;
+        };
+        let requests = queue.drain();
+        for request in requests {
+            self.handle_a11y_action(request);
+        }
     }
 
     /// 窗口焦点变化（外壳在 focus in/out 时调）。AT 用它决定要不要播报。
@@ -1631,6 +1696,9 @@ impl<A: TreeApp> App for TreeHost<A> {
             }
             self.app.on_platform_event(&mut self.tree, event);
         }
+        // 读屏动作（tp-g1）：在 tick 之前执行，本帧 tick / 出帧就能看到结果。
+        #[cfg(feature = "a11y")]
+        self.poll_a11y_actions();
         // 定时器（含工具提示计时）按真实经过时间推进，取走累计份额；挂起恢复的
         // 大步长在这里是期望行为（一次结算），不会重复触发。
         let timers = std::mem::take(&mut self.timer_dt);
@@ -2757,6 +2825,113 @@ mod tests {
         );
         // 焦点恒有值（AccessKit 强制）：本帧没有焦点控件时落到根。
         assert_eq!(update.focus.0, host.tree().root().to_u64());
+    }
+
+    #[cfg(feature = "a11y")]
+    fn action_request(
+        action: kanesumi_a11y::A11yActionKind,
+        target: kanesumi_a11y::A11yNodeId,
+    ) -> kanesumi_a11y::A11yActionRequest {
+        kanesumi_a11y::A11yActionRequest {
+            action,
+            target_tree: kanesumi_a11y::A11yTreeId::ROOT,
+            target_node: target,
+            data: None,
+        }
+    }
+
+    /// tp-g1 §3：动作路径用**元素树内容坐标**，不得再叠外框内缩。
+    ///
+    /// 反证：读屏看到的矩形确实整体下移 28（外框标题栏），若合成点击也补这 28，就会
+    /// 落到按钮下方的输入框上 —— 按钮的点击计数保持 0。
+    #[cfg(feature = "a11y")]
+    #[test]
+    fn a11y_click_uses_tree_coordinates_not_window_coordinates() {
+        use kanesumi_a11y::A11yActionKind;
+        let (mut host, engine) = host();
+        host.enable_a11y();
+        frame(&mut host, &engine);
+        // a2d：主表面整窗，内容原点 = 外框内缩（这里取标题栏 28 + 边线 1）。
+        crate::app::App::set_content_origin(&mut host, Point::new(1.0, 28.0));
+        frame(&mut host, &engine);
+
+        let button = host.app.button.expect("按钮已建");
+        let rect = host.tree().rect(button).expect("按钮已排版");
+        let update = host.a11y_update().expect("已发布");
+        let bounds = update
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some("确定"))
+            .and_then(|(_, n)| n.bounds())
+            .expect("按钮在无障碍树里且带矩形");
+        assert!(
+            (bounds.y0 - (rect.origin.y as f64 + 28.0)).abs() < 1e-3,
+            "读屏矩形含外框内缩：{bounds:?} vs 内容坐标 {rect:?}"
+        );
+
+        let req = action_request(A11yActionKind::Click, kanesumi_a11y::node_id(button));
+        assert!(host.handle_a11y_action(req), "声明过 Click 的按钮必须能执行");
+        assert_eq!(host.app.clicks, 1, "点击必须落在按钮上（误叠 28px 会打到输入框）");
+    }
+
+    /// 适配器线程入队 → UI 线程 `update` 取走执行：跨线程交接的整条链。
+    #[cfg(feature = "a11y")]
+    #[test]
+    fn a11y_actions_drain_on_update() {
+        use kanesumi_a11y::A11yActionKind;
+        let (mut host, engine) = host();
+        host.enable_a11y();
+        frame(&mut host, &engine);
+        let button = host.app.button.expect("按钮已建");
+        let queue = host.a11y_actions.clone().expect("装了无障碍就有动作队列");
+        queue.push(action_request(
+            A11yActionKind::Click,
+            kanesumi_a11y::node_id(button),
+        ));
+        assert_eq!(host.app.clicks, 0, "还没到下一帧，不得提前执行");
+        crate::app::App::update(&mut host, 1.0 / 60.0);
+        assert_eq!(host.app.clicks, 1, "update 开头取走并执行");
+        crate::app::App::update(&mut host, 1.0 / 60.0);
+        assert_eq!(host.app.clicks, 1, "队列已空，不得重复执行");
+    }
+
+    /// Focus 动作走 `Tree::focus`：焦点落到目标，且不画键盘焦点框（`keyboard = false`）。
+    #[cfg(feature = "a11y")]
+    #[test]
+    fn a11y_focus_moves_tree_focus() {
+        use kanesumi_a11y::A11yActionKind;
+        let (mut host, engine) = host();
+        host.enable_a11y();
+        frame(&mut host, &engine);
+        let button = host.app.button.expect("按钮已建");
+        assert_ne!(host.tree().focused(), Some(button));
+        let req = action_request(A11yActionKind::Focus, kanesumi_a11y::node_id(button));
+        assert!(host.handle_a11y_action(req));
+        assert_eq!(host.tree().focused(), Some(button));
+        assert!(!host.tree().focus_is_keyboard(), "读屏聚焦不是键盘焦点");
+    }
+
+    /// 陈旧 / 未声明的请求：返回 false，树不动，不 panic。
+    #[cfg(feature = "a11y")]
+    #[test]
+    fn a11y_stale_or_unsupported_requests_do_nothing() {
+        use kanesumi_a11y::{A11yActionKind, A11yNodeId};
+        let (mut host, engine) = host();
+        host.enable_a11y();
+        frame(&mut host, &engine);
+        let button = host.app.button.expect("按钮已建");
+        let focus_before = host.tree().focused();
+        for (action, target) in [
+            // 陈旧 NodeId。
+            (A11yActionKind::Click, A11yNodeId(u64::MAX - 7)),
+            // 未声明的动作（展开 / 整值替换）。
+            (A11yActionKind::Expand, kanesumi_a11y::node_id(button)),
+            (A11yActionKind::SetValue, kanesumi_a11y::node_id(button)),
+        ] {
+            assert!(!host.handle_a11y_action(action_request(action, target)));
+        }
+        assert_eq!(host.app.clicks, 0);
+        assert_eq!(host.tree().focused(), focus_before);
     }
 
     struct BackdropDemo {
