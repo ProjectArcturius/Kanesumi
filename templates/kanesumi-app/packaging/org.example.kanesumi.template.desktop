@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kanesumi 应用模板
+Exec=kanesumi-app-template %U
+DBusActivatable=true
+StartupNotify=true
+Terminal=false
+Categories=Utility;
+X-Kanesumi-AppId=org.example.kanesumi.template

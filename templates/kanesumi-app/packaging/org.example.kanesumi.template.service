@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.example.kanesumi.template
+Exec=kanesumi-app-template
