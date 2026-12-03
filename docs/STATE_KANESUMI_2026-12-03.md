@@ -30,6 +30,8 @@
 | `bd3bb51` | tp-a9：倍率诊断重发 + `select_scale` 来源优先级（分数压整数、整数退路不再被 viewport 门挡住） | 无头 sway scale 2 在 a2c 后已是真 2×；c4 §8 的 1× 结论来自首帧诊断误读。老合成器（无 v6 / 分数协议）与 mutter / KWin 真机未跑 |
 | `d31e48b` | tp-c4b：文字覆盖率 sRGB 等效补偿（CPU / GPU 同公式，按物理 em 收敛） | 1× 9–12 pt 对 GTK 墨量比 0.54–0.72 → 1.04–1.08；2× 六行逐字节不变。用户裁定守 §112：1× 20 pt 仍 0.79 / 0.82、显著差异 12.2–18.2% 记已知缺口 |
 | `6d16aa6` | tp-e1：GTK4 demo 114 页 + widget factory 3 页 + Kirigami 25 页截图与逐控件表 | Qt Widgets / Quick 未覆盖（Arch `qt6-examples` 无可执行 Gallery）；高优先缺口为工具栏、按钮变体、分组/卡片、页栈 |
+| `c23e890` | tp-x3：扫描器覆盖十 crate、临时值收窄、内部模块 doc(hidden)、158 枚举 / 278 结构补 NE、controls 的 platform 依赖收进 `theme-icons`、八条 0.1.0 豁免登记 | Ether 侧 280 处字面量与穷举已适配（`3bebfa37`）；3 个输出结构补 Default（`0c6a68b`） |
+| `95f05c6` | tp-a2d：CSD 主表面整窗化，外框与内容同缓冲，坐标换算统一走 `ChromeInsets` | sway 贴上沿 / 瓦片 / 全屏与 KWin CSD 最大化实拍；脚本按下点修正后 a2-sway 3/3（`c31a4ad`）；mutter 无截图通道 |
 
 ## 二、门（合并后实测）
 
@@ -69,9 +71,9 @@ L3 `tp-e1`；L4 `tp-x3` → `tp-d5` → d1 dry-run 正式轮；Windows 侧 `tp-g
 - **harness 整数输出倍率（12-03 已收口）**：tp-a9 在 a2c 合入后的 main 上复现为真 2×（2×2 块同色率 0.967，
   对照 GTK 0.976 / c4 的 1× 放大样本 1.000）；c4 §8 的 1× 结论来自只输出一次的首帧诊断行，现已重发。
   余项：只有 `wl_output.scale` 的老合成器未实跑（单测覆盖），1.25 / 1.75 未截图。
-- **冻结**：x1 / x2 已关 F5 / F6 / F7 / F10 / F11 / F12 / F14 / N1 / N2 / N3。机械项 F3 / F4 / F15 / F19 / F20 / F21 /
-  F23 / F26 与 F24 → tp-x3；F8 / F9 / F13 / F16 / F17 / F18 / F25 / F28 豁免到 0.2（x3 写进 `API_STABILITY.md`）。
-  F22 的兼容责任已由 x2 写进 `API_STABILITY.md`；F27 的 `$XDG_DATA_DIRS` 一路仍是可选项，未排。
+- **冻结**：机械项 F3 / F4 / F15 / F19 / F20 / F21 / F23 / F26 / F24 已由 tp-x3 清零；F8 / F9 / F13 /
+  F16 / F17 / F18 / F25 / F28 按裁定登记为 0.1.0 已知豁免（`API_STABILITY.md` §五-2）。F22 的兼容责任由 x2
+  登记；F27 的 `$XDG_DATA_DIRS` 一路仍是可选项，未排。
 - **文字检查的两处已知缺口（12-03 用户裁定）**：tp-c4b 守 §112 后 1× 20 pt 墨量比仍 0.788 / 0.824；
   1× 9 pt 对 GTK 显著差异 12.2–18.2%，根因 hinting / 相位。两项门不变，留给后续大字 / hinting 专项。
 - **控件面缺口（tp-e1）**：高优先四件为通用工具栏容器、按钮变体（checkable / flat / link）、分组框 / 卡片容器、
