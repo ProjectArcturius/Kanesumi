@@ -217,14 +217,18 @@ pub fn render_overlay(theme: &MetroTheme, anim: &PopupAnim, screen: Rect, scene:
 pub fn render_panel_base(theme: &MetroTheme, rect: Rect, progress: f64, scene: &mut Scene) {
     let _ = progress;
     // 浮出层必须与背后的内容分层：暗色下 surface 只比 background 亮一档，纯色阶不够。
-    kanesumi_canvas::Elevation::FLYOUT.paint(
-        scene,
-        theme.scheme,
-        rect,
-        theme.tokens.corner_radius,
-    );
+    // 高对比下去掉投影，靠 ButtonText 边框分层（正典 §Ⅵ-5 第 5 条；§Ⅳ-6 的例外）。
+    if !theme.is_high_contrast() {
+        kanesumi_canvas::Elevation::FLYOUT.paint(
+            scene,
+            theme.scheme,
+            rect,
+            theme.tokens.corner_radius,
+        );
+    }
     scene.fill_rounded_rect(theme.colors.surface, rect, theme.tokens.corner_radius);
     // 深色主题里黑投影落在近黑底上不可见，浮出层还需要一道 1 px 描边定界。
+    // 高对比下这道描边是 ButtonText（`divider` 已归到该角色）。
     scene.stroke_rounded_rect(theme.colors.divider, rect, 1.0, theme.tokens.corner_radius);
 }
 

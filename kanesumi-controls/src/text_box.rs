@@ -470,6 +470,9 @@ impl MetroTextBox {
         } else {
             1.0
         };
+        // 高对比（正典 §Ⅵ-4 甲族）：底 ButtonFace、字 ButtonText、边 ButtonText；
+        // 悬停 / 聚焦边 Highlight；禁用字与边 GrayText。
+        let hc = theme.high_contrast_palette();
 
         // Header（顶部一行，UWP TextBoxTopHeaderMargin 0,0,0,4）
         if !self.header.is_empty() {
@@ -482,7 +485,8 @@ impl MetroTextBox {
             scene.text(
                 self.header.clone(),
                 header_rect,
-                colors.on_surface.with_alpha(colors.on_surface.a * alpha),
+                hc.map_or(colors.on_surface, |p| if disabled { p.gray_text } else { p.button_text })
+                    .with_alpha(alpha),
                 style,
                 TextAlign::Left,
             );
@@ -563,19 +567,49 @@ impl MetroTextBox {
                     content.size.width + self.scroll,
                     line.size.height,
                 );
-                let fg = colors.on_surface;
+                let fg = hc.map_or(colors.on_surface, |p| {
+                    if disabled { p.gray_text } else { p.button_text }
+                });
                 scene.text(
-                    text,
+                    text.clone(),
                     text_rect,
                     fg.with_alpha(fg.a * alpha),
                     style,
                     TextAlign::Left,
                 );
+                // 高对比：选区上的字换 HighlightText（正典 §Ⅵ-4「选区 Highlight /
+                // HighlightText」；普通方案仍是强调色 35% 底 + 原字色）。
+                if let Some(p) = hc
+                    && let Some((lo, hi)) = self.field.selection()
+                    && !disabled
+                {
+                    let geometry = engine.line_geometry(&text, style.size, style.letter_spacing_em);
+                    for (x0, x1) in geometry.selection_spans(lo, hi) {
+                        let sel_rect = Rect::new(
+                            content.origin.x - self.scroll + x0,
+                            line.origin.y,
+                            x1 - x0,
+                            line.size.height,
+                        );
+                        scene.push_clip(sel_rect);
+                        scene.text(
+                            text.clone(),
+                            text_rect,
+                            p.highlight_text,
+                            style,
+                            TextAlign::Left,
+                        );
+                        scene.pop_clip();
+                    }
+                }
             }
         } else if !self.placeholder.is_empty() {
             // 占位文本：Focused 时用 TextControlPlaceholderForegroundFocused（略暗）
-            let ph = colors.on_surface_variant.with_alpha(
-                colors.on_surface_variant.a
+            let base = hc.map_or(colors.on_surface_variant, |p| {
+                if disabled { p.gray_text } else { p.button_text }
+            });
+            let ph = base.with_alpha(
+                base.a
                     * alpha
                     * if self.focused {
                         theme.indication.placeholder_focused_opacity
@@ -647,7 +681,29 @@ impl MetroTextBox {
         }
 
         // 边框：聚焦时正典 §Ⅳ 双层（外 2px 焦点色 + 内 1px 对比色）；其余态单层。
-        if self.focused {
+        if let Some(p) = hc {
+            // 高对比：透明 / 半透明边框改实色 ButtonText（取证 §4-3，文本框边框厚度 2）；
+            // 悬停与聚焦边 Highlight，禁用边 GrayText（取证 §3.2 R8/R9）。
+            let stroke = if disabled {
+                p.gray_text
+            } else if self.focused
+                || matches!(self.state, ControlState::Hovered | ControlState::Pressed)
+            {
+                p.highlight
+            } else {
+                p.button_text
+            };
+            scene.stroke_rounded_rect(stroke, inner, 2.0, theme.tokens.corner_radius);
+            if self.focused {
+                crate::focus::draw_focus_ring_colors(
+                    scene,
+                    p.button_text,
+                    p.button_face,
+                    inner,
+                    theme.tokens.corner_radius,
+                );
+            }
+        } else if self.focused {
             crate::focus::draw_focus_ring(
                 scene,
                 colors.focus_stroke.with_alpha(alpha),
@@ -1983,5 +2039,60 @@ mod tests {
                 .any(|c| matches!(c, SceneCommand::Text { content, .. } if content == "✕")),
             "不许再写字体字形 ✕"
         );
+    }
+
+    /// tp-g2b：高对比五态取色（TextControl L2604–2622；取证 §3.2 R2/R4/R8/R9）。
+    /// 静止 ButtonFace/ButtonText/边 ButtonText；悬停与按下边 Highlight、字不变；
+    /// 聚焦（「选中」位）= 边 Highlight + ButtonText/ButtonFace 焦点环；禁用字边 GrayText。
+    #[test]
+    fn high_contrast_five_states_match_canon() {
+        if !font_available() {
+            return;
+        }
+        use kanesumi_core::HighContrastPalette;
+        let p = HighContrastPalette::HC_BLACK;
+        let theme = MetroTheme::high_contrast(p);
+        let engine = engine();
+        let rect = Rect::new(0.0, 0.0, 200.0, 32.0);
+
+        let render = |state: ControlState, focused: bool| {
+            let mut tb = MetroTextBox::from_text("Ether");
+            tb.state = state;
+            tb.focused = focused;
+            let mut scene = Scene::default();
+            tb.render(&theme, &engine, rect, &mut scene);
+            let fills: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::FillRect { color, rect, .. } if rect.size.width > 100.0 => Some(*color),
+                _ => None,
+            }).collect();
+            let strokes: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::StrokeRect { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let texts: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::Text { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            (fills, strokes, texts)
+        };
+
+        let (fills, strokes, texts) = render(ControlState::Normal, false);
+        assert!(fills.contains(&p.button_face), "底 = ButtonFace");
+        assert_eq!(texts, vec![p.button_text], "字 = ButtonText");
+        assert!(strokes.contains(&p.button_text), "静止边 = ButtonText");
+
+        for state in [ControlState::Hovered, ControlState::Pressed] {
+            let (_, strokes, texts) = render(state, false);
+            assert!(strokes.contains(&p.highlight), "{state:?} 边 = Highlight");
+            assert_eq!(texts, vec![p.button_text], "{state:?} 字不变（甲族只换边）");
+        }
+
+        let (_, strokes, _) = render(ControlState::Normal, true);
+        assert!(strokes.contains(&p.highlight), "聚焦边 = Highlight");
+        assert!(strokes.contains(&p.button_text) && strokes.contains(&p.button_face), "焦点环外 ButtonText 内 ButtonFace");
+
+        let (_, strokes, texts) = render(ControlState::Disabled, false);
+        assert_eq!(texts, vec![p.gray_text], "禁用字 = GrayText");
+        assert!(strokes.contains(&p.gray_text), "禁用边 = GrayText");
     }
 }

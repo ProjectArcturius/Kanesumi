@@ -362,14 +362,23 @@ impl MetroDialog {
         has_command_children: bool,
     ) {
         let colors = &theme.colors;
+        let dialog_text = if theme.is_high_contrast() {
+            // 高对比对话框底归 Window、正文归 WindowText（正典 §Ⅵ-4「弹层」）。
+            colors.on_background
+        } else {
+            colors.on_surface
+        };
 
         // 盒体（chrome）：先投影再填底，模态层与页面拉开一档。
-        kanesumi_canvas::Elevation::DIALOG.paint(
-            scene,
-            theme.scheme,
-            box_rect,
-            theme.tokens.corner_radius,
-        );
+        // 高对比下去掉投影，靠 ButtonText 边框分层（正典 §Ⅵ-5 第 5 条）。
+        if !theme.is_high_contrast() {
+            kanesumi_canvas::Elevation::DIALOG.paint(
+                scene,
+                theme.scheme,
+                box_rect,
+                theme.tokens.corner_radius,
+            );
+        }
         scene.fill_rounded_rect(colors.surface, box_rect, theme.tokens.corner_radius);
         scene.stroke_rounded_rect(colors.divider, box_rect, 1.0, theme.tokens.corner_radius);
 
@@ -393,7 +402,7 @@ impl MetroDialog {
             scene.text(
                 self.title.clone(),
                 title_rect,
-                colors.on_surface,
+                dialog_text,
                 title_style,
                 TextAlign::Left,
             );
@@ -406,7 +415,7 @@ impl MetroDialog {
             scene.text(
                 self.content.clone(),
                 self.content_area(box_rect),
-                colors.on_surface,
+                dialog_text,
                 content_style,
                 TextAlign::Left,
             );

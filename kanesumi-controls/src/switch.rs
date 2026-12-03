@@ -316,11 +316,14 @@ impl MetroSwitch {
         } else {
             1.0
         };
+        let hc_text = theme
+            .high_contrast_palette()
+            .map_or(colors.on_surface, |p| if disabled { p.gray_text } else { p.button_text });
         let _ = engine; // 现阶段不需要度量文本（rect 由外层给定）
 
         // Header（顶部一行）
         if !self.header.is_empty() {
-            let fg = colors.on_surface.with_alpha(colors.on_surface.a * a);
+            let fg = hc_text.with_alpha(colors.on_surface.a * a);
             let header_rect = Rect::new(
                 rect.origin.x,
                 rect.origin.y,
@@ -357,7 +360,7 @@ impl MetroSwitch {
             &self.off_text
         };
         if !state_text.is_empty() {
-            let fg = colors.on_surface.with_alpha(colors.on_surface.a * a);
+            let fg = hc_text.with_alpha(colors.on_surface.a * a);
             let text_x = track_rect.right() + 12.0;
             let text_y = track_rect.origin.y + (track_rect.size.height - body.line_height) / 2.0;
             let right_avail = (rect.right() - text_x).max(0.0);
@@ -369,6 +372,38 @@ impl MetroSwitch {
     /// 计算三色 —— (track_fill, track_stroke, knob_color)。
     /// 参 Lumia 950：ON=accent 实心；OFF=透明+白描边；Pressed=中灰实心。
     fn compute_colors(&self, theme: &MetroTheme, alpha: f32) -> (Color, Color, Color) {
+        // 高对比（ToggleSwitch L2263–2286；正典 §Ⅵ-4）：开态轨道 Highlight + 钮
+        // HighlightText；开态悬停反相（轨道 HighlightText + 钮 Highlight）；
+        // 关态透明轨道 + ButtonText 描边，悬停边与钮 Highlight，按下轨道 Highlight。
+        if let Some(p) = theme.high_contrast_palette() {
+            let disabled = self.state == ControlState::Disabled;
+            let hovered = self.state == ControlState::Hovered;
+            let pressed = self.state == ControlState::Pressed;
+            let (fill, stroke, knob) = if disabled {
+                if self.checked {
+                    // 开态禁用：整体 GrayText，钮取 Window（L2274/L2286）。
+                    (p.gray_text, p.gray_text, p.window)
+                } else {
+                    (Color::TRANSPARENT, p.gray_text, p.gray_text)
+                }
+            } else if self.checked {
+                if hovered {
+                    // R7 反相：轨道 HighlightText、钮 Highlight。
+                    (p.highlight_text, p.highlight, p.highlight)
+                } else {
+                    (p.highlight, p.highlight, p.highlight_text)
+                }
+            } else if pressed {
+                // 关态按下：轨道 Highlight、描边 ButtonText、钮 HighlightText。
+                (p.highlight, p.button_text, p.highlight_text)
+            } else if hovered {
+                (Color::TRANSPARENT, p.highlight, p.highlight)
+            } else {
+                (Color::TRANSPARENT, p.button_text, p.button_text)
+            };
+            return (fill, stroke, knob.with_alpha(alpha));
+        }
+
         let colors = &theme.colors;
         // 只有真实"按下 + 拖动"（moved=true）视觉才走 pressed 灰调；
         // 仅按住未拖动时保持原色（避免点动闪灰）。
@@ -1048,5 +1083,38 @@ mod tests {
             panic!("首命令应为轨道填充");
         };
         assert!(color.a < 1.0, "禁用降 alpha，实际 a={}", color.a);
+    }
+
+    /// tp-g2b：高对比五态取色（ToggleSwitch L2263–2286；正典 §Ⅵ-4 + R7 反相）。
+    #[test]
+    fn high_contrast_five_states_match_canon() {
+        use kanesumi_core::HighContrastPalette;
+        let p = HighContrastPalette::HC_BLACK;
+        let theme = MetroTheme::high_contrast(p);
+        let mut sw = MetroSwitch::with_header("飞行模式");
+
+        let mut case = |checked: bool, state: ControlState| {
+            sw.checked = checked;
+            sw.state = state;
+            sw.compute_colors(&theme, 1.0)
+        };
+
+        let (fill, stroke, knob) = case(false, ControlState::Normal);
+        assert_eq!((fill, stroke, knob), (Color::TRANSPARENT, p.button_text, p.button_text), "关静止");
+
+        let (_, stroke, knob) = case(false, ControlState::Hovered);
+        assert_eq!((stroke, knob), (p.highlight, p.highlight), "关悬停：边与钮 Highlight");
+
+        let (fill, stroke, knob) = case(false, ControlState::Pressed);
+        assert_eq!((fill, stroke, knob), (p.highlight, p.button_text, p.highlight_text), "关按下");
+
+        let (fill, stroke, knob) = case(true, ControlState::Normal);
+        assert_eq!((fill, stroke, knob), (p.highlight, p.highlight, p.highlight_text), "开：轨道 Highlight、钮 HighlightText");
+
+        let (fill, stroke, knob) = case(true, ControlState::Hovered);
+        assert_eq!((fill, stroke, knob), (p.highlight_text, p.highlight, p.highlight), "开悬停反相（R7）");
+
+        let (fill, stroke, knob) = case(true, ControlState::Disabled);
+        assert_eq!((fill, stroke, knob), (p.gray_text, p.gray_text, p.window), "禁用：GrayText，开态钮 Window");
     }
 }

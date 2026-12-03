@@ -25,6 +25,9 @@ pub struct MetroSelectorFlyout {
     pub hovered: Option<usize>,
     /// 触发器聚焦。
     pub focused: bool,
+    /// 触发器交互状态（悬停 / 按下 / 禁用）。高对比甲族需要它区分「底不变、字边换
+    /// Highlight」与「按下底 ButtonFace」；普通方案沿用既有 focused 取色。
+    pub state: crate::state::ControlState,
     /// 触发器内标题文本（占位，未选时显示）。
     pub placeholder: String,
     pub anim: PopupAnim,
@@ -45,6 +48,7 @@ impl Default for MetroSelectorFlyout {
             selected: None,
             hovered: None,
             focused: false,
+            state: crate::state::ControlState::Normal,
             placeholder: String::new(),
             anim: PopupAnim::new(),
             panel_rect: Rect::new(0.0, 0.0, 0.0, 0.0),
@@ -127,12 +131,40 @@ impl MetroSelectorFlyout {
         // = **全透明**（L667）——即权威的 ComboBox 聚焦**只加衬底、不加边框**。
         // 本库原先的「强调色 24% 衬底 + 1px 边框」：思路对（确有衬底），强度错（24%），
         // 边框属多余（UWP 聚焦时边框是透明的）。
-        let bg = if self.focused {
-            colors.selection_tint
-        } else {
-            colors.surface
+        // 高对比（ComboBox L2393–2448；正典 §Ⅵ-4 甲族）：
+        // 静止 ButtonFace/ButtonText/边 ButtonText；悬停底 Window、边 Highlight；
+        // 按下底 ButtonFace、边 Highlight；键盘焦点（打开）= 底 Highlight + 字 HighlightText；
+        // 禁用底 ButtonFace、字与边 GrayText。
+        let hc = theme.high_contrast_palette();
+        let (bg, hc_fg, hc_border) = match hc {
+            Some(p) => {
+                use crate::state::ControlState;
+                if self.state == ControlState::Disabled {
+                    (p.button_face, p.gray_text, p.gray_text)
+                } else if self.focused {
+                    (p.highlight, p.highlight_text, p.highlight)
+                } else if self.state == ControlState::Hovered {
+                    (p.window, p.button_text, p.highlight)
+                } else if self.state == ControlState::Pressed {
+                    (p.button_face, p.button_text, p.highlight)
+                } else {
+                    (p.button_face, p.button_text, p.button_text)
+                }
+            }
+            None => {
+                let bg = if self.focused {
+                    colors.selection_tint
+                } else {
+                    colors.surface
+                };
+                (bg, colors.on_surface, kanesumi_core::Color::TRANSPARENT)
+            }
         };
         scene.fill_rounded_rect(bg, trigger, theme.tokens.corner_radius);
+        // 高对比：透明边框改 ButtonText（取证 §4-3，ComboBox 边框厚度 2）。
+        if hc.is_some() {
+            scene.stroke_rounded_rect(hc_border, trigger, 2.0, theme.tokens.corner_radius);
+        }
 
         let style = MetroTypography::metro().body_medium;
         let text = self
@@ -148,7 +180,9 @@ impl MetroSelectorFlyout {
             (trigger.size.width - 42.0).max(0.0),
             trigger.size.height,
         );
-        let fg = if self.selected.is_some() {
+        let fg = if hc.is_some() {
+            hc_fg
+        } else if self.selected.is_some() {
             colors.on_surface
         } else {
             colors.on_surface_variant
@@ -168,7 +202,7 @@ impl MetroSelectorFlyout {
             ICON_12,
             ICON_12,
         );
-        glyph::chevron_down(scene, arrow_rect, colors.on_surface);
+        glyph::chevron_down(scene, arrow_rect, hc.map_or(colors.on_surface, |_| hc_fg));
 
         // 弹层
         if !self.anim.is_visible() {
@@ -209,7 +243,15 @@ impl MetroSelectorFlyout {
             } else if self.hovered == Some(i) {
                 scene.fill_rect(theme.indication.hover_tint, item_rect);
             }
-            let fg = if selected {
+            // 高对比乙族（ComboBoxItem L2393–2418）：选中 / 悬停底 Highlight、字 HighlightText；
+            // 静止 ButtonText（项底始终透明，选中与悬停同色）。
+            let fg = if let Some(p) = theme.high_contrast_palette() {
+                if selected || self.hovered == Some(i) {
+                    p.highlight_text
+                } else {
+                    p.button_text
+                }
+            } else if selected {
                 colors.on_surface
             } else {
                 colors.on_surface_variant
@@ -446,11 +488,12 @@ impl Widget for MetroSelectorFlyout {
     }
 
     fn paint(&mut self, ctx: &mut PaintCtx, scene: &mut Scene) {
-        let saved = self.focused;
+        let saved = (self.focused, self.state);
         self.focused = ctx.state().focused;
+        self.state = crate::state::control_state(ctx.state());
         let theme = *ctx.theme();
         self.render(&theme, ctx.engine(), ctx.rect(), ctx.surface(), scene);
-        self.focused = saved;
+        (self.focused, self.state) = saved;
     }
 
     fn event(&mut self, ctx: &mut EventCtx, event: &Event) {
@@ -710,5 +753,62 @@ mod tests {
             "稳态关闭第一帧面板进度 {}，不得跳 0",
             sel.anim.panel_progress()
         );
+    }
+
+    /// tp-g2b：高对比五态取色（ComboBox L2393–2448；正典 §Ⅵ-4 甲族 + 键盘焦点规则）。
+    #[test]
+    fn high_contrast_five_states_match_canon() {
+        let Some(engine) = find_engine() else { return };
+        use kanesumi_core::HighContrastPalette;
+        let p = HighContrastPalette::HC_BLACK;
+        let theme = MetroTheme::high_contrast(p);
+        let trigger = Rect::new(0.0, 0.0, 180.0, 32.0);
+
+        let render = |state: crate::state::ControlState, focused: bool| {
+            let mut sel = MetroSelectorFlyout::new(vec!["A".into(), "B".into()]);
+            sel.selected = Some(0);
+            sel.state = state;
+            sel.focused = focused;
+            let mut scene = Scene::default();
+            sel.render(&theme, &engine, trigger, Rect::new(0.0, 0.0, 400.0, 400.0), &mut scene);
+            let fills: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::FillRect { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let strokes: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::StrokeRect { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let texts: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::Text { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let tris: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::Triangle { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            (fills, strokes, texts, tris)
+        };
+
+        let (fills, strokes, texts, tris) = render(crate::state::ControlState::Normal, false);
+        assert!(fills.contains(&p.button_face), "静止底 = ButtonFace");
+        assert!(strokes.contains(&p.button_text), "静止边 = ButtonText");
+        assert!(texts.contains(&p.button_text) && tris.contains(&p.button_text), "字与箭头 = ButtonText");
+
+        let (fills, strokes, _, _) = render(crate::state::ControlState::Hovered, false);
+        assert!(fills.contains(&p.window), "悬停底 = Window（L2421）");
+        assert!(strokes.contains(&p.highlight), "悬停边 = Highlight");
+
+        let (fills, strokes, _, _) = render(crate::state::ControlState::Pressed, false);
+        assert!(fills.contains(&p.button_face), "按下底 = ButtonFace");
+        assert!(strokes.contains(&p.highlight), "按下边 = Highlight");
+
+        let (fills, _strokes, texts, _) = render(crate::state::ControlState::Normal, true);
+        assert!(fills.contains(&p.highlight), "键盘焦点底 = Highlight");
+        assert!(texts.contains(&p.highlight_text), "键盘焦点字 = HighlightText");
+
+        let (_, strokes, texts, _) = render(crate::state::ControlState::Disabled, false);
+        assert!(strokes.contains(&p.gray_text), "禁用边 = GrayText");
+        assert!(texts.contains(&p.gray_text), "禁用字 = GrayText");
     }
 }

@@ -162,16 +162,29 @@ pub fn draw_focus_ring(
     rect: Rect,
     corner: CornerRadius,
 ) {
-    use kanesumi_core::interaction;
-    scene.stroke_rounded_rect(focus_stroke, rect, interaction::FOCUS_OUTER_PX, corner);
-    let inset = interaction::FOCUS_OUTER_PX;
-    let inner = rect.inset(inset, inset, inset, inset);
-    scene.stroke_rounded_rect(
-        interaction::focus_inner_color(scheme),
-        inner,
-        interaction::FOCUS_INNER_PX,
+    draw_focus_ring_colors(
+        scene,
+        focus_stroke,
+        kanesumi_core::interaction::focus_inner_color(scheme),
+        rect,
         corner,
     );
+}
+
+/// 显式给出内外两色的焦点环。高对比用它：外 `ButtonText`、内 `ButtonFace`
+/// （正典 §Ⅵ-3「焦点框」；`scheme` 推不出用户色板里的 ButtonFace，故单列入口）。
+pub fn draw_focus_ring_colors(
+    scene: &mut Scene,
+    outer: Color,
+    inner: Color,
+    rect: Rect,
+    corner: CornerRadius,
+) {
+    use kanesumi_core::interaction;
+    scene.stroke_rounded_rect(outer, rect, interaction::FOCUS_OUTER_PX, corner);
+    let inset = interaction::FOCUS_OUTER_PX;
+    let inner_rect = rect.inset(inset, inset, inset, inset);
+    scene.stroke_rounded_rect(inner, inner_rect, interaction::FOCUS_INNER_PX, corner);
 }
 
 #[cfg(test)]

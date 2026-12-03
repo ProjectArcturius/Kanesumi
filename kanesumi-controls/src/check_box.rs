@@ -120,7 +120,16 @@ impl MetroCheckBox {
             } else {
                 1.0
             };
-            let fg = colors.on_surface.with_alpha(colors.on_surface.a * alpha);
+            let base = theme
+                .high_contrast_palette()
+                .map_or(colors.on_surface, |p| {
+                    if self.interact == ControlState::Disabled {
+                        p.gray_text
+                    } else {
+                        p.button_text
+                    }
+                });
+            let fg = base.with_alpha(base.a * alpha);
             let label_x = rect.origin.x + CHECKBOX_SIZE + CHECKBOX_BOX_GAP;
             let label_w = (rect.right() - label_x).max(0.0);
             let label_rect = Rect::new(
@@ -157,6 +166,60 @@ impl MetroCheckBox {
         let hovered = self.interact == ControlState::Hovered;
         let pressed = self.interact == ControlState::Pressed;
         let checked = self.state != CheckState::Unchecked;
+
+        // 高对比（正典 §Ⅵ-4；CheckBox L2159–2230）：未选 = 透明底 + ButtonText 框线，
+        // 悬停 / 按下框线 Highlight；选中 = Highlight 填充 + HighlightText 勾，
+        // 选中 + 悬停反相（ButtonFace 填充 + ButtonText 勾）；禁用字 / 边 / 字形 GrayText。
+        if let Some(p) = theme.high_contrast_palette() {
+            let (fill, stroke, glyph_color) = if disabled {
+                (Color::TRANSPARENT, p.gray_text, p.gray_text)
+            } else if self.state == CheckState::Indeterminate {
+                // 不确定态：Highlight 填充，字形 ButtonText（L2227）。
+                (p.highlight, p.highlight, p.button_text)
+            } else if checked {
+                let (fill, glyph) = if hovered {
+                    (p.button_face, p.button_text) // 反相（R7 / L2212、L2224）
+                } else {
+                    (p.highlight, p.highlight_text)
+                };
+                (fill, p.highlight, glyph)
+            } else {
+                let stroke = if hovered || pressed {
+                    p.highlight
+                } else {
+                    p.button_text
+                };
+                let fill = if pressed {
+                    p.button_face
+                } else {
+                    Color::TRANSPARENT
+                };
+                (fill, stroke, p.highlight_text)
+            };
+            if fill.a > 0.0 {
+                scene.fill_rounded_rect(fill, box_rect, CornerRadius::Square);
+            }
+            scene.stroke_rounded_rect(stroke, box_rect, CHECKBOX_STROKE, CornerRadius::Square);
+            if checked {
+                let glyph = match self.state {
+                    CheckState::Indeterminate => GlyphName::Minus,
+                    _ => GlyphName::Check,
+                };
+                let inset = (box_rect.size.width - ICON_12) / 2.0;
+                icons::draw(
+                    scene,
+                    glyph,
+                    Rect::new(
+                        box_rect.origin.x + inset,
+                        box_rect.origin.y + (box_rect.size.height - ICON_12) / 2.0,
+                        ICON_12,
+                        ICON_12,
+                    ),
+                    glyph_color,
+                );
+            }
+            return;
+        }
 
         // 勾选框底（强调色实心）或透明
         let (fill, stroke) = if checked {
@@ -616,5 +679,67 @@ mod tests {
             Some("启用蓝牙（读屏名字）")
         );
         h.assert_access_contract();
+    }
+
+    /// tp-g2b：高对比五态取色（CheckBox L2159–2230；正典 §Ⅵ-4 + R7 反相）。
+    #[test]
+    fn high_contrast_five_states_match_canon() {
+        if !font_available() {
+            return;
+        }
+        use kanesumi_core::HighContrastPalette;
+        let p = HighContrastPalette::HC_BLACK;
+        let theme = MetroTheme::high_contrast(p);
+        let engine = TextEngine::load(find_font().unwrap()).unwrap();
+
+        let render = |state: ControlState, check: CheckState| {
+            let mut cb = MetroCheckBox::new("启用").with_checked(check == CheckState::Checked);
+            cb.state = check;
+            cb.interact = state;
+            let mut scene = Scene::default();
+            cb.render(&theme, &engine, Rect::new(0.0, 0.0, 160.0, 32.0), &mut scene);
+            let fills: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::FillRect { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let strokes: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::StrokeRect { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let texts: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::Text { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            let tint: Vec<_> = scene.commands.iter().filter_map(|c| match c {
+                SceneCommand::Image { tint, .. } => *tint,
+                SceneCommand::Triangle { color, .. } => Some(*color),
+                _ => None,
+            }).collect();
+            (fills, strokes, texts, tint)
+        };
+
+        let (_, strokes, texts, _) = render(ControlState::Normal, CheckState::Unchecked);
+        assert!(strokes.contains(&p.button_text), "未选框线 = ButtonText");
+        assert_eq!(texts, vec![p.button_text], "标签 = ButtonText");
+
+        let (_, strokes, _, _) = render(ControlState::Hovered, CheckState::Unchecked);
+        assert!(strokes.contains(&p.highlight), "悬停框线 = Highlight");
+
+        let (fills, strokes, _, _) = render(ControlState::Pressed, CheckState::Unchecked);
+        assert!(fills.contains(&p.button_face), "按下填充 = ButtonFace（L2209）");
+        assert!(strokes.contains(&p.highlight), "按下框线 = Highlight（L2197）");
+
+        let (fills, _, texts2, tint) = render(ControlState::Normal, CheckState::Checked);
+        assert!(fills.contains(&p.highlight), "选中填充 = Highlight");
+        assert!(!tint.is_empty() && tint.iter().all(|c| *c == p.highlight_text), "选中勾 = HighlightText");
+        assert_eq!(texts2, vec![p.button_text], "标签仍 ButtonText");
+
+        let (fills, _, _, tint) = render(ControlState::Hovered, CheckState::Checked);
+        assert!(fills.contains(&p.button_face), "选中 + 悬停反相填充 = ButtonFace");
+        assert!(!tint.is_empty() && tint.iter().all(|c| *c == p.button_text), "选中 + 悬停勾 = ButtonText");
+
+        let (_, strokes, texts, _) = render(ControlState::Disabled, CheckState::Checked);
+        assert!(strokes.contains(&p.gray_text), "禁用框线 = GrayText");
+        assert_eq!(texts, vec![p.gray_text], "禁用标签 = GrayText");
     }
 }

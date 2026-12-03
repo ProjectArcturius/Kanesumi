@@ -1,5 +1,6 @@
 use crate::accent::{Accent, ColorScheme};
 use crate::color::Color;
+use crate::high_contrast::HighContrastPalette;
 
 /// 交互指示 —— 悬停 / 按下 / 禁用 / 焦点四态。
 /// Metro 的即时反馈以 tint 与描边表达，不做模糊 / 投影等重特效。
@@ -147,6 +148,31 @@ impl MetroIndication {
     /// 兼容别名：旧调用点（`MetroIndication::ether()`）= 暗色 + 默认 accent。
     pub fn ether() -> Self {
         Self::for_scheme(ColorScheme::Dark, Accent::default())
+    }
+
+    /// 高对比方案：**交互叠色改实色**，一切前景强度档归 1（正典 §Ⅵ-5 第 1 条）。
+    ///
+    /// UWP 高对比字典里没有任何 alpha 混色：悬停 / 按下 / 选中全部变成 `Highlight`
+    /// 实色（取证 §4-2）。甲族（有面控件）的表面底由控件自己保持 `button_face`，
+    /// 因此 `hover_tint` 在这里只对乙族（项）生效 —— 控件负责归族。
+    ///
+    /// 前景强度档（`base_*` / `*_opacity`）全部取 1：否则 `on_surface.with_alpha(base_medium)`
+    /// 会在高对比下产出半透明字，既不符合 UWP 一手源，也过不了结构测试的 alpha 白名单。
+    pub fn high_contrast(palette: HighContrastPalette) -> Self {
+        Self {
+            hover_tint: palette.highlight,
+            press_tint: palette.highlight,
+            press_subtle_tint: palette.highlight,
+            subtle_tint: palette.highlight,
+            disabled_opacity: 1.0,
+            base_medium_high: 1.0,
+            base_medium: 1.0,
+            base_medium_low: 1.0,
+            secondary_opacity: 1.0,
+            inactive_opacity: 1.0,
+            placeholder_focused_opacity: 1.0,
+            focus_stroke: palette.button_text,
+        }
     }
 }
 

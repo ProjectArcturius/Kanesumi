@@ -390,12 +390,33 @@ impl MetroList {
                 scene.fill_rect(theme.indication.hover_tint, row_rect);
             }
 
-            let base = if selected {
+            let base = if let Some(p) = theme.high_contrast_palette() {
+                // 乙族（ListViewItem L3729–3750）：选中 / 悬停底 Highlight、字 HighlightText；
+                // 静止 ButtonText；禁用 GrayText（整行 0.55 不透明度是唯一保留的半透明）。
+                if self.disabled {
+                    p.gray_text
+                } else if selected || hovered {
+                    p.highlight_text
+                } else {
+                    p.button_text
+                }
+            } else if selected {
                 colors.on_surface
             } else {
                 colors.on_surface_variant
             };
             let fg = base.with_alpha(base.a * alpha);
+            let meta_base = theme
+                .high_contrast_palette()
+                .map_or(colors.on_surface_variant, |p| {
+                    if self.disabled {
+                        p.gray_text
+                    } else if selected || hovered {
+                        p.highlight_text
+                    } else {
+                        p.button_text
+                    }
+                });
             let meta = self.rows_meta.get(i);
             let mut text_x = rect.origin.x + self.padding_x;
             let mut text_w = rect.size.width - self.padding_x * 2.0;
@@ -426,9 +447,7 @@ impl MetroList {
                             text_w.max(0.0),
                             caption.line_height,
                         ),
-                        colors
-                            .on_surface_variant
-                            .with_alpha(colors.on_surface_variant.a * alpha),
+                        meta_base.with_alpha(meta_base.a * alpha),
                         caption,
                         TextAlign::Left,
                     );
@@ -441,7 +460,7 @@ impl MetroList {
                     scene.label(
                         m.secondary.clone(),
                         Rect::new(label_rect.right() - w, label_rect.origin.y, w, style.line_height),
-                        colors.on_surface_variant.with_alpha(colors.on_surface_variant.a * alpha),
+                        meta_base.with_alpha(meta_base.a * alpha),
                         style,
                         TextAlign::Right,
                     );
@@ -453,7 +472,7 @@ impl MetroList {
                     scene.label(
                         cell.clone(),
                         Rect::new(cx, label_rect.origin.y, w, style.line_height),
-                        colors.on_surface_variant.with_alpha(colors.on_surface_variant.a * alpha),
+                        meta_base.with_alpha(meta_base.a * alpha),
                         style,
                         TextAlign::Right,
                     );
@@ -1396,6 +1415,64 @@ mod tests {
             fills.iter().any(|c| near(*c, theme.indication.hover_tint)),
             "另一层是中性悬停底"
         );
+    }
+
+    /// tp-g2b：高对比五态取色（ListViewItem L3729–3750；正典 §Ⅵ-4 乙族）。
+    #[test]
+    fn high_contrast_five_states_match_canon() {
+        if !font_available() {
+            return;
+        }
+        use kanesumi_core::HighContrastPalette;
+        let p = HighContrastPalette::HC_BLACK;
+        let theme = MetroTheme::high_contrast(p);
+        let engine = TextEngine::load(find_font().unwrap()).unwrap();
+        let rect = Rect::new(0.0, 0.0, 200.0, 200.0);
+
+        let scene_for = |selected: Option<usize>, hovered: Option<usize>, disabled: bool| {
+            let mut list = MetroList::new(vec!["Alpha".into(), "Beta".into()]);
+            list.select(selected);
+            list.hovered = hovered;
+            list.disabled = disabled;
+            let mut scene = Scene::default();
+            list.render(&theme, &engine, rect, &mut scene);
+            scene
+        };
+        let fills = |s: &Scene| -> Vec<_> {
+            s.commands.iter().filter_map(|c| match c {
+                SceneCommand::FillRect { color, .. } => Some(*color),
+                _ => None,
+            }).collect()
+        };
+        let labels = |s: &Scene| -> Vec<_> {
+            s.commands.iter().filter_map(|c| match c {
+                SceneCommand::Text { color, .. } => Some(*color),
+                _ => None,
+            }).collect()
+        };
+
+        // 静止
+        let s = scene_for(None, None, false);
+        assert!(labels(&s).contains(&p.button_text), "静止字 = ButtonText");
+        assert!(!fills(&s).contains(&p.highlight), "静止无 Highlight 底");
+
+        // 悬停（乙族：底 Highlight、字 HighlightText）
+        let s = scene_for(None, Some(0), false);
+        assert!(fills(&s).contains(&p.highlight), "悬停底 = Highlight");
+        assert!(labels(&s).contains(&p.highlight_text), "悬停字 = HighlightText");
+
+        // 按下（列表用 hover 表达 pressed）
+        let s = scene_for(None, Some(1), false);
+        assert!(fills(&s).contains(&p.highlight));
+
+        // 选中
+        let s = scene_for(Some(0), None, false);
+        assert!(fills(&s).contains(&p.highlight), "选中底 = Highlight");
+        assert!(labels(&s).contains(&p.highlight_text), "选中字 = HighlightText");
+
+        // 禁用（整行 0.55 是白名单唯一的半透明）
+        let s = scene_for(Some(0), None, true);
+        assert!(labels(&s).iter().any(|c| c.r == p.gray_text.r && c.g == p.gray_text.g && c.b == p.gray_text.b), "禁用字 = GrayText");
     }
 }
 

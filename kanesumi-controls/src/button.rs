@@ -95,38 +95,79 @@ impl MetroButton {
 
     /// 只画「按钮本身」：底色 → 交互 tint → 焦点描边。内容槽模式复用这里，
     /// 于是「有内容的按钮」与普通按钮在底色与焦点视觉上不可能长得不一样。
+    ///
+    /// 高对比（正典 §Ⅵ-4 甲族）：悬停 / 按下**底不变**，字与边换 Highlight；
+    /// 交互 tint 改实色只在乙族使用，这里不再叠加半透明（结构测试要求 alpha = 1）。
     pub fn render_chrome(&self, theme: &MetroTheme, rect: Rect, scene: &mut Scene) {
         let indication = &theme.indication;
+        let palette = theme.high_contrast_palette();
+        let hc = palette.map(|p| crate::hc::surface(p, self.state));
 
         let bg = match self.state {
             ControlState::Disabled => {
-                let bg = self.background(theme);
+                let bg = hc.map_or_else(|| self.background(theme), |c| c.background);
                 bg.with_alpha(bg.a * indication.disabled_opacity)
             }
-            _ => self.background(theme),
+            _ => hc.map_or_else(|| self.background(theme), |c| c.background),
         };
         scene.fill_rounded_rect(bg, rect, theme.tokens.corner_radius);
 
         match self.state {
-            ControlState::Hovered => scene.fill_rect(indication.hover_tint, rect),
-            ControlState::Pressed => scene.fill_rect(indication.press_tint, rect),
+            // 高对比的悬停 / 按下由字与边表达（见 `foreground` / `high_contrast_border`）。
+            ControlState::Hovered | ControlState::Pressed if hc.is_none() => {
+                let tint = if self.state == ControlState::Pressed {
+                    indication.press_tint
+                } else {
+                    indication.hover_tint
+                };
+                scene.fill_rect(tint, rect);
+            }
             _ => {}
         }
 
-        if self.state == ControlState::Focused {
-            // 正典 §Ⅳ 双层焦点视觉：外 2px 焦点色 + 内 1px 对比色。
-            crate::focus::draw_focus_ring(
-                scene,
-                indication.focus_stroke,
-                theme.scheme,
-                rect,
-                theme.tokens.corner_radius,
-            );
+        // 高对比：透明边框变可见（正典 §Ⅵ-5 第 2 条；按钮边框厚度三种方案都是 2）。
+        if let Some(c) = hc {
+            scene.stroke_rounded_rect(c.border, rect, 2.0, theme.tokens.corner_radius);
         }
+
+        if self.state == ControlState::Focused {
+            match palette {
+                // 高对比焦点框：外 ButtonText、内 ButtonFace（正典 §Ⅵ-3）。
+                Some(p) => crate::focus::draw_focus_ring_colors(
+                    scene,
+                    p.button_text,
+                    p.button_face,
+                    rect,
+                    theme.tokens.corner_radius,
+                ),
+                None => {
+                    // 正典 §Ⅳ 双层焦点视觉：外 2px 焦点色 + 内 1px 对比色。
+                    crate::focus::draw_focus_ring(
+                        scene,
+                        indication.focus_stroke,
+                        theme.scheme,
+                        rect,
+                        theme.tokens.corner_radius,
+                    );
+                }
+            }
+        }
+    }
+
+    /// 高对比下按钮的边框色（非高对比返回 `None`）。
+    pub fn high_contrast_border(&self, theme: &MetroTheme) -> Option<kanesumi_core::Color> {
+        theme
+            .high_contrast_palette()
+            .map(|p| crate::hc::surface(p, self.state).border)
     }
 
     /// 按钮底色（Standard = 控件填充，Accent = 强调色）。
     pub fn background(&self, theme: &MetroTheme) -> kanesumi_core::Color {
+        // 高对比：强调色不出现（取证 §3.1 `Background*` / accent 族 → ButtonFace），
+        // 两种按钮同一张面，靠字与边区分交互状态。
+        if let Some(p) = theme.high_contrast_palette() {
+            return p.button_face;
+        }
         match self.kind {
             // 标准按钮底取 UWP `ButtonBackground`（BaseLow 20% 叠加色），不得取 `surface` ——
             // 浅色下 `surface` 与页面同为白，#FFFFFF 按钮在白页上不可见
@@ -138,6 +179,9 @@ impl MetroButton {
 
     /// 前景色（标签 / 内容槽里由应用自行取色时的参照）。
     pub fn foreground(&self, theme: &MetroTheme) -> kanesumi_core::Color {
+        if let Some(p) = theme.high_contrast_palette() {
+            return crate::hc::surface(p, self.state).foreground;
+        }
         match self.kind {
             ButtonKind::Standard => theme.colors.on_surface,
             ButtonKind::Accent => theme.colors.on_primary,
@@ -575,5 +619,32 @@ mod tests {
         assert!(!wrap, "单行标签不换行");
         assert_eq!(max_lines, Some(1));
         assert_eq!(overflow, kanesumi_canvas::TextOverflow::Ellipsis);
+    }
+
+    /// tp-g2b：高对比五态取色（正典 §Ⅵ-4 甲族，取值见取证 §3.2 R2/R4/R8）。
+    /// Button L2111–2122：静止 ButtonFace/ButtonText/ButtonText；
+    /// 悬停、按下底不变、字与边 Highlight；禁用 GrayText。
+    /// 按钮没有「选中」态，第五格用 Accent 变体验证「强调色不出现」。
+    #[test]
+    fn high_contrast_five_states_match_canon() {
+        use kanesumi_core::HighContrastPalette;
+        let p = HighContrastPalette::HC_BLACK;
+        let theme = MetroTheme::high_contrast(p);
+        for (state, bg, fg, border) in [
+            (ControlState::Normal, p.button_face, p.button_text, p.button_text),
+            (ControlState::Hovered, p.button_face, p.highlight, p.highlight),
+            (ControlState::Pressed, p.button_face, p.highlight, p.highlight),
+            (ControlState::Disabled, p.button_face, p.gray_text, p.gray_text),
+        ] {
+            let mut btn = MetroButton::new("确定");
+            btn.set_state(state);
+            assert_eq!(btn.background(&theme), bg, "{state:?} 底");
+            assert_eq!(btn.foreground(&theme), fg, "{state:?} 字");
+            assert_eq!(btn.high_contrast_border(&theme), Some(border), "{state:?} 边");
+        }
+        // 「选中 / 强调」位：Accent 按钮在高对比下也取 ButtonFace（强调色不出现）。
+        let accent = MetroButton::accent("确定");
+        assert_eq!(accent.background(&theme), p.button_face);
+        assert_eq!(accent.foreground(&theme), p.button_text);
     }
 }

@@ -17,6 +17,14 @@ Color.a: f32
 Color.b: f32
 Color.g: f32
 Color.r: f32
+HighContrastPalette.button_face: Color [NE]
+HighContrastPalette.button_text: Color [NE]
+HighContrastPalette.gray_text: Color [NE]
+HighContrastPalette.highlight: Color [NE]
+HighContrastPalette.highlight_text: Color [NE]
+HighContrastPalette.hotlight: Color [NE]
+HighContrastPalette.window: Color [NE]
+HighContrastPalette.window_text: Color [NE]
 InteractionSettings.double_click_ms: u32 [NE]
 InteractionSettings.tooltip_delay_ms: u64 [NE]
 InteractionSettings.wheel_lines: u32 [NE]
@@ -52,6 +60,7 @@ MetroIndication.secondary_opacity: f32 [NE]
 MetroIndication.subtle_tint: Color [NE]
 MetroTheme.accent: Accent [NE]
 MetroTheme.colors: MetroColors [NE]
+MetroTheme.high_contrast: Option<HighContrastPalette> [NE]
 MetroTheme.indication: MetroIndication [NE]
 MetroTheme.overlay_color: Color [NE]
 MetroTheme.scheme: ColorScheme [NE]
@@ -196,6 +205,10 @@ pub const GESTURE_MIN_VELOCITY: f64 = 2.0;
 pub const GESTURE_VELOCITY_WINDOW_MS: u32 = 150;
 pub const GRID_BOTTOM: f32 = 8.0;
 pub const GRID_PAD: f32 = 12.0;
+pub const HC_1: Self = Self {
+pub const HC_2: Self = Self {
+pub const HC_BLACK: Self = Self {
+pub const HC_WHITE: Self = Self {
 pub const HOVER_TOLERANCE_PX: f32 = 2.0;
 pub const HOVER_TRIGGER_MS: u32 = 400;
 pub const ICON_12: f32 = 12.0;
@@ -234,6 +247,7 @@ pub const PATH_BAR_GAP: f32 = 4.0;
 pub const PATH_BAR_H: f32 = 28.0;
 pub const PATH_BAR_MIN_SEGMENT_W: f32 = 24.0;
 pub const PATH_BAR_PAD_H: f32 = 12.0;
+pub const PRESETS: [Self; 4] = [Self::HC_BLACK, Self::HC_WHITE, Self::HC_1, Self::HC_2];
 pub const SCROLL_BY_BASELINE_VELOCITY: f64 = 30.0;
 pub const SCROLL_BY_DECAY_RATE: f64 = 0.9995;
 pub const SCROLL_BY_VELOCITY_PER_PX: f64 = 7.600855902349023;
@@ -355,11 +369,15 @@ pub fn for_scheme(scheme: ColorScheme) -> Self {
 pub fn for_scheme(scheme: ColorScheme, accent: Accent) -> Self {
 pub fn from_base(base: Color) -> Self {
 pub fn from_hex(hex: u32) -> Self {
+pub fn from_name(name: &str) -> Option<Self> {
 pub fn grab(&mut self, t: f64) {
+pub fn high_contrast(palette: HighContrastPalette) -> Self {
+pub fn high_contrast_palette(&self) -> Option<HighContrastPalette> {
 pub fn hsv(h: f32, s: f32, v: f32) -> Color {
 pub fn inset(self, left: f32, top: f32, right: f32, bottom: f32) -> Self {
 pub fn intersect(self, other: Rect) -> Option<Rect> {
 pub fn is_empty(self) -> bool {
+pub fn is_high_contrast(&self) -> bool {
 pub fn is_settled(&self, t: f64) -> bool {
 pub fn lerp(self, other: Color, t: f64) -> Color {
 pub fn letter_spacing_px(&self) -> f32 {
@@ -378,6 +396,7 @@ pub fn resolve(self, theme: &MetroTheme) -> Color {
 pub fn right(self) -> f32 {
 pub fn sample(&self, t: f64) -> ([f64; 2], Phase) {
 pub fn sample(&self, t: f64) -> (f64, f64) {
+pub fn scheme(self) -> crate::ColorScheme {
 pub fn scroll_by(&mut self, t: f64, dx: f64, dy: f64) {
 pub fn scroll_to(&mut self, t: f64, x: f64, y: f64, animate: bool) {
 pub fn set_axes(&mut self, vertical: bool, horizontal: bool) {
@@ -392,6 +411,7 @@ pub fn with_tooltip_delay_ms(mut self, ms: u64) -> Self {
 pub fn with_wheel_lines(mut self, lines: u32) -> Self {
 pub struct Accent { [NE]
 pub struct Color {
+pub struct HighContrastPalette { [NE]
 pub struct InteractionSettings { [NE]
 pub struct MetroColors { [NE]
 pub struct MetroIndication { [NE]
@@ -416,6 +436,7 @@ pub use colors::MetroColors;
 pub use crate::geometry::CornerRadius;
 pub use crate::tokens::Spacing;
 pub use geometry::{CornerRadius, Point, Rect, Size};
+pub use high_contrast::HighContrastPalette;
 pub use indicator::MetroIndication;
 pub use interaction::InteractionSettings;
 pub use status::StatusColors;
@@ -2267,6 +2288,7 @@ MetroSelectorFlyout.max_dropdown_height: f32 [NE]
 MetroSelectorFlyout.panel_rect: Rect [NE]
 MetroSelectorFlyout.placeholder: String [NE]
 MetroSelectorFlyout.selected: Option<usize> [NE]
+MetroSelectorFlyout.state: crate::state::ControlState [NE]
 MetroSlider.header: String [NE]
 MetroSlider.max: f64 [NE]
 MetroSlider.min: f64 [NE]
@@ -2314,6 +2336,7 @@ MetroTabRow.hovered: Option<usize> [NE]
 MetroTabRow.indicator: TabIndicator [NE]
 MetroTabRow.scroll: f32 [NE]
 MetroTabRow.selected: usize [NE]
+MetroTabRow.state: crate::state::ControlState [NE]
 MetroTabRow.tabs: Vec<MetroTab> [NE]
 MetroTabRow.variant: TabRowVariant [NE]
 MetroTabView.add_enabled: bool [NE]
@@ -3091,6 +3114,7 @@ pub fn drag_to(&mut self, rect: Rect, pos: Point) -> bool {
 pub fn drag_to(&mut self, rect: Rect, pos: Point) {
 pub fn dragging(&self) -> bool {
 pub fn draw_focus_ring(
+pub fn draw_focus_ring_colors(
 pub fn drop_target(&self) -> Option<(usize, usize)> {
 pub fn drop_target_at(&self, pos: Point) -> Option<WallDropTarget> {
 pub fn effective_pane_width(&self, rect: Rect) -> f32 {
@@ -3181,6 +3205,7 @@ pub fn header_width(&self, engine: &TextEngine, index: usize) -> f32 {
 pub fn height(&self) -> f32 {
 pub fn hex(&self) -> String {
 pub fn hide(&mut self) {
+pub fn high_contrast_border(&self, theme: &MetroTheme) -> Option<kanesumi_core::Color> {
 pub fn hit(&self, engine: &TextEngine, rect: Rect, pos: Point) -> BreadcrumbClick {
 pub fn hit(&self, engine: &TextEngine, rect: Rect, pos: Point) -> InfoBarClick {
 pub fn hit(&self, engine: &TextEngine, rect: Rect, pos: Point) -> NavigationAction {
@@ -3548,6 +3573,7 @@ pub fn render_compat(&self, theme: &MetroTheme, engine: &TextEngine, scene: &mut
 pub fn render_content(&self, theme: &MetroTheme, rect: Rect, scene: &mut Scene) {
 pub fn render_decl(
 pub fn render_for(&self, rect: Rect, scene: &mut Scene, scheme: kanesumi_core::ColorScheme) {
+pub fn render_for_theme(&self, rect: Rect, scene: &mut Scene, theme: &MetroTheme) {
 pub fn render_group_title(&self, theme: &MetroTheme, scene: &mut Scene, group: usize) -> bool {
 pub fn render_header(
 pub fn render_overlay(theme: &MetroTheme, anim: &PopupAnim, screen: Rect, scene: &mut Scene) {
