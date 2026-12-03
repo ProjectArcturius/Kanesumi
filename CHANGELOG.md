@@ -5,8 +5,11 @@
 
 ## 0.1.0 — 2026-12-03
 
-> 本版本文档写作时，11 个 crate 已在最终代码上通过整链 dry-run，但**尚未上传 crates.io**。
-> 首发命令只写不执行，见 `docs/RELEASE_0.1.0.md`。版本保持 `0.1.0`（`THIRD_PARTY_PLAN.md` §〇-4 第 19 条）。
+> 11 个 crate 已在最终代码上通过整链 dry-run，并**已按依赖序上传 crates.io**（2026-12-03）。
+> 上传命令、yank 与 tag 步骤见 `docs/RELEASE_0.1.0.md`。版本保持 `0.1.0`（`THIRD_PARTY_PLAN.md` §〇-4 第 19 条）。
+>
+> 仓库同时发布黑橙终端标识、署名横幅与标签页图标（`assets/branding/`）；README 与各 crate 的
+> crates.io 页面共用同一横幅。
 
 ### 窗口与外壳
 
@@ -99,10 +102,10 @@
 - **多窗口定向激活**：未做；发起方令牌申请也没有端到端演示（STATE 12-03 §四「b5b 尾巴」）。
 - **倍率覆盖**：只有 `wl_output.scale` 的老合成器未实跑（仅单测）；1.25 / 1.75 未截图
   （STATE 12-03 §四「harness 整数输出倍率」余项）。
-- **主选区回归未复跑**：GTK4 第二次写主选区读回为空已由 tp-b1b §5.2 修复，合入后尚未复跑确认
-  （STATE 12-03 §四「a8 实机缺陷」）。
-- **运行时包未装包**：`kanesumi-runtime` 未做 `pacman -U` 验证，deb 未跑 D-Bus；11 个 crate 未上传
-  crates.io，模板继续用 `[patch.crates-io]` 模拟（STATE 12-03 §四「发布闭环」「发布未闭环」）。
+- **主选区回归已复跑**：GTK4 第二次写主选区读回为空已由 tp-b1b §5.2 修复，tp-a8b 复跑 7 次全过；
+  中键粘贴抖动查明为门的时序缺陷，修门后 4/4 通过（`reports/tp-a8b.md` §6.2）。
+- **运行时包与上传**：`kanesumi-runtime` 已 `pacman -U` 实装（11.37 KiB），deb 未跑 D-Bus；
+  11 个 crate 已上传 crates.io。
 - **高对比截图**：GNOME 真实高对比会话截图未做（本机 Plasma，未改用户会话设置）；现有证据是
   8 核心控件合成场景、结构断言与离线 PNG（`docs/third_party/reports/tp-g2b.md` §0、§9）。
 - **Ether 侧**：DnD 图标合成未做（`ClientDndGrabHandler::started` 未保存 icon）；launcher 两条

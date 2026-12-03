@@ -1,3 +1,5 @@
+![Kanesumi — Artwork by Project Arcturius](https://raw.githubusercontent.com/ProjectArcturius/Kanesumi/main/assets/branding/kanesumi-banner.png)
+
 # kanesumi-i18n
 
 Kanesumi（矩隅）· 文案层：界面语言判定、Fluent 资源加载与回落链。

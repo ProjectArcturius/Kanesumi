@@ -1,3 +1,5 @@
+![Kanesumi — Artwork by Project Arcturius](https://raw.githubusercontent.com/ProjectArcturius/Kanesumi/main/assets/branding/kanesumi-banner.png)
+
 # kanesumi-canvas
 
 Kanesumi（矩隅）· 2D 图形层：`Scene` 渲染命令、文本排版、字体索引与图标光栅化。

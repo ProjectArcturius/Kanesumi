@@ -4,6 +4,8 @@
 
 [品牌资产](assets/branding) · [图标 SVG](assets/branding/kanesumi.svg) · [图标 PNG](assets/branding/kanesumi.png) · [标签页图标](assets/branding/kanesumi-favicon.png) · [横幅 SVG](assets/branding/kanesumi-banner.svg)
 
+crates.io：[全部 11 个 crate](https://crates.io/search?q=kanesumi)（入口 [`kanesumi-harness`](https://crates.io/crates/kanesumi-harness) / [`kanesumi-controls`](https://crates.io/crates/kanesumi-controls) / [`kanesumi-core`](https://crates.io/crates/kanesumi-core)） · API 文档：[docs.rs/kanesumi-harness](https://docs.rs/kanesumi-harness)
+
 **Linux（Wayland）上的 Rust 原生界面框架。** 保留式元素树 + 标准控件库 + 设计令牌 + 平台服务层 +
 无障碍桥，动画由 [Sokuou](https://github.com/GuitaristRin/Sokuou)（即応エンジン）提供。设计语言为
 Kanesumi Design；`Metro*` 是历史代码名，文档统一称「Kanesumi 风格」。
@@ -63,8 +65,9 @@ kanesumi-core = "0.1"        # 主题令牌与基础类型
 kanesumi-platform = "0.1"    # 与窗口无关的平台服务
 ```
 
-**`0.1.0` 尚未上传 crates.io。** 首发前模板用 `[patch.crates-io]` 模拟「已发布」；发布步骤只写不执行，
-见 [`docs/RELEASE_0.1.0.md`](docs/RELEASE_0.1.0.md)。
+**`0.1.0` 已发布到 crates.io（2026-12-03）。** 应用直接按上表写 `"0.1"`；仓内模板仍用
+`[patch.crates-io]` 指向本地检出，方便在未发布改动上开发。上传顺序、yank 与 tag 步骤见
+[`docs/RELEASE_0.1.0.md`](docs/RELEASE_0.1.0.md)。
 
 ## 运行时包
 
@@ -74,7 +77,7 @@ kanesumi-platform = "0.1"    # 与窗口无关的平台服务
 - Arch 配方 [`packaging/kanesumi-runtime/PKGBUILD`](packaging/kanesumi-runtime/PKGBUILD)：已实打并核对清单。
 - deb 配方在 `packaging/kanesumi-runtime/debian/`：已写好，未在 dpkg 环境实跑。
 - 不装运行时包应用照常运行，文案回落 crate 内置的四语言资源；读不到 `VERSION` 只写一行诊断。
-- `pacman -U` 装包验证**尚未做**，见 `CHANGELOG.md` 的已知缺口。
+- `pacman -U` 已在本机 Arch 实装验证（`kanesumi-runtime 0.1.0-1`，11.37 KiB）；deb 未跑 dpkg 环境。
 
 ## 平台支持
 

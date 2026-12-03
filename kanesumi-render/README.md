@@ -1,3 +1,5 @@
+![Kanesumi — Artwork by Project Arcturius](https://raw.githubusercontent.com/ProjectArcturius/Kanesumi/main/assets/branding/kanesumi-banner.png)
+
 # kanesumi-render
 
 **实现 crate：供 `kanesumi-harness` 使用，不面向应用，无 semver 承诺；应用请经 harness 使用。**

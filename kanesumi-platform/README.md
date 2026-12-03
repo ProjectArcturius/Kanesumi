@@ -1,3 +1,5 @@
+![Kanesumi — Artwork by Project Arcturius](https://raw.githubusercontent.com/ProjectArcturius/Kanesumi/main/assets/branding/kanesumi-banner.png)
+
 # kanesumi-platform
 
 Kanesumi（矩隅）· 平台服务层：设置来源、portal、图标、通知、应用生命周期的统一请求-事件层。

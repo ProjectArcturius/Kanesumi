@@ -1,3 +1,5 @@
+![Kanesumi — Artwork by Project Arcturius](https://raw.githubusercontent.com/ProjectArcturius/Kanesumi/main/assets/branding/kanesumi-banner.png)
+
 # kanesumi-controls
 
 Kanesumi（矩隅）· 标准控件库：`MetroSurface` / `MetroButton` / 列表 / 导航 / 表单等。

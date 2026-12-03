@@ -1,3 +1,5 @@
+![Kanesumi — Artwork by Project Arcturius](https://raw.githubusercontent.com/ProjectArcturius/Kanesumi/main/assets/branding/kanesumi-banner.png)
+
 # kanesumi-appmenu
 
 Kanesumi（矩隅）· 全局应用菜单：`com.canonical.dbusmenu` 服务与 `org_kde_kwin_appmenu` 绑定。

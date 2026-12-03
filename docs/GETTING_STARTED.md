@@ -54,8 +54,9 @@ kanesumi-platform = "0.1"    # 与窗口无关的平台服务
 appmenu** 共 11 个；`render` 是「上架但无 semver 承诺」的实现 crate，应用经 harness 使用。
 `structure` 不发布（grid 求解器已并入 `element`），`gallery` / `cli` 是 `publish = false`。
 
-**截至 2026-12-03，这些 crate 还没上传 crates.io**，所以模板用 patch 把 registry 依赖指到本地
-检出，模拟「已发布」的状态。复制到仓外后只改这四行路径：
+**这些 crate 已于 2026-12-03 发布到 crates.io（`0.1.0`）**，新工程直接写 `"0.1"` 即可。
+仓内模板仍用 patch 把 registry 依赖指到本地检出，方便在未发布改动上开发；复制到仓外后
+只改这四行路径：
 
 ```bash
 sed -i 's#path = "../../kanesumi-#path = "/绝对路径/Kanesumi/kanesumi-#' Cargo.toml
