@@ -256,3 +256,21 @@ a8/cases/b2/shots/{01-before,02-gtk-to-gallery,02-gallery-window,03-gallery-to-g
 `scripts/` 与产品代码**未改**。诊断脚本 `diag_primary*.sh`、`run_all_debug.sh` 都在
 `/tmp/opencode/a8b/`（不入仓）；验收与诊断产物都在 `~/.local/state/kanesumi-live/a8b-20261203/`。
 `<OUT>/build.log` 是 release 构建输出，`<OUT>/a7-report.log` 是判门器原文。
+
+## 11. 最终代码上的全量复跑（2026-12-03 夜，`55ce556` + b1 门修复）
+
+b1 门时序（`9676ce1`）与 b2 拖出协议（`55ce556`）修完后，在最终代码上用同一 release 二进制
+（`/home/rain/kt/target-final/release/kanesumi-gallery`）重跑全套：
+
+```text
+bash scripts/field/run_all.sh ~/.local/state/kanesumi-live/a8-final --app /home/rain/kt/target-final/release/kanesumi-gallery
+→ ❌ 0 项 / ⚠️ 4 项
+```
+
+- **9 ✅ / 4 ⚠️ / 0 ❌**：两条新 ❌ 全部消除；`b1-primary-into-gallery` 读回
+  `GTK外部文本外部主选区BAQ`，`b2-gallery-to-gtk` 收到 `DROP|str|Kanesumi`。
+- 4 条 ⚠️ 全是既有的无头通道限制，不是产品问题：KWin 无窗口几何通道、weston CSD 无法自动注入、
+  mutter 无截图通道、`b2-gtk-to-gallery` 只能靠画面差异 + 人眼看状态行。
+- 调度者已看 `a8-final/cases/b2/shots/02-gallery-window.png`：状态行显示
+  `拖入 text/uri-list [COPY]: file:///tmp/kanesumi-field.txt`，GTK → Gallery 拖入成立。
+- 帧耗时仍未按 release 口径比较（采样时 `power-saver`）；功能门结论不受影响。
