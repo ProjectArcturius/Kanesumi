@@ -36,6 +36,11 @@ harness 纳入的理由：settings / launcher / librarian 三个真应用绑的�
 `TreeHost` / `App` / `platform`，它从三个应用接线那天起就已经是应用侧契约。此前「harness
 暂不计入，接第一个外部应用时纳入」的前提那时就过期了 —— 闸门等于放养了最该管的一层。
 
+`kanesumi-render` 自 tp-d5 起随发布名单上架，但**不进本快照与闸门**：用户 2026-12-03 裁定它是
+**实现 crate**（供 `kanesumi-harness` 使用，不面向应用，无 semver 承诺），harness 以 `=0.1.0`
+精确钉版本；应用请经 harness 使用。参 `THIRD_PARTY_PLAN.md` §〇-2 第 10 条。
+`kanesumi-structure` 仍不发布：二维网格求解器已并入 element，本 crate 只做重导出。
+
 `kanesumi-gallery` 仍**不计入**：它是演示程序，没有下游消费方，它的 `pub` 项不构成契约。
 
 **第三方类型的兼容责任（2026-12-03 补）**：公共签名里出现外部类型时，上游的 semver 变化会直接
