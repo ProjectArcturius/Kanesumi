@@ -685,14 +685,14 @@ impl<A: TreeApp> TreeHost<A> {
             for op in ops {
                 match op {
                     LayerOp::Create { id, rect } => {
-                        let lid = crate::layers::LayerId(self.next_layer);
+                        let lid = crate::layers::LayerId::new(self.next_layer);
                         self.next_layer = self.next_layer.wrapping_add(1).max(TREE_LAYER_BASE);
                         self.layer_ids.insert((surf, id), lid);
                         self.layer_rev.insert(lid, (surf, id));
                         out.push(LayerCommand::Create { id: lid, parent, rect });
                     }
                     LayerOp::ScrollerCreate { id, rect } => {
-                        let lid = crate::layers::LayerId(self.next_layer);
+                        let lid = crate::layers::LayerId::new(self.next_layer);
                         self.next_layer = self.next_layer.wrapping_add(1).max(TREE_LAYER_BASE);
                         self.layer_ids.insert((surf, id), lid);
                         self.layer_rev.insert(lid, (surf, id));

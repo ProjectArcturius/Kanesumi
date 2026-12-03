@@ -213,7 +213,10 @@ pub struct ShapedGlyph {
 /// 收敛为「在已载入的栈里找带该属性的面，找不到再退」—— 这样既不新增字体族假设，
 /// 也让真实斜体面（如 DejaVu Sans Oblique）与合成斜切可以逐字形混合。
 /// 空值 = 既有选面规则（字重 → 覆盖链），与 `shape_line_weighted` 逐字段等价。
+/// 枚举外构造会随字体面属性增长而失效；配置用 [`FontStyle::plain`] 与 `with_*`
+/// 链式构造（tp-x2 / tp-d4-final N3）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct FontStyle {
     pub italic: bool,
     pub monospace: bool,

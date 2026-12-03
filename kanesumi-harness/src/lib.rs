@@ -39,6 +39,8 @@ pub mod timeline;
 pub mod tree_host;
 // 应用级行为转录夹具（迁移前录快照、迁移后逐行比）。同上：按 `App` 驱动，旧新两版代码共用一份测试。
 #[allow(deprecated)]
+/// 测试设施（夹具 / 驱动器）：应用代码不应依赖，发布面按内部处理（tp-x2 / F14）。
+#[doc(hidden)]
 pub mod testing;
 pub mod wake;
 

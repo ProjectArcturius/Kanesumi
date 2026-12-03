@@ -576,7 +576,7 @@ impl LayerModel {
     }
 
     fn get(&mut self, id: LayerId) -> Option<&mut LayerState> {
-        self.layers.get_mut(&id.0)
+        self.layers.get_mut(&id.get())
     }
 
     /// 同图层同类动画打断：旧的回送 Cancelled。
@@ -598,10 +598,10 @@ impl LayerModel {
         for c in commands {
             match c {
                 LayerCommand::Create { id, parent, rect } => {
-                    self.layers.insert(id.0, LayerState::new(parent, rect, false));
+                    self.layers.insert(id.get(), LayerState::new(parent, rect, false));
                 }
                 LayerCommand::CreateScroller { id, parent, viewport, .. } => {
-                    self.layers.insert(id.0, LayerState::new(parent, viewport, true));
+                    self.layers.insert(id.get(), LayerState::new(parent, viewport, true));
                 }
                 LayerCommand::SetContent { id, scene } => {
                     if let Some(l) = self.get(id) {
@@ -648,7 +648,7 @@ impl LayerModel {
                     self.start(id, anim.serial, anim.delay_ms + anim.duration_ms, AnimEnd::Clip(anim.to));
                 }
                 LayerCommand::Destroy { id } => {
-                    self.layers.remove(&id.0);
+                    self.layers.remove(&id.get());
                     self.pending.retain(|p| p.id != id);
                 }
                 LayerCommand::SetBackdrop { .. } => {}
@@ -658,7 +658,7 @@ impl LayerModel {
 
     /// 滚动立即生效并回送偏移（夹在 0 与 realized 底边之间 —— 保守的内容高）。
     fn scroll(&mut self, id: LayerId, f: impl FnOnce(f32) -> f32) {
-        let Some(l) = self.layers.get_mut(&id.0) else { return };
+        let Some(l) = self.layers.get_mut(&id.get()) else { return };
         let view_h = l.rect.size.height;
         let Some(s) = l.scroller.as_mut() else { return };
         let max = (s.0.origin.y + s.0.size.height - view_h).max(0.0);
@@ -681,7 +681,7 @@ impl LayerModel {
             !fin
         });
         for (id, serial, end) in done {
-            if let Some(l) = self.layers.get_mut(&id.0) {
+            if let Some(l) = self.layers.get_mut(&id.get()) {
                 match end {
                     AnimEnd::Props { x, y, opacity } => (l.x, l.y, l.opacity) = (x, y, opacity),
                     AnimEnd::Clip(c) => l.clip = c,
@@ -1104,7 +1104,7 @@ mod tests {
     #[test]
     fn layer_model_composes_and_reports_animation_ends() {
         use crate::layers::LayerAnim;
-        let id = LayerId(7);
+        let id = LayerId::new(7);
         let red = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
         let mut content = Scene::default();
         content.commands.push(SceneCommand::FillRect { color: red, rect: Rect::new(0.0, 0.0, 10.0, 10.0), corner_radius: 0.0 });
