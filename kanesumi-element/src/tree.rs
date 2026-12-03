@@ -2721,9 +2721,11 @@ impl Tree {
         // 先 Up 后 Tap：与指针「先 PointerUp 后 Click」的相对次序一致。
         self.deliver(st.target, &Event::TouchUp { id, pos });
         if !st.long_press && !st.dragged {
+            // 与指针 Click 同一判据：抬起点落在交互祖先（按钮）内即可，不要求还在最深的子节点上。
+            let anchor = st.press_target.unwrap_or(st.target);
             let inside = self
                 .hit(pos)
-                .is_some_and(|h| self.is_ancestor_or_self(st.target, h));
+                .is_some_and(|h| self.is_ancestor_or_self(anchor, h));
             if inside && self.contains(st.target) {
                 let handled = self.deliver(st.target, &Event::TouchTap { id, pos });
                 // 兼容既有控件：无人接管 TouchTap 时补一次指针等价的 Click。
