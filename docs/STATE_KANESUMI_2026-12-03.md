@@ -42,19 +42,29 @@ Ether 集成：Sokuou 抬到 `v1.0.0`，根 `Cargo.toml` 的失效 git patch 改
 `[patch.crates-io] sokuou = { path = "shared/sokuou" }`（tp-d1 §五 B2）；`Cargo.lock` 只剩
 `sokuou 1.0.0` 一份。
 
-## 三、未收口
+## 三、用户裁定（12-03 下午）
 
-- **a8 实机缺陷（产品代码，未修）**：sway 右下角连续缩放坍缩（960×600 → 393×29 / 1×1）；GTK4 第二次写主选区读回为空
-  （后者已由 `tp-b1b` §5.2 修复，合入后待复跑确认）。
-- **c4 文字偏淡**：根因是覆盖率线性光混合后 sRGB 编码；方案与代价在报告 §7，等用户选。
-- **待拍板**：CSD 主表面整窗化（`task/LATER.md`，tp-a2c §8）——当前几何只含主表面，标题栏在盒外；
-  c4 的文字偏淡修法（线性光混合，报告 §7 给方案与代价）。
-- **冻结未过**：tp-d4-final 清单经 x1 / x2 已关 F5 / F6 / F7 / F10 / F11 / F12 / F14 / N1 / N2 / N3，
-  仍有 F3 / F4（扫描覆盖）、F8 / F9（Action / props 形态）、F15 / F16 / F17 / F18（临时值与命名）、
-  F19 / F20 / F21（模块与 NE 面）、F22 / F23 / F24 / F25 / F26 / F28 等结构性项。d4 的 B1（canvas 包外资产）与
-  B3（structure / render 结构收敛）仍阻塞 canvas 及下游上传。d1 dry-run 在清单清零或用户豁免前不得开。
-- **发布未闭环**：10 个 crate 尚未上 crates.io，tp-d3 模板用 `[patch.crates-io]` 模拟；`kanesumi-runtime`
-  未装包验证（D-Bus / deb 未跑）。
+五条，原文见 `THIRD_PARTY_PLAN.md` §〇-2 第 6–10 条：文字偏淡取 c4 §7 方案 2；CSD 主表面整窗化立书；
+冻结口径为机械项清零、结构项豁免到 0.2；F24 改成 controls 的可选 feature `theme-icons`；
+`kanesumi-render` 改为上架但不承诺稳定（修正 12-02「不发布」的字面）。**当前没有待拍板项。**
+
+第二轮派工表见 `docs/third_party/tasks/BRANCHES.md` §一-2：L1 `tp-a9` → `tp-a2d`；L2 `tp-c4b`；
+L4 `tp-x3` → `tp-d5` → d1 dry-run 正式轮。
+
+## 四、未收口
+
+- **a8 实机缺陷**：sway 右下角连续缩放坍缩已由 tp-a2c 修复（§一）；GTK4 第二次写主选区读回为空已由
+  `tp-b1b` §5.2 修复，**合入后还没复跑确认**。
+- **harness 不采纳整数输出倍率（12-03 补登）**：c4 §8 实测无头 sway `scale 2` 时 harness 仍按 1× 出缓冲区。
+  之前没进 STATE；a2b 是否已顺带修好不确定，→ tp-a9 先复现。
+- **冻结**：x1 / x2 已关 F5 / F6 / F7 / F10 / F11 / F12 / F14 / N1 / N2 / N3。机械项 F3 / F4 / F15 / F19 / F20 / F21 /
+  F23 / F26 与 F24 → tp-x3；F8 / F9 / F13 / F16 / F17 / F18 / F25 / F28 豁免到 0.2（x3 写进 `API_STABILITY.md`）。
+  F22 的兼容责任已由 x2 写进 `API_STABILITY.md`；F27 的 `$XDG_DATA_DIRS` 一路仍是可选项，未排。
+- **发布结构**：B1（canvas 包外资产）与 B3 → tp-d5。**B3 比 d1 报告记的多一处**：`kanesumi-harness/Cargo.toml:19`
+  对 render 是正式依赖，且 `canvas_v2.rs:8` 重导出了 render 的类型，render 不上架 harness 就发不出去
+  （已按裁定 10 处理）；harness 对 structure 的依赖在源码里没有用到，删掉即可。
+- **发布未闭环**：10 个 crate（加 render 共 11 个）尚未上 crates.io，tp-d3 模板用 `[patch.crates-io]` 模拟；
+  `kanesumi-runtime` 未装包验证（D-Bus / deb 未跑）。
 - **b5b 尾巴**：多窗口定向激活未做；令牌申请未做端到端演示。
 - **Ether 侧**：DnD 图标合成未做（`ClientDndGrabHandler::started` 未保存 icon）；Ether launcher 两个
   transcript 用例的红与本次合入无关——golden 记录于旧暗色 / 青色主题，用例读真实

@@ -45,6 +45,18 @@
 | `docs/DEV_GUIDE.md` | L1 只改「平台服务」相关小节，L4 只改「发布 / 模板」小节；其余道不改。 |
 | `kanesumi-gallery/src/app.rs` | 只有 L1 可改（演示新平台能力）；L2 要演示富文本只改 gallery 现有的富文本示例 `examples/rich_text.rs`。 |
 
+## 一-2、第二轮（2026-12-03 立，用户裁定见 `THIRD_PARTY_PLAN.md` §〇-2）
+
+第一轮四道已全部合入。第二轮仍按上面的规矩拉分支、交件，独占文件沿用第一轮各道的定义：
+
+| 道 | 顺序（书 → 分支） | 备注 |
+|---|---|---|
+| **L1 平台** | [tp-a9](tp-a9-integer-output-scale.md) `tp/a9` → [tp-a2d](tp-a2d-csd-whole-window.md) `tp/a2d` | a9 先在 main 上复现，已经修好就只交证据 |
+| **L2 文本** | [tp-c4b](tp-c4b-text-coverage-compensation.md) `tp/c4b` | 只读调用 L3 的 `scripts/field/raster_compare/` |
+| **L4 发布** | [tp-x3](tp-x3-freeze-mechanical.md) `tp/x3` → [tp-d5](tp-d5-publish-structure.md) `tp/d5` → d1 dry-run 正式轮 | x3 改各 crate 的可见性与属性，**和 L1 / L2 的独占文件会有交叠**：x3 只加属性、不改函数体，冲突由后合入的一方 rebase 解决 |
+
+L3 本轮没有新书。d1 dry-run 正式轮在 x3、d5 都合入后开，任务书沿用 `tp-d1-publish-manifest.md`，报告另起 `tp-d1-final.md`。
+
 ## 五、同机多道
 
 两道跑在同一台 Linux 上时：各用各的检出目录和 `CARGO_TARGET_DIR`（例 `~/kt/l1`、`~/kt/l2`）；
