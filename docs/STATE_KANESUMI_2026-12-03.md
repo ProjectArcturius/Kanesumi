@@ -32,6 +32,7 @@
 | `6d16aa6` | tp-e1：GTK4 demo 114 页 + widget factory 3 页 + Kirigami 25 页截图与逐控件表 | Qt Widgets / Quick 未覆盖（Arch `qt6-examples` 无可执行 Gallery）；高优先缺口为工具栏、按钮变体、分组/卡片、页栈 |
 | `c23e890` | tp-x3：扫描器覆盖十 crate、临时值收窄、内部模块 doc(hidden)、158 枚举 / 278 结构补 NE、controls 的 platform 依赖收进 `theme-icons`、八条 0.1.0 豁免登记 | Ether 侧 280 处字面量与穷举已适配（`3bebfa37`）；3 个输出结构补 Default（`0c6a68b`） |
 | `95f05c6` | tp-a2d：CSD 主表面整窗化，外框与内容同缓冲，坐标换算统一走 `ChromeInsets` | sway 贴上沿 / 瓦片 / 全屏与 KWin CSD 最大化实拍；脚本按下点修正后 a2-sway 3/3（`c31a4ad`）；mutter 无截图通道 |
+| `75ecbff` | tp-d5：glyph 随 canvas 包发布、网格求解器并入 element、harness 摘掉 structure、render 上架为实现 crate | 11 crate 包清单闭包；canvas 独立包复现通过；structure 计数 element / harness 均为 0 |
 
 ## 二、门（合并后实测）
 
@@ -78,9 +79,10 @@ L3 `tp-e1`；L4 `tp-x3` → `tp-d5` → d1 dry-run 正式轮；Windows 侧 `tp-g
   1× 9 pt 对 GTK 显著差异 12.2–18.2%，根因 hinting / 相位。两项门不变，留给后续大字 / hinting 专项。
 - **控件面缺口（tp-e1）**：高优先四件为通用工具栏容器、按钮变体（checkable / flat / link）、分组框 / 卡片容器、
   页栈 / 推送导航；`Dial` 建议不做。Qt 两列只有源码级名称，待 Qt Gallery 可执行文件后补实拍。
-- **发布结构**：B1（canvas 包外资产）与 B3 → tp-d5。**B3 比 d1 报告记的多一处**：`kanesumi-harness/Cargo.toml:19`
-  对 render 是正式依赖，且 `canvas_v2.rs:8` 重导出了 render 的类型，render 不上架 harness 就发不出去
-  （已按裁定 10 处理）；harness 对 structure 的依赖在源码里没有用到，删掉即可。
+- **发布结构（已收口）**：tp-d5 完成 B1 / B3-a / B3-b。实际依赖比任务书多：element 还消费 `GridChild` /
+  `GridLength` / `MetroGrid`，故整块二维求解器搬进 `kanesumi-element::layout`；structure 改为重导出，gallery 未改。
+- **发布闭环**：crate 尚未上 crates.io；d3 模板仍用 `[patch.crates-io]` 模拟；`kanesumi-runtime` 未装包验证。
+  下一步 = d1 dry-run 正式轮。
 - **发布未闭环**：10 个 crate（加 render 共 11 个）尚未上 crates.io，tp-d3 模板用 `[patch.crates-io]` 模拟；
   `kanesumi-runtime` 未装包验证（D-Bus / deb 未跑）。
 - **b5b 尾巴**：多窗口定向激活未做；令牌申请未做端到端演示。
