@@ -19,6 +19,12 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
     let high = pow((c + vec3<f32>(0.055)) / vec3<f32>(1.055), vec3<f32>(2.4));
     return select(high, low, c <= vec3<f32>(0.04045));
 }
+// 标量 sRGB 解码（tp-c4b 覆盖率补偿用，与 CPU `srgb_decode` 同曲线）。
+fn srgb_decode(c: f32) -> f32 {
+    let low = c / 12.92;
+    let high = pow((c + 0.055) / 1.055, 2.4);
+    return select(high, low, c <= 0.04045);
+}
 // 圆角矩形 SDF：p 相对矩形中心（物理像素），half = 半宽高，r = 圆角半径。
 fn sd_rrect(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
     let q = abs(p) - (half - vec2<f32>(r));
@@ -146,10 +152,22 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             (in.pos.y - in.rect.y) / in.rect.w,
         );
         cov = textureSampleLevel(glyph_tex, samp, uv, 0.0).r;
+        let luma = clamp(
+            0.2126 * in.color.r + 0.7152 * in.color.g + 0.0722 * in.color.b, 0.0, 1.0,
+        );
+        // tp-c4b：线性光混合抬亮 AA 边缘；反演到 sRGB 空间 lerp 的等效覆盖率。
+        // p.x = 有效强度（已按物理 em 收敛，0 = 不补），背景按 1 − luma 估。
+        if (in.p.x > 0.0) {
+            let bg = 1.0 - luma;
+            let lerped = bg * (1.0 - cov) + luma * cov;
+            let den = srgb_decode(luma) - srgb_decode(bg);
+            var eq = cov;
+            if (abs(den) >= 1e-4) {
+                eq = clamp((srgb_decode(lerped) - srgb_decode(bg)) / den, 0.0, 1.0);
+            }
+            cov = cov + in.p.x * (eq - cov);
+        }
         if (u.z != 0.0 || u.w != 1.0) {
-            let luma = clamp(
-                0.2126 * in.color.r + 0.7152 * in.color.g + 0.0722 * in.color.b, 0.0, 1.0,
-            );
             let gamma_eff = max(u.w * (1.0 + 0.30 * (luma - 0.5)), 0.05);
             let g = pow(cov, 1.0 / gamma_eff);
             cov = clamp(0.5 + (g - 0.5) * (1.0 + u.z), 0.0, 1.0);

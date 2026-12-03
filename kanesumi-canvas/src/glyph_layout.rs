@@ -11,13 +11,16 @@ use crate::TextAlign;
 use crate::text::{TextEngine, TextLayoutOptions};
 use kanesumi_core::{Rect, TextVAlign, TextStyle};
 
-/// 文字浓度旋钮（tx1/tx2 spike → G-67 进生产 → §112 重调）。
+/// 文字浓度旋钮（tx1/tx2 spike → G-67 进生产 → §112 重调 → tp-c4b 覆盖率补偿）。
 ///
-/// 默认值 = 生产默认：contrast 0.2 / gamma 1.0（恒等档见 `identity`）。CPU 与 GPU
-/// 两条光栅路径都要消费：CPU 在 `cpu_raster::blit_coverage` 处过 `coverage_lut`；
+/// 默认值 = 生产默认：contrast 0.2 / gamma 1.0 / 覆盖率补偿满量（恒等档见 `identity`）。
+/// CPU 与 GPU 两条光栅路径都要消费：CPU 在 `cpu_raster::blit_coverage` 处过 `coverage_lut`；
 /// GPU 在 `render.rs` 的 `TEXT_SHADER` 里对采样覆盖率套 `tune_coverage` 同一条公式。
 /// 参 Ether `docs/DECISIONS_2026-10-05.md` §112（实测标定 `docs/research/fw1/TUNE.md`）。
-/// 三个旋钮都作用于字形「进入混合之前」：
+/// 五个字段都作用于字形「进入混合之前」：
+/// - `srgb_compensation`：sRGB 等效覆盖率补偿（tp-c4b，参 `docs/third_party/reports/tp-c4.md` §6）。
+///   CPU 先算覆盖率再进混合；GPU 片元同一公式。强度按物理 em 收敛，见
+///   `srgb_compensation_for_size`。
 /// - `contrast` / `gamma`：覆盖率 → 覆盖率的预混合查表（`coverage_lut` / `tune_coverage`）。
 /// - `stem_darken_px`：覆盖率掩码的亚像素膨胀（横 / 纵最大值滤波按比例混合）—— tx1
 ///   的旧途径，产生灰色光晕、边缘发虚，调度者审阅判定**不可用**，仅留作反例对照。
@@ -25,6 +28,8 @@ use kanesumi_core::{Rect, TextVAlign, TextStyle};
 ///   边缘仍是干净反走样阶梯，是推荐的加粗途径（§112 生产默认仍关）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TextRenderTuning {
+    /// sRGB 等效覆盖率补偿强度（0 = 关，1 = 满量）。实际强度按物理 em 再收敛。
+    pub srgb_compensation: f32,
     /// 对比度增强强度（0 = 关）。以 0.5 为轴做 S 形拉伸。
     pub contrast: f32,
     /// gamma（1.0 = 关）。>1 提亮中间调，细笔画变浓。
@@ -36,14 +41,18 @@ pub struct TextRenderTuning {
 }
 
 impl Default for TextRenderTuning {
-    /// 生产默认（§112）：contrast 0.2 / gamma 1.0；轮廓加粗与掩码膨胀仍关。
+    /// 生产默认（§112 + tp-c4b）：contrast 0.2 / gamma 1.0；覆盖率补偿满量；加粗仍关。
     ///
     /// §112 把正文由 Medium 改回 Regular 后，§67 为 Medium 调的 contrast 0.5 / gamma 1.4
     /// 会明显过浓。以 `docs/research/fw1/` 的六行字重对照表逐行比对期望图（Chrome +
     /// NotoSansSC-VF，2×）的平均墨迹覆盖率，标定出 contrast 0.2 / gamma 1.0 —— 六行偏差
     /// ≤ ±2%（旧值最大 +9.4%，恒等档 +4.5%）。数据表 `docs/research/fw1/TUNE.md`。
+    ///
+    /// tp-c4b 加的覆盖率补偿把强度收敛点压在 2× 最小字号（24 px）以下，故 §112 的 2×
+    /// 六行不被补偿改变；曲线取值与来源参 `docs/CANON_VS_TEMPORARY.md` T53–T54。
     fn default() -> Self {
         Self {
+            srgb_compensation: 1.0,
             contrast: 0.2,
             gamma: 1.0,
             stem_darken_px: 0.0,
@@ -53,9 +62,10 @@ impl Default for TextRenderTuning {
 }
 
 impl TextRenderTuning {
-    /// 恒等档（改动前行为）：不查表、不加粗。用于「显式关闭」与旧样张复现。
+    /// 恒等档（改动前行为）：不查表、不加粗、不补偿。用于「显式关闭」与旧样张复现。
     pub const fn identity() -> Self {
         Self {
+            srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.0,
             stem_darken_px: 0.0,
@@ -63,9 +73,10 @@ impl TextRenderTuning {
         }
     }
 
-    /// 是否恒等档（对比度/gamma 不作用、字形几何不变）。参 `identity`。
+    /// 是否恒等档（对比度/gamma 不作用、覆盖率不补偿、字形几何不变）。参 `identity`。
     pub const fn is_identity(&self) -> bool {
-        self.contrast == 0.0
+        self.srgb_compensation == 0.0
+            && self.contrast == 0.0
             && self.gamma == 1.0
             && self.stem_darken_px == 0.0
             && self.outline_embolden_px == 0.0
@@ -91,39 +102,99 @@ impl TextRenderTuning {
         darken_amount_for_size(self.outline_embolden_px, size_px)
     }
 
-    /// 前景色（sRGB 直通 rgba）→ 覆盖率映射表；恒等档时返回 `None`（保持原样）。
+    /// 该物理字号下的 sRGB 等效补偿强度（0..=1）。
+    ///
+    /// 曲线：物理 em ≤ 16 px 满量，24 px 及以上归零，中间 smoothstep 过渡。16 px = 1× 下
+    /// 12 pt、24 px = 2× 下 12 pt —— 后者是 §112 六行表的最小行，补偿必须在那里归零，
+    /// 否则 2× 重标定守不住 ±2%。取值与来源登记在 `docs/CANON_VS_TEMPORARY.md` T53–T54。
+    pub fn srgb_compensation_for_size(&self, size_px: f32) -> f32 {
+        if self.srgb_compensation <= 0.0 || !size_px.is_finite() || size_px <= 0.0 {
+            return 0.0;
+        }
+        const FULL_PX: f32 = 16.0;
+        const ZERO_PX: f32 = 24.0;
+        let k = if size_px <= FULL_PX {
+            1.0
+        } else if size_px >= ZERO_PX {
+            0.0
+        } else {
+            let t = (size_px - FULL_PX) / (ZERO_PX - FULL_PX);
+            1.0 - t * t * (3.0 - 2.0 * t)
+        };
+        (k * self.srgb_compensation).clamp(0.0, 1.0)
+    }
+
+    /// 前景色（sRGB 直通 rgba）+ 物理字号 → 覆盖率映射表；恒等档时返回 `None`（保持原样）。
     ///
     /// 表由 `tune_coverage` 逐档生成，保证 CPU 与 GPU 片元着色器是同一条公式。
-    pub fn coverage_lut(&self, color: [f32; 4]) -> Option<[u8; 256]> {
-        if self.contrast == 0.0 && self.gamma == 1.0 {
+    pub fn coverage_lut(&self, color: [f32; 4], size_px: f32) -> Option<[u8; 256]> {
+        if self.srgb_compensation_for_size(size_px) <= 0.0
+            && self.contrast == 0.0
+            && self.gamma == 1.0
+        {
             return None;
         }
         let mut lut = [0u8; 256];
         for (i, slot) in lut.iter_mut().enumerate() {
-            *slot = (self.tune_coverage(i as f32 / 255.0, color) * 255.0).round() as u8;
+            *slot = (self.tune_coverage(i as f32 / 255.0, color, size_px) * 255.0).round() as u8;
         }
         Some(lut)
     }
 
     /// 单点覆盖率补偿 —— CPU 查表与 GPU 片元着色器的唯一真源。
     ///
-    /// 公式（参 Skia `SkScalerContext` luminance preblend / DirectWrite 增强对比度思路）：
-    /// 1. 按前景亮度选择 gamma：`gamma_eff = gamma × (1 + 0.3·(luma − 0.5))` —— 亮字
+    /// 1. sRGB 等效补偿（tp-c4b）：线性光混合会把 AA 边缘的中间值抬亮，小字号因此偏淡。
+    ///    反演到「sRGB 空间直接 lerp」的等效覆盖率：
+    ///    `eq = (decode(bg·(1−cov) + luma·cov) − decode(bg)) / (decode(luma) − decode(bg))`，
+    ///    背景按 `bg = 1 − luma` 估（深字浅底 / 浅字深底两个方向自动相反）。再按物理 em
+    ///    收敛：`cov = cov + k(size)·(eq − cov)`。
+    /// 2. 按前景亮度选择 gamma：`gamma_eff = gamma × (1 + 0.3·(luma − 0.5))` —— 亮字
     ///    （深底）最多 ×1.15，暗字（浅底）最多 ×0.85。
-    /// 2. gamma：`g = cov^(1/gamma_eff)`（gamma>1 提亮中间调）。
-    /// 3. contrast：`out = clamp(0.5 + (g − 0.5)·(1 + contrast), 0, 1)`。
+    /// 3. gamma：`g = cov^(1/gamma_eff)`（gamma>1 提亮中间调）。
+    /// 4. contrast：`out = clamp(0.5 + (g − 0.5)·(1 + contrast), 0, 1)`。
     ///
-    /// ⚠ GPU 端 `render.rs` 的 `TEXT_SHADER` 有同一公式的 WGSL 版本；改动此处必须同步，
-    /// 由 `gpu_formula_matches_cpu_lut` 测试守住逐值一致。
-    pub fn tune_coverage(&self, cov: f32, color: [f32; 4]) -> f32 {
+    /// ⚠ GPU 端 `render.rs` 的 `TEXT_SHADER` 与 `canvas_v2` 的 `CANVAS2_SHADER` 有同一公式的
+    /// WGSL 版本；改动此处必须同步，由 `gpu_formula_matches_cpu_lut` 测试守住逐值一致。
+    pub fn tune_coverage(&self, cov: f32, color: [f32; 4], size_px: f32) -> f32 {
+        let luma = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]).clamp(0.0, 1.0);
+        let k = self.srgb_compensation_for_size(size_px);
+        let mut cov = if k > 0.0 {
+            cov + k * (srgb_equivalent_coverage(cov, luma) - cov)
+        } else {
+            cov
+        };
         if self.contrast == 0.0 && self.gamma == 1.0 {
             return cov;
         }
-        let luma = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]).clamp(0.0, 1.0);
         let gamma_eff = (self.gamma * (1.0 + 0.30 * (luma - 0.5))).max(0.05);
         let g = cov.powf(1.0 / gamma_eff);
-        (0.5 + (g - 0.5) * (1.0 + self.contrast)).clamp(0.0, 1.0)
+        cov = (0.5 + (g - 0.5) * (1.0 + self.contrast)).clamp(0.0, 1.0);
+        cov
     }
+}
+
+/// sRGB 解码。
+#[inline]
+fn srgb_decode(c: f32) -> f32 {
+    if c <= 0.040_45 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// 与「sRGB 空间直接 lerp」等效的覆盖率（背景按 `1 − luma` 估）。
+///
+/// 中点无对比（前景与估计背景同亮度）时分母趋零，直接原样返回，避免除零放大噪声。
+fn srgb_equivalent_coverage(cov: f32, luma: f32) -> f32 {
+    let fg = luma.clamp(0.0, 1.0);
+    let bg = 1.0 - fg;
+    let target = bg * (1.0 - cov) + fg * cov;
+    let den = srgb_decode(fg) - srgb_decode(bg);
+    if den.abs() < 1e-4 {
+        return cov;
+    }
+    ((srgb_decode(target) - srgb_decode(bg)) / den).clamp(0.0, 1.0)
 }
 
 /// 加粗 / 外扩量随物理字号递减的公共曲线（tx1 沿用）：以 30 px 为基准反比缩放，
@@ -449,22 +520,76 @@ mod tests {
         let t = TextRenderTuning::identity();
         assert!(t.is_identity());
         assert!(!t.needs_glyph_tuning());
-        assert!(t.coverage_lut([1.0, 1.0, 1.0, 1.0]).is_none());
+        assert!(t.coverage_lut([1.0, 1.0, 1.0, 1.0], 12.0).is_none());
         assert_eq!(t.stem_darken_for_size(30.0), 0.0);
         let src = vec![0u8, 255, 128, 0];
         let (_, out) = tune_glyph_bitmap(metrics(2, 2), src.clone(), 30.0, t);
         assert_eq!(out, src);
     }
 
-    /// 生产默认（§112）= contrast 0.2 / gamma 1.0，且非恒等（对比度仍轻微生效）。
+    /// 生产默认（§112 + tp-c4b）= contrast 0.2 / gamma 1.0 / 覆盖率补偿满量。
     #[test]
     fn default_is_s112_production_tuning() {
         let t = TextRenderTuning::default();
         assert_eq!(t.contrast, 0.2);
         assert_eq!(t.gamma, 1.0);
+        assert_eq!(t.srgb_compensation, 1.0);
         assert!(!t.is_identity());
         assert!(!t.needs_glyph_tuning(), "§112 默认不加粗字形几何");
-        assert!(t.coverage_lut([1.0, 1.0, 1.0, 1.0]).is_some());
+        assert!(t.coverage_lut([1.0, 1.0, 1.0, 1.0], 12.0).is_some());
+    }
+
+    /// 补偿强度按物理 em 收敛：≤16 px 满量、≥24 px 归零、中间单调递减。
+    /// 24 px = 2× 下 12 pt，是 §112 六行表最小行，必须不受补偿影响。
+    #[test]
+    fn srgb_compensation_converges_with_physical_em() {
+        let t = TextRenderTuning::default();
+        assert_eq!(t.srgb_compensation_for_size(12.0), 1.0);
+        assert_eq!(t.srgb_compensation_for_size(16.0), 1.0);
+        assert_eq!(t.srgb_compensation_for_size(24.0), 0.0);
+        assert_eq!(t.srgb_compensation_for_size(48.0), 0.0);
+        let mid = t.srgb_compensation_for_size(20.0);
+        assert!(mid > 0.0 && mid < 1.0, "过渡段应有中间值，实际 {mid}");
+        let mut prev = 1.0;
+        for px in [16.0, 17.0, 18.0, 20.0, 22.0, 24.0] {
+            let k = t.srgb_compensation_for_size(px);
+            assert!(k <= prev + 1e-6, "补偿量必须随字号不增：{px} px");
+            prev = k;
+        }
+    }
+
+    /// 补偿方向随前景亮度翻转：暗字（浅底）覆盖率抬高，亮字（深底）覆盖率压低，
+    /// 两者都不改变 0 / 1 端点。浅字深底不得被补粗。
+    #[test]
+    fn srgb_compensation_direction_follows_luma() {
+        let t = TextRenderTuning {
+            srgb_compensation: 1.0,
+            contrast: 0.0,
+            gamma: 1.0,
+            ..TextRenderTuning::identity()
+        };
+        let mid_cov = 0.5;
+        let dark = t.tune_coverage(mid_cov, [0.0, 0.0, 0.0, 1.0], 12.0);
+        let light = t.tune_coverage(mid_cov, [1.0, 1.0, 1.0, 1.0], 12.0);
+        assert!(dark > mid_cov, "暗字应加浓：{dark}");
+        assert!(light < mid_cov, "亮字应减薄：{light}");
+        for color in [
+            [0.0, 0.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0, 1.0],
+            [0.0, 0.47, 0.84, 1.0],
+        ] {
+            assert_eq!(t.tune_coverage(0.0, color, 12.0), 0.0, "0 端点固定");
+            assert_eq!(t.tune_coverage(1.0, color, 12.0), 1.0, "1 端点固定");
+        }
+        // 大字号归零后与恒等档逐值相同。
+        let id = TextRenderTuning::identity();
+        for i in 0..=255 {
+            let c = i as f32 / 255.0;
+            assert_eq!(
+                t.tune_coverage(c, [0.0, 0.0, 0.0, 1.0], 24.0),
+                id.tune_coverage(c, [0.0, 0.0, 0.0, 1.0], 24.0)
+            );
+        }
     }
 
     /// 加粗量随字号递减，基准 30 px 处等于旋钮值。
@@ -491,7 +616,7 @@ mod tests {
             gamma: 1.4,
             ..TextRenderTuning::identity()
         };
-        let lut = t.coverage_lut([1.0, 1.0, 1.0, 1.0]).expect("非默认应有表");
+        let lut = t.coverage_lut([1.0, 1.0, 1.0, 1.0], 12.0).expect("非默认应有表");
         assert_eq!(lut[0], 0);
         assert_eq!(lut[255], 255);
         assert!(
@@ -509,8 +634,8 @@ mod tests {
             gamma: 1.4,
             ..TextRenderTuning::identity()
         };
-        let dark_fg = t.coverage_lut([0.0, 0.0, 0.0, 1.0]).unwrap();
-        let light_fg = t.coverage_lut([1.0, 1.0, 1.0, 1.0]).unwrap();
+        let dark_fg = t.coverage_lut([0.0, 0.0, 0.0, 1.0], 12.0).unwrap();
+        let light_fg = t.coverage_lut([1.0, 1.0, 1.0, 1.0], 12.0).unwrap();
         assert!(light_fg[128] > dark_fg[128], "亮字档更浓");
     }
 
@@ -542,21 +667,40 @@ mod tests {
         assert_eq!(full[far], 0);
     }
 
-    /// `render.rs` `TEXT_SHADER` 片元着色器公式的逐行转写。
+    /// `render.rs` `TEXT_SHADER` / `canvas_v2` `CANVAS2_SHADER` 片元公式的逐行转写。
     /// 与 `TextRenderTuning::tune_coverage` 必须逐值一致；WGSL 侧改动此处同步。
-    fn wgsl_formula(cov: f32, color: [f32; 4], contrast: f32, gamma: f32) -> f32 {
+    /// `comp` 是已按物理 em 收敛过的有效强度（GPU 由顶点 / 实例携带）。
+    fn wgsl_formula(cov: f32, color: [f32; 4], contrast: f32, gamma: f32, comp: f32) -> f32 {
+        let decode = |c: f32| {
+            if c <= 0.040_45 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let luma = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]).clamp(0.0, 1.0);
+        let mut cov = cov;
+        if comp > 0.0 {
+            let bg = 1.0 - luma;
+            let target = bg * (1.0 - cov) + luma * cov;
+            let den = decode(luma) - decode(bg);
+            let eq = if den.abs() < 1e-4 {
+                cov
+            } else {
+                ((decode(target) - decode(bg)) / den).clamp(0.0, 1.0)
+            };
+            cov = cov + comp * (eq - cov);
+        }
         if contrast == 0.0 && gamma == 1.0 {
             return cov;
         }
-        let luma =
-            (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]).clamp(0.0, 1.0);
         let gamma_eff = (gamma * (1.0 + 0.30 * (luma - 0.5))).max(0.05);
         let g = cov.powf(1.0 / gamma_eff);
         (0.5 + (g - 0.5) * (1.0 + contrast)).clamp(0.0, 1.0)
     }
 
-    /// CPU 查表与 GPU 片元公式对同输入覆盖率 / 同前景色逐值相等（G-67 要求）。
-    // 覆盖生产默认档与实验档，以及深浅底的亮 / 暗前景。
+    /// CPU 查表与 GPU 片元公式对同输入覆盖率 / 前景色 / 物理字号逐值相等（G-67 + tp-c4b）。
+    // 覆盖生产默认档与实验档，深浅底的亮 / 暗前景，以及补偿满量 / 过渡 / 归零三段字号。
     #[test]
     fn gpu_formula_matches_cpu_lut() {
         let colors = [
@@ -565,15 +709,18 @@ mod tests {
             [0.90, 0.90, 0.90, 1.0],
             [0.10, 0.10, 0.10, 1.0],
             [0.40, 0.45, 0.50, 1.0], // 中性主题色
+            [0.0, 0.47, 0.84, 1.0], // 强调色字
         ];
         let tunings = [
             TextRenderTuning::default(),
             TextRenderTuning {
+                srgb_compensation: 1.0,
                 contrast: 1.0,
                 gamma: 1.8,
                 ..TextRenderTuning::identity()
             },
             TextRenderTuning {
+                srgb_compensation: 1.0,
                 contrast: 0.0,
                 gamma: 1.4,
                 ..TextRenderTuning::identity()
@@ -581,13 +728,50 @@ mod tests {
         ];
         for t in tunings {
             for color in colors {
-                let lut = t.coverage_lut(color).expect("非恒等档应有表");
+                for size in [9.0f32, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 32.0] {
+                    let Some(lut) = t.coverage_lut(color, size) else {
+                        continue;
+                    };
+                    let comp = t.srgb_compensation_for_size(size);
+                    for (i, &entry) in lut.iter().enumerate() {
+                        let gpu = wgsl_formula(i as f32 / 255.0, color, t.contrast, t.gamma, comp);
+                        assert_eq!(
+                            entry,
+                            (gpu * 255.0).round() as u8,
+                            "覆盖率 {i} 前景 {color:?} 字号 {size} 两路公式输出不一致"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// §112 守卫：fw1 六行（2×，物理 24–68 px）的补偿强度必须为 0，查表与「只有
+    /// contrast / gamma」的旧公式逐值相同 —— 补偿不得改动六行字重表的标定结果。
+    #[test]
+    fn fw1_2x_rows_are_byte_equivalent_to_legacy_lut() {
+        let t = TextRenderTuning::default();
+        let legacy = |cov: f32, color: [f32; 4]| {
+            let luma = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2])
+                .clamp(0.0, 1.0);
+            let gamma_eff = (t.gamma * (1.0 + 0.30 * (luma - 0.5))).max(0.05);
+            let g = cov.powf(1.0 / gamma_eff);
+            (0.5 + (g - 0.5) * (1.0 + t.contrast)).clamp(0.0, 1.0)
+        };
+        // ROWS 的逻辑字号 12 / 14 / 15 / 20 / 28 / 34 @ 2×，正文色 #1A1A1A。
+        for size in [24.0f32, 28.0, 30.0, 40.0, 56.0, 68.0] {
+            assert_eq!(t.srgb_compensation_for_size(size), 0.0, "{size} px 不得补");
+            for color in [
+                [26.0 / 255.0, 26.0 / 255.0, 26.0 / 255.0, 1.0],
+                [1.0, 1.0, 1.0, 1.0],
+            ] {
+                let lut = t.coverage_lut(color, size).expect("contrast 非零应有表");
                 for (i, &entry) in lut.iter().enumerate() {
-                    let gpu = wgsl_formula(i as f32 / 255.0, color, t.contrast, t.gamma);
+                    let cov = i as f32 / 255.0;
                     assert_eq!(
                         entry,
-                        (gpu * 255.0).round() as u8,
-                        "覆盖率 {i} 前景 {color:?} 两路公式输出不一致"
+                        (legacy(cov, color) * 255.0).round() as u8,
+                        "字号 {size} 覆盖率 {i} 与旧公式不一致"
                     );
                 }
             }

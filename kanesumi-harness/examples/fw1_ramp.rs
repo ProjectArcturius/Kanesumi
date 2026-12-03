@@ -83,11 +83,12 @@ fn main() -> Result<(), String> {
         .unwrap_or_else(|| PathBuf::from("docs/research/fw1/rust"));
     let contrast = env_f32("FW1_CONTRAST", 0.5);
     let gamma = env_f32("FW1_GAMMA", 1.4);
+    // tp-c4b：补偿在 2× 六行（物理 24–68 px）恒为 0，此处只为与新字段一起可编译。
     let tuning = TextRenderTuning {
+        srgb_compensation: env_f32("FW1_COMP", 1.0),
         contrast,
         gamma,
-        stem_darken_px: 0.0,
-        outline_embolden_px: 0.0,
+        ..TextRenderTuning::default()
     };
     let engine = load_engine()?;
     eprintln!(

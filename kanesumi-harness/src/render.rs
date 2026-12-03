@@ -31,13 +31,15 @@ struct SolidVertex {
     color: [f32; 4],
 }
 
-/// 文本顶点：NDC 位置 + UV + 直通 RGBA。
+/// 文本顶点：NDC 位置 + UV + 直通 RGBA + 覆盖率补偿强度。
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct TextVertex {
     pos: [f32; 2],
     uv: [f32; 2],
     color: [f32; 4],
+    /// sRGB 等效补偿的有效强度（0..=1，已按物理 em 收敛）。图片顶点恒 0。
+    comp: f32,
 }
 
 // ── WGSL ─────────────────────────────────────────────────────────────────
@@ -71,6 +73,11 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
     let high = pow((c + vec3<f32>(0.055)) / vec3<f32>(1.055), vec3<f32>(2.4));
     return select(high, low, c <= vec3<f32>(0.04045));
 }
+fn srgb_decode(c: f32) -> f32 {
+    let low = c / 12.92;
+    let high = pow((c + 0.055) / 1.055, 2.4);
+    return select(high, low, c <= 0.04045);
+}
 @group(0) @binding(0) var glyph_tex: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
 // 文字浓度补偿（§112 重调；原 G-67）。与 CPU `TextRenderTuning::tune_coverage` 同一条公式；
@@ -81,21 +88,36 @@ struct VsOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) uv: vec2<f32>,
     @location(1) color: vec4<f32>,
+    // sRGB 等效补偿的有效强度（已按物理 em 收敛；0 = 不补）。
+    @location(2) comp: f32,
 };
 @vertex
-fn vs(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) color: vec4<f32>) -> VsOut {
+fn vs(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) color: vec4<f32>, @location(3) comp: f32) -> VsOut {
     var out: VsOut;
     out.pos = vec4<f32>(pos, 0.0, 1.0);
     out.uv = uv;
     out.color = color;
+    out.comp = comp;
     return out;
 }
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4<f32> {
     var cov = textureSample(glyph_tex, samp, in.uv).r;
+    let luma = clamp(0.2126 * in.color.r + 0.7152 * in.color.g + 0.0722 * in.color.b, 0.0, 1.0);
+    // tp-c4b：线性光混合会把 AA 边缘抬亮；反演到「sRGB 空间直接 lerp」的等效覆盖率。
+    // 背景按 1 − luma 估，深字浅底 / 浅字深底两个方向自动相反。参 reports/tp-c4.md §6。
+    if (in.comp > 0.0) {
+        let bg = 1.0 - luma;
+        let lerped = bg * (1.0 - cov) + luma * cov;
+        let den = srgb_decode(luma) - srgb_decode(bg);
+        var eq = cov;
+        if (abs(den) >= 1e-4) {
+            eq = clamp((srgb_decode(lerped) - srgb_decode(bg)) / den, 0.0, 1.0);
+        }
+        cov = cov + in.comp * (eq - cov);
+    }
     // 恒等档短路（与 CPU 查表返回 None 一致），保证旧行为逐像素不变。
     if (tune.x != 0.0 || tune.y != 1.0) {
-        let luma = clamp(0.2126 * in.color.r + 0.7152 * in.color.g + 0.0722 * in.color.b, 0.0, 1.0);
         let gamma_eff = max(tune.y * (1.0 + 0.30 * (luma - 0.5)), 0.05);
         let g = pow(cov, 1.0 / gamma_eff);
         cov = clamp(0.5 + (g - 0.5) * (1.0 + tune.x), 0.0, 1.0);
@@ -676,7 +698,7 @@ impl Renderer {
                 buffers: &[wgpu::VertexBufferLayout {
                     array_stride: std::mem::size_of::<TextVertex>() as u64,
                     step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4],
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32],
                 }],
             },
             fragment: Some(wgpu::FragmentState {
@@ -1208,6 +1230,8 @@ impl Renderer {
                             [0.0, 0.0],
                             [1.0, 1.0],
                             g.color,
+                            self.text_tuning
+                                .srgb_compensation_for_size(f32::from_bits(g.key.size_bits)),
                         );
                         text_runs.push(TextRun {
                             glyph_key: g.key,
@@ -1539,6 +1563,8 @@ impl Renderer {
                 [0.0, 0.0],
                 [1.0, 1.0],
                 color,
+                self.text_tuning
+                    .srgb_compensation_for_size(style.size * self.scale),
             );
             runs.push(TextRun {
                 glyph_key: g.key,
@@ -1788,6 +1814,7 @@ fn upload_vertices_solid<'a>(
 }
 
 /// 推入一个 quad（两三角形）。
+#[allow(clippy::too_many_arguments)]
 fn push_quad(
     verts: &mut Vec<TextVertex>,
     ndc: &dyn Fn(f32, f32) -> [f32; 2],
@@ -1796,6 +1823,7 @@ fn push_quad(
     uv0: [f32; 2],
     uv1: [f32; 2],
     color: Color,
+    comp: f32,
 ) {
     let c = [color.r, color.g, color.b, color.a];
     let (x0, y0) = (p0[0], p0[1]);
@@ -1804,31 +1832,37 @@ fn push_quad(
         pos: ndc(x0, y0),
         uv: uv0,
         color: c,
+        comp,
     });
     verts.push(TextVertex {
         pos: ndc(x1, y0),
         uv: [uv1[0], uv0[1]],
         color: c,
+        comp,
     });
     verts.push(TextVertex {
         pos: ndc(x1, y1),
         uv: uv1,
         color: c,
+        comp,
     });
     verts.push(TextVertex {
         pos: ndc(x0, y0),
         uv: uv0,
         color: c,
+        comp,
     });
     verts.push(TextVertex {
         pos: ndc(x1, y1),
         uv: uv1,
         color: c,
+        comp,
     });
     verts.push(TextVertex {
         pos: ndc(x0, y1),
         uv: [uv0[0], uv1[1]],
         color: c,
+        comp,
     });
 }
 
@@ -1869,6 +1903,7 @@ fn emit_image(
         [0.0, 0.0],
         [1.0, 1.0],
         c,
+        0.0,
     );
     runs.push(ImageRun {
         image_key: key,

@@ -174,7 +174,7 @@ pub fn coverage(&self, i: usize) -> Option<CoverageRanges<'_>> {
 pub fn coverage(&self, i: usize) -> Option<CoverageRanges<'a>> {
 pub fn coverage(&self, idx: &Index<'a>) -> CoverageRanges<'a> {
 pub fn coverage_builds() -> u64 {
-pub fn coverage_lut(&self, color: [f32; 4]) -> Option<[u8; 256]> {
+pub fn coverage_lut(&self, color: [f32; 4], size_px: f32) -> Option<[u8; 256]> {
 pub fn coverage_owned(&self, i: usize) -> Option<OwnedCoverage> {
 pub fn create_line(
 pub fn custom(tag: &'static str, source: impl Into<String>, target: (u32, u32)) -> Self {
@@ -317,6 +317,7 @@ pub fn shape_line_styled(
 pub fn shape_line_weighted(
 pub fn size(&self) -> kanesumi_core::Size {
 pub fn spacer(grow: f32) -> Self {
+pub fn srgb_compensation_for_size(&self, size_px: f32) -> f32 {
 pub fn stats(&self) -> DecodeStats {
 pub fn stem_darken_for_size(&self, size_px: f32) -> f32 {
 pub fn strikeout_position(&self, size: f32) -> f32 {
@@ -338,7 +339,7 @@ pub fn triangle(&mut self, p0: Point, p1: Point, p2: Point, color: Color) {
 pub fn triangulate_arc(
 pub fn triangulate_fill(rect: Rect, radius: f32) -> Vec<Triangle> {
 pub fn triangulate_stroke(rect: Rect, radius: f32, thickness: f32) -> Vec<Triangle> {
-pub fn tune_coverage(&self, cov: f32, color: [f32; 4]) -> f32 {
+pub fn tune_coverage(&self, cov: f32, color: [f32; 4], size_px: f32) -> f32 {
 pub fn wait_idle(&self, timeout: Duration) -> bool {
 pub fn wght_axis(bytes: &[u8], collection_index: u32) -> Option<(f32, f32)> {
 pub fn with_code(mut self, code: bool) -> Self {

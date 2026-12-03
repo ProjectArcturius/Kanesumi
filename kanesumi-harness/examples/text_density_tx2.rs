@@ -52,6 +52,7 @@ const ARMS: [Arm; 8] = [
         name: "base",
         weight: FontWeight::Normal,
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.0,
             stem_darken_px: 0.0,
@@ -62,6 +63,7 @@ const ARMS: [Arm; 8] = [
         name: "med",
         weight: FontWeight::Medium,
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.0,
             stem_darken_px: 0.0,
@@ -72,6 +74,7 @@ const ARMS: [Arm; 8] = [
         name: "med-cg",
         weight: FontWeight::Medium,
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.5,
             gamma: 1.4,
             stem_darken_px: 0.0,
@@ -82,6 +85,7 @@ const ARMS: [Arm; 8] = [
         name: "reg-cg",
         weight: FontWeight::Normal,
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.5,
             gamma: 1.4,
             stem_darken_px: 0.0,
@@ -92,6 +96,7 @@ const ARMS: [Arm; 8] = [
         name: "ol15",
         weight: FontWeight::Normal,
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.0,
             stem_darken_px: 0.0,
@@ -102,6 +107,7 @@ const ARMS: [Arm; 8] = [
         name: "ol30",
         weight: FontWeight::Normal,
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.0,
             stem_darken_px: 0.0,
@@ -112,6 +118,7 @@ const ARMS: [Arm; 8] = [
         name: "ol15-cg",
         weight: FontWeight::Normal,
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.5,
             gamma: 1.4,
             stem_darken_px: 0.0,
@@ -122,6 +129,7 @@ const ARMS: [Arm; 8] = [
         name: "dil25",
         weight: FontWeight::Normal,
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.0,
             stem_darken_px: 0.25,
