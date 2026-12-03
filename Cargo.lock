@@ -1377,7 +1377,6 @@ dependencies = [
  "kanesumi-anim",
  "kanesumi-canvas",
  "kanesumi-core",
- "kanesumi-structure",
  "log",
 ]
 
@@ -1467,6 +1466,7 @@ version = "0.1.0"
 dependencies = [
  "kanesumi-canvas",
  "kanesumi-core",
+ "kanesumi-element",
 ]
 
 [[package]]

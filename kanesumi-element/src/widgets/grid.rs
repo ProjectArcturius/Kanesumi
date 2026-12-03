@@ -7,12 +7,12 @@
 //
 // 与 UWP 的差异：UWP 的 `Grid` 无间距，间距靠子元素 Margin；本实现另给 `with_gap`
 // （矩阵统一间距，省掉每个子节点重复写 margin），默认 0 时与 UWP 行为一致。
-// 轨道求解复用 `kanesumi-structure::MetroGrid`（`CONTROL_SPEC` §33 的求解器），
-// 本文件只负责「按树取子节点、量测、排入单元」，不另写一套算法。
+// 轨道求解复用本 crate `layout::MetroGrid`（`CONTROL_SPEC` §33 的求解器；求解器
+// 随 tp-d5 / B3-a 从 structure 搬来），本文件只负责「按树取子节点、量测、排入单元」。
 
 use kanesumi_canvas::Scene;
 use kanesumi_core::{Point, Rect, Size};
-use kanesumi_structure::{GridLength, MetroGrid};
+use crate::layout::{GridLength, MetroGrid};
 
 use crate::id::WidgetId;
 use crate::props::LayoutProps;
@@ -183,7 +183,7 @@ mod tree_tests {
     use crate::testing::TestHarness;
     use crate::widgets::Stack;
     use kanesumi_core::Color;
-    use kanesumi_structure::GridChild;
+    use crate::layout::GridChild;
 
     /// 固定尺寸探针：量测值即内容尺寸，命中 = 自身矩形。
     struct Probe {

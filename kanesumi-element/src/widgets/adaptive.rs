@@ -7,8 +7,8 @@
 //
 // - [`AdaptiveStack`]：一行放不下子项的**最小宽**之和（+ 间隔）时整行改成纵向堆叠
 //   —— WinUI `AdaptiveTrigger` 的等价物，最小宽取子项 `width` / `min.width` / `min_main`；
-// - [`AdaptiveGrid`]：等宽网格，列数 / 单元宽由 `kanesumi-structure` 的
-//   `adaptive_columns` 求解器按可用宽算（最小单元宽 + 最大列数），不按窗口常数反推。
+// - [`AdaptiveGrid`]：等宽网格，列数 / 单元宽由本 crate 的 `layout::adaptive_columns`
+//   求解器按可用宽算（最小单元宽 + 最大列数），不按窗口常数反推。
 //
 // 两者都在 measure / arrange **当帧**按可用宽决策：可用宽一变就必然重排。
 // `Tree` 的量测缓存键是（失效标记, 上次可用宽），可用宽变了即重新量测 —— 这条由
@@ -19,9 +19,9 @@
 
 use kanesumi_canvas::Scene;
 use kanesumi_core::{Point, Rect, Size};
-use kanesumi_structure::grid::adaptive_columns;
 
 use crate::id::WidgetId;
+use crate::layout::adaptive_columns;
 use crate::props::LayoutProps;
 use crate::widget::{ArrangeCtx, MeasureCtx, PaintCtx, Widget};
 

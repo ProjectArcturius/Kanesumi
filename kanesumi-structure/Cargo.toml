@@ -18,3 +18,6 @@ publish = false
 [dependencies]
 kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
 kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.1.0" }
+# 二维网格求解器已并入 element（tp-d5 / B3-a）：本 crate 的 `grid` 从 element 重导出，
+# 方向是 structure → element，不会成环；本 crate 仍不发布。
+kanesumi-element = { path = "../kanesumi-element", version = "0.1.0" }
