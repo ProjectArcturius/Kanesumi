@@ -50,8 +50,9 @@ kanesumi-platform = "0.1"    # 与窗口无关的平台服务
 ```
 
 其余 crate（canvas / element / anim / a11y / i18n / appmenu）经这四条传递引入。
-发布名单是 **core / i18n / anim / canvas / element / a11y / controls / platform / harness / appmenu**；
-`render` / `structure` 不发布，`gallery` / `cli` 是 `publish = false`。
+发布名单是 **core / i18n / anim / canvas / render / element / a11y / controls / platform / harness /
+appmenu** 共 11 个；`render` 是「上架但无 semver 承诺」的实现 crate，应用经 harness 使用。
+`structure` 不发布（grid 求解器已并入 `element`），`gallery` / `cli` 是 `publish = false`。
 
 **截至 2026-12-03，这些 crate 还没上传 crates.io**，所以模板用 patch 把 registry 依赖指到本地
 检出，模拟「已发布」的状态。复制到仓外后只改这四行路径：
