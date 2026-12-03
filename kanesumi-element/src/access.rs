@@ -36,6 +36,7 @@ use crate::widget::{AccessInfo, AccessItem, AccessRole};
 /// `expanded` / `selected` 已入快照形状但控件侧暂无数据源（expander 现把展开态放在
 /// `checked`、list 把选中行放在 `value`），待 AccessInfo 扩展后接入 —— 见报告。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct AccessNode {
     pub id: WidgetId,
     /// `None` = 控件未实现 `accessibility()`（契约 1 对可聚焦元素判它）。
@@ -245,6 +246,7 @@ fn walk(tree: &Tree, id: WidgetId) -> AccessNode {
 
 /// 单条契约违例（`detail` 为人读说明；测试按 `kind` + `id` 判定）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AccessViolation {
     pub id: WidgetId,
     pub kind: AccessViolationKind,
@@ -253,6 +255,7 @@ pub struct AccessViolation {
 
 /// 契约违例种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AccessViolationKind {
     /// 可聚焦但 `accessibility()` 未提供（无角色）。
     FocusableNoRole,

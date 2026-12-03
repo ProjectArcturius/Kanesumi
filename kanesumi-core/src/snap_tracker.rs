@@ -42,6 +42,7 @@ const SETTLE_SCAN_MAX: f64 = 10.0;
 
 /// `SnapTracker` 的可调参数。`Default` = GESTURE_PLAN §Ⅳ 的正典值。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct SnapParams {
     /// 距离归一 D：libinput 手势增量单位（GNOME `TOUCHPAD_BASE_HEIGHT = 300`）。
     pub distance: f64,
@@ -82,6 +83,7 @@ impl Default for SnapParams {
 
 /// 进度变化的来源：手势 / 按键 / 客户端。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Origin {
     /// 手指跟手（swipe / hold）。
     Gesture,
@@ -93,6 +95,7 @@ pub enum Origin {
 
 /// 进度源对外事件（协议 v3 的 `begin` / `target` / `settled`），参 GESTURE_PLAN §Ⅴ。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum SnapEvent {
     /// 一轮开始（来源）。
     Begin(Origin),
@@ -147,6 +150,7 @@ fn find_settle_t(t0: f64, x0: f64, v0: f64, target: f64, omega: f64, epsilon: f6
 /// 手势进度源。跟手 1:1；松手按速度投影选吸附点，再用临界阻尼解析弹簧接速度落定；
 /// 任意时刻可被 `grab` / `finger_begin` / `animate_to` 打断而保持值连续。
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct SnapTracker {
     params: SnapParams,
     motion: Motion,

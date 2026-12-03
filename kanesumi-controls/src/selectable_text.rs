@@ -23,6 +23,7 @@ pub use crate::text_selection::CopyRequested;
 
 /// 只读可选文字。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroSelectableText {
     pub text: String,
     /// 覆盖样式（None = 主题正文）。
@@ -362,12 +363,7 @@ impl Widget for MetroSelectableText {
     }
 
     fn accessibility(&self) -> Option<AccessInfo> {
-        Some(AccessInfo {
-            role: AccessRole::Label,
-            name: String::new(),
-            value: Some(self.text.clone()),
-            checked: None,
-        })
+        Some(AccessInfo::new(AccessRole::Label, String::new(), Some(self.text.clone()), None))
     }
 }
 
@@ -427,12 +423,10 @@ mod tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroSelectableText::new("abcdef"),
-            LayoutProps {
-                width: Some(300.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(300.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         (h, id)

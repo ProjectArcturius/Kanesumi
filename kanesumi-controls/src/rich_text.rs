@@ -32,6 +32,7 @@ pub struct LinkActivated(pub u32);
 
 /// 富文本块：多 run 连续排版，链接可点击、可 Tab 聚焦。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroRichTextBlock {
     pub runs: Vec<TextRun>,
     pub align: TextAlign,
@@ -494,12 +495,12 @@ impl Widget for MetroRichTextBlock {
     }
 
     fn accessibility(&self) -> Option<AccessInfo> {
-        Some(AccessInfo {
-            role: AccessRole::Label,
-            name: self.runs.iter().map(|r| r.text.as_str()).collect(),
-            value: None,
-            checked: None,
-        })
+        Some(AccessInfo::new(
+            AccessRole::Label,
+            self.runs.iter().map(|r| r.text.as_str()).collect::<String>(),
+            None,
+            None,
+        ))
     }
 }
 
@@ -519,11 +520,7 @@ mod tests {
         let id = h.tree.insert_with(
             h.root(),
             block,
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -758,11 +755,7 @@ mod tests {
         let id = h.tree.insert_with(
             h.root(),
             two_links(),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.tree.insert(
             h.root(),

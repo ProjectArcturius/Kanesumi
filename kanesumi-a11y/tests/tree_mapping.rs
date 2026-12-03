@@ -35,12 +35,7 @@ impl Widget for FixtureButton {
         true
     }
     fn accessibility(&self) -> Option<AccessInfo> {
-        Some(AccessInfo {
-            role: AccessRole::Button,
-            name: self.name.to_string(),
-            value: self.focused.then(|| "当前".to_string()),
-            checked: None,
-        })
+        Some(AccessInfo::new(AccessRole::Button, self.name.to_string(), self.focused.then(|| "当前".to_string()), None))
     }
 }
 
@@ -176,12 +171,7 @@ fn synthesized_items_become_real_child_nodes() {
         }
         fn paint(&mut self, _ctx: &mut kanesumi_element::PaintCtx, _scene: &mut kanesumi_canvas::Scene) {}
         fn accessibility(&self) -> Option<AccessInfo> {
-            Some(AccessInfo {
-                role: AccessRole::Menu,
-                name: "文件".to_string(),
-                value: None,
-                checked: None,
-            })
+            Some(AccessInfo::new(AccessRole::Menu, "文件".to_string(), None, None))
         }
         fn access_items(
             &self,
@@ -256,12 +246,7 @@ fn tri_state_and_disabled_round_trip() {
             false
         }
         fn accessibility(&self) -> Option<AccessInfo> {
-            Some(AccessInfo {
-                role: AccessRole::TreeItem,
-                name: "文档".to_string(),
-                value: Some("3 项".to_string()),
-                checked: Some(true),
-            })
+            Some(AccessInfo::new(AccessRole::TreeItem, "文档".to_string(), Some("3 项".to_string()), Some(true)))
         }
     }
 

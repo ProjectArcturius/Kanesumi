@@ -60,11 +60,9 @@ impl TreeApp for ControlCenter {
         let pad = tree.insert_with(
             page,
             Stack::column(),
-            LayoutProps {
-                margin: Insets::new(20.0, 20.0, 20.0, 20.0),
-                h_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_margin(Insets::new(20.0, 20.0, 20.0, 20.0))
+                .with_h_align(Align::Start),
         );
         // 面板容器：一条 form::panel 搞定（表面 + 内边距 + 一列），尺寸按内容撑开。
         let col = form::panel(tree, pad, self.theme, PANEL_W);

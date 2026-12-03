@@ -26,6 +26,7 @@ pub const LOG_ENV: &str = "KANESUMI_ERROR_LOG";
 
 /// 出错的阶段。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Phase {
     Update,
     Render,
@@ -49,6 +50,7 @@ impl Phase {
 ///
 /// 只在捕获到 panic 后取一次 —— 平时不构造，稳态帧不为它分配一个字节。
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct PanicContext {
     /// 最近一次命中的元素路径（无命中 / 非元素树应用 → None，日志写 `-`）。
     pub tree_path: Option<String>,

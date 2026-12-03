@@ -65,11 +65,9 @@ impl TreeApp for SettingsPage {
         let col = tree.insert_with(
             page,
             Stack::column(),
-            LayoutProps {
-                width: Some(form::COL_WIDTH),
-                margin: Insets::new(24.0, 20.0, 24.0, 20.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(form::COL_WIDTH))
+                .with_margin(Insets::new(24.0, 20.0, 24.0, 20.0)),
         );
 
         let mut f = Form::new(col);
@@ -110,10 +108,10 @@ impl TreeApp for SettingsPage {
         let line = tree.insert_with(
             row,
             Stack::row().with_spacing(12.0),
-            LayoutProps { h_align: Align::Start, ..LayoutProps::default() },
+            LayoutProps::default().with_h_align(Align::Start),
         );
-        tree.insert_with(line, Label::new("导出当前显示设置"), LayoutProps { v_align: Align::Center, ..LayoutProps::default() });
-        tree.insert_with(line, MetroButton::new("导出"), LayoutProps { v_align: Align::Center, ..LayoutProps::default() });
+        tree.insert_with(line, Label::new("导出当前显示设置"), LayoutProps::default().with_v_align(Align::Center));
+        tree.insert_with(line, MetroButton::new("导出"), LayoutProps::default().with_v_align(Align::Center));
 
         f.section(tree, "相关设置", false);
         f.link(tree, "声音设置", "sound");

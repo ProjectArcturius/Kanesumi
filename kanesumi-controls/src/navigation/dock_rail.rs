@@ -37,6 +37,7 @@ pub const DOCK_CHIP_WIDTH: f32 = sizes::DOCK_CHIP_WIDTH;
 /// `scale` 乘到每个长度上（含命中区与定位线）；`available` 必须与结果在同一坐标空间。
 /// 非有限值或 ≤ 0 按 1 处理（与 launcher 的「尺寸只进光栅化」不同：这里是整条轨道缩放）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct DockMetrics {
     pub scale: f32,
     pub icon: f32,
@@ -98,6 +99,7 @@ impl Default for DockMetrics {
 
 /// 槽位归属区。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DockZone {
     /// 左区：钉选且未运行。
     Pinned,
@@ -110,6 +112,7 @@ pub enum DockZone {
 /// TODO(n1111-dock-rail): 镜像排布（入口格在右、定位线从右往左、计数格方向取反）需要
 /// 先定「RTL 下图标是否也镜像」与溢出视口的取舍；launcher 现状无 RTL 路径，未凭空实现。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum DockDirection {
     #[default]
     Ltr,
@@ -118,6 +121,7 @@ pub enum DockDirection {
 
 /// 一个待布局条目。`id` / `icon` 只随快照回传，本控件不解析图标。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DockRailEntry {
     pub id: String,
     pub icon: String,
@@ -156,6 +160,7 @@ impl DockRailEntry {
 
 /// 布局输入。`scroll` 是每区已滚出的整槽数（溢出视口），会被夹到本区上限后回传。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DockRailInput {
     pub entries: Vec<DockRailEntry>,
     /// Dock 主表面矩形（逻辑或已缩放的同一空间；高通常 = `metrics.dock_height()`）。
@@ -210,6 +215,7 @@ impl DockIndicatorKind {
 
 /// 计数格方向：`Prev` = 「‹ N」在本区前端，`Next` = 「N ›」在本区末端。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DockChipDirection {
     Prev,
     Next,
@@ -217,6 +223,7 @@ pub enum DockChipDirection {
 
 /// 一个计数格（§186 溢出时按区翻页）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct DockChipLayout {
     pub zone: DockZone,
     pub direction: DockChipDirection,
@@ -230,6 +237,7 @@ pub struct DockChipLayout {
 
 /// 一个槽位的布局产物。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DockSlotLayout {
     /// 输入 `entries` 的下标 —— 点击 / 菜单应按这个回查模型，不要拿呈现序号当模型序号。
     pub source: usize,
@@ -253,6 +261,7 @@ pub struct DockSlotLayout {
 
 /// 一个区的布局产物。空区 `rect.width == 0`（与 launcher 的 `zone_rects` 同）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DockZoneLayout {
     pub zone: DockZone,
     pub rect: Rect,
@@ -285,6 +294,7 @@ pub enum DockHit {
 
 /// 一次布局的完整快照 —— 绘制层只读它，不再自己算几何。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DockLayout {
     pub metrics: DockMetrics,
     /// 归一化后的输入矩形。
@@ -354,6 +364,7 @@ impl DockLayout {
 /// 所有字段都是**可选覆盖**：`None` / 空表 = 用落定几何。只有 `MetroDock::set_presentation`
 /// 显式喂入时才参与新绘制入口；旧的 `MetroDock::render` 始终走落定路径，逐像素不变。
 #[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
 pub struct DockPresentation {
     /// 完整板宽（含左右内边距，逻辑 pt）。`None` = 落定板宽；`0` = 收成无板。
     pub plate_width: Option<f32>,
@@ -420,6 +431,7 @@ impl DockPresentation {
 
 /// 呈现后的一个槽：落定槽位 + 板宽插值 / 分数滚动 / 逐槽位移后的矩形。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DockPresentedSlot {
     pub source: usize,
     pub display: usize,
@@ -443,6 +455,7 @@ pub struct DockPresentedSlot {
 
 /// 呈现后的一个计数格。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct DockPresentedChip {
     pub zone: DockZone,
     pub direction: DockChipDirection,
@@ -453,6 +466,7 @@ pub struct DockPresentedChip {
 
 /// 呈现后的一个区。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DockPresentedZone {
     pub zone: DockZone,
     pub rect: Rect,
@@ -466,6 +480,7 @@ pub struct DockPresentedZone {
 
 /// 一次呈现的完整快照。几何真值仍以 `DockLayout` 为落定来源，本结构只描述**当前帧**。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DockPresentedLayout {
     pub metrics: DockMetrics,
     pub dock: Rect,

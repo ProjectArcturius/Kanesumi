@@ -16,6 +16,7 @@ use crate::icon::Icon;
 
 /// 亚克力参数。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Acrylic {
     /// 模糊半径（逻辑像素，约等于高斯 σ×2）。0 = 完全清晰。
     pub blur: f32,
@@ -26,6 +27,15 @@ pub struct Acrylic {
 }
 
 impl Acrylic {
+    /// 亚克力参数构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(blur: f32, tint: Color, tint_opacity: f32) -> Self {
+        Self {
+            blur,
+            tint,
+            tint_opacity,
+        }
+    }
+
     /// 主题背板：着色取主题背景色；`blur` / `tint_opacity` 来自用户设置（Chorus theme.toml
     /// `acrylic_blur` / `acrylic_tint`），`tint_opacity = 0` 且 `blur = 0` 即原壁纸。
     pub fn for_theme(theme: &MetroTheme, blur: f32, tint_opacity: f32) -> Self {

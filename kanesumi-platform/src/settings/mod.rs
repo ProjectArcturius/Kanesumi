@@ -55,6 +55,7 @@ impl fmt::Display for SettingSource {
 
 /// 配色偏好。**没有**「无偏好」这个值：门户的 `0` 在解析时就落成 `None`（见 [`portal`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ColorSchemePreference {
     Dark,
     Light,
@@ -62,6 +63,7 @@ pub enum ColorSchemePreference {
 
 /// 对比度偏好。高对比本阶段只读出上报，不改配色（参任务书 tp-a4「高对比」条）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ContrastPreference {
     Normal,
     High,
@@ -69,6 +71,7 @@ pub enum ContrastPreference {
 
 /// 强调色（sRGB，通道 `0..=1`，与门户规范同空间）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct AccentColor {
     pub r: f32,
     pub g: f32,
@@ -97,6 +100,7 @@ impl AccentColor {
 ///
 /// 门户与 Ether 配置都归一到这个形状，因此优先级逻辑只有一份。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct AppearanceValues {
     pub color_scheme: Option<ColorSchemePreference>,
     pub accent: Option<AccentColor>,
@@ -105,6 +109,30 @@ pub struct AppearanceValues {
 }
 
 impl AppearanceValues {
+    /// 链式置配色偏好（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn with_color_scheme(mut self, scheme: ColorSchemePreference) -> Self {
+        self.color_scheme = Some(scheme);
+        self
+    }
+
+    /// 链式置强调色。
+    pub fn with_accent(mut self, accent: impl Into<Option<AccentColor>>) -> Self {
+        self.accent = accent.into();
+        self
+    }
+
+    /// 链式置对比度偏好。
+    pub fn with_contrast(mut self, contrast: ContrastPreference) -> Self {
+        self.contrast = Some(contrast);
+        self
+    }
+
+    /// 链式置「减少动效」。
+    pub fn with_reduced_motion(mut self, on: bool) -> Self {
+        self.reduced_motion = Some(on);
+        self
+    }
+
     /// 空值（该来源对四项都没有偏好）。
     pub const NONE: Self = Self {
         color_scheme: None,
@@ -126,6 +154,7 @@ impl AppearanceValues {
 
 /// 单项最终取值与来源。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Sourced<T> {
     /// `None` = 五级都无值（这一项没有可用的系统偏好）。
     pub value: Option<T>,
@@ -135,6 +164,7 @@ pub struct Sourced<T> {
 
 /// 解析输入：各级读值。`portal` / `ether` 为 `None` = 该级不可用（未连门户 / 不在 Ether 上）。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct AppearanceInputs {
     pub overrides: AppearanceValues,
     pub app: AppearanceValues,
@@ -142,8 +172,26 @@ pub struct AppearanceInputs {
     pub ether: Option<AppearanceValues>,
 }
 
+impl AppearanceInputs {
+    /// 逐级输入的构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(
+        overrides: AppearanceValues,
+        app: AppearanceValues,
+        portal: Option<AppearanceValues>,
+        ether: Option<AppearanceValues>,
+    ) -> Self {
+        Self {
+            overrides,
+            app,
+            portal,
+            ether,
+        }
+    }
+}
+
 /// 解析结果：逐项取值 + 来源。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Appearance {
     pub color_scheme: Sourced<ColorSchemePreference>,
     pub accent: Sourced<AccentColor>,

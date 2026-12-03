@@ -21,6 +21,7 @@ pub const OSD_DURATION_MS: f64 = 2000.0;
 
 /// 要显示的内容。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum OsdKind {
     /// 音量（`level` 0..1，`muted` 静音）。
     Volume {
@@ -119,6 +120,7 @@ impl OsdKind {
 
 /// OSD 卡片的几何（绝对坐标）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct OsdGeometry {
     /// 卡片。
     pub card: Rect,
@@ -181,6 +183,7 @@ impl OsdGeometry {
 
 /// OSD 控件：显示 / 计时 / 渲染。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroOsd {
     kind: Option<OsdKind>,
     left_ms: f64,

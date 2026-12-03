@@ -66,13 +66,11 @@ impl Widget for TestButton {
 }
 
 fn fixed(w: f32, h: f32) -> LayoutProps {
-    LayoutProps {
-        width: Some(w),
-        height: Some(h),
-        h_align: Align::Start,
-        v_align: Align::Start,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default()
+        .with_width(Some(w))
+        .with_height(Some(h))
+        .with_h_align(Align::Start)
+        .with_v_align(Align::Start)
 }
 
 // ── 布局 ──────────────────────────────────────────────────────────────────────
@@ -85,10 +83,7 @@ fn column_stacks_children_and_grow_takes_remaining_space() {
     let b = h.tree.insert_with(
         col,
         TestButton::new(50.0, 40.0),
-        LayoutProps {
-            grow: 1.0,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default().with_grow(1.0),
     );
     let c = h.tree.insert(col, TestButton::new(50.0, 40.0));
     h.frame();
@@ -120,12 +115,10 @@ fn margin_and_alignment_are_resolved_by_the_framework() {
     let b = h.tree.insert_with(
         h.root(),
         TestButton::new(40.0, 20.0),
-        LayoutProps {
-            margin: Insets::all(10.0),
-            h_align: Align::End,
-            v_align: Align::Center,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_margin(Insets::all(10.0))
+            .with_h_align(Align::End)
+            .with_v_align(Align::Center),
     );
     h.frame();
     assert_eq!(h.rect(b), Rect::new(150.0, 40.0, 40.0, 20.0));
@@ -347,11 +340,7 @@ fn popup_is_placed_below_anchor_and_clamped_into_surface() {
     h.frame();
     let pop = h.tree.open_popup(
         panel(),
-        PopupSpec {
-            anchor: Some(btn),
-            gap: 4.0,
-            ..PopupSpec::default()
-        },
+        PopupSpec::default().with_anchor(Some(btn)).with_gap(4.0),
     );
     let inner = h
         .tree
@@ -394,10 +383,7 @@ fn modal_popup_swallows_outside_click_and_traps_focus() {
     h.frame();
     let pop = h.tree.open_popup(
         panel(),
-        PopupSpec {
-            modal: true,
-            ..PopupSpec::default()
-        },
+        PopupSpec::default().with_modal(true),
     );
     let col = h.tree.insert(pop, Stack::column());
     let a = h.tree.insert(col, TestButton::new(50.0, 20.0));
@@ -606,26 +592,22 @@ fn popup_side_and_alignment() {
     // 上方居中：x = 150 + (40-100)/2 = 120，y = 120 - 4 - 50 = 66
     let p = open(
         &mut h,
-        PopupSpec {
-            anchor: Some(a),
-            side: PopupSide::Top,
-            align: Align::Center,
-            gap: 4.0,
-            ..PopupSpec::default()
-        },
+        PopupSpec::default()
+            .with_anchor(Some(a))
+            .with_side(PopupSide::Top)
+            .with_align(Align::Center)
+            .with_gap(4.0),
     );
     assert_eq!(h.rect(p), Rect::new(120.0, 66.0, 100.0, 50.0));
     h.tree.close_popup(p);
     // 右侧、下缘对齐：x = 190 + 4，y = 120 + 20 - 50 = 90
     let p = open(
         &mut h,
-        PopupSpec {
-            anchor: Some(a),
-            side: PopupSide::Right,
-            align: Align::End,
-            gap: 4.0,
-            ..PopupSpec::default()
-        },
+        PopupSpec::default()
+            .with_anchor(Some(a))
+            .with_side(PopupSide::Right)
+            .with_align(Align::End)
+            .with_gap(4.0),
     );
     assert_eq!(h.rect(p), Rect::new(194.0, 90.0, 100.0, 50.0));
 }
@@ -638,22 +620,14 @@ fn popup_flips_to_opposite_side_when_it_does_not_fit() {
     // 首选右侧放不下 → 翻左：x = 350 - 100 = 250
     let p = open(
         &mut h,
-        PopupSpec {
-            anchor: Some(a),
-            side: PopupSide::Right,
-            ..PopupSpec::default()
-        },
+        PopupSpec::default().with_anchor(Some(a)).with_side(PopupSide::Right),
     );
     assert_eq!(h.rect(p).origin.x, 250.0);
     h.tree.close_popup(p);
     // 首选上方放不下 → 翻下：y = 30
     let p = open(
         &mut h,
-        PopupSpec {
-            anchor: Some(a),
-            side: PopupSide::Top,
-            ..PopupSpec::default()
-        },
+        PopupSpec::default().with_anchor(Some(a)).with_side(PopupSide::Top),
     );
     assert_eq!(h.rect(p).origin.y, 30.0);
 }
@@ -707,10 +681,7 @@ fn star_children_share_space_equally_regardless_of_content() {
     // 内容宽 10 / 50 / 30 的三个 Star 子节点在 300 宽的行里必须等宽（XAML `*`）。
     let mut h = TestHarness::new(300.0, 100.0);
     let row = h.tree.insert(h.root(), Stack::row());
-    let star = LayoutProps {
-        grow: 1.0,
-        ..LayoutProps::default()
-    };
+    let star = LayoutProps::default().with_grow(1.0);
     let ids: Vec<_> = [10.0, 50.0, 30.0]
         .iter()
         .map(|w| h.tree.insert_with(row, TestButton::new(*w, 20.0), star))
@@ -730,18 +701,12 @@ fn star_weight_and_fixed_siblings() {
     let b = h.tree.insert_with(
         row,
         TestButton::new(5.0, 20.0),
-        LayoutProps {
-            grow: 1.0,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default().with_grow(1.0),
     );
     let c = h.tree.insert_with(
         row,
         TestButton::new(5.0, 20.0),
-        LayoutProps {
-            grow: 2.0,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default().with_grow(2.0),
     );
     h.frame();
     assert_eq!(h.rect(a).size.width, 60.0);
@@ -768,11 +733,7 @@ fn modal_scrim_is_drawn_between_content_and_popup() {
     h.frame();
     let p = h.tree.open_popup(
         panel(),
-        PopupSpec {
-            modal: true,
-            scrim: true,
-            ..PopupSpec::default()
-        },
+        PopupSpec::default().with_modal(true).with_scrim(true),
     );
     h.tree
         .insert_with(p, TestButton::new(50.0, 50.0), fixed(50.0, 50.0));
@@ -810,7 +771,7 @@ fn detached_popup_is_placed_in_bounds_and_composed_separately() {
     h.tree.set_detached_popups(true);
     let anchor = h.tree.insert_with(h.root(), TestButton::new(80.0, 30.0), fixed(80.0, 30.0));
     h.frame();
-    let p = h.tree.open_popup(panel(), PopupSpec { anchor: Some(anchor), ..PopupSpec::default() });
+    let p = h.tree.open_popup(panel(), PopupSpec::default().with_anchor(Some(anchor)));
     h.tree.insert_with(p, TestButton::new(120.0, 200.0), fixed(120.0, 200.0));
     let out = h.frame().clone();
     let r = h.rect(p);
@@ -900,31 +861,23 @@ fn compose_culls_children_outside_scroll_viewport() {
     let sv = h.tree.insert_with(
         h.root(),
         FakeScroll { offset: 0.0 },
-        LayoutProps {
-            width: Some(200.0),
-            height: Some(200.0),
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_width(Some(200.0))
+            .with_height(Some(200.0))
+            .with_h_align(Align::Start)
+            .with_v_align(Align::Start),
     );
     let red = Color::rgb(1.0, 0.0, 0.0);
     let green = Color::rgb(0.0, 1.0, 0.0);
     h.tree.insert_with(
         sv,
         Border::new().background(red),
-        LayoutProps {
-            height: Some(100.0),
-            ..LayoutProps::default()
-        },
+        LayoutProps::default().with_height(Some(100.0)),
     );
     h.tree.insert_with(
         sv,
         Border::new().background(green),
-        LayoutProps {
-            height: Some(100.0),
-            ..LayoutProps::default()
-        },
+        LayoutProps::default().with_height(Some(100.0)),
     );
     h.frame();
     assert!(has_color(&h.last.scene, red) && has_color(&h.last.scene, green));
@@ -947,26 +900,22 @@ fn compose_local_damage_frame_excludes_non_intersecting_nodes() {
     let m1 = h.tree.insert_with(
         h.root(),
         Marker { color: red },
-        LayoutProps {
-            width: Some(50.0),
-            height: Some(50.0),
-            margin: Insets::new(10.0, 10.0, 0.0, 0.0),
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_width(Some(50.0))
+            .with_height(Some(50.0))
+            .with_margin(Insets::new(10.0, 10.0, 0.0, 0.0))
+            .with_h_align(Align::Start)
+            .with_v_align(Align::Start),
     );
     h.tree.insert_with(
         h.root(),
         Marker { color: blue },
-        LayoutProps {
-            width: Some(50.0),
-            height: Some(50.0),
-            margin: Insets::new(300.0, 300.0, 0.0, 0.0),
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_width(Some(50.0))
+            .with_height(Some(50.0))
+            .with_margin(Insets::new(300.0, 300.0, 0.0, 0.0))
+            .with_h_align(Align::Start)
+            .with_v_align(Align::Start),
     );
     let first = h.frame().clone();
     assert_eq!(first.damage, None, "首帧全量");
@@ -1025,14 +974,12 @@ fn dirty_set_repaints_only_affected_node() {
             paints: pa.clone(),
             color: Color::rgb(1.0, 0.0, 0.0),
         },
-        LayoutProps {
-            width: Some(40.0),
-            height: Some(40.0),
-            margin: Insets::new(10.0, 10.0, 0.0, 0.0),
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_width(Some(40.0))
+            .with_height(Some(40.0))
+            .with_margin(Insets::new(10.0, 10.0, 0.0, 0.0))
+            .with_h_align(Align::Start)
+            .with_v_align(Align::Start),
     );
     h.tree.insert_with(
         h.root(),
@@ -1040,14 +987,12 @@ fn dirty_set_repaints_only_affected_node() {
             paints: pb.clone(),
             color: Color::rgb(0.0, 0.0, 1.0),
         },
-        LayoutProps {
-            width: Some(40.0),
-            height: Some(40.0),
-            margin: Insets::new(200.0, 200.0, 0.0, 0.0),
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_width(Some(40.0))
+            .with_height(Some(40.0))
+            .with_margin(Insets::new(200.0, 200.0, 0.0, 0.0))
+            .with_h_align(Align::Start)
+            .with_v_align(Align::Start),
     );
     h.frame();
     h.frame();
@@ -1072,13 +1017,11 @@ fn hidden_node_is_not_painted_and_repaints_when_shown() {
             paints: p.clone(),
             color: Color::rgb(1.0, 0.0, 0.0),
         },
-        LayoutProps {
-            width: Some(40.0),
-            height: Some(40.0),
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        },
+        LayoutProps::default()
+            .with_width(Some(40.0))
+            .with_height(Some(40.0))
+            .with_h_align(Align::Start)
+            .with_v_align(Align::Start),
     );
     h.frame();
     let baseline = p.get();
@@ -1631,11 +1574,7 @@ fn popup_group_focus_enters_moves_and_returns_to_anchor() {
     h.frame();
     let pop = h.tree.open_popup(
         panel(),
-        PopupSpec {
-            anchor: Some(anchor),
-            light_dismiss: true,
-            ..PopupSpec::default()
-        },
+        PopupSpec::default().with_anchor(Some(anchor)).with_light_dismiss(true),
     );
     let col = h.tree.insert(pop, Stack::column());
     h.tree.set_focus_group(col, Some(FocusGroupSpec::vertical()));
@@ -1737,10 +1676,7 @@ fn closing_popup_restores_focus_or_clears_when_anchor_not_focusable() {
     h.frame();
     let pop = h.tree.open_popup(
         panel(),
-        PopupSpec {
-            anchor: Some(rail),
-            ..PopupSpec::default()
-        },
+        PopupSpec::default().with_anchor(Some(rail)),
     );
     let item = h.tree.insert(pop, TestButton::new(50.0, 20.0));
     h.frame();
@@ -1762,10 +1698,7 @@ fn closing_popup_restores_focus_or_clears_when_anchor_not_focusable() {
     h.frame();
     let pop = h.tree.open_popup(
         panel(),
-        PopupSpec {
-            anchor: Some(trigger),
-            ..PopupSpec::default()
-        },
+        PopupSpec::default().with_anchor(Some(trigger)),
     );
     let item = h.tree.insert(pop, TestButton::new(50.0, 20.0));
     h.frame();

@@ -23,6 +23,7 @@ pub const TITLEBAR_BACK_WIDTH: f32 = 44.0;
 
 /// TitleBar 点击结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TitleBarClick {
     None,
     Back,
@@ -30,6 +31,7 @@ pub enum TitleBarClick {
 
 /// MetroTitleBar —— 应用标题栏。参 CONTROL_SPEC §23。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTitleBar {
     pub title: String,
     /// 应用图标（16px 位图）。
@@ -290,16 +292,11 @@ impl kanesumi_element::Widget for MetroTitleBar {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: if self.title.is_empty() {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, if self.title.is_empty() {
                 String::from("标题栏")
             } else {
                 self.title.clone()
-            },
-            value: None,
-            checked: None,
-        })
+            }, None, None))
     }
 }
 
@@ -318,11 +315,7 @@ mod tree_tests {
                 back_enabled: back,
                 ..MetroTitleBar::default()
             },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..props
-            },
+            props.with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -386,12 +379,10 @@ mod tree_tests {
                 back_enabled: true,
                 ..MetroTitleBar::default()
             },
-            LayoutProps {
-                width: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         h.assert_contained();

@@ -30,6 +30,7 @@ pub const URI_LIST_MIME: &str = "text/uri-list";
 
 /// 一份可放进剪贴板 / 主选区的多格式数据：MIME → 原始字节。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ClipboardData {
     entries: Vec<(String, Vec<u8>)>,
 }

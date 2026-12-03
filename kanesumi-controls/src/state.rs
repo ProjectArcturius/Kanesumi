@@ -2,6 +2,7 @@
 /// - 颜色切换为硬切换（Metro 无渐变）；禁用态靠前景/整体降透明度。
 /// - `Focused` 非 Metro 状态（UWP 用系统焦点视觉），为 Kanesumi 自绘焦点环的适配。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ControlState {
     Normal,
     Hovered,

@@ -13,6 +13,7 @@
 
 /// 重复参数：延迟（毫秒）+ 速率（次/秒）。`rate == 0` = 关闭。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct RepeatConfig {
     /// 按下到第一次重复的延迟（毫秒）。
     pub delay_ms: u32,
@@ -44,6 +45,7 @@ impl RepeatConfig {
 ///
 /// 键用 `u64` 标识（外壳用原始 keycode；Ceyboard 用 `key_id`）。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct KeyRepeat {
     config: RepeatConfig,
     /// 当前正在重复的键标识（None = 无）。

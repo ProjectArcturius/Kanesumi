@@ -28,6 +28,7 @@ const DECODE_POLL_SECS: f64 = 1.0 / 60.0;
 
 /// 缩放模式（XAML `Stretch`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum Stretch {
     /// 固有尺寸、居中（可越出容器，绘制时裁剪）。
     None,
@@ -42,6 +43,7 @@ pub enum Stretch {
 
 /// 图源。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ImageSource {
     /// 已光栅化的位图（PNG / 内存图标）。
     Raster(Icon),
@@ -57,6 +59,7 @@ impl Default for ImageSource {
 
 /// 图像元素。
 #[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
 pub struct Image {
     pub source: ImageSource,
     pub stretch: Stretch,
@@ -204,6 +207,12 @@ impl Widget for Image {
                         requested = Some((key, px));
                         None
                     }
+                    // 未知状态按未缓存处理：继续占位并提交请求（行为不变）。
+                    _ => {
+                        decode::global().request_svg_longest(path.clone(), px);
+                        requested = Some((key, px));
+                        None
+                    }
                 }
             }
         };
@@ -247,6 +256,12 @@ impl Widget for Image {
                 if let ImageSource::Svg { path, .. } = &self.source {
                     decode::global().request_svg_longest(path.clone(), px);
                 }
+                if !decode::has_ready_hook() {
+                    ctx.request_timer(DECODE_POLL_SECS);
+                }
+            }
+            // 未知状态按「还在途」处理，继续轮询（行为不变）。
+            _ => {
                 if !decode::has_ready_hook() {
                     ctx.request_timer(DECODE_POLL_SECS);
                 }

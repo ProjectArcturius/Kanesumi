@@ -23,6 +23,7 @@ pub const RADIO_ROW_SPACING: f32 = 8.0;
 
 /// MetroRadioButtons —— 单选组。参 CONTROL_SPEC §21。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroRadioButtons {
     /// 组标题（可选）。
     pub header: String,
@@ -305,14 +306,9 @@ impl kanesumi_element::Widget for MetroRadioButtons {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Group,
-            name: self.header.clone(),
-            value: self
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, self.header.clone(), self
                 .selected_index
-                .and_then(|i| self.items.get(i).cloned()),
-            checked: None,
-        })
+                .and_then(|i| self.items.get(i).cloned()), None))
     }
 }
 
@@ -327,11 +323,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroRadioButtons::new(vec!["低".into(), "中".into(), "高".into()]),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)

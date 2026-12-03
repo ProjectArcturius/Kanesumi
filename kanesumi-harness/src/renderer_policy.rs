@@ -38,6 +38,7 @@ pub(crate) fn forced_cpu() -> bool {
 
 /// 表面种类（选渲染器的输入）。与 `platform` 的 `SurfaceKind` 解耦，保持本模块纯逻辑。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SurfaceClass {
     /// xdg-shell 普通窗口 —— 现状即 wgpu 直出。
     XdgWindow,
@@ -51,6 +52,7 @@ pub enum SurfaceClass {
 
 /// 渲染器种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RendererKind {
     /// CPU 光栅（`CpuRenderer` → dmabuf/SHM）。
     Cpu,

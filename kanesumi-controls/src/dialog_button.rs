@@ -29,6 +29,7 @@ pub const DIALOG_BUTTON_H: f32 = kanesumi_core::sizes::DIALOG_BUTTON_HEIGHT;
 /// 激活（点击 / Enter / Space）时发出 [`DialogResult`]，并关闭**父节点**——父节点即
 /// `MetroDialog::show_modal` 打开的那个弹层本体，所以按钮不必自己记住弹层 id。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroDialogButton {
     /// 按钮身份（Primary / Secondary / Close），随 `DialogResult` 报给应用。
     pub slot: DialogButton,
@@ -122,12 +123,7 @@ impl Widget for MetroDialogButton {
         } else {
             self.label.clone()
         };
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Button,
-            name,
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, name, None, None))
     }
 }
 

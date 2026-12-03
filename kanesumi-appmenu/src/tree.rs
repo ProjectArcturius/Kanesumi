@@ -9,6 +9,7 @@
 
 /// 菜单项开关类型（映射 dbusmenu `toggle-type` 属性）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ToggleType {
     /// 普通项，无勾选。
     None,
@@ -20,6 +21,7 @@ pub enum ToggleType {
 
 /// 菜单项 —— 声明式树节点。`id` 全局唯一且稳定（命令路由 / 勾选定位用）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MenuItem {
     pub id: i32,
     pub label: String,
@@ -139,6 +141,7 @@ impl MenuItem {
 
 /// 菜单树 —— 顶层即根节点（id 固定 0，dbusmenu 约定）。App 向 `push` 顶层子菜单。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MenuTree {
     /// 根节点。id 恒为 0，label 空。
     pub root: MenuItem,

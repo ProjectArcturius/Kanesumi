@@ -19,6 +19,7 @@ use crate::text::TextEngine;
 
 /// 双轴布局约束。对应 UWP `availableSize` 与 macOS intrinsic size 的上下界。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Constraints {
     pub min: Size,
     pub max: Size,
@@ -65,6 +66,7 @@ impl Constraints {
 /// 交叉轴对齐 —— 等价 UWP `VerticalAlignment`/`HorizontalAlignment` 简化版。
 /// 容器子元素沿交叉轴（Row → Y，Column → X）的对齐方式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum CrossAlign {
     /// 撑满交叉轴（等价 `Stretch`，UWP 默认）。Kanesumi 默认。
     #[default]
@@ -93,6 +95,7 @@ pub trait LayoutLeaf: Clone + PartialEq {
 
 /// 布局节点 —— 声明式控件树（纯数据）。`L` 为叶子类型。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum LayoutNode<L: LayoutLeaf> {
     /// 水平容器：主轴 = X（左→右）。
     Row {
@@ -176,6 +179,7 @@ impl<L: LayoutLeaf> LayoutNode<L> {
 /// **唯一真源**：`render`（绘制命令）、`hit_at`（命中）、容器 Clip（box 语义）
 /// 全部从本树派生，不存在第二套 rect 计算。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct LaidTree<L: LayoutLeaf> {
     nodes: Vec<LaidNode<L>>,
     root: usize,
@@ -183,6 +187,7 @@ pub struct LaidTree<L: LayoutLeaf> {
 
 /// 布局树节点：arrange 后的最终矩形 + 种类（容器/叶子）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct LaidNode<L: LayoutLeaf> {
     /// arrange 结果 —— 渲染 / 命中 / 裁剪共用。
     pub rect: Rect,
@@ -191,6 +196,7 @@ pub struct LaidNode<L: LayoutLeaf> {
 
 /// 布局树节点种类。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum LaidKind<L: LayoutLeaf> {
     /// 容器：`children` 为直接子节点在扁平表中的索引。
     Container { children: Vec<usize> },

@@ -32,6 +32,7 @@ pub const CANDIDATES_PER_PAGE: usize = 9;
 
 /// IME 候选窗（横排单行）。纯展示（引擎注入内容 + 命中测试回馈）。
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct MetroCandidateWindow {
     /// 候选词（一页，≤ 9）。
     pub candidates: Vec<String>,
@@ -306,12 +307,7 @@ impl kanesumi_element::Widget for MetroCandidateWindow {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::List,
-            name: "候选".to_string(),
-            value: self.highlighted.and_then(|i| self.candidates.get(i).cloned()),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::List, "候选".to_string(), self.highlighted.and_then(|i| self.candidates.get(i).cloned()), None))
     }
 }
 
@@ -333,11 +329,7 @@ mod tree_tests {
                 has_next: true,
                 open: true,
             },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -403,11 +395,7 @@ mod tree_tests {
                 has_next: false,
                 open: true,
             },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)

@@ -132,18 +132,12 @@ impl TreeApp for ThemePage {
         let content = tree.insert_with(
             page,
             Stack::row().with_spacing(form::CONTENT_GAP),
-            LayoutProps {
-                margin: Insets::new(24.0, 20.0, 24.0, 20.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_margin(Insets::new(24.0, 20.0, 24.0, 20.0)),
         );
         let col = tree.insert_with(
             content,
             Stack::column(),
-            LayoutProps {
-                width: Some(form::COL_WIDTH),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(form::COL_WIDTH)),
         );
 
         let mut f = Form::new(col);

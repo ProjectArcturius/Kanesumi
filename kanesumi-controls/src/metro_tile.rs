@@ -15,6 +15,7 @@ use crate::state::ControlState;
 
 /// 磁贴尺寸档（TILES_DESIGN §3）。网格单元 (列, 行)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TileSize {
     /// 1×1 迷你 —— 图标（居中）+ 可选徽标角标。
     Mini,
@@ -37,6 +38,7 @@ impl TileSize {
 
 /// 磁贴动态内容（Live Tile 类比，TILES_DESIGN §4 模板集）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum TileLive {
     /// 无动态内容。
     None,
@@ -55,6 +57,7 @@ const TILE_PAD: f32 = 8.0;
 
 /// MetroTile —— 磁贴。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTile {
     pub size: TileSize,
     /// 基调色（TILES_DESIGN §6：manifest 单一 base_color，Chorus harmonize 前可直用）。
@@ -335,12 +338,7 @@ impl kanesumi_element::Widget for MetroTile {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Button,
-            name: self.label.clone(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, self.label.clone(), None, None))
     }
 }
 
@@ -355,11 +353,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroTile::new("邮件", size, Color::from_hex(0xC8_42_3B)),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..props
-            },
+            props.with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -388,11 +382,7 @@ mod tree_tests {
     fn stays_within_when_squeezed() {
         let (mut h, id) = harness(
             TileSize::Standard,
-            LayoutProps {
-                width: Some(40.0),
-                height: Some(40.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(40.0)).with_height(Some(40.0)),
         );
         h.move_to(h.center(id));
         h.frame();

@@ -22,6 +22,7 @@ use kanesumi_controls::{MenuItem, MenuInteractionSignature, MetroContextMenu};
 
 /// 指针/键盘事件经菜单路由的结果。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ContextMenuAction {
     /// 事件未被菜单消费（App 继续正常处理）。
     PassThrough,
@@ -36,6 +37,7 @@ pub enum ContextMenuAction {
 /// 与 `MetroContextMenu`（控件，纯画 + 定位）的职责划分：
 /// 控件只画（内容注入、高亮态、翻折定位）；本状态机管生命周期与事件路由。
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct ContextMenuState {
     menu: MetroContextMenu,
     open: bool,
@@ -226,14 +228,8 @@ impl ContextMenuState {
     /// 选中菜单项后的勾选同步（单选组互斥）。`path` 与 [`ContextMenuAction::Activate`] 同形。
     fn select(&mut self, path: &[usize]) {
         let path = match path {
-            [i] => kanesumi_controls::MenuPath {
-                parent: None,
-                index: *i,
-            },
-            [p, c] => kanesumi_controls::MenuPath {
-                parent: Some(*p),
-                index: *c,
-            },
+            [i] => kanesumi_controls::MenuPath::new(None, *i),
+            [p, c] => kanesumi_controls::MenuPath::new(Some(*p), *c),
             _ => return,
         };
         let _ = self.menu.select(path);

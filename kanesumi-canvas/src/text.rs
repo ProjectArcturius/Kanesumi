@@ -25,6 +25,7 @@ pub fn grapheme_char_boundaries(text: &str) -> Vec<usize> {
 
 /// 文本越界策略。布局边界、绘制裁剪与内容取舍是三件独立的事。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+#[non_exhaustive]
 pub enum TextOverflow {
     /// 保留完整内容，绘制阶段仍裁进文本框。
     #[default]
@@ -34,6 +35,7 @@ pub enum TextOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TextLayoutOptions {
     pub max_width: f32,
     pub max_height: f32,
@@ -63,6 +65,7 @@ impl TextLayoutOptions {
 
 /// 排版结果 —— 单行（逻辑内容 + 实际塑形宽度 + 簇边界与光标坐标）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Line {
     pub content: String,
     pub width: f32,
@@ -165,6 +168,7 @@ impl Line {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TextLayout {
     pub lines: Vec<Line>,
     pub size: kanesumi_core::Size,
@@ -195,6 +199,7 @@ impl TextLayout {
 
 /// OpenType 塑形后的单个 glyph。位置和推进量均为逻辑像素。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ShapedGlyph {
     pub font_id: u32,
     pub glyph_id: u16,
@@ -264,6 +269,7 @@ struct VisualCluster {
 /// 量测走 `ttf_parser::Face::glyph_bounding_box`（字形轮廓的实测包围盒），不是按字号
 /// 乘一个比例常数。参 `settings/src/topbar/align.rs` 的迁移。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LineBox {
     /// 塑形宽度（含字距）。
     pub width: f32,
@@ -300,6 +306,7 @@ impl LineBox {
 
 /// 单行塑形几何。光标和选区由视觉 cluster 推导，不再按标量字符宽度近似。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TextLineGeometry {
     pub width: f32,
     carets: Vec<f32>,
@@ -402,6 +409,7 @@ impl TextLineGeometry {
 
 /// 字体加载错误。
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum TextLoadError {
     Io(std::io::Error),
     Parse(&'static str),
@@ -424,6 +432,16 @@ impl std::error::Error for TextLoadError {}
 pub struct FontSource {
     pub path: PathBuf,
     pub collection_tag: Option<&'static str>,
+}
+
+impl FontSource {
+    /// 字体来源的构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(path: impl Into<PathBuf>, collection_tag: Option<&'static str>) -> Self {
+        Self {
+            path: path.into(),
+            collection_tag,
+        }
+    }
 }
 
 /// 在 TTC 集合里找族名（name ID 1 / 16）含 `tag` 的字面下标；非集合或未命中返回 None。
@@ -535,6 +553,7 @@ impl CoverageTable {
 
 /// 覆盖表统计（诊断口径，w1029 text-coverage-cache §3 报告用）。
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct CoverageStat {
     /// 区间条数。
     pub ranges: usize,
@@ -580,6 +599,7 @@ struct FontFace {
 /// 字形度量（像素）。语义与原 fontdue `Metrics` 一致，外壳按它摆放位图：
 /// 位图左上角 = (笔位 + `xmin`, 基线 − `ymin` − `height`)；`ymin` 为字形底相对基线（Y+ 向上）。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct GlyphMetrics {
     pub xmin: i32,
     pub ymin: i32,
@@ -1280,6 +1300,7 @@ const LAYOUT_CACHE_MAX: usize = 4096;
 /// 文本引擎 —— OpenType shaping + Unicode BiDi + UAX #14 换行 + 字体回退。
 /// Measure 与 Paint 消费同一塑形结果，禁止逐字符宽度近似。
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct TextEngine {
     /// 字体栈共享后端：`Arc<Vec<..>>` 使 `clone()` 零拷贝（只 bump 引用计数），
     /// 消除每帧 `engine.clone()` 深拷贝整份字形表（fontdue `Font` 的 `Clone` 为

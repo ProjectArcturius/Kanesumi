@@ -31,6 +31,7 @@ pub const TABVIEW_ADD_W: f32 = 32.0;
 
 /// 命中目标。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TabHover {
     Tab(usize),
     Close(usize),
@@ -39,6 +40,7 @@ pub enum TabHover {
 
 /// 点击结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TabViewAction {
     None,
     Select(usize),
@@ -48,6 +50,7 @@ pub enum TabViewAction {
 
 /// MetroTabView —— 标签页。参 CONTROL_SPEC §25。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTabView {
     pub tabs: Vec<String>,
     pub selected_index: usize,
@@ -468,12 +471,7 @@ impl kanesumi_element::Widget for MetroTabView {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Group,
-            name: String::from("标签页"),
-            value: self.tabs.get(self.selected_index).cloned(),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, String::from("标签页"), self.tabs.get(self.selected_index).cloned(), None))
     }
 }
 
@@ -493,13 +491,11 @@ mod tree_tests {
                     .map(|s| s.to_string())
                     .collect(),
             ),
-            LayoutProps {
-                width: Some(width),
-                height: Some(height),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(width))
+                .with_height(Some(height))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -577,22 +573,16 @@ mod tree_tests {
         let tv = h.tree.insert_with(
             h.root(),
             MetroTabView::new(vec!["仅一页".into()]),
-            LayoutProps {
-                width: Some(300.0),
-                height: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(300.0))
+                .with_height(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         let btn = h.tree.insert_with(
             h.root(),
             crate::button::MetroButton::new("下一个"),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         h.tab();

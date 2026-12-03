@@ -65,11 +65,7 @@ impl Sheet {
                 Border::new()
                     .background(ThemeColor::SurfaceVariant)
                     .stroke(ThemeColor::Divider, 1.0),
-                LayoutProps {
-                    width: Some(104.0),
-                    height: Some(64.0),
-                    ..LayoutProps::default()
-                },
+                LayoutProps::default().with_width(Some(104.0)).with_height(Some(64.0)),
             );
             tree.insert(box_id, Image::svg(&self.icon).stretch(stretch));
         }
@@ -92,11 +88,7 @@ impl Sheet {
         tree.insert_with(
             col,
             MetroTabRow::new(tabs),
-            LayoutProps {
-                width: Some(360.0),
-                height: Some(48.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(360.0)).with_height(Some(48.0)),
         );
     }
 

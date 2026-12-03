@@ -31,6 +31,7 @@ pub const CHECKBOX_MIN_WIDTH: f32 = 120.0;
 
 /// 三态值。None = 不确定（Indeterminate）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CheckState {
     Checked,
     Unchecked,
@@ -39,6 +40,7 @@ pub enum CheckState {
 
 /// MetroCheckBox —— 三态复选框。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroCheckBox {
     pub label: String,
     pub state: CheckState,
@@ -316,16 +318,11 @@ impl kanesumi_element::Widget for MetroCheckBox {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::CheckBox,
-            name: self.label.clone(),
-            value: None,
-            checked: match self.state {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::CheckBox, self.label.clone(), None, match self.state {
                 CheckState::Checked => Some(true),
                 CheckState::Unchecked => Some(false),
                 CheckState::Indeterminate => None,
-            },
-        })
+            }))
     }
 }
 
@@ -340,11 +337,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             cb,
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -573,11 +566,7 @@ mod tests {
         let cb = h.tree.insert_with(
             h.root(),
             MetroCheckBox::new("启用蓝牙（读屏名字）"),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         let label = h.tree.insert(
             cb,

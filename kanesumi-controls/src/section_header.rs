@@ -19,6 +19,7 @@ use kanesumi_core::{MetroTheme, Point, Rect};
 
 /// 分组小字标题。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroSectionHeader {
     text: String,
     pad_top: f32,
@@ -96,6 +97,7 @@ impl MetroSectionHeader {
 
 /// 标题几何（绝对坐标）。损伤与绘制消费同一份。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct SectionHeaderGeometry {
     /// 整行盒（含上下内距）—— 损伤用。
     pub rect: Rect,

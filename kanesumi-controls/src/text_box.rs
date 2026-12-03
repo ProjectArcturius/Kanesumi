@@ -82,6 +82,7 @@ pub const CARET_BLINK_HALF_PERIOD: f32 =
 
 /// MetroTextBox —— 单行文本输入。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTextBox {
     /// 编辑核心（光标 / 选区 / 撤销）。
     pub field: TextField,
@@ -318,14 +319,7 @@ impl MetroTextBox {
     /// 当前 IME 上下文（周边文本 + 光标矩形 + 内容提示）。`body` 为控件主体矩形。
     pub fn ime_context(&self, theme: &MetroTheme, engine: &TextEngine, body: Rect) -> ImeContext {
         let (before, after, cursor_byte, anchor_byte) = self.field.surrounding_text(1000);
-        ImeContext {
-            surrounding_before: before,
-            surrounding_after: after,
-            cursor_byte: cursor_byte as u32,
-            anchor_byte: anchor_byte as u32,
-            caret_rect: self.caret_rect_absolute(theme, engine, body),
-            content_hint: ImeContentHint::Normal,
-        }
+        ImeContext::new(before, after, cursor_byte as u32, anchor_byte as u32, self.caret_rect_absolute(theme, engine, body), ImeContentHint::Normal)
     }
 
     /// 命中测试（整个控件矩形）。
@@ -751,6 +745,8 @@ fn edit_key(key: kanesumi_element::Key) -> Option<TextInputKey> {
         Key::Tab => TextInputKey::Tab,
         Key::Insert | Key::PageUp | Key::PageDown | Key::F(_) => return None,
         Key::Unknown(_) => return None,
+        // 未知键不参与编辑命令（行为不变）。
+        _ => return None,
     })
 }
 
@@ -1038,16 +1034,11 @@ impl kanesumi_element::Widget for MetroTextBox {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::TextInput,
-            name: if self.header.is_empty() {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::TextInput, if self.header.is_empty() {
                 self.placeholder.clone()
             } else {
                 self.header.clone()
-            },
-            value: Some(self.field.text()),
-            checked: None,
-        })
+            }, Some(self.field.text()), None))
     }
 }
 
@@ -1062,12 +1053,10 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroTextBox::with_placeholder("搜索设置"),
-            LayoutProps {
-                width: Some(240.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(240.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         (h, id)

@@ -8,6 +8,7 @@ use crate::text::TextOverflow;
 
 /// 文本对齐。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TextAlign {
     Left,
     Center,
@@ -197,11 +198,17 @@ pub enum SceneCommand {
 
 /// 一帧场景 —— App / 控件的渲染产物，由 harness 外壳光栅化。
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Scene {
     pub commands: Vec<SceneCommand>,
 }
 
 impl Scene {
+    /// 空场景（`const` 构造，供 `static` 空场景使用；`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub const fn new() -> Self {
+        Self { commands: Vec::new() }
+    }
+
     pub fn fill_rect(&mut self, color: Color, rect: Rect) {
         self.commands.push(SceneCommand::FillRect {
             color,

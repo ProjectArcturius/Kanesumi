@@ -2,6 +2,7 @@ use crate::geometry::CornerRadius;
 
 /// 间距网格：4px 基数。参 UWP 布局惯例。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Spacing {
     pub s4: f32,
     pub s8: f32,
@@ -32,6 +33,7 @@ impl Default for Spacing {
 
 /// 全局设计 tokens。参 PLAN.md §4-5 —— Metro 形态：直角优先、无渐变纯色。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Tokens {
     /// 圆角：**直角为默认**（`Square`，4× MSAA 保证边缘质量，参 harness render.rs）。
     /// `Slight` 仅作个案 opt-in；`Capsule` 仅限结构性胶囊（Switch 轨道/Knob、进度条指示条）。

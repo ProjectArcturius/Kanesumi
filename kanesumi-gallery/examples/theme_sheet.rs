@@ -33,22 +33,16 @@ struct Sheet {
 
 /// 靠左、按内容定宽。
 fn start() -> LayoutProps {
-    LayoutProps {
-        h_align: Align::Start,
-        v_align: Align::Start,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start)
 }
 
 /// 靠左、定宽（输入类控件）。
 fn fixed(w: f32, h: f32) -> LayoutProps {
-    LayoutProps {
-        h_align: Align::Start,
-        v_align: Align::Start,
-        width: Some(w),
-        height: Some(h),
-        ..LayoutProps::default()
-    }
+    LayoutProps::default()
+        .with_h_align(Align::Start)
+        .with_v_align(Align::Start)
+        .with_width(Some(w))
+        .with_height(Some(h))
 }
 
 /// 分类标题。

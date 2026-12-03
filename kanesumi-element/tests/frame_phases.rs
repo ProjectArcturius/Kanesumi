@@ -13,14 +13,12 @@ use kanesumi_element::{Align, FramePhases, LayoutProps};
 
 /// 固定几何叶子：让一帧里有真实的量测 / 排布 / 绘制工作可量。
 fn fixed(x: f32, y: f32, w: f32, h: f32) -> LayoutProps {
-    LayoutProps {
-        width: Some(w),
-        height: Some(h),
-        margin: kanesumi_element::Insets { left: x, top: y, right: 0.0, bottom: 0.0 },
-        h_align: Align::Start,
-        v_align: Align::Start,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default()
+        .with_width(Some(w))
+        .with_height(Some(h))
+        .with_margin(kanesumi_element::Insets { left: x, top: y, right: 0.0, bottom: 0.0 })
+        .with_h_align(Align::Start)
+        .with_v_align(Align::Start)
 }
 
 /// 一棵简单树：两层堆叠 + 一段文本（文本让量测与绘制都有实质工作）。

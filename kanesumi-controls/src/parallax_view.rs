@@ -12,6 +12,7 @@ pub const DEFAULT_PARALLAX_RATIO: f32 = 0.5;
 
 /// MetroParallaxView —— 视差容器。参 CONTROL_SPEC §30。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroParallaxView {
     /// 视差系数（0..1）。
     pub ratio: f32,
@@ -133,14 +134,7 @@ impl kanesumi_element::Widget for MetroParallaxView {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            // 纯布局容器（无自绘、空白穿透）→ Group；无文本来源，名字待定
-            //（命名契约只绑可聚焦元素，容器空名 Group 合规 —— 参 report「补齐清单」）。
-            role: kanesumi_element::AccessRole::Group,
-            name: String::new(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, String::new(), None, None))
     }
 
     fn clips_children(&self) -> bool {
@@ -167,11 +161,7 @@ mod tree_tests {
                 clamped: false,
                 ..MetroParallaxView::default()
             },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         let child = h.tree.insert(id, Label::new("内容"));
         h.frame();
@@ -200,22 +190,16 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroParallaxView::default(),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.tree.insert_with(
             id,
             Label::new("小"),
-            LayoutProps {
-                width: Some(40.0),
-                height: Some(20.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_height(Some(20.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         // 容器自身不命中，空白处穿透。

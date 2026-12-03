@@ -38,6 +38,7 @@ pub const SLIDER_HEADER_SIZE: f32 = 12.0;
 
 /// MetroSlider —— 连续数值输入。参 CONTROL_SPEC §43。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroSlider {
     /// 当前值（夹紧 [min, max]）。
     pub value: f64,
@@ -393,12 +394,7 @@ impl kanesumi_element::Widget for MetroSlider {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: self.header.clone(),
-            value: Some(format!("{}", self.value)),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, self.header.clone(), Some(format!("{}", self.value)), None))
     }
 }
 
@@ -413,12 +409,10 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroSlider::new().with_header("音量"),
-            LayoutProps {
-                width: Some(200.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(200.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -442,14 +436,12 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroSlider::new().with_header("音量"),
-            LayoutProps {
-                width: Some(200.0),
+            LayoutProps::default()
+                .with_width(Some(200.0))
                 // 明显小于 SLIDER_MIN_H：命中原先会向上伸出矩形。
-                height: Some(18.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+                .with_height(Some(18.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         let r = h.rect(id);

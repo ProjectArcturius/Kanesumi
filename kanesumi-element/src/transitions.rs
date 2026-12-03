@@ -56,6 +56,7 @@ pub fn content_row_visual(index: usize, elapsed_ms: f64) -> (Point, f32) {
 
 /// 弹层进出的锚点方位（从哪一侧滑入 / 滑出）。参 `PopupSide`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Edge {
     Top,
     Bottom,
@@ -77,6 +78,7 @@ impl Edge {
 
 /// 一次转场的词汇。参 ANIMATION_SPEC §Ⅱ 的场景列。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Transition {
     /// 内容**首次**出现：下移 + 透明 → 原位不透明。`stagger` 为真时对 `id` 的直接子项
     /// 依次错位（`delay = i × stagger_ms`，上限 `STAGGER_MAX_ITEMS`）；无子项时退回对 `id` 自身。
@@ -98,6 +100,7 @@ pub enum Transition {
 /// 转场参数。每种转场有 `const` 缺省（见 `TransitionParams::for_transition`），
 /// 缺省取值来源逐条见 ANIMATION_SPEC §Ⅴ「转场缺省值」。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TransitionParams {
     pub duration_ms: u32,
     pub delay_ms: u32,
@@ -113,6 +116,7 @@ pub struct TransitionParams {
 
 /// 转场句柄：本次转场的身份与起始时刻。`start` 供调用方估算当前视觉值（中断接续）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TransitionHandle {
     pub id: WidgetId,
     pub serial: u32,
@@ -122,6 +126,7 @@ pub struct TransitionHandle {
 
 /// 图层动画的终态回报（元素侧镜像，避免元素树依赖 harness）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LayerOutcome {
     Done,
     Cancelled,
@@ -339,6 +344,7 @@ struct Resolved {
 /// 位移 / 不透明度直接交给合成器的 `ether_visual_v1` 推进，客户端一帧都不重画。
 /// 故这里只有视觉值与曲线，没有序号 / 图层身份。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct VisualAnim {
     pub duration_ms: u32,
     pub delay_ms: u32,

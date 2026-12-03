@@ -32,6 +32,7 @@ const SCROLLBAR_W: f32 = kanesumi_core::sizes::TEXT_EDITOR_SCROLLBAR_W;
 
 /// 一条视觉行（软换行或显式换行切出的行）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct EditorLine {
     /// 该行实际绘制的文本（软换行时末尾空白可能被裁掉）。
     pub text: String,
@@ -73,6 +74,7 @@ impl EditorLine {
 
 /// 多行排版结果。
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct EditorLayout {
     pub lines: Vec<EditorLine>,
     pub line_height: f32,
@@ -226,6 +228,7 @@ fn char_to_byte(s: &str, char_index: usize) -> usize {
 
 /// 多行编辑框。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroTextEditor {
     pub field: TextField,
     pub placeholder: String,
@@ -655,14 +658,7 @@ impl MetroTextEditor {
         let y = inner.origin.y + line as f32 * style.line_height - self.scroll;
         let (before, after, cursor_byte, anchor_byte) = self.field.surrounding_text(1000);
         let _ = engine;
-        kanesumi_element::ImeContext {
-            surrounding_before: before,
-            surrounding_after: after,
-            cursor_byte: cursor_byte as u32,
-            anchor_byte: anchor_byte as u32,
-            caret_rect: Rect::new(inner.origin.x + x, y, 1.0, style.line_height),
-            content_hint: kanesumi_element::ImeContentHint::Normal,
-        }
+        kanesumi_element::ImeContext::new(before, after, cursor_byte as u32, anchor_byte as u32, Rect::new(inner.origin.x + x, y, 1.0, style.line_height), kanesumi_element::ImeContentHint::Normal)
     }
 }
 
@@ -935,12 +931,7 @@ impl Widget for MetroTextEditor {
     }
 
     fn accessibility(&self) -> Option<AccessInfo> {
-        Some(AccessInfo {
-            role: AccessRole::TextInput,
-            name: "多行文本".into(),
-            value: Some(self.field.text()),
-            checked: None,
-        })
+        Some(AccessInfo::new(AccessRole::TextInput, "多行文本".to_string(), Some(self.field.text()), None))
     }
 }
 
@@ -1050,12 +1041,10 @@ mod tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroTextEditor::new().with_text("ab"),
-            LayoutProps {
-                width: Some(300.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(300.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         (h, id)

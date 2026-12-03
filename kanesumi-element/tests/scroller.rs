@@ -105,12 +105,7 @@ impl Widget for Pane {
         if !self.composed {
             return None;
         }
-        Some(ScrollerSnapshot {
-            viewport: self.viewport,
-            extent: Size::new(self.viewport.width, self.content_h),
-            offset: self.offset,
-            request: self.request.take(),
-        })
+        Some(ScrollerSnapshot::new(self.viewport, Size::new(self.viewport.width, self.content_h), self.offset, self.request.take()))
     }
 
     fn on_scroller_offset(&mut self, ctx: &mut kanesumi_element::EventCtx, _x: f32, y: f32, _present_ns: u64) {
@@ -133,11 +128,7 @@ fn harness() -> (TestHarness, WidgetId) {
     let pane = h.tree.insert_with(
         h.root(),
         Pane::new(500.0),
-        LayoutProps {
-            width: Some(200.0),
-            height: Some(100.0),
-            ..LayoutProps::default()
-        },
+        LayoutProps::default().with_width(Some(200.0)).with_height(Some(100.0)),
     );
     h.tree.insert(pane, Border::new().background(RED));
     assert!(h.tree.set_scroller(pane, true), "全局开关默认开");

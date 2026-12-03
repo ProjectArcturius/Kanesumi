@@ -44,6 +44,7 @@ pub enum FileListColumn {
 
 /// 列表度量。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct FileListMetrics {
     pub row_height: f32,
     pub header_height: f32,
@@ -90,6 +91,7 @@ impl Default for FileListMetrics {
 
 /// 右侧次要列宽（名称列吃余量）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct FileListColumns {
     pub date: f32,
     pub size: f32,
@@ -129,6 +131,7 @@ impl Default for FileListColumns {
 ///
 /// 控件不保存文件名：名称超宽时只回 `name_elided`，省略号由绘制层按同一矩形画。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct FileListItem {
     pub name_width: f32,
     pub depth: u8,
@@ -161,6 +164,7 @@ impl FileListItem {
 
 /// 列表布局输入。`area` 含表头；表头固定，滚动只作用于行区。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct FileListInput {
     pub area: Rect,
     pub items: Vec<FileListItem>,
@@ -190,6 +194,7 @@ impl FileListInput {
 
 /// 一列的表头 / 行共用几何。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct FileListColumnSlot {
     pub column: FileListColumn,
     pub rect: Rect,
@@ -197,6 +202,7 @@ pub struct FileListColumnSlot {
 
 /// 一行可见行。`clip` 是行与行区的交集；`name` 是名称文本可用的矩形。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct FileListRowSlot {
     pub index: usize,
     pub rect: Rect,
@@ -210,6 +216,7 @@ pub struct FileListRowSlot {
 
 /// 列表一次布局的产物。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct FileListLayout {
     /// 本帧实际显示的列（名称列恒在首位）。
     pub columns: Vec<FileListColumnSlot>,
@@ -430,6 +437,7 @@ pub const SIDEBAR_EJECT_PAD_R: f32 = sizes::SIDEBAR_EJECT_PAD_R;
 
 /// 侧栏度量。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct SidebarMetrics {
     pub pad_t: f32,
     pub pad_l: f32,
@@ -489,6 +497,7 @@ impl Default for SidebarMetrics {
 
 /// 侧栏一项的几何输入。`header` = 分组标题（不可点、不缩进）；`indent` 只作用于行内容。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SidebarEntry {
     pub header: bool,
     pub indent: u8,
@@ -525,6 +534,7 @@ impl SidebarEntry {
 
 /// 侧栏布局输入。`collapsed` = 整栏折叠（宽 0、无行），供外壳做收起动画的落定格。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct SidebarInput {
     pub area: Rect,
     pub entries: Vec<SidebarEntry>,
@@ -549,6 +559,7 @@ impl SidebarInput {
 
 /// 一行侧栏的槽位。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct SidebarSlot {
     pub index: usize,
     pub header: bool,
@@ -565,6 +576,7 @@ pub struct SidebarSlot {
 
 /// 侧栏一次布局的产物。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct SidebarLayout {
     /// 只含可见行。
     pub rows: Vec<SidebarSlot>,
@@ -710,6 +722,7 @@ pub const PATH_BAR_ELLIPSIS_W: f32 = sizes::PATH_BAR_ELLIPSIS_W;
 
 /// 路径栏度量。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PathBarMetrics {
     pub height: f32,
     pub pad_h: f32,
@@ -754,6 +767,7 @@ impl Default for PathBarMetrics {
 
 /// 一个路径段：`label` 只随分段槽位回传；`width` 是调用方量好的自然宽。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct PathBarSegment {
     pub label: String,
     pub width: f32,
@@ -774,6 +788,7 @@ impl PathBarSegment {
 
 /// 路径栏布局输入。`status_width` 是右侧状态文本的自然宽（0 = 不显示）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct PathBarInput {
     pub area: Rect,
     pub segments: Vec<PathBarSegment>,
@@ -796,6 +811,7 @@ impl PathBarInput {
 
 /// 一个实际绘制的路径段。`separator` = 它前面的「›」矩形。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PathBarSegmentSlot {
     /// 输入段下标（被丢掉的段不出现）。
     pub index: usize,
@@ -807,6 +823,7 @@ pub struct PathBarSegmentSlot {
 
 /// 路径栏一次布局的产物。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct PathBarLayout {
     pub segments: Vec<PathBarSegmentSlot>,
     /// 前导段被丢弃时的「…」槽位（含其后的分隔符间距）。

@@ -9,6 +9,7 @@ use crate::props::Insets;
 use crate::widget::{ArrangeCtx, MeasureCtx, PaintCtx, Widget};
 
 #[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
 pub struct Border {
     /// 背景。用主题令牌（`ThemeColor::*`）才会随深浅方案 / accent 变化。
     pub background: Option<Brush>,

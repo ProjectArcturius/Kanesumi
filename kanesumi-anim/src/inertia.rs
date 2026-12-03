@@ -15,6 +15,7 @@ use crate::animation::Animation;
 /// - `tau`：时间常数（秒），由衰减率 `d` 换算 `τ = −1/ln(1−d)`（`w-comp-ref` §①）。
 /// - `stop_velocity`：停止阈值（单位/秒），速度绝对值降到其下即吸附进入稳态。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct FrictionAnim {
     pos: f64,
     vel: f64,

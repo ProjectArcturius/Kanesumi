@@ -61,6 +61,7 @@ fn cell_box(rect: Rect, style: TextStyle) -> Rect {
 
 /// 列宽策略。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ColumnWidth {
     /// 固定逻辑像素宽。
     Px(f32),
@@ -70,6 +71,7 @@ pub enum ColumnWidth {
 
 /// 列内文本对齐（单元格文本按列矩形对齐，列内额外的内缩由列宽自己带）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ColumnAlign {
     #[default]
     Start,
@@ -89,6 +91,7 @@ impl ColumnAlign {
 
 /// 一列的定义（表头与行共用同一份）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Column {
     /// 表头文字（空串 = 该列表头不写字）。
     pub header: String,
@@ -201,9 +204,17 @@ pub fn column_at(columns: &ColumnSet, rect: Rect, x: f32) -> usize {
 
 /// 行被点：`column` = 命中的列号（点行首三角不会投本动作，改投 [`TableRowToggled`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TableRowClicked {
     pub index: usize,
     pub column: usize,
+}
+
+impl TableRowClicked {
+    /// 行点击动作的构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(index: usize, column: usize) -> Self {
+        Self { index, column }
+    }
 }
 
 /// 行被双击：打开（目录进入 / 文件交给默认应用）。
@@ -212,6 +223,7 @@ pub struct TableRowActivated(pub usize);
 
 /// 行上按了右键：`pos` = 表面坐标的松开点，直接当菜单锚点用。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TableRowContextRequested {
     pub index: usize,
     pub pos: Point,
@@ -226,6 +238,7 @@ pub struct TableRowToggled(pub usize);
 /// 拖动不投 [`TableRowClicked`]：否则「把文件拖到侧栏」会顺带把选择改掉，librarian 现状正是
 /// 靠这条判据避免误选（参 `INTERACTION_CANON.md` §Ⅱ）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TableRowDragged {
     pub index: usize,
     pub pos: Point,
@@ -235,6 +248,7 @@ pub struct TableRowDragged {
 
 /// 表格行：横向多列 + 行首展开三角 / 图标，整行可点，三角与行身分开命中。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroTableRow {
     index: usize,
     columns: ColumnSet,
@@ -420,6 +434,7 @@ fn paint_tri(scene: &mut Scene, slot: Rect, expanded: bool, color: kanesumi_core
 /// 它要的只是「列的切法与行内视觉」这一份规格。把这份规格提成自由函数，容器照常自绘
 /// （rename 输入框、条纹、框选都不受影响），同时与 [`MetroTableRow`] 共享同一套几何，
 /// 不会出现「控件版与自绘版长得不一样」。
+#[non_exhaustive]
 pub struct RowLook<'a> {
     /// 列定义（与表头同一份）。
     pub columns: &'a ColumnSet,
@@ -638,12 +653,7 @@ impl Widget for MetroTableRow {
     }
 
     fn accessibility(&self) -> Option<AccessInfo> {
-        Some(AccessInfo {
-            role: AccessRole::ListItem,
-            name: self.cells.join("，"),
-            value: None,
-            checked: None,
-        })
+        Some(AccessInfo::new(AccessRole::ListItem, self.cells.join("，"), None, None))
     }
 }
 
@@ -656,9 +666,17 @@ pub const HEADER_H: f32 = sizes::TABLE_HEADER_H;
 ///
 /// 行序由调用方的数据层决定（本层不持有集合，不知道排序结果），故这里只投**意图**。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SortRequested {
     pub column: usize,
     pub ascending: bool,
+}
+
+impl SortRequested {
+    /// 排序请求的构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(column: usize, ascending: bool) -> Self {
+        Self { column, ascending }
+    }
 }
 
 /// 表头：列标题 + 排序箭头，点列头切排序（同一列再点反序，换列从升序起步）。
@@ -666,6 +684,7 @@ pub struct SortRequested {
 /// 与行共用 [`ColumnSet`] 与 [`column_rects`]，故表头与行的列边界永远一致 —— librarian 现状
 /// 是把列几何算两遍（`Cols` + 表头自己的 `divider_at`），列宽一改就得两处同改。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroTableHeader {
     columns: ColumnSet,
     sort: Option<(usize, bool)>,

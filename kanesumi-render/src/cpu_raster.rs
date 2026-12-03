@@ -2577,10 +2577,7 @@ mod tests {
             r
         };
         let off = render(TextRenderTuning::identity());
-        let on = render(TextRenderTuning {
-            stem_darken_px: 0.5,
-            ..TextRenderTuning::identity()
-        });
+        let on = render(TextRenderTuning::identity().with_stem_darken_px(0.5));
         assert!(
             ink_sum(&on) > ink_sum(&off),
             "加粗应增加墨量：on={} off={}",
@@ -2616,11 +2613,7 @@ mod tests {
             r
         };
         let off = render(TextRenderTuning::identity());
-        let on = render(TextRenderTuning {
-            contrast: 1.0,
-            gamma: 1.8,
-            ..TextRenderTuning::identity()
-        });
+        let on = render(TextRenderTuning::identity().with_contrast(1.0).with_gamma(1.8));
         assert!(
             ink_sum(&on) > ink_sum(&off),
             "对比度增强应增加墨量：on={} off={}",
@@ -2653,10 +2646,7 @@ mod tests {
             r
         };
         let off = render(TextRenderTuning::identity());
-        let on = render(TextRenderTuning {
-            outline_embolden_px: 0.5,
-            ..TextRenderTuning::identity()
-        });
+        let on = render(TextRenderTuning::identity().with_outline_embolden_px(0.5));
         assert!(
             ink_sum(&on) > ink_sum(&off),
             "轮廓外扩应增加墨量：on={} off={}",

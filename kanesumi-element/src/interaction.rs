@@ -28,6 +28,7 @@ use crate::event::PointerButton;
 /// 位置：原先在 `kanesumi-harness::app`，本件收进元素层 —— 双击窗口是交互正典的数值，
 /// 框架与应用不能各写一份（迁移后 harness 只 `pub use` 本类型）。
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct ClickTracker {
     last_button: Option<PointerButton>,
     last_time_ms: u32,
@@ -546,10 +547,7 @@ mod tests {
         step(&mut t, 3, "press(t=2001,x=10)", &mut c, 10.0, 10.0, 2001);
         step(&mut t, 4, "press(t=2002,x=12.5)", &mut c, 12.5, 10.0, 2002);
         // `input.toml` 把窗口改到 300 ms 后，旧边界随之改变。
-        c.set_settings(InteractionSettings {
-            double_click_ms: 300,
-            ..Default::default()
-        });
+        c.set_settings(InteractionSettings::default().with_double_click_ms(300));
         c.reset();
         step(
             &mut t,

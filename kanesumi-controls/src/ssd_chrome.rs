@@ -17,6 +17,7 @@ use kanesumi_core::{Color, Point, Rect, Size};
 /// `kanesumi-controls/tests/size_discipline.rs` 的裸尺寸白名单只减不增（本卡不改 core）。
 /// 与 `section_header.rs` / `tile_grid.rs` 同做法。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct SsdChromeMetrics {
     pub titlebar_h: f32,     // 28  config.rs:31 WIN_TITLEBAR_HEIGHT
     pub btn_w: f32,          // 44  config.rs:33 WIN_BTN_WIDTH
@@ -52,6 +53,7 @@ impl Default for SsdChromeMetrics {
 /// 逻辑坐标（pt）的 SSD 几何。`origin` 与 `size` 与 `ssd.rs::SsdRectsLogical` 同义：
 /// 标题栏 `y0 = loc.y − 标题栏高`，三按钮从内容右缘倒数。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct SsdGeometry {
     pub titlebar: Rect,
     pub minimize: Rect,
@@ -80,6 +82,7 @@ impl Default for SsdGeometry {
 /// 标题行「身份区 + 标题」的横向排布（物理 px，出参 f64）。与 `ssd.rs:179-190` 的
 /// `TitleRow` 同义，只是把 i32 换成 f64 —— 控件不替调用方决定取整落点。
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[non_exhaustive]
 pub struct SsdTitleRow {
     pub icon_x: f64,
     pub name_x: f64,
@@ -90,6 +93,7 @@ pub struct SsdTitleRow {
 
 /// SSD 几何控件。持一份 metrics，方法全是纯函数（无隐藏状态）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroSsdChrome {
     metrics: SsdChromeMetrics,
 }

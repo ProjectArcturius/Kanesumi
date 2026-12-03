@@ -1151,6 +1151,8 @@ impl GalleryApp {
                 Some("已全选".into())
             }
             CommandBarAction::Custom(_) => None,
+            // 未知命令不产生结果（行为不变）。
+            _ => None,
         };
     }
 
@@ -3198,6 +3200,8 @@ impl App for GalleryApp {
                     | HarnessKey::PageDown
                     | HarnessKey::F(_) => None,
                     HarnessKey::Unknown(_) => None,
+                    // 未知键不映射为编辑命令（行为不变）。
+                    _ => None,
                 };
                 let Some(mapped) = mapped else {
                     return;

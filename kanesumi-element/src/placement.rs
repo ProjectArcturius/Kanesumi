@@ -38,6 +38,7 @@ use crate::props::Align;
 
 /// 弹层相对锚点的方位（XAML `FlyoutPlacementMode` 的主方位）。放不下时翻到对侧。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum PopupSide {
     /// 锚点下方（默认；下方放不下而上方放得下则上翻）。
     #[default]
@@ -67,6 +68,7 @@ impl PopupSide {
 /// 两者分开传的理由：判「锚点在哪个输出」要用整块屏幕（屏幕之间的缝不属于任何可用区），
 /// 判「弹层能画到哪」只能用 workarea（弹层不许盖住 TopBar / Dock）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct OutputArea {
     pub geometry: Rect,
     pub workarea: Rect,
@@ -74,6 +76,7 @@ pub struct OutputArea {
 
 /// 定位输入。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PlacementRequest {
     /// 锚点矩形。点锚定（右键菜单 / 指针）传零尺寸矩形。
     pub anchor: Rect,
@@ -104,10 +107,35 @@ impl PlacementRequest {
             align: Align::Start,
         }
     }
+
+    /// 与可用区边缘的最小留白。
+    pub fn with_margin(mut self, margin: f32) -> Self {
+        self.margin = margin;
+        self
+    }
+
+    /// 与锚点之间的间隙。
+    pub fn with_gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    /// 首选方向。
+    pub fn with_side(mut self, side: PopupSide) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// 沿锚点边的对齐。
+    pub fn with_align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
 }
 
 /// 定位结果。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Placement {
     /// 最终矩形（保证落在可用区内，尺寸已按可用区缩小）。
     pub rect: Rect,

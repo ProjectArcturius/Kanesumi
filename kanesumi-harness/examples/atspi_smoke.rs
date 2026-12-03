@@ -53,12 +53,7 @@ impl Widget for DialogOpener {
         true
     }
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Button,
-            name: "保存更改".to_string(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, "保存更改".to_string(), None, None))
     }
 }
 
@@ -87,12 +82,12 @@ impl TreeApp for SmokeApp {
         tree.insert_with(
             col,
             MetroTextBox::with_placeholder("名称"),
-            LayoutProps { h_align: Align::Start, ..LayoutProps::default() },
+            LayoutProps::default().with_h_align(Align::Start),
         );
         tree.insert_with(
             col,
             MetroButton::accent("确定"),
-            LayoutProps { h_align: Align::Start, ..LayoutProps::default() },
+            LayoutProps::default().with_h_align(Align::Start),
         );
         self.opener = Some(tree.insert(col, DialogOpener));
     }

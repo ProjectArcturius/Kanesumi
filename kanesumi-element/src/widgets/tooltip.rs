@@ -29,6 +29,7 @@ pub fn tooltip_style() -> TextStyle {
 
 /// 提示气泡（覆盖层节点）。参本文件头。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Tooltip {
     text: String,
 }

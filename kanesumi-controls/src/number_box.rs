@@ -32,6 +32,7 @@ pub const NUMBERBOX_SEPARATOR: f32 = 1.0;
 
 /// SpinButton 摆放模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SpinPlacement {
     /// 并排显示（默认，72 宽两按钮）。
     Compact,
@@ -41,6 +42,7 @@ pub enum SpinPlacement {
 
 /// MetroNumberBox —— 数字输入。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroNumberBox {
     /// 编辑核心（数字内容）。
     pub field: TextField,
@@ -452,6 +454,7 @@ impl MetroNumberBox {
 
 /// Spin 按钮身份。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SpinButton {
     Up,
     Down,
@@ -506,19 +509,12 @@ impl MetroNumberBox {
         let stream = self.field.display_text();
         let geom = engine.line_geometry(&stream, style.size, 0.0);
         let caret_x = content.origin.x + geom.caret_x(self.field.cursor());
-        crate::ime::ImeContext {
-            surrounding_before: before,
-            surrounding_after: after,
-            cursor_byte: cursor_byte as u32,
-            anchor_byte: anchor_byte as u32,
-            caret_rect: Rect::new(
+        crate::ime::ImeContext::new(before, after, cursor_byte as u32, anchor_byte as u32, Rect::new(
                 caret_x,
                 line.origin.y,
                 kanesumi_core::interaction::CARET_WIDTH_PX,
                 line.size.height,
-            ),
-            content_hint: crate::ime::ImeContentHint::Digits,
-        }
+            ), crate::ime::ImeContentHint::Digits)
     }
 }
 
@@ -674,16 +670,11 @@ impl kanesumi_element::Widget for MetroNumberBox {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::TextInput,
-            name: if self.header.is_empty() {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::TextInput, if self.header.is_empty() {
                 String::from("数字")
             } else {
                 self.header.clone()
-            },
-            value: Some(self.field.text()),
-            checked: None,
-        })
+            }, Some(self.field.text()), None))
     }
 }
 
@@ -698,11 +689,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroNumberBox::new().with_min(0.0).with_max(100.0).with_step(2.0),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..props
-            },
+            props.with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -710,10 +697,7 @@ mod tree_tests {
 
     #[test]
     fn tab_focus_typing_and_enter_commit() {
-        let (mut h, id) = harness(LayoutProps {
-            width: Some(200.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = harness(LayoutProps::default().with_width(Some(200.0)));
         h.tab();
         assert_eq!(h.tree.focused(), Some(id));
         h.key(Key::Char('5'));
@@ -728,10 +712,7 @@ mod tree_tests {
 
     #[test]
     fn up_down_keys_step_within_bounds() {
-        let (mut h, id) = harness(LayoutProps {
-            width: Some(200.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = harness(LayoutProps::default().with_width(Some(200.0)));
         h.tab();
         h.key(Key::Enter); // 空值提交不发动作
         assert!(h.take::<NumberValueChanged>().is_empty());
@@ -751,10 +732,7 @@ mod tree_tests {
 
     #[test]
     fn non_numeric_key_is_ignored() {
-        let (mut h, id) = harness(LayoutProps {
-            width: Some(200.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = harness(LayoutProps::default().with_width(Some(200.0)));
         h.tab();
         h.key(Key::Char('a'));
         assert_eq!(h.tree.get::<MetroNumberBox>(id).unwrap().field.text(), "");
@@ -762,10 +740,7 @@ mod tree_tests {
 
     #[test]
     fn spin_button_pointer_up_steps() {
-        let (mut h, id) = harness(LayoutProps {
-            width: Some(200.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = harness(LayoutProps::default().with_width(Some(200.0)));
         let theme = MetroTheme::ether_dark();
         let up = {
             let nb = h.tree.get::<MetroNumberBox>(id).unwrap();
@@ -784,10 +759,7 @@ mod tree_tests {
 
     #[test]
     fn ime_hint_is_digits() {
-        let (mut h, id) = harness(LayoutProps {
-            width: Some(200.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = harness(LayoutProps::default().with_width(Some(200.0)));
         h.tab();
         h.type_text("7");
         assert_eq!(h.tree.get::<MetroNumberBox>(id).unwrap().field.text(), "7");
@@ -805,12 +777,10 @@ mod tree_tests {
         let narrow = h.tree.insert_with(
             h.root(),
             MetroNumberBox::with_header("数量"),
-            LayoutProps {
-                width: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.frame();
         h.assert_contained();
@@ -820,10 +790,7 @@ mod tree_tests {
 
     #[test]
     fn disabled_box_ignores_input() {
-        let (mut h, id) = harness(LayoutProps {
-            width: Some(200.0),
-            ..LayoutProps::default()
-        });
+        let (mut h, id) = harness(LayoutProps::default().with_width(Some(200.0)));
         h.tree.set_enabled(id, false);
         h.frame();
         h.tab();

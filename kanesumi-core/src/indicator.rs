@@ -15,6 +15,7 @@ use crate::color::Color;
 /// `SystemControlHighlightListAccentLowBrush` = accent 0.6（暗）/ 0.4（亮）（L304/L4220）、
 /// Base* 族 = 100/80/60/40/20%（L210-214 / L4126-4130）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroIndication {
     /// 悬停 tint（叠加在表面上）：UWP `SystemListLowColor` = **10%**（暗白 / 亮黑）。
     ///

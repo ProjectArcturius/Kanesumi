@@ -32,6 +32,7 @@ const HEADER_PAD_X: f32 = 10.0;
 /// `items` 直接消费 [`crate::dropdown_menu::MenuItem`]（含快捷键 / 分隔线 / 图标），
 /// 避免为菜单栏再造一份 item 类型。子项 `submenu` 字段暂未启用（级联菜单待 Phase 3）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MenuBarItem {
     pub label: String,
     pub items: Vec<MenuItem>,
@@ -51,6 +52,7 @@ impl MenuBarItem {
 /// 不 derive `PartialEq`：内嵌 `MetroDropdownMenu`（含 `Cell` 缓存 + 动画）本身
 /// 不实现 `PartialEq`，控件状态比较也无实际用处。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroMenuBar {
     pub items: Vec<MenuBarItem>,
     pub header_height: f32,
@@ -560,12 +562,7 @@ impl kanesumi_element::Widget for MetroMenuBar {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Group,
-            name: String::from("菜单栏"),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, String::from("菜单栏"), None, None))
     }
 }
 
@@ -650,11 +647,7 @@ mod tree_tests {
                 MenuBarItem::new("编辑", vec![MenuItem::new("撤销"), MenuItem::new("重做")]),
                 MenuBarItem::new("视图", vec![MenuItem::new("全屏"), MenuItem::new("放大")]),
             ]),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)

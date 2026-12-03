@@ -217,11 +217,7 @@ impl TreeApp for Demo {
         self.list = Some(tree.insert_with(
             col,
             ItemsRepeater::stack(ROW_H, factory),
-            LayoutProps {
-                // grow = 吃掉标题之外的全部高度（Stack 主轴分配），列表得到有界视口。
-                grow: 1.0,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_grow(1.0),
         ));
     }
 

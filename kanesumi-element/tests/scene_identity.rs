@@ -4,7 +4,7 @@ use kanesumi_core::{MetroTheme, Size};
 use kanesumi_element::testing::test_engine;
 use kanesumi_element::widgets::Stack;
 use kanesumi_element::{
-    LayoutProps, MeasureCtx, PaintCtx, SceneCommandKey, Tree, Widget, WidgetId,
+    LayoutProps, MeasureCtx, PaintCtx, PopupSpec, SceneCommandKey, Tree, Widget, WidgetId,
 };
 
 struct Block(bool);
@@ -30,11 +30,7 @@ impl Widget for Block {
 fn setup() -> (Tree, WidgetId, WidgetId) {
     let mut tree = Tree::new(MetroTheme::ether_dark());
     let row = tree.insert(tree.root(), Stack::row().with_spacing(8.0));
-    let props = LayoutProps {
-        width: Some(24.0),
-        height: Some(24.0),
-        ..LayoutProps::default()
-    };
+    let props = LayoutProps::default().with_width(Some(24.0)).with_height(Some(24.0));
     let a = tree.insert_with(row, Block(false), props);
     let b = tree.insert_with(row, Block(false), props);
     (tree, a, b)
@@ -197,10 +193,7 @@ fn popup_scrim_has_an_identity_without_hiding_popup_keys() {
     let (mut tree, _, _) = setup();
     let popup = tree.open_popup(
         Block(false),
-        kanesumi_element::PopupSpec {
-            scrim: true,
-            ..Default::default()
-        },
+        PopupSpec::default().with_scrim(true),
     );
     let (_, keys) = keyed(&mut tree);
     assert_eq!(owned(&keys, popup).len(), 2);

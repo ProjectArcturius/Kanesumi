@@ -11,6 +11,7 @@ use kanesumi_core::Point;
 use kanesumi_core::interaction::WHEEL_STEP_PX;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PointerButton {
     Left,
     Right,
@@ -45,6 +46,7 @@ impl PointerButton {
 /// `Char(' ')` 识别，参 `docs/ELEMENT_MIGRATION.md` §3）；`Space` 供合成事件或
 /// 无 IME 组字时的语义化按键使用。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Key {
     Char(char),
     Enter,
@@ -85,6 +87,30 @@ impl Modifiers {
         shift: false,
         super_key: false,
     };
+
+    /// 链式置 Ctrl（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub const fn with_ctrl(mut self, on: bool) -> Self {
+        self.ctrl = on;
+        self
+    }
+
+    /// 链式置 Alt。
+    pub const fn with_alt(mut self, on: bool) -> Self {
+        self.alt = on;
+        self
+    }
+
+    /// 链式置 Shift。
+    pub const fn with_shift(mut self, on: bool) -> Self {
+        self.shift = on;
+        self
+    }
+
+    /// 链式置 Super（Meta）。
+    pub const fn with_super(mut self, on: bool) -> Self {
+        self.super_key = on;
+        self
+    }
 }
 
 /// 滚动来源。参 `INTERACTION_CANON.md` §Ⅴ（滚轮离散 / 触控板连续 / 高精度连续）。
@@ -92,6 +118,7 @@ impl Modifiers {
 /// 区分来源是「跟手 + 松手惯性」的前提：滚轮走离散平滑追踪，触控板走像素精确直跟，
 /// 并在 `End` 后按估出的速度启动惯性（参 `docs/ELEMENT_TREE.md` 事件一节）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ScrollSource {
     /// 鼠标滚轮 / 高精度滚轮：`steps` 以「格」计（正 = 向下 / 向右）。
     /// 像素增量仍以 `dx`/`dy` 携带（Wheel 来源时 = `steps × WHEEL_STEP_PX`）。
@@ -104,6 +131,7 @@ pub enum ScrollSource {
 
 /// 滚动阶段。`End` = 手指离开（Wayland `wl_pointer.axis_stop`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ScrollPhase {
     /// 滚动进行中（位置增量）。
     Update,
@@ -116,6 +144,7 @@ pub enum ScrollPhase {
 /// 旧 `Tree::scroll(pos, dx, dy, modifiers)` 等价于
 /// `Tree::scroll_ex(pos, ScrollInput::wheel(dx, dy, modifiers))`（`Wheel` / `Update`）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ScrollInput {
     /// 水平像素增量（正 = 向右）。
     pub dx: f32,

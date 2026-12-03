@@ -48,6 +48,7 @@ pub const SPACING_LADDER: [f32; 7] = [
 
 /// 一档字级：字号 + 行盒高（逻辑 pt）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TypeLevel {
     pub size: f32,
     pub line_height: f32,

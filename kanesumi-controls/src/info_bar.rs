@@ -17,6 +17,7 @@ use kanesumi_core::{Color, MetroTheme, Point, Rect};
 
 /// 严重级别。参 CONTROL_SPEC §12。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InfoBarSeverity {
     Informational,
     Success,
@@ -68,6 +69,7 @@ impl InfoBarSeverity {
 
 /// InfoBar 点击结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InfoBarClick {
     None,
     Close,
@@ -92,6 +94,7 @@ struct PanelGeom {
 
 /// MetroInfoBar —— 信息横幅。参 CONTROL_SPEC §12。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroInfoBar {
     pub title: String,
     pub message: String,
@@ -477,16 +480,11 @@ impl kanesumi_element::Widget for MetroInfoBar {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: if self.title.is_empty() {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, if self.title.is_empty() {
                 self.message.clone()
             } else {
                 self.title.clone()
-            },
-            value: None,
-            checked: None,
-        })
+            }, None, None))
     }
 }
 
@@ -508,11 +506,7 @@ mod tree_tests {
     }
 
     fn start() -> LayoutProps {
-        LayoutProps {
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        }
+        LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start)
     }
 
     #[test]
@@ -529,10 +523,7 @@ mod tree_tests {
     fn squeezed_width_still_within() {
         let (h, id) = harness(
             bar(),
-            LayoutProps {
-                width: Some(200.0),
-                ..start()
-            },
+            start().with_width(Some(200.0)),
         );
         h.assert_contained();
         h.assert_no_hit_outside(id);

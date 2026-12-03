@@ -148,6 +148,7 @@ pub fn frame_phases_enabled() -> bool {
 /// allow：v1 `Renderer` 自身 1560 字节（顶点缓冲句柄等），v2 已 Box 仍超 clippy 的
 /// 变体尺寸差阈值；v1 属存量实现不动，此处维持直存。
 #[allow(clippy::large_enum_variant)]
+#[non_exhaustive]
 pub enum SurfaceRenderer {
     V1(Renderer),
     /// Box：CanvasV2（图集 / 缓存字段多）远大于 V1，包一层减小枚举尺寸差。
@@ -585,10 +586,7 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
     // 字体栈含字重字面（Light / Medium / Bold，T7）；TTC 集合选 SC 字面（N-40）。
     let font_source = app
         .font_path()
-        .map(|p| kanesumi_canvas::text::FontSource {
-            path: p,
-            collection_tag: None,
-        })
+        .map(|p| kanesumi_canvas::text::FontSource::new(p, None))
         .or_else(find_font_source)
         .ok_or_else(|| "未找到字体：设 KANESUMI_TEST_FONT 或提供 App::font_path()".to_string())?;
     let font_label = font_source.path.clone();
@@ -797,10 +795,7 @@ fn weight_candidates(weight: &str) -> Vec<kanesumi_canvas::text::FontSource> {
         ),
     ]
     .into_iter()
-    .map(|(path, collection_tag)| kanesumi_canvas::text::FontSource {
-        path: std::path::PathBuf::from(path),
-        collection_tag,
-    })
+    .map(|(path, collection_tag)| kanesumi_canvas::text::FontSource::new(path, collection_tag))
     .collect()
 }
 
@@ -4205,6 +4200,8 @@ impl Shell {
                 ContentPurpose::Password,
             ),
             ImeContentHint::Digits => (ContentHint::None, ContentPurpose::Digits),
+            // 未知内容提示按普通文本处理（行为不变）。
+            _ => (ContentHint::None, ContentPurpose::Normal),
         };
         ti.set_content_type(hint, purpose);
         let r = ctx.caret_rect;
@@ -4386,6 +4383,7 @@ impl Dispatch<WpViewport, ()> for Shell {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct PresentationFeedbackData {
     pub surface_id: usize, // 0 = main, 1.. = floating (index + 1)
     pub target: Option<Instant>,

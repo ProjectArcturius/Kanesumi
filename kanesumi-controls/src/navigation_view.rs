@@ -45,6 +45,7 @@ const NAV_TOP_NO_ICON_PAD: f32 = 16.0;
 
 /// 导航模式（对应 WinUI `NavigationViewPaneDisplayMode` 的左侧四态 + 顶部）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NavigationPaneMode {
     /// 左侧展开 / 收起（WinUI `Left`）：pane 常驻并**推挤**内容，宽 320↔48 随动画插值。
     Left,
@@ -69,6 +70,7 @@ impl NavigationPaneMode {
 
 /// 导航项。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct NavigationViewItem {
     pub label: String,
     /// 图标文本（16px；None = 无图标）。图像图标 `icon_image` 优先。
@@ -110,6 +112,7 @@ impl NavigationViewItem {
 
 /// 导航点击结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NavigationAction {
     None,
     /// 选中项（索引路径）。
@@ -120,6 +123,7 @@ pub enum NavigationAction {
 
 /// MetroNavigationView —— 侧边导航。参 CONTROL_SPEC §28。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroNavigationView {
     pub items: Vec<NavigationViewItem>,
     pub footer_items: Vec<NavigationViewItem>,
@@ -760,23 +764,16 @@ impl kanesumi_element::Widget for MetroNavigationView {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Group,
-            // 没有 Header 时退回类型名级名字：导航视图可聚焦，名字空着读屏会播报成一个无名分组
-            // （无障碍契约「可聚焦必有名字」也会当场报）。同列表的「列表」、面包屑的「面包屑」。
-            name: if self.header.trim().is_empty() {
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, if self.header.trim().is_empty() {
                 String::from("导航")
             } else {
                 self.header.clone()
-            },
-            value: self
+            }, self
                 .selected
                 .as_ref()
                 .and_then(|p| p.first())
                 .and_then(|i| self.items.get(*i))
-                .map(|item| item.label.clone()),
-            checked: None,
-        })
+                .map(|item| item.label.clone()), None))
     }
 }
 
@@ -795,11 +792,7 @@ mod tree_tests {
         let page = h.tree.insert_with(
             nav,
             Label::new("页面内容"),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         let r = h.rect(page);
@@ -831,11 +824,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             nav,
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)

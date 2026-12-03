@@ -19,6 +19,7 @@ use crate::state::ControlState;
 
 /// 展开方向。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ExpandDirection {
     Down,
     Up,
@@ -36,6 +37,7 @@ pub const EXPANDER_CHEVRON_MARGIN_RIGHT: f32 = 8.0;
 
 /// MetroExpander —— 折叠组。参 CONTROL_SPEC §13。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroExpander {
     pub header: String,
     pub expanded: bool,
@@ -467,12 +469,7 @@ impl kanesumi_element::Widget for MetroExpander {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Group,
-            name: self.header.clone(),
-            value: None,
-            checked: Some(self.expanded),
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Group, self.header.clone(), None, Some(self.expanded)))
     }
 }
 
@@ -507,11 +504,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroExpander::new("网络"),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         (h, id)
@@ -602,12 +595,10 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroExpander::new("网络"),
-            LayoutProps {
-                width: Some(40.0),
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
         );
         h.tree.insert(id, Label::new("内容"));
         h.frame();

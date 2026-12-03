@@ -75,30 +75,20 @@ impl PanelApp {
         let a = self.anchor.unwrap();
         let p = tree.open_popup(
             Border::new().background(Color::rgb(0.2, 0.2, 0.2)),
-            PopupSpec {
-                anchor: Some(a),
-                ..PopupSpec::default()
-            },
+            PopupSpec::default().with_anchor(Some(a)),
         );
         let col = tree.insert(p, Stack::column());
         tree.insert_with(
             col,
             Border::new().background(Color::rgb(0.2, 0.2, 0.2)),
-            LayoutProps {
-                width: Some(W),
-                height: Some(HEADER_H),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(W)).with_height(Some(HEADER_H)),
         );
         let row = tree.insert_with(
             col,
             ExpandRow {
                 height: self.row.clone(),
             },
-            LayoutProps {
-                width: Some(W),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(W)),
         );
         self.row_id = Some(row);
     }
@@ -114,11 +104,7 @@ impl TreeApp for PanelApp {
         self.anchor = Some(tree.insert_with(
             col,
             Border::new().background(Color::rgb(0.1, 0.1, 0.1)),
-            LayoutProps {
-                width: Some(60.0),
-                height: Some(24.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(60.0)).with_height(Some(24.0)),
         ));
     }
 

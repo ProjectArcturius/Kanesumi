@@ -22,11 +22,7 @@ struct Sheet {
 }
 
 fn start() -> LayoutProps {
-    LayoutProps {
-        h_align: Align::Start,
-        v_align: Align::Start,
-        ..LayoutProps::default()
-    }
+    LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start)
 }
 
 fn heading(tree: &mut Tree, parent: WidgetId, text: &str, sheet: &Sheet) {

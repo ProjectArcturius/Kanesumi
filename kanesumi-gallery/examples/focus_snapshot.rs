@@ -40,11 +40,7 @@ impl TreeApp for FocusPage {
                 .padding(Insets::all(12.0)),
         );
         let col = tree.insert(page, Stack::column().with_spacing(8.0));
-        let start = LayoutProps {
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        };
+        let start = LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start);
         let btn = tree.insert_with(col, MetroButton::new("确定"), start);
         // 键盘焦点（正典 §Ⅳ：只有键盘交互后才显示焦点框）。
         tree.focus(btn, true);

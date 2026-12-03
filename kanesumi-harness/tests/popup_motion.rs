@@ -30,21 +30,13 @@ impl PopupApp {
         let a = self.anchor.unwrap();
         let p = tree.open_popup(
             Border::new().background(Color::rgb(0.3, 0.3, 0.3)),
-            PopupSpec {
-                anchor: Some(a),
-                side,
-                ..PopupSpec::default()
-            },
+            PopupSpec::default().with_anchor(Some(a)).with_side(side),
         );
         // 弹层里放一个会自绘的子项：内容就绪 / 命中都需要真实绘制产物。
         tree.insert_with(
             p,
             Border::new().background(Color::rgb(0.4, 0.4, 0.4)),
-            LayoutProps {
-                width: Some(120.0),
-                height: Some(80.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(120.0)).with_height(Some(80.0)),
         );
         self.popup = Some(p);
     }
@@ -60,11 +52,7 @@ impl TreeApp for PopupApp {
         self.anchor = Some(tree.insert_with(
             col,
             Border::new().background(Color::rgb(0.2, 0.2, 0.2)),
-            LayoutProps {
-                width: Some(60.0),
-                height: Some(24.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(60.0)).with_height(Some(24.0)),
         ));
     }
 

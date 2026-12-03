@@ -31,6 +31,7 @@ pub const NOTICE_MAX_LINES: usize = 2;
 
 /// 通知行命中：关闭叉**优先**（点叉只关这一条，不顺带触发整行）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NoticeHit {
     /// 整行（正文 / 标题 / 空白处）。
     Row,
@@ -40,6 +41,7 @@ pub enum NoticeHit {
 
 /// 一条通知行。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroNoticeRow {
     title: String,
     body: String,
@@ -223,6 +225,7 @@ impl MetroNoticeRow {
 
 /// 通知行几何（绝对坐标）。绘制、命中、逐段损伤消费同一份。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct NoticeRowGeometry {
     /// 整行盒（行底）。
     pub row: Rect,

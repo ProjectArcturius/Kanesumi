@@ -31,10 +31,7 @@ impl TreeApp for Demo {
     fn build(&mut self, tree: &mut Tree) {
         let bar = tree.insert(tree.root(), Border::new().background(ThemeColor::Surface));
         let row = tree.insert(bar, Stack::row().with_spacing(12.0));
-        let center = LayoutProps {
-            v_align: Align::Center,
-            ..LayoutProps::default()
-        };
+        let center = LayoutProps::default().with_v_align(Align::Center);
         tree.insert_with(
             row,
             MetroMenuBar::new(vec![
@@ -60,10 +57,7 @@ impl TreeApp for Demo {
         self.status = Some(tree.insert_with(
             row,
             Label::new("就绪"),
-            LayoutProps {
-                margin: Insets::new(12.0, 0.0, 0.0, 0.0),
-                ..center
-            },
+            center.with_margin(Insets::new(12.0, 0.0, 0.0, 0.0)),
         ));
     }
 

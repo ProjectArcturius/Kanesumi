@@ -26,6 +26,7 @@ use crate::popup::{PopupState, place_context_menu};
 /// - `anchor`：右键按下点（定位基准）；
 /// - 打开 = `open_at`（锚点 + 内容 + 屏幕矩形），关闭 = `close`（LightDismiss）。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroContextMenu {
     menu: MetroDropdownMenu,
     /// 右键按下点（面板定位基准）。
@@ -67,11 +68,7 @@ impl MetroContextMenu {
         }
         let id = ctx.open_popup(
             flyout,
-            PopupSpec {
-                anchor: Some(owner),
-                at: Some(at),
-                ..PopupSpec::default()
-            },
+            PopupSpec::default().with_anchor(Some(owner)).with_at(Some(at)),
         );
         ctx.focus_widget(id, keyboard);
         id
@@ -427,12 +424,7 @@ mod tree_tests {
         /// 夹具也是「真实的可聚焦控件」：整树无障碍契约要求可聚焦元件有角色与名字，
         /// 夹具缺这两项会让契约断言红在夹具上，掩盖产品件的真实违例。
         fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-            Some(kanesumi_element::AccessInfo {
-                role: kanesumi_element::AccessRole::Button,
-                name: "右键目标".to_string(),
-                value: None,
-                checked: None,
-            })
+            Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, "右键目标".to_string(), None, None))
         }
     }
 
@@ -456,12 +448,10 @@ mod tree_tests {
                 items: items(),
                 closed: 0,
             },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: kanesumi_element::Insets::new(20.0, 20.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(kanesumi_element::Insets::new(20.0, 20.0, 0.0, 0.0)),
         );
         h.frame();
         (h, id)

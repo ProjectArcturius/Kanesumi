@@ -23,6 +23,7 @@ const MUTED_TRACK_OPACITY: f32 = 0.45;
 
 /// 由宿主加载的图标，控件负责落点、着色与透明度。
 #[derive(Default)]
+#[non_exhaustive]
 pub struct OsdOverlayIcons {
     pub left: Option<Icon>,
     pub art: Option<Icon>,
@@ -33,6 +34,7 @@ pub struct OsdOverlayIcons {
 }
 
 /// 一帧的媒体行内容，不持有系统后端数据。
+#[non_exhaustive]
 pub struct OsdOverlayMedia<'a> {
     pub title: &'a str,
     pub artist: &'a str,
@@ -43,6 +45,7 @@ pub struct OsdOverlayMedia<'a> {
 }
 
 /// 一帧的基本提示与媒体行。无标题时用整行显示状态文字。
+#[non_exhaustive]
 pub struct OsdOverlayContent<'a> {
     pub caption: Option<&'a str>,
     pub value: &'a str,
@@ -54,6 +57,7 @@ pub struct OsdOverlayContent<'a> {
 
 /// 媒体行的三个动作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OsdMediaButton {
     Previous,
     PlayPause,
@@ -69,6 +73,7 @@ pub struct OsdMediaClicked(pub OsdMediaButton);
 pub struct OsdHoverChanged(pub bool);
 
 /// 带媒体操作的顶栏屏幕提示。宿主提供内容变化与动画时钟。
+#[non_exhaustive]
 pub struct MetroOsdOverlay {
     pub icons: OsdOverlayIcons,
     hovered: bool,

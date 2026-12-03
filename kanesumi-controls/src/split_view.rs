@@ -14,6 +14,7 @@ use kanesumi_core::{Point, Rect, Size};
 
 /// 分栏方向。`Horizontal` = 左右并排（分隔条竖直）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SplitOrientation {
     Horizontal,
     Vertical,
@@ -24,6 +25,7 @@ pub const SPLIT_DIVIDER_PX: f32 = kanesumi_core::sizes::SPLIT_DIVIDER_PX;
 
 /// 两 pane + 可拖拽分隔条。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroSplitView {
     pub orientation: SplitOrientation,
     /// 第一块占可用主轴的比例（0..1）。拖拽即改它。
@@ -308,12 +310,7 @@ impl kanesumi_element::Widget for MetroSplitView {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: "分隔条".into(),
-            value: Some(format!("{:.0}%", self.ratio * 100.0)),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, "分隔条".to_string(), Some(format!("{:.0}%", self.ratio * 100.0)), None))
     }
 }
 #[cfg(test)]

@@ -24,6 +24,7 @@ use crate::button::MetroButton;
 /// 元素动作 —— 声明式 UI 与 App 逻辑的接线点。
 /// 由 App 消费：命中元素 → 执行对应动作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DeclAction {
     /// 无动作（纯展示）。
     None,
@@ -39,6 +40,7 @@ pub enum DeclAction {
 
 /// 声明式元素树（纯数据）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Decl {
     /// 水平布局容器。
     Row {
@@ -113,6 +115,7 @@ impl Decl {
 
 /// 命中测试结果：元素动作 + 命中矩形。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct DeclHit {
     pub action: DeclAction,
     pub rect: Rect,
@@ -372,6 +375,7 @@ fn kind_of(node: &Decl) -> DeclKind {
 
 /// 单个元素的变更。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum DeclChange {
     /// 元素新增（旧树无此路径）。
     Added(DeclPath),

@@ -24,6 +24,7 @@ const EPS: f64 = 1e-9;
 
 /// 跟踪器可调参数。`Default` = A 节拟合值 + `interaction.rs` §Ⅴ 现有常量。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TrackerParams {
     /// 自由惯性时间常数 τ（秒）：`INERTIA_TAU_S` = 0.3338（Win11 探针五档一致；`w_comp_ref` §①）。
     pub tau_s: f64,
@@ -77,6 +78,7 @@ impl TrackerParams {
 
 /// 跟踪器相位（两轴合成：跟手 > 惯性 > 动画 > 静止）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Phase {
     /// 静止。
     Idle,
@@ -420,6 +422,7 @@ impl Axis {
 
 /// 两轴滚动跟踪器。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ScrollTracker {
     params: TrackerParams,
     axes: [Axis; 2],

@@ -22,6 +22,7 @@ use zbus::zvariant::{Array, Dict, OwnedValue, Signature, StructureBuilder, Value
 use crate::tree::{MenuItem, MenuTree, ToggleType};
 
 /// 菜单服务内部状态。
+#[non_exhaustive]
 pub struct DbMenuState {
     pub tree: MenuTree,
     /// 每次结构或属性更新递增；GetLayout 返回此值供客户端做失效比较。
@@ -31,6 +32,7 @@ pub struct DbMenuState {
 }
 
 /// zbus interface 实现。挂在 Arc<Mutex> 上，允许服务线程在别处修改状态并发信号。
+#[non_exhaustive]
 pub struct DbMenuIface {
     pub state: Arc<Mutex<DbMenuState>>,
 }
@@ -162,6 +164,7 @@ impl DbMenuIface {
 // ── 布局序列化 ─────────────────────────────────────────────────────────────
 
 /// 一层布局节点。序列化时经 `layout_to_value` 装成 D-Bus 递归 variant。
+#[non_exhaustive]
 pub struct LayoutItem {
     pub id: i32,
     pub props: HashMap<String, OwnedValue>,

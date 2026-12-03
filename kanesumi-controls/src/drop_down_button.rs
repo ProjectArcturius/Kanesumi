@@ -21,6 +21,7 @@ const CHEVRON_SPACE: f32 = 18.0;
 
 /// MetroDropDownButton —— 下拉按钮。参 CONTROL_SPEC §17。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroDropDownButton {
     pub label: String,
     pub state: ControlState,
@@ -297,12 +298,7 @@ impl kanesumi_element::Widget for MetroDropDownButton {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Button,
-            name: self.label.clone(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, self.label.clone(), None, None))
     }
 }
 
@@ -322,12 +318,10 @@ mod tree_tests {
                 "排序方式",
                 vec![MenuItem::new("名称"), MenuItem::new("日期"), MenuItem::new("大小")],
             ),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(10.0, 10.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(10.0, 10.0, 0.0, 0.0)),
         );
         h.frame();
         (h, id)

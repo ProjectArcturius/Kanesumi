@@ -32,6 +32,7 @@ const PIN_GAP_ID: &str = "\u{0}pin-gap";
 
 /// Dock 里的一项（数据由调用方给；控件不读系统状态）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DockItem {
     /// 稳定 id（desktop id / app id）。
     pub id: String,
@@ -97,6 +98,7 @@ impl DockItem {
 
 /// 单项交互态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DockItemState {
     /// 静置。
     Rest,
@@ -108,6 +110,7 @@ pub enum DockItemState {
 
 /// 激活事件（松手在**同一槽**上）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DockActivated {
     /// 模型 id。
     pub id: String,
@@ -140,6 +143,7 @@ pub enum DockCell {
 /// 消费方按 `damage` 登记损伤，按 `commands` 只重放变化格的命令；悬停底只损伤一格
 /// （旧 `DockSpot` 的语义），不会把整条轨道记成脏区。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DockCellDraw {
     pub cell: DockCell,
     /// 本格逻辑矩形（槽位 / 入口格 / 计数格；板为整块板）。
@@ -152,6 +156,7 @@ pub struct DockCellDraw {
 
 /// Dock 控件：状态机 + 渲染。几何每帧按可用矩形重算。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroDock {
     items: Vec<DockItem>,
     layout: DockLayout,

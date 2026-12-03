@@ -18,6 +18,7 @@ use crate::popup::{PopupAnim, PopupState, render_overlay};
 /// - 面板 MaxDropDownHeight 504（或 15 项）；选中项强调色低透，悬停中性；
 /// - 遮罩 0.383s 入 / 0.216s 出，面板 `sheet_appear` 展开。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroSelectorFlyout {
     pub items: Vec<String>,
     pub selected: Option<usize>,
@@ -407,12 +408,7 @@ impl Widget for SelectorPanel {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::List,
-            name: "选项".to_string(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::List, "选项".to_string(), None, None))
     }
 }
 
@@ -429,10 +425,7 @@ impl MetroSelectorFlyout {
         );
         let id = ctx.open_popup(
             panel,
-            PopupSpec {
-                gap: crate::popup::popup_gap(),
-                ..PopupSpec::default()
-            },
+            PopupSpec::default().with_gap(crate::popup::popup_gap()),
         );
         ctx.focus_widget(id, keyboard);
         id
@@ -498,12 +491,7 @@ impl Widget for MetroSelectorFlyout {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: self.placeholder.clone(),
-            value: self.selected.and_then(|i| self.items.get(i)).cloned(),
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, self.placeholder.clone(), self.selected.and_then(|i| self.items.get(i)).cloned(), None))
     }
 }
 
@@ -524,12 +512,10 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             sel,
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(10.0, 10.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(10.0, 10.0, 0.0, 0.0)),
         );
         h.frame();
         (h, id)

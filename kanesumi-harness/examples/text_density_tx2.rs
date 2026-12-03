@@ -51,90 +51,82 @@ const ARMS: [Arm; 8] = [
     Arm {
         name: "base",
         weight: FontWeight::Normal,
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.0,
-            gamma: 1.0,
-            stem_darken_px: 0.0,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_srgb_compensation(0.0)
+                .with_contrast(0.0)
+                .with_gamma(1.0)
+                .with_stem_darken_px(0.0)
+                .with_outline_embolden_px(0.0),
     },
     Arm {
         name: "med",
         weight: FontWeight::Medium,
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.0,
-            gamma: 1.0,
-            stem_darken_px: 0.0,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_srgb_compensation(0.0)
+                .with_contrast(0.0)
+                .with_gamma(1.0)
+                .with_stem_darken_px(0.0)
+                .with_outline_embolden_px(0.0),
     },
     Arm {
         name: "med-cg",
         weight: FontWeight::Medium,
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.5,
-            gamma: 1.4,
-            stem_darken_px: 0.0,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_srgb_compensation(0.0)
+                .with_contrast(0.5)
+                .with_gamma(1.4)
+                .with_stem_darken_px(0.0)
+                .with_outline_embolden_px(0.0),
     },
     Arm {
         name: "reg-cg",
         weight: FontWeight::Normal,
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.5,
-            gamma: 1.4,
-            stem_darken_px: 0.0,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_srgb_compensation(0.0)
+                .with_contrast(0.5)
+                .with_gamma(1.4)
+                .with_stem_darken_px(0.0)
+                .with_outline_embolden_px(0.0),
     },
     Arm {
         name: "ol15",
         weight: FontWeight::Normal,
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.0,
-            gamma: 1.0,
-            stem_darken_px: 0.0,
-            outline_embolden_px: 0.15,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_srgb_compensation(0.0)
+                .with_contrast(0.0)
+                .with_gamma(1.0)
+                .with_stem_darken_px(0.0)
+                .with_outline_embolden_px(0.15),
     },
     Arm {
         name: "ol30",
         weight: FontWeight::Normal,
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.0,
-            gamma: 1.0,
-            stem_darken_px: 0.0,
-            outline_embolden_px: 0.30,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_srgb_compensation(0.0)
+                .with_contrast(0.0)
+                .with_gamma(1.0)
+                .with_stem_darken_px(0.0)
+                .with_outline_embolden_px(0.30),
     },
     Arm {
         name: "ol15-cg",
         weight: FontWeight::Normal,
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.5,
-            gamma: 1.4,
-            stem_darken_px: 0.0,
-            outline_embolden_px: 0.15,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_srgb_compensation(0.0)
+                .with_contrast(0.5)
+                .with_gamma(1.4)
+                .with_stem_darken_px(0.0)
+                .with_outline_embolden_px(0.15),
     },
     Arm {
         name: "dil25",
         weight: FontWeight::Normal,
-        tuning: TextRenderTuning {
-            srgb_compensation: 0.0,
-            contrast: 0.0,
-            gamma: 1.0,
-            stem_darken_px: 0.25,
-            outline_embolden_px: 0.0,
-        },
+        tuning: TextRenderTuning::identity()
+                .with_srgb_compensation(0.0)
+                .with_contrast(0.0)
+                .with_gamma(1.0)
+                .with_stem_darken_px(0.25)
+                .with_outline_embolden_px(0.0),
     },
 ];
 

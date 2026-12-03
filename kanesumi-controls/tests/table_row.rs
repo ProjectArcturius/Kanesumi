@@ -33,10 +33,7 @@ fn build(h: &mut TestHarness, rows: &[MetroTableRow]) -> Vec<WidgetId> {
         let col = tree.insert_with(
             tree.root(),
             Stack::column(),
-            LayoutProps {
-                width: Some(ROW_W),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(ROW_W)),
         );
         for row in rows {
             ids.push(tree.insert(col, row));
@@ -84,10 +81,7 @@ fn click_reports_which_column() {
         .collect();
     assert_eq!(
         clicked,
-        vec![TableRowClicked {
-            index: 0,
-            column: 2
-        }],
+        vec![TableRowClicked::new(0, 2)],
         "点「类型」列应带回列号 2"
     );
 }
@@ -157,10 +151,7 @@ fn small_jitter_still_selects() {
         .collect();
     assert_eq!(
         clicked,
-        vec![TableRowClicked {
-            index: 0,
-            column: 0
-        }],
+        vec![TableRowClicked::new(0, 0)],
         "阈值内的抖动仍应点选"
     );
 }
@@ -230,10 +221,7 @@ fn build_header(h: &mut TestHarness, sort: Option<(usize, bool)>) -> WidgetId {
         let col = tree.insert_with(
             tree.root(),
             Stack::column(),
-            LayoutProps {
-                width: Some(ROW_W),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_width(Some(ROW_W)),
         );
         let mut header = table::MetroTableHeader::new(columns());
         if let Some((c, asc)) = sort {
@@ -260,10 +248,7 @@ fn header_click_requests_ascending_first() {
         .collect();
     assert_eq!(
         sorts,
-        vec![kanesumi_controls::SortRequested {
-            column: 1,
-            ascending: true
-        }],
+        vec![kanesumi_controls::SortRequested::new(1, true)],
         "首次点列头应从升序起步"
     );
 }
@@ -281,10 +266,7 @@ fn header_second_click_on_same_column_flips() {
         .collect();
     assert_eq!(
         sorts,
-        vec![kanesumi_controls::SortRequested {
-            column: 1,
-            ascending: false
-        }],
+        vec![kanesumi_controls::SortRequested::new(1, false)],
         "同一列再点应反序"
     );
 }

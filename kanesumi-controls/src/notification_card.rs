@@ -68,6 +68,7 @@ const NOTIFY_BTN_TINT_PRESS: f32 = 0.18;
 const NOTIFY_CLOSE_TINT: f32 = 0.12;
 
 /// 一张通知卡的内容。只在 `new` 时借一次，控件把字段复制进卡片。
+#[non_exhaustive]
 pub struct NotificationContent<'a> {
     /// 应用名（空 = 不出应用名行，也不占行高）。
     pub app_name: &'a str,
@@ -81,8 +82,28 @@ pub struct NotificationContent<'a> {
     pub has_image: bool,
 }
 
+impl<'a> NotificationContent<'a> {
+    /// 通知卡内容的构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(
+        app_name: &'a str,
+        summary: &'a str,
+        body_lines: &'a [String],
+        buttons: &'a [&'a str],
+        has_image: bool,
+    ) -> Self {
+        Self {
+            app_name,
+            summary,
+            body_lines,
+            buttons,
+            has_image,
+        }
+    }
+}
+
 /// 通知卡命中目标。优先级：关闭叉 > 动作按钮 > 卡体。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NotifyHit {
     /// 卡体（标题 / 正文 / 空白处）。
     Body,
@@ -94,6 +115,7 @@ pub enum NotifyHit {
 
 /// 一张通知卡的全部矩形（逻辑像素，**以卡左上为原点**）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct NotifyCardGeometry {
     /// 卡体。
     pub card: Rect,
@@ -115,6 +137,7 @@ pub struct NotifyCardGeometry {
 
 /// 通知卡四个文字槽的样式。几何沿用卡片原来的行盒。
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub struct NotificationTextStyles {
     pub app: TextStyle,
     pub title: TextStyle,
@@ -122,10 +145,23 @@ pub struct NotificationTextStyles {
     pub action: TextStyle,
 }
 
+impl NotificationTextStyles {
+    /// 四个文字槽样式的构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(app: TextStyle, title: TextStyle, body: TextStyle, action: TextStyle) -> Self {
+        Self {
+            app,
+            title,
+            body,
+            action,
+        }
+    }
+}
+
 /// 一张通知卡：内容 + 悬停态。几何与命中是纯函数，渲染只消费几何。
 ///
 /// 内容在 `new` 时复制进控件：卡片要活过调用方的借期（外壳按通知 id 缓存一张卡，
 /// 模型变更时再重建），把生命周期参数留在消费者身上没有收益。
+#[non_exhaustive]
 pub struct MetroNotificationCard {
     app_name: String,
     summary: String,

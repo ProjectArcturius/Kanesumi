@@ -14,6 +14,7 @@ use std::sync::Mutex;
 /// 文件过滤器：glob 与 MIME 二选一或并存。portal 的线上结构是 `a(sa(us))`，
 /// 其中 `u`：0 = glob，1 = MIME。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct FileFilter {
     pub name: String,
     pub globs: Vec<String>,

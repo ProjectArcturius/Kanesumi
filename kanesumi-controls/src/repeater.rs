@@ -12,6 +12,7 @@ use kanesumi_core::{Point, Rect, Size};
 
 /// 布局方向（FlowLayout 主轴）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RepeaterOrientation {
     Vertical,
     Horizontal,
@@ -19,6 +20,7 @@ pub enum RepeaterOrientation {
 
 /// 布局模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RepeaterLayout {
     /// StackLayout：单轴等尺寸堆叠（List / 单选列表）。
     Stack,
@@ -31,6 +33,7 @@ pub enum RepeaterLayout {
 /// 状态：条目数 + 单元尺寸 + 布局模式 + 主轴间距。纯几何：`visible_range` 返回
 /// 应渲染的首末索引，`item_rect` 返回任意条目绝对矩形，`render` 前调用者只画可见项。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MetroRepeater {
     /// 条目总数。
     pub item_count: usize,

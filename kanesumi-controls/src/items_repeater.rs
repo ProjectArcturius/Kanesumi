@@ -45,6 +45,7 @@ pub trait ItemFactory: 'static {
 
 /// 布局模式。只做等高（Stack）与等格（UniformGrid）；**不做**变高行（后续项）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ItemLayout {
     /// 纵向等高空栈（`spacing` = 主轴间距）。
     Stack { item_extent: f32, spacing: f32 },
@@ -76,6 +77,7 @@ struct Realized {
 }
 
 /// 元素树虚拟化列表容器。参本文件头部说明。
+#[non_exhaustive]
 pub struct ItemsRepeater {
     factory: Option<Box<dyn ItemFactory>>,
     layout: ItemLayout,
@@ -582,6 +584,15 @@ impl Widget for ItemsRepeater {
                         needs_tick = true;
                     }
                 }
+                // 未知滚动来源按跟手处理，继续采样估速（行为不变）。
+                _ => {
+                    if *phase == ScrollPhase::End {
+                        self.scroll.scroll_end();
+                    } else {
+                        self.scroll.scroll_finger(*dy);
+                        needs_tick = true;
+                    }
+                }
             }
             if self.scroll.offset != before {
                 ctx.invalidate_realize();
@@ -655,12 +666,7 @@ impl Widget for ItemsRepeater {
         if !self.scroll.composed {
             return None;
         }
-        Some(kanesumi_element::ScrollerSnapshot {
-            viewport: self.viewport,
-            extent: kanesumi_core::Size::new(self.viewport.width, self.content_length()),
-            offset: self.scroll.offset,
-            request: self.scroll.take_composed_request(),
-        })
+        Some(kanesumi_element::ScrollerSnapshot::new(self.viewport, kanesumi_core::Size::new(self.viewport.width, self.content_length()), self.scroll.offset, self.scroll.take_composed_request()))
     }
 
     fn on_scroller_offset(&mut self, ctx: &mut EventCtx, _x: f32, y: f32, present_ns: u64) {
@@ -688,12 +694,7 @@ impl Widget for ItemsRepeater {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::List,
-            name: String::from("虚拟化列表"),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::List, String::from("虚拟化列表"), None, None))
     }
 }
 
@@ -736,12 +737,7 @@ mod tree_tests {
 
         fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
             // 行名取自数据索引（`bind` 重绑后随索引更新），不用占位串。
-            Some(kanesumi_element::AccessInfo {
-                role: kanesumi_element::AccessRole::ListItem,
-                name: format!("行 {}", self.index),
-                value: None,
-                checked: None,
-            })
+            Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::ListItem, format!("行 {}", self.index), None, None))
         }
     }
 

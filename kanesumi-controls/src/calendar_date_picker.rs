@@ -32,6 +32,7 @@ pub const PICKER_PLACEHOLDER: &str = "选择日期";
 
 /// 元素树动作：面板选中了某日。来源 id 是弹层自身；按 `owner` 区分是哪个触发器（同 §8）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DatePicked {
     /// 打开弹层的触发器。
     pub owner: WidgetId,
@@ -40,6 +41,7 @@ pub struct DatePicked {
 
 /// MetroCalendarDatePicker —— 日期选择器。参 CONTROL_SPEC「CalendarDatePicker」。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetroCalendarDatePicker {
     /// 当前选中日（None = 显示占位）。
     pub selected: Option<Date>,
@@ -310,11 +312,7 @@ impl Widget for MetroCalendarDatePicker {
                 let panel = CalendarPanel::new(ctx.id(), self.today, self.selected);
                 let id = ctx.open_popup(
                     panel,
-                    PopupSpec {
-                        anchor: Some(ctx.id()),
-                        gap: popup_gap(),
-                        ..PopupSpec::default()
-                    },
+                    PopupSpec::default().with_anchor(Some(ctx.id())).with_gap(popup_gap()),
                 );
                 ctx.focus_widget(id, keyboard);
                 self.tree_popup = Some(id);
@@ -329,14 +327,9 @@ impl Widget for MetroCalendarDatePicker {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Button,
-            name: self.placeholder.clone(),
-            value: self
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Button, self.placeholder.clone(), self
                 .selected
-                .map(|d| format!("{}年{}月{}日", d.year, d.month, d.day)),
-            checked: None,
-        })
+                .map(|d| format!("{}年{}月{}日", d.year, d.month, d.day)), None))
     }
 }
 
@@ -351,12 +344,10 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroCalendarDatePicker::new(Date::new(2026, 10, 1)),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(10.0, 10.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(10.0, 10.0, 0.0, 0.0)),
         );
         h.frame();
         (h, id)
@@ -430,11 +421,7 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             MetroCalendarDatePicker::new(Date::new(2026, 10, 1)),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h.frame();
         let w = h.tree.get::<MetroCalendarDatePicker>(id).unwrap();
@@ -445,11 +432,7 @@ mod tree_tests {
             h2.root(),
             MetroCalendarDatePicker::new(Date::new(2026, 10, 1))
                 .with_selected(Date::new(2026, 3, 8)),
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                ..LayoutProps::default()
-            },
+            LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start),
         );
         h2.frame();
         assert_eq!(

@@ -144,11 +144,9 @@ impl TreeApp for TableSheet {
         let list = tree.insert_with(
             page,
             Stack::column(),
-            LayoutProps {
-                width: Some(LIST_W),
-                margin: Insets::new(20.0, 20.0, 20.0, 20.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(Some(LIST_W))
+                .with_margin(Insets::new(20.0, 20.0, 20.0, 20.0)),
         );
 
         let header = MetroTableHeader::new(columns()).with_sort(self.sort.0, self.sort.1);

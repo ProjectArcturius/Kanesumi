@@ -496,6 +496,7 @@ fn feed(t: &mut Tree, pointer: &mut Point, event: InputEvent) -> Option<(Key, Mo
 }
 
 /// 把 `TreeApp` 接成外壳可运行的 `App`。
+#[non_exhaustive]
 pub struct TreeHost<A: TreeApp> {
     app: A,
     tree: Tree,
@@ -727,6 +728,8 @@ impl<A: TreeApp> TreeHost<A> {
                             LayerOp::Create { .. }
                             | LayerOp::Remove { .. }
                             | LayerOp::ScrollerCreate { .. } => unreachable!(),
+                            // 未知操作没有元素 Id，跳过（行为不变；新操作必须在上面补分支）。
+                            _ => continue,
                         };
                         let Some(&lid) = self.layer_ids.get(&(surf, wid)) else { continue };
                         out.push(match other {
@@ -789,10 +792,14 @@ impl<A: TreeApp> TreeHost<A> {
                                         animate,
                                     }
                                 }
+                                // 未知滚动请求忽略（行为不变）。
+                                _ => continue,
                             },
                             LayerOp::Create { .. }
                             | LayerOp::Remove { .. }
                             | LayerOp::ScrollerCreate { .. } => unreachable!(),
+                            // 未知操作跳过（行为不变；新操作必须在上面的映射里补分支）。
+                            _ => continue,
                         });
                     }
                 }
@@ -1720,10 +1727,7 @@ impl<A: TreeApp> App for TreeHost<A> {
 
     fn focus_move(&mut self, backward: bool) -> bool {
         log::debug!("focus_move backward={backward} focus_before={:?}", self.tree.focused());
-        let modifiers = Modifiers {
-            shift: backward,
-            ..Modifiers::NONE
-        };
+        let modifiers = Modifiers::NONE.with_shift(backward);
         let consumed = self.tree.key_down(Key::Tab, modifiers);
         self.drain_actions();
         consumed
@@ -1773,11 +1777,7 @@ impl<A: TreeApp> App for TreeHost<A> {
         let anchor = self.tree.context_target().unwrap_or_else(|| self.tree.root());
         let id = self.tree.open_popup(
             MetroContextMenu::for_tree(anchor, items),
-            PopupSpec {
-                anchor: Some(anchor),
-                at: Some(Point::new(x, y)),
-                ..PopupSpec::default()
-            },
+            PopupSpec::default().with_anchor(Some(anchor)).with_at(Some(Point::new(x, y))),
         );
         // 与 `MenuFlyout::open_at` 同款：指针路径焦点入弹层（键盘导航可达）。
         self.tree.focus(id, false);
@@ -2545,12 +2545,12 @@ mod tests {
 
     impl LayoutProbe {
         fn node(tree: &mut Tree) -> WidgetId {
-            tree.insert_with(tree.root(), kanesumi_element::widgets::Border::new(), LayoutProps {
-                width: Some(40.0), height: Some(24.0),
-                h_align: Align::Start, v_align: Align::Start,
-                margin: kanesumi_element::Insets::new(0.0, 20.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            })
+            tree.insert_with(tree.root(), kanesumi_element::widgets::Border::new(), LayoutProps::default()
+                .with_width(Some(40.0))
+                .with_height(Some(24.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(kanesumi_element::Insets::new(0.0, 20.0, 0.0, 0.0)))
         }
     }
 
@@ -2597,11 +2597,9 @@ mod tests {
             themes: Vec::new(),
         });
         // 门户给深色 + 蓝色强调色。
-        let dark = AppearanceValues {
-            color_scheme: Some(ColorSchemePreference::Dark),
-            accent: AccentColor::from_srgb(0.2, 0.4, 0.8),
-            ..AppearanceValues::NONE
-        };
+        let dark = AppearanceValues::NONE
+            .with_color_scheme(ColorSchemePreference::Dark)
+            .with_accent(AccentColor::from_srgb(0.2, 0.4, 0.8));
         h.apply_appearance(dark);
         assert_eq!(h.tree.theme().scheme, kanesumi_core::ColorScheme::Dark);
         assert_eq!(h.app.themes.len(), 1, "主题变化通知 App 一次");
@@ -2612,9 +2610,9 @@ mod tests {
         assert_eq!(h.app.themes.len(), 1, "同值不得重复通知");
 
         // 减少动效打开 → 进程级开关跟随；关掉后恢复。
-        h.apply_appearance(AppearanceValues { reduced_motion: Some(true), ..dark });
+        h.apply_appearance(dark.with_reduced_motion(true));
         assert!(kanesumi_anim::motion::reduced_motion(), "减少动效开关应跟随系统");
-        h.apply_appearance(AppearanceValues { reduced_motion: Some(false), ..dark });
+        h.apply_appearance(dark.with_reduced_motion(false));
         assert!(!kanesumi_anim::motion::reduced_motion());
     }
 
@@ -2670,10 +2668,7 @@ mod tests {
         }
         fn build(&mut self, tree: &mut Tree) {
             let col = tree.insert(tree.root(), Stack::column().with_spacing(8.0));
-            let start = LayoutProps {
-                h_align: Align::Start,
-                ..LayoutProps::default()
-            };
+            let start = LayoutProps::default().with_h_align(Align::Start);
             self.button = Some(tree.insert_with(col, MetroButton::new("确定"), start));
             tree.insert_with(col, MetroTextBox::with_placeholder("输入"), start);
         }
@@ -2901,7 +2896,7 @@ mod tests {
             )]
         }
         fn build_floating(&mut self, _i: usize, tree: &mut Tree) {
-            let start = LayoutProps { h_align: Align::Start, v_align: Align::Start, ..LayoutProps::default() };
+            let start = LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start);
             self.overlay_button = Some(tree.insert_with(tree.root(), MetroButton::new("关闭"), start));
         }
         fn floating_visible(&self, _i: usize) -> bool {

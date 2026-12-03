@@ -44,12 +44,10 @@ impl TreeApp for WindowApp {
                 items: window_items(),
                 opened: 0,
             },
-            LayoutProps {
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(60.0, 40.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(60.0, 40.0, 0.0, 0.0)),
         ));
     }
     fn on_action(&mut self, _tree: &mut Tree, _from: WidgetId, action: Action) {

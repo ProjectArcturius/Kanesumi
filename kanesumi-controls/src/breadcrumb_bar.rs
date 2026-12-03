@@ -32,6 +32,7 @@ const ELLIPSIS_PAD: f32 = 6.0;
 
 /// 面包屑点击结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BreadcrumbClick {
     None,
     /// 命中面包屑项（索引；含下拉隐藏项）。
@@ -42,6 +43,7 @@ pub enum BreadcrumbClick {
 
 /// 布局结果：可见起点 + 是否折叠 + 末段截断宽。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct BreadcrumbLayout {
     /// 首个可见项在 `items` 的索引。
     pub start: usize,
@@ -54,6 +56,7 @@ pub struct BreadcrumbLayout {
 
 /// MetroBreadcrumbBar —— 面包屑。参 CONTROL_SPEC §18。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroBreadcrumbBar {
     pub items: Vec<String>,
     /// hover 的可见面包屑项（绝对索引）。
@@ -423,6 +426,7 @@ impl MetroBreadcrumbBar {
 /// 元素树动作：某级面包屑被激活。`index` = 层级索引（溢出面板里的项也是原索引）；
 /// `owner` = 面包屑控件（溢出面板里点选时，动作来源 id 是会被销毁的面板，App 按 owner 分派）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct BreadcrumbClicked {
     pub owner: kanesumi_element::WidgetId,
     pub index: usize,
@@ -445,11 +449,7 @@ impl MetroBreadcrumbBar {
             .map(|er| Point::new(er.origin.x, er.bottom()));
         let id = ctx.open_popup(
             panel,
-            PopupSpec {
-                at,
-                gap: popup_gap(),
-                ..PopupSpec::default()
-            },
+            PopupSpec::default().with_at(at).with_gap(popup_gap()),
         );
         ctx.focus_widget(id, keyboard);
         Some(id)
@@ -543,16 +543,11 @@ impl Widget for MetroBreadcrumbBar {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: self
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, self
                 .items
                 .last()
                 .cloned()
-                .unwrap_or_else(|| "面包屑".to_string()),
-            value: Some(self.items.join(" / ")),
-            checked: None,
-        })
+                .unwrap_or_else(|| "面包屑".to_string()), Some(self.items.join(" / ")), None))
     }
 }
 
@@ -688,12 +683,7 @@ impl Widget for BreadcrumbOverflow {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::List,
-            name: "折叠层级".to_string(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::List, "折叠层级".to_string(), None, None))
     }
 }
 
@@ -711,13 +701,11 @@ mod tree_tests {
         let id = h.tree.insert_with(
             h.root(),
             bar,
-            LayoutProps {
-                width,
-                h_align: Align::Start,
-                v_align: Align::Start,
-                margin: Insets::new(20.0, 20.0, 0.0, 0.0),
-                ..LayoutProps::default()
-            },
+            LayoutProps::default()
+                .with_width(width)
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start)
+                .with_margin(Insets::new(20.0, 20.0, 0.0, 0.0)),
         );
         h.frame();
         (h, id)

@@ -32,6 +32,7 @@ struct Segment {
 /// `commands` 为当前帧完整命令序列（顺序与 `render_decl` 一致）；`changes` 为本帧
 /// 相对上帧的变化列表（damage hint，供 harness 决定重绘范围）。
 #[derive(Debug, Default)]
+#[non_exhaustive]
 pub struct RetainedScene {
     /// 上一帧声明式树。
     last: Option<Decl>,

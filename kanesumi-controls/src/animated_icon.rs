@@ -11,6 +11,7 @@ use kanesumi_core::{Color, MetroTheme, Point, Rect};
 
 /// 图标方向。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IconDirection {
     Down,
     Up,
@@ -28,6 +29,7 @@ const ICON_SIZE: f32 = kanesumi_core::sizes::ICON_16;
 
 /// MetroAnimatedIcon —— 状态动画 chevron。参 CONTROL_SPEC §31。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroAnimatedIcon {
     /// 当前状态（on/off）。
     pub state_on: bool,
@@ -220,12 +222,7 @@ impl kanesumi_element::Widget for MetroAnimatedIcon {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: String::new(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, String::new(), None, None))
     }
 }
 
@@ -243,11 +240,7 @@ mod tree_tests {
     }
 
     fn start() -> LayoutProps {
-        LayoutProps {
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        }
+        LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start)
     }
 
     #[test]
@@ -265,10 +258,7 @@ mod tree_tests {
     fn squeezed_width_still_within() {
         let (h, id) = harness(
             MetroAnimatedIcon::new(),
-            LayoutProps {
-                width: Some(8.0),
-                ..start()
-            },
+            start().with_width(Some(8.0)),
         );
         h.assert_contained();
         h.assert_no_hit_outside(id);

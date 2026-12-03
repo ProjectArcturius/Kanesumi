@@ -100,6 +100,7 @@ pub fn fits_in_row(min_widths: &[f32], spacing: f32, available: f32) -> bool {
 ///
 /// 并排时等价 [`Stack::row`](crate::widgets::Stack)，堆叠时等价 `Stack::column`
 /// （主轴分配沿用同一套 grow / shrink 规则，故子项的 `grow` 在两种模式下都有效）。
+#[non_exhaustive]
 pub struct AdaptiveStack {
     spacing: f32,
     row: crate::widgets::Stack,
@@ -186,6 +187,7 @@ impl Widget for AdaptiveStack {
 ///
 /// 单元一律**等宽**（`cell_width`），不受各格内容影响；行高取该行子项期望高的最大值，
 /// 子项按自身 `height` / `v_align` 在行槽内解析（`Some(h)` 固定高、Stretch 拉满行高）。
+#[non_exhaustive]
 pub struct AdaptiveGrid {
     min_cell: f32,
     max_columns: usize,

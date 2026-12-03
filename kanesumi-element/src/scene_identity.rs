@@ -4,6 +4,7 @@ use kanesumi_canvas::{Scene, SceneCommand};
 
 /// 绘制命令的稳定节点身份。内容或几何变化不改变键，arena 槽复用由 generation 区分。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct SceneCommandKey {
     owner: u64,
     node: WidgetId,

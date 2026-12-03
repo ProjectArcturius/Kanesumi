@@ -160,6 +160,7 @@ pub fn initials_from_display_name(name: &str) -> String {
 
 /// MetroPersonPicture —— 圆形头像 + 可选角标。
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct MetroPersonPicture {
     /// 显示名（用于自动生成首字母）。
     pub display_name: String,
@@ -340,12 +341,7 @@ impl kanesumi_element::Widget for MetroPersonPicture {
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
-        Some(kanesumi_element::AccessInfo {
-            role: kanesumi_element::AccessRole::Other,
-            name: self.display_name.clone(),
-            value: None,
-            checked: None,
-        })
+        Some(kanesumi_element::AccessInfo::new(kanesumi_element::AccessRole::Other, self.display_name.clone(), None, None))
     }
 }
 
@@ -366,11 +362,7 @@ mod tree_tests {
     }
 
     fn start() -> LayoutProps {
-        LayoutProps {
-            h_align: Align::Start,
-            v_align: Align::Start,
-            ..LayoutProps::default()
-        }
+        LayoutProps::default().with_h_align(Align::Start).with_v_align(Align::Start)
     }
 
     fn badged() -> MetroPersonPicture {
@@ -404,10 +396,7 @@ mod tree_tests {
     fn squeezed_width_still_within() {
         let (h, id) = harness(
             badged(),
-            LayoutProps {
-                width: Some(40.0),
-                ..start()
-            },
+            start().with_width(Some(40.0)),
         );
         h.assert_contained();
         h.assert_no_hit_outside(id);

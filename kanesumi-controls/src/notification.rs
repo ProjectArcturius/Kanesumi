@@ -17,6 +17,7 @@ use std::collections::VecDeque;
 
 /// 一条通知的呈现状态。合并计数与超时都挂在这条记录上。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NotificationState {
     /// 入场动画中（外壳负责绘制）。
     Appearing,
@@ -30,6 +31,7 @@ pub enum NotificationState {
 
 /// 一条通知。字段公开，外壳直接读去绘制；语义变化一律经 [`NotificationStack`]。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Notification {
     /// 稳定 id（同一应用合并后 id 不变）。
     pub id: u64,
@@ -60,6 +62,7 @@ impl Notification {
 
 /// 一帧里发生的事（外壳据此排动画 / 播声音 / 记历史）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NotificationEvent {
     /// 到期自动消失，已从队列移除。
     Expired(u64),
@@ -72,6 +75,7 @@ pub const DISMISS_MS: f64 = 150.0;
 
 /// 通知队列。**只有可见的那几条**在结构里；历史上限按 `max_visible` 淘汰最旧的。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct NotificationStack {
     items: VecDeque<Notification>,
     max_visible: usize,
