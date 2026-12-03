@@ -1153,6 +1153,10 @@ pub(crate) struct Shell {
     appmenu_rx: Option<std::sync::mpsc::Receiver<i32>>,
     /// 首帧诊断日志是否已输出。
     diag_logged: bool,
+    /// 上次诊断输出的光栅倍率（倍率变化后重新输出一行，热切换可读）。
+    diag_scale: f32,
+    /// 诊断是否已见过首次 configure（首帧常发生在 configure 之前，尺寸是初始窗口值）。
+    diag_configured: bool,
     /// 渲染帧计数（诊断：验证静止唤醒是否重启渲染）。
     frame_count: u64,
     /// CSD 策略（`KANESUMI_CSD`）；默认 Auto，按合成器 configure 决定。
@@ -2083,6 +2087,8 @@ impl Shell {
             appmenu,
             appmenu_rx,
             diag_logged: false,
+            diag_scale: 0.0,
+            diag_configured: false,
             frame_count: 0,
             csd_policy,
             decoration_mode: None,
@@ -3571,10 +3577,16 @@ impl Shell {
                 ),
             );
         }
-        // 首帧诊断：确认逻辑尺寸与 scale（排查合成器下 TopBar 显示不全/卡一半）。
-        // 写入 /tmp/ether-kanesumi-diag.txt 便于会话内查看（无日志 UI）。
-        if !self.diag_logged {
+        // 首帧 / 倍率变化诊断：确认逻辑尺寸与 scale。热切换（1 ↔ 2 ↔ 1.5）后重新输出，
+        // 否则只有首帧那一行（启动时倍率事件尚未到达）会一直写 scale 1，被误读成
+        // 「harness 没采纳倍率」（参 reports/tp-c4.md §8 的误判、tp-a9 §1）。
+        // 只在倍率变化 / 首次 configure 时追加重发，尺寸拖动不刷屏。
+        let scale_changed = (self.scale - self.diag_scale).abs() > 1e-3;
+        let first_configured = self.configured && !self.diag_configured;
+        self.diag_configured = self.configured;
+        if !self.diag_logged || scale_changed || first_configured {
             self.diag_logged = true;
+            self.diag_scale = self.scale;
             let mut lines = format!(
                 "harness 主表面：逻辑 {:.0}x{:.0}，scale {}，buffer 物理 {:.0}x{:.0}\n",
                 self.width,
