@@ -63,6 +63,9 @@
 | T40 | 门户 `Response` 信号泵的积压上限 | **64** 条（`MessageIterator::for_match_rule` 的 `max_queued`） | `kanesumi-platform/src/linux_backend.rs` `ensure_portal_pump` | 同一进程同时挂着的门户请求数远超 64 时再评估；泵线程持续排空，上限只防「泵卡住时无限积压」 | 无一手源（zbus 参数，语义 = 队列上限） | 临时（2026-12-02 tp-b6b 登记）：真机并发开多个对话框后再定稿 |
 | T41 | 老 X11 文本原子 `TEXT` / `STRING` 的字节编码 | 与 `text/plain;charset=utf-8` 同一份 **UTF-8** 字节 | `kanesumi-harness/src/clipboard.rs` `TEXT_MIMES`、`platform.rs` `send_request` | 按 ICCCM，`STRING` 语义是 ISO Latin-1、`TEXT` 是本地编码；目标要么按请求的原子转码，要么只保留 `UTF8_STRING` 并撤掉这两档 | ICCCM §2「TEXT/STRING 目标」（X.Org 规范原文） | 临时（2026-12-02 tp-b1b 登记）：本切片只求「老程序认得确有文本可读」；与 Xwayland 老程序互测后定稿 |
 | T42 | 拖出跟手小图的上限与缺省样式 | 逻辑尺寸上限 **192×192**；缺省高 28、内边距 8；文本取首个文本项前 **24 字**；字宽按 7 px 估 | `kanesumi-harness/src/platform.rs` `DND_ICON_MAX_LOGICAL` / `DND_ICON_TEXT_CHARS` / `drag_icon_default` | 真机对比拖放图标在不同 DPI / 长文本下的可读性与遮挡面积后定稿；应用自绘 `DragIcon::Scene` 同样受 192 上限裁剪 | 无一手源（任务书只要求「大小上限登记临时值」） | 临时（2026-12-02 tp-b2b 登记）：缺省图只求「看得出在拖什么」，描边 / 底色取当前 MetroTheme，不做图标主题化 |
+| T50 | 富文本合成斜切斜率 | `tan θ = 0.21`（≈12°），位图绕基线剪切 | `kanesumi-canvas/src/rich_text.rs` `OBLIQUE_SHEAR` | 字体栈自带斜体面时不用合成（`TextEngine::shape_line_styled` 优先真面）；合成斜率应与 GTK/Pango、Qt 的 oblique 对拍后定稿 | 无一手源（GTK/Qt 合成 oblique 同量级）；字体面事实取 ttf-parser `is_italic()` | 临时（2026-12-02 tp-c3b 登记）：对拍数字出来前不当正典 |
+| T51 | 富文本删除线线位 | 优先 OS/2 `yStrikeoutPosition`；表缺失按 x-height 一半；x-height 也缺则 `0.35 × 字号` | `kanesumi-canvas/src/text.rs` `strikeout_position` | 线粗不在本项：下划线与删除线共用 `size × 0.06` 一条曲线（T32 口径）；线位最终以同字号 GTK/Qt 对拍定稿 | 字体文件自身的 strikeout 度量；末档 fallback 为视觉取值 | 临时（2026-12-02 tp-c3b 登记）：末档 fallback 无一手源 |
+| T52 | 行内代码内衬与底色 | 左右内衬 **2 px**；底色 = 文字色 **12%** 不透明度 | `kanesumi-canvas/src/rich_text.rs` `CODE_PADDING` / `CODE_BG_ALPHA` | 内衬应对齐正典的间距令牌或正文调色板（淡色底令牌），而不是由文字色派生 | 无一手源（先按可读性取值；等宽面与底色应由主题令牌给出） | 临时（2026-12-02 tp-c3b 登记）：等主题提供「代码底」令牌后替换 |
 
 > **已消除的临时项**（保留在此作为历史，避免再次被误认）：
 > - 「省略号未启用、超长文本硬裁切」——2026-09-22 已改默认 `Ellipsis` 并补 `label/paragraph`。

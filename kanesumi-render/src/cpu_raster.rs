@@ -1146,9 +1146,17 @@ impl CpuRenderer {
             );
         }
         let entry = &cache[&key];
-        // 下划线先画（衬在字下面，与 GPU 路径同序）。
+        // 底色先画（高亮 / 行内代码衬底），再画装饰线，最后画字 —— 与排版结果的
+        // 绘制顺序契约一致（`RichTextLayout` 文档）。
+        for b in &entry.layout.backgrounds {
+            self.fill_rect(b.rect, 0.0, b.color, clip);
+        }
+        // 下划线与删除线衬在字下面，与 GPU 路径同序。
         for u in &entry.layout.underlines {
             self.fill_rect(u.rect, 0.0, u.color, clip);
+        }
+        for s in &entry.layout.strikeouts {
+            self.fill_rect(s.rect, 0.0, s.color, clip);
         }
         // 同一 run 的字形共用颜色：LUT 只在颜色变化时重算（1 MB 文本不逐字建表）。
         let mut last_bits = None;

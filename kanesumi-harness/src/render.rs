@@ -1169,9 +1169,25 @@ impl Renderer {
                         self.scale,
                         self.text_tuning,
                     );
-                    // 下划线衬在字下面：先登记 solid step，再登记 text step。
+                    // 底色 → 装饰线 → 字形：与 `RichTextLayout` 的绘制顺序契约一致。
                     let before_solid = solid.len() as u32;
+                    for b in &layout.backgrounds {
+                        push_triangles(
+                            &mut solid,
+                            &ndc,
+                            &triangulate_fill(b.rect, 0.0),
+                            b.color,
+                        );
+                    }
                     for u in &layout.underlines {
+                        push_triangles(
+                            &mut solid,
+                            &ndc,
+                            &triangulate_fill(u.rect, 0.0),
+                            u.color,
+                        );
+                    }
+                    for u in &layout.strikeouts {
                         push_triangles(
                             &mut solid,
                             &ndc,

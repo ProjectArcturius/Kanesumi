@@ -16,10 +16,10 @@ use kanesumi_element::{
 
 use crate::state::{ControlState, control_state};
 use crate::text_editor::EditorLayout;
+use crate::text_selection::{SelectionKey, TextSelection};
 
-/// 宿主请求复制选中文字。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CopyRequested(pub String);
+/// 复制动作住公共选区模块（tp-c3c）；本模块继续从原路径导出。
+pub use crate::text_selection::CopyRequested;
 
 /// 只读可选文字。
 #[derive(Debug, Clone, PartialEq)]
@@ -30,10 +30,8 @@ pub struct MetroSelectableText {
     pub focused: bool,
     pub state: ControlState,
     pub scroll: f32,
-    /// 选区锚点（None = 只有光标、无选区）。
-    anchor: Option<usize>,
-    cursor: usize,
-    dragging: bool,
+    /// 锚点 + 光标（与 `MetroRichTextBlock` 共用同一份实现）。
+    selection: TextSelection,
     layout: EditorLayout,
     layout_width: f32,
     layout_size: f32,
@@ -49,9 +47,7 @@ impl Default for MetroSelectableText {
             focused: false,
             state: ControlState::Normal,
             scroll: 0.0,
-            anchor: None,
-            cursor: 0,
-            dragging: false,
+            selection: TextSelection::default(),
             layout: EditorLayout::default(),
             layout_width: -1.0,
             layout_size: -1.0,
@@ -76,38 +72,24 @@ impl MetroSelectableText {
 
     pub fn set_text(&mut self, text: impl Into<String>) {
         self.text = text.into();
-        self.anchor = None;
-        self.cursor = 0;
+        self.selection.reset();
         self.layout_dirty = true;
     }
 
     pub fn selection(&self) -> Option<(usize, usize)> {
-        let anchor = self.anchor?;
-        let lo = anchor.min(self.cursor);
-        let hi = anchor.max(self.cursor);
-        (lo != hi).then_some((lo, hi))
+        self.selection.selection()
     }
 
     pub fn selected_text(&self) -> String {
-        let Some((lo, hi)) = self.selection() else {
-            return String::new();
-        };
-        self.text.chars().skip(lo).take(hi - lo).collect()
+        self.selection.selected_text(&self.text)
     }
 
     pub fn select_all(&mut self) {
-        let len = self.text.chars().count();
-        if len == 0 {
-            self.anchor = None;
-            self.cursor = 0;
-            return;
-        }
-        self.anchor = Some(0);
-        self.cursor = len;
+        self.selection.select_all(self.text.chars().count());
     }
 
     pub fn clear_selection(&mut self) {
-        self.anchor = None;
+        self.selection.clear();
     }
 
     fn style_of(&self, theme: &MetroTheme) -> TextStyle {
@@ -155,15 +137,7 @@ impl MetroSelectableText {
         let line = ((y / lh).floor().max(0.0) as usize).min(self.layout.lines.len() - 1);
         let x = (point.x - body.origin.x).max(0.0);
         let pos = self.layout.hit(line, x);
-        if drag {
-            if self.anchor.is_none() {
-                self.anchor = Some(self.cursor);
-            }
-            self.cursor = pos;
-        } else {
-            self.cursor = pos;
-            self.anchor = None;
-        }
+        self.selection.place(pos, drag, self.text.chars().count());
         true
     }
 
@@ -178,22 +152,22 @@ impl MetroSelectableText {
         let body = Self::body_rect(theme, rect);
         self.ensure_layout(engine, body.size.width, style.size, style.line_height);
         self.place_caret_at(rect, point, false);
-        self.dragging = true;
+        self.selection.begin_drag();
         self.focused = true;
     }
 
     pub fn pointer_move(&mut self, rect: Rect, point: Point) {
-        if self.dragging {
+        if self.selection.is_dragging() {
             self.place_caret_at(rect, point, true);
         }
     }
 
     pub fn pointer_up(&mut self) {
-        self.dragging = false;
+        self.selection.end_drag();
     }
 
     pub fn is_dragging(&self) -> bool {
-        self.dragging
+        self.selection.is_dragging()
     }
 
     pub fn scroll_by(&mut self, dy: f32) {
@@ -206,64 +180,41 @@ impl MetroSelectableText {
         self.scroll = self.scroll.clamp(0.0, max);
     }
 
-    /// 键盘：全选 / 清除 / Shift 扩选 / 复制请求。
+    /// 键盘：全选 / 清除 / Shift 扩选 / 复制请求（公共键走 `TextSelection`，
+    /// 上下与 Home / End 用本控件的 `EditorLayout` 几何）。
     pub fn handle_key(&mut self, key: Key, modifiers: &kanesumi_element::Modifiers) -> Option<CopyRequested> {
+        match self.selection.handle_common_key(key, modifiers, &self.text) {
+            SelectionKey::Copy(req) => return Some(req),
+            SelectionKey::Handled => return None,
+            SelectionKey::Unhandled => {}
+        }
         if modifiers.ctrl {
-            match key {
-                Key::Char('a' | 'A') => {
-                    self.select_all();
-                    return None;
-                }
-                Key::Char('c' | 'C') => {
-                    let text = self.selected_text();
-                    if !text.is_empty() {
-                        return Some(CopyRequested(text));
-                    }
-                    return None;
-                }
-                _ => return None,
-            }
+            return None;
         }
         let chars = self.chars();
+        let len = chars.len();
+        let cursor = self.selection.cursor();
+        // 纯文本的垂直移动只看行高；上下按 `EditorLayout` 的行首尾夹紧。
         match key {
-            Key::Left => {
-                self.move_to(self.cursor.saturating_sub(1), modifiers.shift);
-            }
-            Key::Right => {
-                let len = chars.len();
-                self.move_to((self.cursor + 1).min(len), modifiers.shift);
-            }
             Key::Up => {
-                let pos = self.layout.move_vertical(self.cursor, -1, &chars);
-                self.move_to(pos, modifiers.shift);
+                let pos = self.layout.move_vertical(cursor, -1, &chars);
+                self.selection.move_to(pos, modifiers.shift, len);
             }
             Key::Down => {
-                let pos = self.layout.move_vertical(self.cursor, 1, &chars);
-                self.move_to(pos, modifiers.shift);
+                let pos = self.layout.move_vertical(cursor, 1, &chars);
+                self.selection.move_to(pos, modifiers.shift, len);
             }
             Key::Home => {
-                let (start, _) = self.layout.line_bounds(self.cursor, &chars);
-                self.move_to(start, modifiers.shift);
+                let (start, _) = self.layout.line_bounds(cursor, &chars);
+                self.selection.move_to(start, modifiers.shift, len);
             }
             Key::End => {
-                let (_, end) = self.layout.line_bounds(self.cursor, &chars);
-                self.move_to(end, modifiers.shift);
+                let (_, end) = self.layout.line_bounds(cursor, &chars);
+                self.selection.move_to(end, modifiers.shift, len);
             }
-            Key::Escape => self.clear_selection(),
             _ => return None,
         }
         None
-    }
-
-    fn move_to(&mut self, pos: usize, select: bool) {
-        if select {
-            if self.anchor.is_none() {
-                self.anchor = Some(self.cursor);
-            }
-        } else {
-            self.anchor = None;
-        }
-        self.cursor = pos.min(self.text.chars().count());
     }
 
     pub fn render(&self, theme: &MetroTheme, rect: Rect, scene: &mut Scene) {
@@ -317,7 +268,7 @@ impl MetroSelectableText {
                 }
                 ctx.set_handled();
             }
-            Event::PointerMove { pos } if self.dragging => {
+            Event::PointerMove { pos } if self.is_dragging() => {
                 self.pointer_move(ctx.rect(), *pos);
                 ctx.invalidate_paint();
             }

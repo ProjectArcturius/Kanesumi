@@ -120,8 +120,11 @@ pub const fn loose(max: Size) -> Self {
 pub const fn needs_glyph_tuning(&self) -> bool {
 pub const fn new(blur: f32, offset_y: f32, alpha_dark: f32, alpha_light: f32) -> Self {
 pub const fn new(min: Size, max: Size) -> Self {
+pub const fn plain() -> Self {
 pub const fn tight(size: Size) -> Self {
 pub const fn unbounded() -> Self {
+pub const fn with_italic(mut self, italic: bool) -> Self {
+pub const fn with_monospace(mut self, monospace: bool) -> Self {
 pub enum CrossAlign {
 pub enum Event {
 pub enum GlyphName {
@@ -145,6 +148,7 @@ pub fn cache_cap_bytes(&self) -> u64 {
 pub fn cached_glyphs() -> usize {
 pub fn cached_pixels(name: GlyphName) -> Vec<u32> {
 pub fn caret_at_x(&self, x: f32) -> usize {
+pub fn caret_point(&self, pos: usize) -> Option<(usize, f32)> {
 pub fn caret_positions(&self) -> &[f32] {
 pub fn caret_x(&self, byte_offset: usize) -> f32 {
 pub fn caret_x(&self, char_index: usize) -> f32 {
@@ -190,6 +194,8 @@ pub fn entry_index_by_hash(&self, hash: u64, collection_index: u32) -> Option<us
 pub fn extra_bold_is_variable(&self) -> bool {
 pub fn face_build(bytes: &[u8], collection_index: u32) -> Option<FaceBuild> {
 pub fn face_build_tagged(bytes: &[u8], collection_tag: Option<&str>) -> Option<(u32, FaceBuild)> {
+pub fn face_is_italic(&self, font_id: u32) -> bool {
+pub fn face_is_monospace(&self, font_id: u32) -> bool {
 pub fn face_parse_calls() -> u64 {
 pub fn faces_in_file(bytes: &[u8]) -> u32 {
 pub fn family_str(&self) -> Option<&'a str> {
@@ -211,9 +217,12 @@ pub fn glyph_key(engine_id: u64, font_id: u32, glyph_id: u16, size_px: f32) -> G
 pub fn glyph_metrics(&self, c: char, size: f32) -> GlyphMetrics {
 pub fn grapheme_char_boundaries(text: &str) -> Vec<usize> {
 pub fn has(&self, c: char) -> bool {
+pub fn has_italic_face(&self) -> bool {
+pub fn has_monospace_face(&self) -> bool {
 pub fn has_ready_hook(&self) -> bool {
 pub fn has_ready_hook() -> bool {
 pub fn header(&self) -> &IndexHeader {
+pub fn hit(&self, point: Point) -> usize {
 pub fn hit_at(&self, pos: Point) -> Option<&L> {
 pub fn hit_test(&self, x: f32) -> usize {
 pub fn identity(&self) -> u64 {
@@ -240,6 +249,7 @@ pub fn len(&self) -> usize {
 pub fn line_box(&self, text: &str, style: TextStyle) -> LineBox {
 pub fn line_geometry(&self, text: &str, size: f32, letter_spacing_em: f32) -> TextLineGeometry {
 pub fn line_height(&self, size: f32) -> f32 {
+pub fn line_of(&self, pos: usize) -> Option<usize> {
 pub fn load(path: impl AsRef<Path>) -> Result<Self, TextLoadError> {
 pub fn load_stack(
 pub fn load_stack_with(
@@ -248,7 +258,9 @@ pub fn load_with_fallbacks(
 pub fn measure(&self, text: &str, size: f32) -> f32 {
 pub fn measure_rich_text(
 pub fn measure_with_spacing(&self, text: &str, size: f32, letter_spacing_em: f32) -> f32 {
+pub fn measure_with_spacing_styled(
 pub fn measure_with_spacing_weighted(
+pub fn move_vertical(&self, pos: usize, delta: isize) -> usize {
 pub fn new() -> Self {
 pub fn new(content: impl Into<String>, width: f32) -> Self {
 pub fn new(icon: Icon) -> Self {
@@ -287,10 +299,12 @@ pub fn request_bytes(self: &Arc<Self>, kind: ImageKind, data: Arc<[u8]>) -> Deco
 pub fn request_image(self: &Arc<Self>, path: impl Into<PathBuf>, target: Option<(u32, u32)>) {
 pub fn request_svg_longest(self: &Arc<Self>, path: impl Into<PathBuf>, px: u32) {
 pub fn rich_text(
+pub fn rich_text_carets(
 pub fn root(&self) -> usize {
 pub fn rounded_rect_polygon(rect: Rect, radius: f32, segs: usize) -> Vec<Point> {
 pub fn row(children: Vec<LayoutNode<L>>) -> Self {
 pub fn row_with(spacing: f32, cross: CrossAlign, children: Vec<LayoutNode<L>>) -> Self {
+pub fn selection_rects(&self, lo: usize, hi: usize) -> Vec<Rect> {
 pub fn selection_spans(&self, start: usize, end: usize) -> Vec<(f32, f32)> {
 pub fn selection_spans(&self, start_byte: usize, end_byte: usize) -> Vec<(f32, f32)> {
 pub fn set_cache_cap_bytes(&self, bytes: u64) {
@@ -299,11 +313,13 @@ pub fn set_ready_hook(hook: Box<dyn Fn() + Send + Sync>) {
 pub fn set_surface_scale(scale: f32) {
 pub fn shadow(&mut self, color: Color, rect: Rect, corner: CornerRadius, blur: f32) {
 pub fn shape_line(&self, text: &str, size: f32, letter_spacing_em: f32) -> Vec<ShapedGlyph> {
+pub fn shape_line_styled(
 pub fn shape_line_weighted(
 pub fn size(&self) -> kanesumi_core::Size {
 pub fn spacer(grow: f32) -> Self {
 pub fn stats(&self) -> DecodeStats {
 pub fn stem_darken_for_size(&self, size_px: f32) -> f32 {
+pub fn strikeout_position(&self, size: f32) -> f32 {
 pub fn stroke_rect(&mut self, color: Color, rect: Rect, thickness: f32) {
 pub fn stroke_rounded_rect(
 pub fn surface_scale() -> f32 {
@@ -325,8 +341,12 @@ pub fn triangulate_stroke(rect: Rect, radius: f32, thickness: f32) -> Vec<Triang
 pub fn tune_coverage(&self, cov: f32, color: [f32; 4]) -> f32 {
 pub fn wait_idle(&self, timeout: Duration) -> bool {
 pub fn wght_axis(bytes: &[u8], collection_index: u32) -> Option<(f32, f32)> {
+pub fn with_code(mut self, code: bool) -> Self {
+pub fn with_highlight(mut self, color: Color) -> Self {
+pub fn with_italic(mut self, italic: bool) -> Self {
 pub fn with_link(mut self, id: u32) -> Self {
 pub fn with_source(icon: Icon, width: u32, height: u32) -> Self {
+pub fn with_strikethrough(mut self, strikethrough: bool) -> Self {
 pub fn with_underline(mut self, underline: bool) -> Self {
 pub fn wrap_words_with_width(
 pub fn wrapped(max_width: f32, max_height: f32, line_height: f32) -> Self {
@@ -345,6 +365,7 @@ pub struct Elevation {
 pub struct FaceBuild {
 pub struct FontEntry<'a> {
 pub struct FontSource {
+pub struct FontStyle {
 pub struct GlyphKey {
 pub struct GlyphMetrics {
 pub struct Icon {
@@ -358,8 +379,12 @@ pub struct LineBox {
 pub struct OwnedCoverage {
 pub struct OwnedIndex {
 pub struct PlacedGlyph {
+pub struct RichBackground {
+pub struct RichCaretMap {
 pub struct RichGlyph {
+pub struct RichLineCarets {
 pub struct RichLinkSpan {
+pub struct RichStrikeout {
 pub struct RichTextLayout {
 pub struct RichTextMetrics {
 pub struct RichUnderline {
@@ -1066,6 +1091,7 @@ pub fn focus_next(&mut self, backward: bool) -> Option<FocusId> {
 pub fn focused(&self) -> Option<(usize, usize)> {
 pub fn focused(&self) -> Option<FocusId> {
 pub fn focused(&self) -> bool {
+pub fn focused_link(&self) -> Option<u32> {
 pub fn for_tree(owner: WidgetId, items: Vec<MenuItem>) -> Self {
 pub fn foreground(&self, theme: &MetroTheme) -> kanesumi_core::Color {
 pub fn fraction(&self) -> f32 {
@@ -1403,6 +1429,7 @@ pub fn place_context_menu(anchor: Point, panel_size: Size, screen: Rect) -> Rect
 pub fn place_popup(trigger: Rect, panel_size: Size, screen: Rect, gap: f32) -> PopupPlacement {
 pub fn place_submenu(parent: Rect, panel_size: Size, screen: Rect, gap: f32) -> Rect {
 pub fn place_teaching_tip(target: Rect, panel_h: f32, screen: Rect) -> TeachingTipPlacement {
+pub fn plain_text(&self) -> String {
 pub fn pointer_down(
 pub fn pointer_move(&mut self, rect: Rect, point: Point) {
 pub fn pointer_up(&mut self) {
@@ -1541,6 +1568,7 @@ pub fn select_at(&mut self, layout: CalendarFlyoutLayout, pos: Point) -> bool {
 pub fn select_item(&mut self, index: usize) -> Option<String> {
 pub fn select_only(&mut self, index: usize) {
 pub fn select_range(&mut self, from: usize, to: usize) {
+pub fn select_range(&mut self, lo: usize, hi: usize) {
 pub fn select_submenu(&mut self, path: MenuPath) -> bool {
 pub fn selected(&self) -> Option<Date> {
 pub fn selected_indices(&self) -> &[usize] {
@@ -1770,8 +1798,10 @@ pub fn with_plate_width(mut self, width: f32) -> Self {
 pub fn with_range(mut self, min: f64, max: f64) -> Self {
 pub fn with_ratio(mut self, ratio: f32) -> Self {
 pub fn with_scroll(mut self, scroll: [f32; 2]) -> Self {
+pub fn with_selectable(mut self, on: bool) -> Self {
 pub fn with_selected(mut self, date: Date) -> Self {
 pub fn with_selected(mut self, selected: bool) -> Self {
+pub fn with_selection(mut self, lo: usize, hi: usize) -> Self {
 pub fn with_shape(mut self, shape: SwitchShape) -> Self {
 pub fn with_shortcut(mut self, text: impl Into<String>) -> Self {
 pub fn with_size(mut self, pt: f32) -> Self {
