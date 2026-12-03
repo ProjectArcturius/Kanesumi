@@ -1411,7 +1411,6 @@ dependencies = [
  "kanesumi-element",
  "kanesumi-platform",
  "kanesumi-render",
- "kanesumi-structure",
  "libc",
  "log",
  "memmap2 0.9.11",
