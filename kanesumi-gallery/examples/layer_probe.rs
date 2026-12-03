@@ -48,7 +48,7 @@ impl Probe {
                 to_y: if entering { 0.0 } else { 40.0 },
                 to_opacity: if entering { 1.0 } else { 0.0 },
             };
-            self.queue.animate(LayerId(i as u32), anim);
+            self.queue.animate(LayerId::new(i as u32), anim);
         }
     }
 }
@@ -68,7 +68,7 @@ impl App for Probe {
             // 首帧之后建层：内容只画这一次；起点 = 下移 40、透明。
             0 if t > 300 => {
                 for i in 0..3 {
-                    let id = LayerId(i as u32);
+                    let id = LayerId::new(i as u32);
                     let rect = Self::tile(i);
                     self.queue.create(id, LayerParent::Main, rect);
                     let mut scene = Scene::default();

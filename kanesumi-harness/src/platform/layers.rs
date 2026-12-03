@@ -500,13 +500,13 @@ impl Shell {
             new_surface: std::mem::take(&mut self.surface_created),
             ..Default::default()
         };
-        let p = self.perf_layers.entry(id.0).or_default();
+        let p = self.perf_layers.entry(id.get()).or_default();
         p.record(0.0, encode_ms, submit_ms);
         p.record_phases(&timing);
         crate::perf::maybe_spike(
             &self.perf_proc,
             &format!("{:?}", self.role),
-            &format!("scroller{}", id.0),
+            &format!("scroller{}", id.get()),
             &timing,
         );
     }
@@ -566,13 +566,13 @@ impl Shell {
             new_surface: std::mem::take(&mut self.surface_created),
             ..Default::default()
         };
-        let p = self.perf_layers.entry(id.0).or_default();
+        let p = self.perf_layers.entry(id.get()).or_default();
         p.record(0.0, encode_ms, submit_ms);
         p.record_phases(&timing);
         crate::perf::maybe_spike(
             &self.perf_proc,
             &format!("{:?}", self.role),
-            &format!("layer{}", id.0),
+            &format!("layer{}", id.get()),
             &timing,
         );
     }

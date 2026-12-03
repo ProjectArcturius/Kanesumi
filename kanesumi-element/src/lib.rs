@@ -23,6 +23,8 @@ pub mod placement;
 pub mod props;
 pub mod scroll;
 pub mod scene_identity;
+/// 测试设施（夹具 / 驱动器）：应用代码不应依赖，发布面按内部处理（tp-x2 / F14）。
+#[doc(hidden)]
 pub mod testing;
 pub mod transitions;
 pub mod tree;

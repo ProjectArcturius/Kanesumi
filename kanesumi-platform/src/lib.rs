@@ -28,8 +28,18 @@ use std::time::Duration;
 pub use selection::SelectionKind;
 
 /// 请求句柄：发请求时返回，结果事件带同值。跨克隆唯一（原子计数）。
+///
+/// 字段不公开（tp-x2）：应用只能等结果事件，不能自造句柄去 `cancel` 别人的请求。
+/// 需要比较 / 记日志用 [`RequestId::get`]。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct RequestId(pub u64);
+pub struct RequestId(u64);
+
+impl RequestId {
+    /// 数值（只读）：日志、断言与跨进程对照用。
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
 
 /// 平台服务事件：请求结果与订阅推送同一条队列、按到达顺序。
 #[derive(Debug, Clone, PartialEq)]

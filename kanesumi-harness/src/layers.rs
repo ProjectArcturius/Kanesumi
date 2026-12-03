@@ -20,8 +20,21 @@ use kanesumi_canvas::Scene;
 use kanesumi_core::Rect;
 
 /// 图层标识（App 自选，进程内唯一）。
+///
+/// 字段不公开（tp-x2）：外壳按 id 记账，应用自造一个同值 id 就能碰到别人的图层。
+/// 构造用 [`LayerId::new`]，读数值用 [`LayerId::get`]。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct LayerId(pub u32);
+pub struct LayerId(u32);
+
+impl LayerId {
+    pub const fn new(value: u32) -> Self {
+        Self(value)
+    }
+
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
 
 /// 图层挂在哪个表面上。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,7 +240,7 @@ mod tests {
     #[test]
     fn queue_preserves_order_and_drains() {
         let mut q = LayerQueue::new();
-        let id = LayerId(7);
+        let id = LayerId::new(7);
         q.create(id, LayerParent::Floating(0), Rect::new(0.0, 0.0, 10.0, 10.0));
         q.set_content(id, Scene::default());
         q.animate(
@@ -244,7 +257,7 @@ mod tests {
     #[test]
     fn fallback_completes_immediately() {
         let anim = LayerAnim { serial: 9, duration_ms: 200, delay_ms: 0, curve: CURVE_UWP_CLOSE, to_x: 0.0, to_y: 40.0, to_opacity: 0.0 };
-        assert_eq!(fallback_events(LayerId(1), &anim), [LayerEvent::Done { id: LayerId(1), serial: 9 }]);
+        assert_eq!(fallback_events(LayerId::new(1), &anim), [LayerEvent::Done { id: LayerId::new(1), serial: 9 }]);
     }
 
     /// v3 门：< 3 一律回退（不裁 / 客户端自己滚），≥ 3 才允许绑新请求。

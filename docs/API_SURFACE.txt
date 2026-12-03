@@ -2060,6 +2060,7 @@ pub struct WallTile {
 pub trait ItemFactory: 'static {
 
 ## kanesumi-platform
+pub const fn get(self) -> u64 {
 pub enum AcquireOutcome {
 pub enum ActionParam {
 pub enum CloseReason {
@@ -2195,16 +2196,18 @@ pub struct Notification {
 pub struct NotificationAction {
 pub struct OpenUriOptions {
 pub struct Platform {
-pub struct RequestId(pub u64);
+pub struct RequestId(u64);
 pub struct SettingsStore {
 pub struct Sourced<T> {
 pub struct StoreDoc {
 
 ## kanesumi-harness
 pub const fn enabled(&self) -> bool {
+pub const fn get(self) -> u32 {
 pub const fn new(
 pub const fn new() -> Self {
 pub const fn new(delay_ms: u32, rate: u32) -> Self {
+pub const fn new(value: u32) -> Self {
 pub const fn with_min_size(mut self, width: f32, height: f32) -> Self {
 pub const fn with_single_instance(mut self) -> Self {
 pub const fn with_top_margin(mut self, margin: f32) -> Self {
@@ -2476,7 +2479,7 @@ pub struct AppConfig {
 pub struct AppDriver<A: App> {
 pub struct Backdrop {
 pub struct BackdropMaterial {
-pub struct CanvasV2(pub kanesumi_render::CanvasV2);
+pub struct CanvasV2(kanesumi_render::CanvasV2);
 pub struct Capabilities {
 pub struct ClipboardData {
 pub struct ContextMenuState {
@@ -2493,7 +2496,7 @@ pub struct InputCoalescer {
 pub struct KeyRepeat {
 pub struct LayerAnim {
 pub struct LayerClipAnim {
-pub struct LayerId(pub u32);
+pub struct LayerId(u32);
 pub struct LayerInsets {
 pub struct LayerQueue {
 pub struct MonoBase {

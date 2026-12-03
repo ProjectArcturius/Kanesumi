@@ -11,7 +11,10 @@ pub use kanesumi_render::CanvasV2 as CoreCanvasV2;
 use crate::render::{create_wl_surface, GpuContext, RendererError};
 
 /// 适配 Wayland 窗口系统的 CanvasV2 包装结构体。
-pub struct CanvasV2(pub kanesumi_render::CanvasV2);
+///
+/// 内部渲染器不公开（tp-x2）：用 `Deref` / [`Self::into_inner`] 访问，避免应用
+/// 绕过外壳直接持有底层 `wgpu` 状态。
+pub struct CanvasV2(kanesumi_render::CanvasV2);
 
 impl Deref for CanvasV2 {
     type Target = kanesumi_render::CanvasV2;

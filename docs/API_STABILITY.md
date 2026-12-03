@@ -24,15 +24,27 @@
 ## §二 哪些算公共接口
 
 `kanesumi-core` / `kanesumi-canvas` / `kanesumi-element` / `kanesumi-controls` /
-`kanesumi-a11y` 五个核心 crate，加上应用壳 `kanesumi-harness`，一共六节；它们的
-`pub fn` / `pub struct` / `pub enum` / `pub trait` 全部算（快照约 1.7k 条；2026-11-11 纳入时
-harness 一节 240 条）。
+`kanesumi-platform` / `kanesumi-a11y` 六个核心 crate，加上应用壳 `kanesumi-harness`，一共七节；
+它们的 `pub fn` / `pub struct` / `pub enum` / `pub trait` 全部算（快照约 2.5k 条）。
+`kanesumi-platform` 自 tp-b0 起纳入：第三方应用直接消费它，`RequestId` + `PlatformEvent` 是
+请求-事件契约的范本。
 
 harness 纳入的理由：settings / launcher / librarian 三个真应用绑的正是 harness 的
 `TreeHost` / `App` / `platform`，它从三个应用接线那天起就已经是应用侧契约。此前「harness
 暂不计入，接第一个外部应用时纳入」的前提那时就过期了 —— 闸门等于放养了最该管的一层。
 
 `kanesumi-gallery` 仍**不计入**：它是演示程序，没有下游消费方，它的 `pub` 项不构成契约。
+
+**第三方类型的兼容责任（2026-12-03 补）**：公共签名里出现外部类型时，上游的 semver 变化会直接
+传给应用。以下五处按「二级兼容面」管理，升级前必须跑一次 `api_surface` 与消费方编译：
+
+| 位置 | 外部类型 | 责任 |
+|---|---|---|
+| `kanesumi-anim` | `sokuou` 1.0（`EasingMode` / `Progress` / `SpringAnim` / `UwpEasing`） | 只跟 1.x；升主版本当破坏性变更 |
+| `kanesumi-harness::render` | `wgpu`（`render_backends()` 返回 `wgpu::Backends`） | 只在 harness 内部使用；不把 wgpu 类型扩进新的公共签名 |
+| `kanesumi-canvas` | `rustybuzz` 的 `ttf_parser` 重导出 | 应用不应直接依赖该重导出；它随字体引擎升级 |
+| `kanesumi-i18n` | `fluent_bundle`（`FluentArgs` / `FluentValue`） | 只透传参数容器；升级时先补 `tr_args` 的替代签名 |
+| `kanesumi-a11y` | `accesskit` 0.25 | 桥接层锁定次版本；升级要重跑 AT-SPI 门 |
 
 ## §三 兼容性对照表
 

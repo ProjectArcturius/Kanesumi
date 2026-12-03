@@ -60,6 +60,7 @@ pub struct RichUnderline {
 
 /// 删除线（与下划线共用 `rule_geometry` 与 `rule_rect`，只有线位不同）。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RichStrikeout {
     pub rect: Rect,
     pub color: Color,
@@ -67,6 +68,7 @@ pub struct RichStrikeout {
 
 /// 背景色块（高亮 / 行内代码衬底）。先画它再画字，与字形同属一条排版结果。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RichBackground {
     pub rect: Rect,
     pub color: Color,
@@ -234,6 +236,7 @@ pub fn measure_rich_text(
 /// `start..=end` 是**源文本**（各 run 顺序拼接）的字符下标；软换行会让相邻两行的
 /// 区间不连续（换行符本身不属于任何一行）。`xs[i]` 是 `start + i` 处光标的行内 x。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RichLineCarets {
     pub start: usize,
     pub end: usize,
@@ -247,6 +250,7 @@ pub struct RichLineCarets {
 /// 与 `layout_rich_text` 共用同一次 `build_layout`（同一份断行与行盒），差别只在
 /// 这里不落字形位图，而把每个字符映射回源文本下标并累计光标位。
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct RichCaretMap {
     pub lines: Vec<RichLineCarets>,
     /// 源文本字符总数（各 run 之和）。
