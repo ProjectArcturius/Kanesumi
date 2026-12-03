@@ -250,8 +250,9 @@ item_a2_sway() {
   read -r gx gy gw gh <<<"$geo0"
   shot_sway "$d/shots/01-before-drag.png"
 
-  # ① 拖标题栏：按标题栏中部（窗口顶 + 14），右移 120、下移 80。
-  inj drag $((gx + 150)) $((gy + 14)) $((gx + 270)) $((gy + 94)) >/dev/null 2>&1
+  # ① 拖标题栏：外框画在主表面之外（tp-a2c），标题栏在窗口盒上方 28 px；
+  # 取窗口顶 − 14（标题栏中部），右移 120、下移 80。
+  inj drag $((gx + 150)) $((gy - 14)) $((gx + 270)) $((gy + 66)) >/dev/null 2>&1
   sleep 0.8
   local geo1; geo1=$(win_geo); read -r dx1 dy1 dw1 dh1 <<<"$geo1"
   shot_sway "$d/shots/02-after-drag.png"
@@ -270,7 +271,8 @@ item_a2_sway() {
   # ③ 组合序列（先在标题栏上拖一次，再拖右下角）——实测会被上一步污染，单独登记。
   gallery_stop; sleep 0.8
   gallery_start "$d" wayland-1; sleep 3.5
-  inj drag 220 54 340 134 >/dev/null 2>&1
+  # 标题栏在盒上方：窗口被移到 (70,40) 后，标题栏中部是 (220,26)。
+  inj drag 220 26 340 106 >/dev/null 2>&1
   sleep 0.6
   env -i PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$SWAY_RT" SWAYSOCK="$SWAYSOCK" \
     swaymsg '[app_id="org.ether.gallery"] move position 70 40' >/dev/null 2>&1

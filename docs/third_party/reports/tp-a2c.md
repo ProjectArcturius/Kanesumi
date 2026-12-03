@@ -194,3 +194,20 @@ drag: 70 40 960 600 -> 190 120 960 600 (dx=120 dy=80)
 - 标题栏拖动复核：`~/.local/state/kanesumi/tp-a2c/drag-after/shots/{01-before,02-after}.png`
 - 我亲自看过修后 `01` 与 `03`：标题栏在内容之上、四边线连续、内容无重叠；
   修前 `01` 里内容被按 571 px 排版，底部「声明式区域」一行与列表压在一起，修后 `03` 消失。
+
+## 10. 调度者补记（2026-12-03）
+
+`a2-drag` 的 ❌ 是 L3 脚本按旧几何写死坐标，不是产品行为。调度者把
+`scripts/field/run_all.sh` 的标题栏按下点改为「窗口盒顶 − 14」（组合动作段同步改为
+`220 26`），重跑：
+
+```text
+bash scripts/field/run_all.sh ~/.local/state/kanesumi/tp-a2c-gate2 \
+  --only a2-sway --app /home/rain/projects/Arcturius/Ether/target/release/kanesumi-gallery
+→ a2-drag [sway] ok —— (70,40) → (190,120)
+→ a2-resize [sway] ok —— 960x600 → 1020x640
+→ a2-resize-after-drag [sway] ok —— 1020x640
+```
+
+产物：`~/.local/state/kanesumi/tp-a2c-gate2/`。注意 `run_all.sh` 缺省 `--app` 指向仓内
+`target/release`，旧二进制会伪装成回归失败，复跑必须显式给 `--app`。
