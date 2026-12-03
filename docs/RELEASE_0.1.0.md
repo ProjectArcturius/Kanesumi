@@ -195,8 +195,12 @@ sudo pacman -U kanesumi-runtime-0.1.0-1-any.pkg.tar.zst   # 必须先问用户
 |---|---|---|
 | `makepkg -f` | **0** | 产出 `kanesumi-runtime-0.1.0-1-any.pkg.tar.zst`（20 410 B），装包体积 11 645 B |
 | `tar -tf …` | **0** | 11 个条目：`.PKGINFO` / `.BUILDINFO` / `.MTREE`、`VERSION`、四语言 `common.ftl`、`LICENSE`；无字体文件 |
-| `namcap …` | **❌ 未运行** | 本机没有 `namcap`（`which namcap` 无输出），未擅自安装系统包 |
-| `sudo pacman -U …` | **❌ 未做** | 装系统包需用户批准；本段未装 |
+| `namcap …` | **0** | 两条 W（`noto-fonts` / `noto-fonts-cjk` 可能不必需）；`namcap PKGBUILD` 另有一条 E（见下） |
+| `sudo pacman -U …` | **0** | 用户批准后装入本机：`kanesumi-runtime 0.1.0-1`，安装后 11.37 KiB |
+
+`namcap PKGBUILD` 的 E 是 `File referenced in $startdir`：本配方按设计从源码树取资源（真源唯一，
+不在 packaging 下另存副本），只能在仓内构建；上传 AUR 前须改成整仓 tarball 的 `source`，否则
+namcap 的该条不会消失。这是配方注释里已写明的已知限制，不是本轮漏改。
 
 `tar -xOf … .PKGINFO` 核对：`pkgver = 0.1.0-1`、`arch = any`、`license = Apache-2.0`、
 `depend = noto-fonts / noto-fonts-cjk`、两条 `optdepend`（xdg-desktop-portal 及其 gtk 后端）与配方一致。
@@ -217,7 +221,8 @@ sudo pacman -U kanesumi-runtime-0.1.0-1-any.pkg.tar.zst   # 必须先问用户
 ## 七、本次未做
 
 - 未 `cargo publish`、未占名、未打 tag、未推送。
-- 未 `pacman -U` 装运行时包（需用户批准）；`namcap` 因本机缺工具未运行；deb 未在 dpkg 环境跑。
+- 运行时包已构建、`tar -tf` 与 `namcap` 已跑，并经用户批准 `pacman -U` 装入本机（`kanesumi-runtime 0.1.0-1`，11.37 KiB）；
+  deb 未在 dpkg 环境跑。
 - 未为 crates.io 服务端校验（分类 / 所有者 / 名字冲突）做在线复核之外的任何操作；
   名字可用性仍是 2026-12-03 的 404 结果，未占名。
 - 未改版本号、公共 API、`docs/API_SURFACE.txt`；`API_SURFACE.txt` 的 26 行增量来自 main 上的

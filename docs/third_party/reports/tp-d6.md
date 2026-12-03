@@ -9,7 +9,8 @@
 registry 解包并 verify 通过），MSRV 1.88 复跑 **EXIT=0**，`api_surface` 与闭包检查全过；11 个 crate 的
 体积差异逐条归因到 d1-final 之后合入的书。`docs/RELEASE_0.1.0.md` 的「待填」已全部填实，含 11 条
 按依赖序的上传命令、等待与检查、yank 语义与 tag 步骤。`kanesumi-runtime` 重新打出并通过 `tar -tf`
-清单核对；`namcap` 本机缺工具、`pacman -U` 未获授权，均记 ❌。未发布、未打 tag、未推送。
+清单核对；`namcap` 已跑（两条 W、`PKGBUILD` 一条 `$startdir` E），运行时包经用户批准
+`pacman -U` 装入本机。未发布、未打 tag、未推送。
 
 ## 一、第一段：改动文件
 
@@ -126,8 +127,8 @@ $ grep -oE '`(docs|packaging|templates)/[^`]+`' README.md CHANGELOG.md docs/RELE
 | 闭包：11 个 crate 的 `cargo tree -e normal \| grep -cE 'kanesumi-(structure\|gallery\|cli)'` | **0** | 11 行全 0 |
 | `makepkg -f`（`packaging/kanesumi-runtime`） | **0** | 产出 `kanesumi-runtime-0.1.0-1-any.pkg.tar.zst`（20 410 B） |
 | `tar -tf kanesumi-runtime-0.1.0-1-any.pkg.tar.zst` | **0** | 11 个条目，含 `VERSION`、四语言 `common.ftl`、`LICENSE`，无字体文件 |
-| `namcap …` | **❌ 未运行** | 本机无 `namcap`，未擅自装系统包 |
-| `sudo pacman -U …` | **❌ 未做** | 装系统包需用户批准 |
+| `namcap …` | **0** | 两条 W（`noto-fonts` / `noto-fonts-cjk` 可能不必需）；`namcap PKGBUILD` 一条 E：`File referenced in $startdir`（配方按设计仓内构建） |
+| `sudo pacman -U …` | **0** | 用户批准后装入：`kanesumi-runtime 0.1.0-1`，安装后 11.37 KiB；文件在 `/usr/share/kanesumi/{VERSION,i18n,licenses}` |
 | deb 配方 | **❌ 未运行** | 本机无 dpkg 工具 |
 
 网络状况：crates.io 索引出现多次 `spurious network error … Timeout`，cargo 自动重试后继续，最终 EXIT=0；
@@ -184,9 +185,10 @@ $ grep -oE '`(docs|packaging|templates)/[^`]+`' README.md CHANGELOG.md docs/RELE
 - ✅ **实测通过**：最终代码上的 11 crate 整链 dry-run（EXIT=0）；MSRV 1.88；`api_surface`；
   发布闭包全 0；包内清单无包外路径 / 无未发布引用；11 crate 体积与 d1-final 逐条对照并归因；
   `makepkg -f` 与 `tar -tf`；运行时包 `.PKGINFO` 与配方一致；RELEASE 清单 11 条命令与 yank / tag 语义。
-- ⚠️ **受限或未验证**：`namcap` 本机缺工具；platform 两条 `dead_code` 是存量问题；crates.io 索引多次
-  超时后重试成功；dry-run 仍不覆盖 crates.io 服务端校验（分类 / 所有者 / 名字冲突）。
-- ❌ **没做**：`cargo publish`、占名、打 tag、推送、`pacman -U` 装包、deb 在 dpkg 环境实跑。
+- ⚠️ **受限或未验证**：platform 两条 `dead_code` 是存量问题；crates.io 索引多次
+  超时后重试成功；dry-run 仍不覆盖 crates.io 服务端校验（分类 / 所有者 / 名字冲突）；
+  `namcap PKGBUILD` 的 `$startdir` E 是仓内构建配方的已知限制（上传 AUR 前须改 tarball source）。
+- ❌ **没做**：`cargo publish`、占名、打 tag、推送、deb 在 dpkg 环境实跑。
 - 🚫 **已知不做 / 不改**：不改版本号（保持 `0.1.0`）、不改公共 API、不动 `API_SURFACE.txt`；
   范围外的 platform `cfg` 告警与 yanked 依赖不顺手修。
 
