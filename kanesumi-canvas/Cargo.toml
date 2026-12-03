@@ -10,7 +10,10 @@ readme = "README.md"
 keywords = ["2d", "text", "rendering", "gui"]
 categories = ["graphics", "text-processing", "gui"]
 rust-version = "1.88"
-include = ["src/**", "Cargo.toml", "README.md"]
+# assets/glyphs/ 是 assets/kanesumi-assets（submodule）里控件底纹图形的**发布副本**：
+# icons.rs 以 crate 内相对路径 include_str!，打出的包才自带 SVG（tp-d5 / B1）。
+# 副本由 scripts/sync_canvas_glyphs.sh 同步，tests/glyph_assets.rs 逐字节比对真源。
+include = ["src/**", "assets/glyphs/**", "Cargo.toml", "README.md"]
 
 [dependencies]
 kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }

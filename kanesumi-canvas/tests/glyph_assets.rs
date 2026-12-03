@@ -1,7 +1,9 @@
 // 控件底纹图形的资产合同 —— 三件事必须成立：
 //
-// 1. **枚举 ↔ 文件双向相等**：`GlyphName::ALL` 与资产仓 `glyphs/*.svg` 一一对应。
+// 1. **枚举 ↔ 文件双向相等**：`GlyphName::ALL` 与发布副本 `assets/glyphs/*.svg` 一一对应。
 //    加图不加枚举、加枚举不加图，都在这里红（这一条替代了「生成物勿手改」那把锁）。
+//    副本又由 `published_glyphs_match_asset_source` 逐字节钉在真源
+//    `assets/kanesumi-assets/glyphs` 上（tp-d5 / B1）。
 // 2. **每枚都画得出来**：落格、染色、像素尺寸正确，且不依赖字体。
 // 3. **缓存按 (名字, 像素) 生效**：同尺寸第二次不重复光栅，2× 不会复用 1× 的位图。
 
@@ -11,9 +13,63 @@ use kanesumi_canvas::icons::{self, GlyphName};
 use kanesumi_canvas::{Scene, SceneCommand};
 use kanesumi_core::{Color, Point, Rect};
 
-/// 资产真源目录（本仓 `assets/kanesumi-assets/glyphs`，submodule）。
+/// 发布副本目录（crate 内 `assets/glyphs`，随包发布）。
 fn glyph_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/glyphs")
+}
+
+/// 真源目录（本仓 `assets/kanesumi-assets/glyphs`，submodule；包外，不随包）。
+fn source_glyph_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets/kanesumi-assets/glyphs")
+}
+
+/// 副本与真源逐字节一致。
+///
+/// 子模块不存在（例如从 crates.io 解包后编译）时**跳过**：发布包只带副本，测试也不进包，
+/// 不能因为拿不到真源就判失败。不一致时必须报出该跑哪条命令（tp-d5 / B1）。
+#[test]
+fn published_glyphs_match_asset_source() {
+    const SYNC: &str = "scripts/sync_canvas_glyphs.sh";
+    let source = source_glyph_dir();
+    if !source.is_dir() {
+        eprintln!(
+            "跳过：真源目录 {} 不存在（submodule 未初始化 / 从发布包解包编译）。\
+             发布副本已在 crate 内，这不算失败。",
+            source.display()
+        );
+        return;
+    }
+
+    let svg_names = |dir: &PathBuf| -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap_or_else(|error| panic!("读不到 {}：{error}", dir.display()))
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".svg"))
+            .collect();
+        names.sort();
+        names
+    };
+
+    let copy = glyph_dir();
+    let expected = svg_names(&source);
+    let actual = svg_names(&copy);
+    assert_eq!(
+        actual, expected,
+        "发布副本与真源的文件集合不一致，跑：{SYNC}"
+    );
+
+    for name in expected {
+        let source_bytes = std::fs::read(source.join(&name))
+            .unwrap_or_else(|error| panic!("读不到真源 {}：{error}", name));
+        let copy_bytes = std::fs::read(copy.join(&name))
+            .unwrap_or_else(|error| panic!("读不到副本 {}：{error}", name));
+        assert!(
+            source_bytes == copy_bytes,
+            "{} 与真源不一致（副本是手改过的？），跑：{SYNC}",
+            name
+        );
+    }
 }
 
 fn rect() -> Rect {
@@ -37,7 +93,7 @@ fn all_names_are_sixteen() {
 fn names_and_files_match_both_ways() {
     let dir = glyph_dir();
     let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|error| panic!("读不到资产目录 {}：{error}（submodule 没初始化？）", dir.display()))
+        .unwrap_or_else(|error| panic!("读不到发布副本目录 {}：{error}（跑 scripts/sync_canvas_glyphs.sh）", dir.display()))
         .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| name.ends_with(".svg"))
