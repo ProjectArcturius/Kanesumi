@@ -736,6 +736,12 @@ impl super::Backend for LinuxBackend {
         };
         put("handle_token", zvariant::Value::from(token.clone()));
         put("writable", zvariant::Value::Bool(options.writable));
+        if !options.activation_token.is_empty() {
+            put(
+                "activation_token",
+                zvariant::Value::from(options.activation_token.clone()),
+            );
+        }
         let parent = options.parent_window.clone();
         self.register_pending(id, path.clone(), sink);
         let call = portal_proxy(&conn, OPENURI_IFACE).and_then(|proxy| {

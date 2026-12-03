@@ -125,6 +125,24 @@ pub trait TreeApp {
     ) {
     }
 
+    /// 应用是否正在等一个激活令牌（tp-b5b）。
+    fn wants_activation_token(&mut self) -> bool {
+        false
+    }
+
+    /// 令牌已生成（tp-b5b）。
+    fn on_activation_token(&mut self, _token: String) {}
+
+    /// 另一个进程调用 `ActivateAction`（tp-b5b）。
+    fn on_activate_action(
+        &mut self,
+        _name: String,
+        _params: Vec<kanesumi_platform::app::lifecycle::ActionParam>,
+        _platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) -> bool {
+        false
+    }
+
     /// 指针在内容区的语义形状（默认箭头）。
     fn cursor_kind(&self, _pos: Point) -> CursorKind {
         CursorKind::Default
@@ -1335,6 +1353,23 @@ impl<A: TreeApp> App for TreeHost<A> {
         platform_data: kanesumi_platform::app::lifecycle::PlatformData,
     ) {
         self.app.on_open(uris, platform_data);
+    }
+
+    fn wants_activation_token(&mut self) -> bool {
+        self.app.wants_activation_token()
+    }
+
+    fn on_activation_token(&mut self, token: String) {
+        self.app.on_activation_token(token);
+    }
+
+    fn on_activate_action(
+        &mut self,
+        name: String,
+        params: Vec<kanesumi_platform::app::lifecycle::ActionParam>,
+        platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) -> bool {
+        self.app.on_activate_action(name, params, platform_data)
     }
 
     fn cursor_kind(&self, pos: Point) -> CursorKind {

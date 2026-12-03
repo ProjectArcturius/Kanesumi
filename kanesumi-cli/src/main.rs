@@ -51,6 +51,7 @@ fn run(args: &[String]) -> Result<(), String> {
         "build" => cmd_build(rest),
         "run" => cmd_run(),
         "package" => cmd_package(rest),
+        "entry" => cmd_entry(rest),
         "-h" | "--help" | "help" => {
             print_help();
             Ok(())
@@ -74,11 +75,73 @@ fn print_help() {
          \x20 kanesumi build [--release]\n\
          \x20 kanesumi package [--no-build] [--out <目录>]\n\
          \x20 kanesumi check\n\
+         \x20 kanesumi entry <app_id> --exec <可执行文件> [--name <显示名>] [--dir <目录>]\n\
          \x20 kanesumi --version\n\
          \n\
          package 产出：dist/<app_id>_<version>-<revision>_<arch>.deb\n\
          （内含 usr/bin、usr/share/ether/manifests、usr/share/applications）"
     );
+}
+
+// ── entry（tp-b5b：DBusActivatable 入口文件）────────────────────────────────
+
+/// 生成 `<app_id>.desktop` 与 `<app_id>.service`，只写到指定目录，不碰系统安装路径。
+fn cmd_entry(args: &[String]) -> Result<(), String> {
+    let mut app_id: Option<String> = None;
+    let mut name: Option<String> = None;
+    let mut exec: Option<String> = None;
+    let mut dir = PathBuf::from(".");
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--name" => {
+                name = Some(take_value(args, i, "--name")?);
+                i += 2;
+            }
+            "--exec" => {
+                exec = Some(take_value(args, i, "--exec")?);
+                i += 2;
+            }
+            "--dir" => {
+                dir = PathBuf::from(take_value(args, i, "--dir")?);
+                i += 2;
+            }
+            other if other.starts_with("--") => return Err(format!("未知选项 `{other}`")),
+            other => {
+                app_id = Some(other.to_string());
+                i += 1;
+            }
+        }
+    }
+    let app_id = app_id.ok_or("需要 app_id：kanesumi entry <app_id> --exec <可执行文件>")?;
+    project::validate_app_id(&app_id)?;
+    let exec = exec.ok_or("需要 --exec <可执行文件>（桌面文件与 D-Bus 服务都指向它）")?;
+    let name = name.unwrap_or_else(|| app_id.clone());
+
+    std::fs::create_dir_all(&dir).map_err(|e| format!("建目录失败：{e}"))?;
+    let desktop = dir.join(format!("{app_id}.desktop"));
+    let service = dir.join(format!("{app_id}.service"));
+    std::fs::write(&desktop, desktop_entry(&app_id, &name, &exec))
+        .map_err(|e| format!("写 {} 失败：{e}", desktop.display()))?;
+    std::fs::write(&service, dbus_service(&app_id, &exec))
+        .map_err(|e| format!("写 {} 失败：{e}", service.display()))?;
+    println!("已生成 {}", desktop.display());
+    println!("已生成 {}", service.display());
+    println!("装到 ~/.local/share/applications 与 ~/.local/share/dbus-1/services 后生效。");
+    Ok(())
+}
+
+/// Desktop Entry Spec 1.5 §8：`DBusActivatable=true` 时仍要 `Exec` 作无总线回退。
+fn desktop_entry(app_id: &str, name: &str, exec: &str) -> String {
+    format!(
+        "[Desktop Entry]\nType=Application\nName={name}\nExec={exec} %U\n\
+         DBusActivatable=true\nStartupNotify=true\nTerminal=false\nCategories=Utility;\n\
+         X-Kanesumi-AppId={app_id}\n"
+    )
+}
+
+fn dbus_service(app_id: &str, exec: &str) -> String {
+    format!("[D-BUS Service]\nName={app_id}\nExec={exec}\n")
 }
 
 // ── new ─────────────────────────────────────────────────────────────────────
@@ -585,7 +648,20 @@ fn take_value(args: &[String], i: usize, flag: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::slugify;
+    use super::{dbus_service, desktop_entry, slugify};
+
+    #[test]
+    fn entry_files_declare_dbus_activation() {
+        let desktop = desktop_entry("org.example.app", "示例", "/usr/bin/example");
+        assert!(desktop.contains("DBusActivatable=true"));
+        assert!(desktop.contains("Exec=/usr/bin/example %U"));
+        assert!(desktop.contains("Name=示例"));
+        let service = dbus_service("org.example.app", "/usr/bin/example");
+        assert_eq!(
+            service,
+            "[D-BUS Service]\nName=org.example.app\nExec=/usr/bin/example\n"
+        );
+    }
 
     #[test]
     fn slugify_makes_a_debian_safe_fragment() {

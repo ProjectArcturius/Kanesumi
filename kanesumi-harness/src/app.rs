@@ -569,6 +569,25 @@ pub trait App {
     ) {
     }
 
+    /// 应用是否正在等一个激活令牌（tp-b5b）。外壳每帧检查，有输入 serial 时发请求。
+    fn wants_activation_token(&mut self) -> bool {
+        false
+    }
+
+    /// 令牌已生成（tp-b5b）：应用拿它经 `XDG_ACTIVATION_TOKEN` / 门户交给被拉起方。
+    fn on_activation_token(&mut self, _token: String) {}
+
+    /// 另一个进程调用 `ActivateAction`（tp-b5b）：返回是否已处理。
+    /// 未处理的由外壳写一行日志并丢弃，不做隐式兜底。
+    fn on_activate_action(
+        &mut self,
+        _name: String,
+        _params: Vec<kanesumi_platform::app::lifecycle::ActionParam>,
+        _platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) -> bool {
+        false
+    }
+
 
     /// 指针在内容区的语义形状（默认箭头）。外壳只在变化时下发。
     fn cursor_kind(&self, _pos: Point) -> CursorKind {

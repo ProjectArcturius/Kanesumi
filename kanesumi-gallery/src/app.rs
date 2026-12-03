@@ -2695,6 +2695,31 @@ impl App for GalleryApp {
         }
     }
 
+    fn on_activate_action(
+        &mut self,
+        name: String,
+        params: Vec<kanesumi_platform::app::lifecycle::ActionParam>,
+        _platform_data: kanesumi_platform::app::lifecycle::PlatformData,
+    ) -> bool {
+        // 演示：`echo` 回显参数；其余动作交回外壳记「未处理」。
+        if name != "echo" {
+            return false;
+        }
+        use kanesumi_platform::app::lifecycle::ActionParam;
+        let shown = params
+            .iter()
+            .map(|p| match p {
+                ActionParam::String(s) => s.clone(),
+                ActionParam::Bool(b) => b.to_string(),
+                ActionParam::Int(i) => i.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.command_result = Some(format!("动作 {name}: {shown}"));
+        self.dirty = true;
+        true
+    }
+
     fn cursor_kind(&self, pos: Point) -> CursorKind {
         if self.page == GalleryPage::Editor {
             let content = self.content_rect();

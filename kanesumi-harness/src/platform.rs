@@ -60,7 +60,8 @@ use wayland_client::{
     },
 };
 use wayland_protocols::xdg::activation::v1::client::{
-    xdg_activation_token_v1::XdgActivationTokenV1, xdg_activation_v1::XdgActivationV1,
+    xdg_activation_token_v1::{Event as XdgActivationTokenEvent, XdgActivationTokenV1},
+    xdg_activation_v1::XdgActivationV1,
 };
 use wayland_protocols::xdg::foreign::zv2::client::{
     zxdg_exported_v2::{Event as XdgExportedEvent, ZxdgExportedV2},
@@ -1223,6 +1224,9 @@ pub(crate) struct Shell {
     activation_token: Option<String>,
     activation_done: bool,
     xdg_activation: Option<XdgActivationV1>,
+    /// 应用主动申请令牌（tp-b5b）：请求对象 + 异步完成的令牌。
+    token_request: Option<XdgActivationTokenV1>,
+    token_out: Option<String>,
 
     // ── 帧耗时自记录（默认开启；每 10s 追加一行持久日志）参 crate::perf ─────
     /// 主表面三段耗时（render_into / raster / commit）环形样本。
@@ -2115,6 +2119,8 @@ impl Shell {
             activation_token: None,
             activation_done: false,
             xdg_activation,
+            token_request: None,
+            token_out: None,
             cursor_shape_manager,
             cursor_shape_device: None,
             last_enter_serial: None,
@@ -2850,6 +2856,7 @@ impl Shell {
         self.poll_primary_selection(qh);
         self.poll_dnd(qh);
         self.poll_lifecycle();
+        self.poll_activation_token(qh);
     }
 
     /// 把多格式数据设为系统选择（需要最近一次输入 serial）。
@@ -2888,19 +2895,55 @@ impl Shell {
         use kanesumi_platform::app::lifecycle::LifecycleEvent as Ev;
         match event {
             Ev::Activated { platform_data } => {
-                if let Some(token) = platform_data.get("activation-token") {
-                    self.activation_token = Some(token.clone());
-                    self.activation_done = false;
-                }
+                self.adopt_activation_token(&platform_data);
                 self.app.on_activate(platform_data);
             }
             Ev::Opened { uris, platform_data } => {
-                if let Some(token) = platform_data.get("activation-token") {
-                    self.activation_token = Some(token.clone());
-                    self.activation_done = false;
-                }
+                self.adopt_activation_token(&platform_data);
                 self.app.on_open(uris, platform_data);
             }
+            Ev::ActionInvoked {
+                name,
+                params,
+                platform_data,
+            } => {
+                self.adopt_activation_token(&platform_data);
+                if !self.app.on_activate_action(name.clone(), params, platform_data) {
+                    log::info!("ActivateAction 未处理：{name}");
+                }
+            }
+        }
+    }
+
+    /// 应用主动申请令牌（tp-b5b）：`wants_activation_token` 为真时发一次请求，
+    /// 结果经 `App::on_activation_token` 回到应用。
+    fn poll_activation_token(&mut self, qh: &QueueHandle<Self>) {
+        if let Some(token) = self.token_out.take() {
+            log::info!("xdg-activation：令牌已生成（{} 字节）", token.len());
+            self.app.on_activation_token(token);
+        }
+        if self.token_request.is_some() || !self.app.wants_activation_token() {
+            return;
+        }
+        let (Some(manager), Some(serial), Some(seat)) = (
+            self.xdg_activation.as_ref(),
+            self.last_input_serial,
+            self.seat.as_ref(),
+        ) else {
+            return;
+        };
+        let t = manager.get_activation_token(qh, ());
+        t.set_serial(serial, seat);
+        t.set_surface(&self.surface);
+        t.commit();
+        self.token_request = Some(t);
+    }
+
+    /// `platform_data["activation-token"]` 落到待提交槽；没有就保持现状。
+    fn adopt_activation_token(&mut self, platform_data: &kanesumi_platform::app::lifecycle::PlatformData) {
+        if let Some(token) = platform_data.get("activation-token") {
+            self.activation_token = Some(token.clone());
+            self.activation_done = false;
         }
     }
 
@@ -7051,13 +7094,20 @@ impl Dispatch<XdgActivationV1, ()> for Shell {
 
 impl Dispatch<XdgActivationTokenV1, ()> for Shell {
     fn event(
-        _state: &mut Self,
-        _proxy: &XdgActivationTokenV1,
-        _event: <XdgActivationTokenV1 as Proxy>::Event,
+        state: &mut Self,
+        proxy: &XdgActivationTokenV1,
+        event: <XdgActivationTokenV1 as Proxy>::Event,
         _data: &(),
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
     ) {
+        if let XdgActivationTokenEvent::Done { token } = event {
+            // 只收自己发出的那次请求；应用主动取消后迟到的令牌直接丢弃。
+            if state.token_request.as_ref().is_some_and(|t| t == proxy) {
+                state.token_request = None;
+                state.token_out = Some(token);
+            }
+        }
     }
 }
 

@@ -13,11 +13,25 @@ use std::sync::mpsc::{self, Receiver, Sender};
 /// `org.freedesktop.Application` 的 platform_data（键值都是字符串）。
 pub type PlatformData = BTreeMap<String, String>;
 
+/// `ActivateAction` 的参数（tp-b5b）：只保留字符串 / 布尔 / 整数，其余类型丢弃并写诊断。
+#[derive(Debug, Clone, PartialEq)]
+pub enum ActionParam {
+    String(String),
+    Bool(bool),
+    Int(i64),
+}
+
 /// 应用生命周期事件。
 #[derive(Debug, Clone, PartialEq)]
 pub enum LifecycleEvent {
     /// 另一个进程调用 `Activate`。
     Activated { platform_data: PlatformData },
+    /// 另一个进程调用 `ActivateAction`：动作名 + 参数，是否处理由应用决定。
+    ActionInvoked {
+        name: String,
+        params: Vec<ActionParam>,
+        platform_data: PlatformData,
+    },
     /// 另一个进程调用 `Open`（或首启带文件参数）。
     Opened {
         uris: Vec<String>,
@@ -232,11 +246,12 @@ impl AppIface {
         platform_data: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
     ) {
         log::info!(
-            "ActivateAction 未实现：action={action_name} parameter={} 项",
+            "Application.ActivateAction action={action_name} parameter={} 项",
             parameter.len()
         );
-        // 仍把 platform_data 里的激活令牌交给应用，窗口至少能拿到焦点。
-        self.push(LifecycleEvent::Activated {
+        self.push(LifecycleEvent::ActionInvoked {
+            name: action_name,
+            params: action_params(parameter),
             platform_data: platform_data_from(platform_data),
         });
     }
@@ -248,6 +263,34 @@ impl AppIface {
         let _ = self.tx.send(event);
         (self.waker)();
     }
+}
+
+#[cfg(target_os = "linux")]
+fn action_params(raw: Vec<zbus::zvariant::OwnedValue>) -> Vec<ActionParam> {
+    raw.into_iter()
+        .filter_map(|value| {
+            if let Ok(s) = String::try_from(value.clone()) {
+                return Some(ActionParam::String(s));
+            }
+            if let Ok(b) = bool::try_from(value.clone()) {
+                return Some(ActionParam::Bool(b));
+            }
+            let int = [
+                i64::try_from(value.clone()).map(ActionParam::Int),
+                i32::try_from(value.clone()).map(|v| ActionParam::Int(v as i64)),
+                u32::try_from(value.clone()).map(|v| ActionParam::Int(v as i64)),
+                u64::try_from(value.clone()).map(|v| ActionParam::Int(v as i64)),
+            ]
+            .into_iter()
+            .find_map(Result::ok);
+            if let Some(v) = int {
+                return Some(v);
+            }
+            let _ = value;
+            log::debug!("ActivateAction 参数类型未支持（已丢弃）");
+            None
+        })
+        .collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -307,6 +350,28 @@ mod tests {
         assert_eq!(take_activation_token(), Some("tok-123".into()));
         assert!(std::env::var_os("XDG_ACTIVATION_TOKEN").is_none(), "读取后必须清除");
         assert_eq!(take_activation_token(), None);
+    }
+
+    #[test]
+    fn action_params_keep_supported_scalars() {
+        let own = |v: zbus::zvariant::Value<'static>| {
+            zbus::zvariant::OwnedValue::try_from(v).expect("值可拥有")
+        };
+        let raw = vec![
+            own(zbus::zvariant::Value::from("quit")),
+            own(zbus::zvariant::Value::from(true)),
+            own(zbus::zvariant::Value::from(7i32)),
+            own(zbus::zvariant::Value::from(9u64)),
+        ];
+        assert_eq!(
+            action_params(raw),
+            [
+                ActionParam::String("quit".into()),
+                ActionParam::Bool(true),
+                ActionParam::Int(7),
+                ActionParam::Int(9),
+            ]
+        );
     }
 
     #[test]
