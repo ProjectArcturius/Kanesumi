@@ -3037,7 +3037,7 @@ pub fn foreground(&self, theme: &MetroTheme) -> kanesumi_core::Color {
 pub fn fraction(&self) -> f32 {
 pub fn from_dir(dir: impl AsRef<Path>, lang: &str) -> Result<Self, SpellUnavailable> {
 pub fn from_epoch_days(days: i64) -> Self {
-pub fn from_files(aff: impl AsRef<Path>, dic: impl AsRef<Path>) -> Result<Self, SpellUnavailable> {
+pub fn from_files(
 pub fn from_provider(
 pub fn from_result(result: Result<SpellChecker, SpellUnavailable>) -> Self {
 pub fn from_text(text: impl Into<String>) -> Self {
