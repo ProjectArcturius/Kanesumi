@@ -150,9 +150,13 @@ EXIT=0
 | kanesumi-platform | 22 / 243.7 KiB / 66.8 KiB | 24 / 330.0 KiB / 88.8 KiB | +`src/tray/{mod,linux}.rs`（tp-d12） |
 | kanesumi-render | 14 / 323.9 KiB / 88.4 KiB | 14 / 323.9 KiB / 88.3 KiB | 源码自 d1-final 无改动；0.1 KiB 差异应为随包剪枝 `Cargo.lock` 变化所致（推断） |
 | kanesumi-controls | 91 / 2.2 MiB / 557.1 KiB | 93 / 2.3 MiB / 583.5 KiB | +`src/hc.rs`（tp-g2b）、`src/spellcheck.rs`（tp-a10） |
-| kanesumi-harness | 43 / 1.3 MiB / 372.0 KiB | 43 / 1.3 MiB / 378.2 KiB | 源文件扩写（tp-g2b 系统主题等），无新文件 |
+| kanesumi-harness | 43 / 1.3 MiB / 372.0 KiB | 43 / 1.3 MiB / 379.2 KiB | 源文件扩写（tp-g2b 系统主题等），无新文件 |
 
-绝对体积仍可接受（最大 controls 583.5 KiB、harness 378.2 KiB 压缩），无需加 `exclude` 瘦身。
+绝对体积仍可接受（最大 controls 583.5 KiB、harness 379.2 KiB 压缩），无需加 `exclude` 瘦身。
+
+> **tp-b2c 合入后复跑（`55ce556`）**：整链 dry-run 与 MSRV 1.88 均 EXIT=0，11 个 crate 全过；
+> 逐 crate 体积只有 `harness` 压缩体积 378.2 → 379.2 KiB，其余与上表一致。日志
+> `~/.local/state/kanesumi/d6-final/`。
 11 个包内清单都只写 `version` 依赖：`grep -rn 'path *= *"\.\.' $CARGO_TARGET_DIR/package/*/Cargo.toml`
 无命中；也没有任何包引用 `kanesumi-structure` / `gallery` / `cli`。
 

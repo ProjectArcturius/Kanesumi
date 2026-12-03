@@ -148,7 +148,7 @@ $ grep -oE '`(docs|packaging|templates)/[^`]+`' README.md CHANGELOG.md docs/RELE
 | platform | 22 / 243.7 / 66.8 | 24 / 330.0 / 88.8 | +`src/tray/{mod,linux}.rs`（d12） |
 | render | 14 / 323.9 / 88.4 | 14 / 323.9 / 88.3 | 源码无改动；0.1 KiB 来自剪枝 `Cargo.lock` |
 | controls | 91 / 2.2 MiB / 557.1 | 93 / 2.3 MiB / 583.5 | +`src/hc.rs`（g2b）、`src/spellcheck.rs`（a10） |
-| harness | 43 / 1.3 MiB / 372.0 | 43 / 1.3 MiB / 378.2 | 源文件扩写（g2b 系统主题等） |
+| harness | 43 / 1.3 MiB / 372.0 | 43 / 1.3 MiB / 379.2 | 源文件扩写（g2b 系统主题、b2c 拖放归一） |
 
 顺序与跳过项同 d1-final：11 个 crate 全部出现，`structure` / `gallery` / `cli` 因 `publish = false` 静默跳过。
 包内清单没有 `path = ".."`，也没有引用未发布 crate（`grep` 无命中）。
@@ -179,6 +179,12 @@ $ grep -oE '`(docs|packaging|templates)/[^`]+`' README.md CHANGELOG.md docs/RELE
 `depend = noto-fonts` / `noto-fonts-cjk`、两条 `optdepend`（`xdg-desktop-portal` 与 `-gtk`）。
 包内只有 `usr/share/kanesumi/VERSION`、四语言 `common.ftl` 与 `LICENSE`，符合「只装数据」的配方。
 装包体积 11 645 B，压缩包 20 410 B。
+
+## 六-2、tp-b2c 合入后复跑（`55ce556`）
+
+整链 `cargo publish --workspace --dry-run` 与 `cargo +1.88.0 check --workspace --offline` 均 EXIT=0；
+11 个 crate 全过。逐 crate 体积只有 `harness` 压缩体积 378.2 → 379.2 KiB（b2c 的拖放归一与单测），
+其余一致。日志 `~/.local/state/kanesumi/d6-final/{publish,msrv}.log`。真发布仍未执行。
 
 ## 七、最终四态
 
