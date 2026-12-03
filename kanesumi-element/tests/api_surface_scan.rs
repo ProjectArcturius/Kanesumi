@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 /// 判据是「下游应用会不会直接 use 它」。2026-12-03（tp-x3）起覆盖发布名单上的 10 个 crate：
 /// core / i18n / anim 是基础层，canvas / render 是图形与文本，element / controls 是元素树与控件，
 /// platform 是平台服务，harness 是应用壳，a11y 是无障碍桥，appmenu 是全局菜单。
-/// render 虽 `publish = false`（用户 2026-12-02 裁定内部化），但 harness 把它重导出到公共面，
+/// render 自 tp-d5 起上架为实现 crate（不承诺 semver），harness 把它重导出到公共面，
 /// 故仍纳入扫描并按内部实现管理；gallery / cli / structure 不发布，不进快照。
 pub const CRATES: [&str; 10] = [
     "kanesumi-core",

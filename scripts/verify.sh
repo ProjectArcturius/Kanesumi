@@ -18,11 +18,10 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-# 嵌套子模块（assets/kanesumi-assets）没初始化时，`include_str!` 会在编译期报
-# 「couldn't read ...glyphs/xxx.svg」—— 报错不指向真正的病因，所以先拦一道。
+# tp-d5 后 canvas 自带 glyph 副本，编译不再依赖子模块；缺 assets/kanesumi-assets 只让
+# glyph 真源逐字节比对跳过（测试会打印原因），不再拦整条 verify。
 if [ ! -f assets/kanesumi-assets/glyphs/chevron-down.svg ]; then
-  echo "缺 assets/kanesumi-assets（控件底纹图形真源）：先跑 git submodule update --init --recursive" >&2
-  exit 1
+  echo "提示：缺 assets/kanesumi-assets，glyph 真源比对将跳过（发布包不依赖它）" >&2
 fi
 
 BASELINE="scripts/clippy-baseline.txt"
