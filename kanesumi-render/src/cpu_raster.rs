@@ -1025,7 +1025,8 @@ impl CpuRenderer {
         // 浓度旋钮：对比度 / gamma 在此折成「覆盖率 → 覆盖率」查表（前景亮度定档）；
         // 全默认时 lut = None，覆盖率原样进混合，逐像素不变。
         let tuning = self.text_tuning;
-        let lut = tuning.coverage_lut(c);
+        let size_phys = style.size * scale;
+        let lut = tuning.coverage_lut(c, size_phys);
         let key = layout_key(
             content, rect, style, align, wrap, max_lines, overflow, scale,
         );
@@ -1158,20 +1159,22 @@ impl CpuRenderer {
         for s in &entry.layout.strikeouts {
             self.fill_rect(s.rect, 0.0, s.color, clip);
         }
-        // 同一 run 的字形共用颜色：LUT 只在颜色变化时重算（1 MB 文本不逐字建表）。
+        // 同一 run 的字形共用颜色与物理字号：LUT 只在任一变化时重算（1 MB 文本不逐字建表）。
         let mut last_bits = None;
         let mut last_lut: Option<[u8; 256]> = None;
         for g in &entry.layout.glyphs {
             if let Some((_, bitmap)) = glyphs.get(&g.key) {
                 let c = [g.color.r, g.color.g, g.color.b, g.color.a];
+                let size_phys = f32::from_bits(g.key.size_bits);
                 let bits = [
                     c[0].to_bits(),
                     c[1].to_bits(),
                     c[2].to_bits(),
                     c[3].to_bits(),
+                    size_phys.to_bits(),
                 ];
                 if last_bits != Some(bits) {
-                    last_lut = tuning.coverage_lut(c);
+                    last_lut = tuning.coverage_lut(c, size_phys);
                     last_bits = Some(bits);
                 }
                 self.blit_coverage(bitmap, g.x, g.y, g.w, g.h, c, last_lut.as_ref(), clip);
@@ -2540,7 +2543,7 @@ mod tests {
         assert!(
             legacy
                 .text_tuning()
-                .coverage_lut([1.0, 1.0, 1.0, 1.0])
+                .coverage_lut([1.0, 1.0, 1.0, 1.0], 12.0)
                 .is_none(),
             "恒等档覆盖率不得过表"
         );

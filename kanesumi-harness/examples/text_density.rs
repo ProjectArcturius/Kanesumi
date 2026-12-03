@@ -46,6 +46,7 @@ const ARMS: [Arm; 7] = [
     Arm {
         name: "base",
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.0,
             stem_darken_px: 0.0,
@@ -55,6 +56,7 @@ const ARMS: [Arm; 7] = [
     Arm {
         name: "ctr",
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 1.0,
             gamma: 1.0,
             stem_darken_px: 0.0,
@@ -64,6 +66,7 @@ const ARMS: [Arm; 7] = [
     Arm {
         name: "gam",
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.8,
             stem_darken_px: 0.0,
@@ -73,6 +76,7 @@ const ARMS: [Arm; 7] = [
     Arm {
         name: "stem25",
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.0,
             stem_darken_px: 0.25,
@@ -82,6 +86,7 @@ const ARMS: [Arm; 7] = [
     Arm {
         name: "stem50",
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.0,
             stem_darken_px: 0.5,
@@ -91,6 +96,7 @@ const ARMS: [Arm; 7] = [
     Arm {
         name: "both-md",
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 0.5,
             gamma: 1.4,
             stem_darken_px: 0.25,
@@ -100,6 +106,7 @@ const ARMS: [Arm; 7] = [
     Arm {
         name: "both-hi",
         tuning: TextRenderTuning {
+            srgb_compensation: 0.0,
             contrast: 1.0,
             gamma: 1.8,
             stem_darken_px: 0.5,
