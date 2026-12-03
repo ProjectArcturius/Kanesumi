@@ -250,9 +250,9 @@ item_a2_sway() {
   read -r gx gy gw gh <<<"$geo0"
   shot_sway "$d/shots/01-before-drag.png"
 
-  # ① 拖标题栏：外框画在主表面之外（tp-a2c），标题栏在窗口盒上方 28 px；
-  # 取窗口顶 − 14（标题栏中部），右移 120、下移 80。
-  inj drag $((gx + 150)) $((gy - 14)) $((gx + 270)) $((gy + 66)) >/dev/null 2>&1
+  # ① 拖标题栏：tp-a2d 整窗化后标题栏在窗口盒内（顶 + 14 是标题栏中部），
+  # 右移 120、下移 80。
+  inj drag $((gx + 150)) $((gy + 14)) $((gx + 270)) $((gy + 94)) >/dev/null 2>&1
   sleep 0.8
   local geo1; geo1=$(win_geo); read -r dx1 dy1 dw1 dh1 <<<"$geo1"
   shot_sway "$d/shots/02-after-drag.png"
@@ -262,7 +262,8 @@ item_a2_sway() {
   gallery_stop; sleep 0.8
   gallery_start "$d" wayland-1; sleep 3.5
   local geo2; geo2=$(win_geo); read -r rx ry rw rh <<<"$geo2"
-  inj drag $((rx + rw + 2)) $((ry + rh + 2)) $((rx + rw + 62)) $((ry + rh + 42)) >/dev/null 2>&1
+  # 缩放热区在框内 8 pt：右下角取 (右−3, 下−3)，仍是 +60/+40 的拖动。
+  inj drag $((rx + rw - 3)) $((ry + rh - 3)) $((rx + rw + 57)) $((ry + rh + 37)) >/dev/null 2>&1
   sleep 1.0
   local geo3; geo3=$(win_geo); read -r ex ey ew eh <<<"$geo3"
   shot_sway "$d/shots/03-after-resize.png"
@@ -271,15 +272,16 @@ item_a2_sway() {
   # ③ 组合序列（先在标题栏上拖一次，再拖右下角）——实测会被上一步污染，单独登记。
   gallery_stop; sleep 0.8
   gallery_start "$d" wayland-1; sleep 3.5
-  # 标题栏在盒上方：窗口被移到 (70,40) 后，标题栏中部是 (220,26)。
-  inj drag 220 26 340 106 >/dev/null 2>&1
+  # 整窗化后标题栏在盒内：窗口移到 (70,40) 后，标题栏中部是 (220,54)。
+  inj drag 220 54 340 134 >/dev/null 2>&1
   sleep 0.6
   env -i PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$SWAY_RT" SWAYSOCK="$SWAYSOCK" \
     swaymsg '[app_id="org.ether.gallery"] move position 70 40' >/dev/null 2>&1
   sleep 0.4
   inj click 300 300 >/dev/null 2>&1
   sleep 0.3
-  inj drag 1032 642 1092 682 >/dev/null 2>&1
+  # 右下角热区在框内：960×600 的右下取 (1027,637)，拖 +60/+40。
+  inj drag 1027 637 1087 677 >/dev/null 2>&1
   sleep 1.0
   local geo4; geo4=$(win_geo); read -r cx cy cw ch <<<"$geo4"
   shot_sway "$d/shots/04-resize-after-drag.png"
