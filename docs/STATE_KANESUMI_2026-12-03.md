@@ -39,6 +39,7 @@
 | `ffaa617` | tp-g1：AccessKit ActionRequest → 元素树动作，Click / Focus 走真实路由 | AT-SPI 私有总线 DoAction 实测点按钮成功；Expand / Collapse / SetValue 不声明 |
 | `cc29325` | tp-g5 + d2b：RegionalFormat / glibc 子集、XDG_DATA_DIRS、portal Recommends | i18n 31 + 8 测试通过；deb Recommends 未跑（无 dpkg）；时区与相对时间未做 |
 | `308a82a` | tp-b5：wl_touch 接入 + 元素树触摸语义（点按 / 长按 / 拖动） | harness 295 passed；真实触摸屏未测；报告因旧 tp-b5 占用写到 `tp-b5-touch-input.md` |
+| `9b6088d` | tp-b3：ActionRegistry / Keyspec / 快捷键冲突 / Alt 助记符 / dispatch_action | element 274、controls 1215、harness 296 passed；跨进程快捷键未做 |
 
 ## 二、门（合并后实测）
 
@@ -70,6 +71,12 @@ L3 `tp-e1`；L4 `tp-x3` → `tp-d5` → d1 dry-run 正式轮；Windows 侧 `tp-g
 
 12-03 推送：`origin` 成功；`deb`（t14p）推送失败，sshd 一连上就断开（`Connection closed by 10.175.209.247 port 22`），
 工人从 `origin` 拉分支，不受影响。
+
+## 三-2、第三轮（2026-12-03 晚）
+
+六张书全部合入：d12 → g5+d2b（L5）；g1 → b5 → b3（L1）；a10（L2）。**可执行的第三轮已收口。**
+剩余只有环境 / 裁定门：tp-g2a 需 Windows SDK，tp-g2b 等正典过目；e1 的 Qt Gallery 缺可执行文件；
+a2d 的 mutter 无截图通道；c4b 的 1× 20 pt 与显著差异需另立 hinting / 大字专项。
 
 ## 四、未收口
 
