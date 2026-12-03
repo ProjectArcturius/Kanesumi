@@ -367,7 +367,9 @@ run_case_wrapped() { # comp renderer scale mode
         >>"$OUTDIR/gate.log" 2>&1
       ;;
     *)
-      timeout "$secs" "$SELF" --internal-case "$comp" "$renderer" "$scale" "$mode" \
+      # sway / weston 不需要 bus，但应用会继承调用者的 DBUS_SESSION_BUS_ADDRESS，
+      # 连进用户真实的通知 / 门户服务（tp-d3 实测）。统一套一条私有总线隔离。
+      timeout "$secs" dbus-run-session -- "$SELF" --internal-case "$comp" "$renderer" "$scale" "$mode" \
         >>"$OUTDIR/gate.log" 2>&1
       ;;
   esac
