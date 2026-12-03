@@ -16,6 +16,13 @@
 
 另：`dce19c9` 把主选区取消判断改成匹配守卫，消掉合入后的 `collapsible_match`。
 
+当天续做并合入：
+
+| 提交 | 内容 | 边界 |
+|---|---|---|
+| `1514073` | tp-b5b：`ActivateAction` 分发、发起方令牌 API、`kanesumi entry` 入口文件 | 多窗口定向激活未做；令牌申请未做端到端演示 |
+| `92ae419` | tp-a2b：CSD 四块子表面走 viewporter 分数倍率 + 设备像素吸附 | 1.5× 无头实测；倍率热切换与真机 KWin/mutter 截图未做 |
+
 ## 二、门（合并后实测）
 
 | 命令 | 结果 |
@@ -35,9 +42,8 @@ Ether 集成：Sokuou 抬到 `v1.0.0`，根 `Cargo.toml` 的失效 git patch 改
 - **a8 实机缺陷（产品代码，未修）**：sway 右下角连续缩放坍缩（960×600 → 393×29 / 1×1）；GTK4 第二次写主选区读回为空
   （后者已由 `tp-b1b` §5.2 修复，合入后待复跑确认）。
 - **c4 文字偏淡**：根因是覆盖率线性光混合后 sRGB 编码；方案与代价在报告 §7，等用户选。
-- **待做任务**：`tp-b5b`（生命周期尾巴：ActivateAction / 发起方令牌）、`tp/a2b`（CSD 分数缩放）、
-  `tp/d3`（仓外应用模板）、`tp/d4-final`（L1/L2 合入后复跑冻结评审）；d4 的 B1（canvas 包外资产）与
-  B3（structure / render 结构收敛）仍阻塞 canvas 及下游上传。
+- **待做任务**：`tp/d3`（仓外应用模板）、`tp/d4-final`（L1/L2 合入后复跑冻结评审）；
+  d4 的 B1（canvas 包外资产）与 B3（structure / render 结构收敛）仍阻塞 canvas 及下游上传。
 - **Ether 侧**：DnD 图标合成未做（`ClientDndGrabHandler::started` 未保存 icon）；Ether launcher 两个
   transcript 用例的红与本次合入无关——golden 记录于旧暗色 / 青色主题，用例读真实
   `~/.config/ether/theme.toml`，主题一换就红（测试隔离缺陷，另立任务）。

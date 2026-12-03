@@ -25,7 +25,7 @@
 | 1.1 策略与状态 | ✅ `KANESUMI_CSD=auto/client/off`；configure 装饰模式记录；内容尺寸纯函数 + 单测 | `cargo test -p kanesumi-harness` |
 | 1.2 外框表面 | ✅ 顶 / 底 / 左 / 右四块子表面（`place_below`、`set_desync`），CPU 光栅分段绘制；窗口几何含外框 | `csd2.png`（KDE 强制 CSD）、`csd-max.png`（最大化） |
 | 1.3 输入与请求 | ✅ 指针按表面分流；`Move` / `Resize` / `ToggleMaximize` / `Minimize` / `Close` / `WindowMenu` 已映射；⚠️ 拖动 / 缩放尚未做系统级注入实拍 | 代码 + `client_chrome` 单测；真机手测待补 |
-| 1.4 回归 | ✅ 服务端装饰无第二标题栏（`ssd-after-csd.png`）；✅ 最大化去边线（`csd-max.png`）；⚠️ 分数缩放仍按上取整 | KDE 对照；GNOME/weston 归 M5 |
+| 1.4 回归 | ✅ 服务端装饰无第二标题栏（`ssd-after-csd.png`）；✅ 最大化去边线（`csd-max.png`）；✅ 分数缩放走 viewporter（tp-a2b，1.5× 无头） | KDE 对照；GNOME/weston 归 M5 |
 
 **风险**：subcompositor 缺失、与现有滚动内容子表面共存、分数缩放取整、输入 serial 选择。
 
