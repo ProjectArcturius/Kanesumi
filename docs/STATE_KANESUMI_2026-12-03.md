@@ -38,6 +38,7 @@
 | `7cfc87f` | tp-a10：spellbook + hunspell 拼写检查，文本框 / 多行编辑器按控件开启 | 本机无 `/usr/share/hunspell`，系统路径未验证；真实词典截图与耗时已交 |
 | `ffaa617` | tp-g1：AccessKit ActionRequest → 元素树动作，Click / Focus 走真实路由 | AT-SPI 私有总线 DoAction 实测点按钮成功；Expand / Collapse / SetValue 不声明 |
 | `cc29325` | tp-g5 + d2b：RegionalFormat / glibc 子集、XDG_DATA_DIRS、portal Recommends | i18n 31 + 8 测试通过；deb Recommends 未跑（无 dpkg）；时区与相对时间未做 |
+| `308a82a` | tp-b5：wl_touch 接入 + 元素树触摸语义（点按 / 长按 / 拖动） | harness 295 passed；真实触摸屏未测；报告因旧 tp-b5 占用写到 `tp-b5-touch-input.md` |
 
 ## 二、门（合并后实测）
 
