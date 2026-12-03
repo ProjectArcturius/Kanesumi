@@ -279,3 +279,25 @@ fn inheritance_cycle_terminates() {
     // 无命中文件但环必须终止（不挂起）→ None。
     assert_eq!(IconLookup::find("nothing-here", 48.0, 1.0), None);
 }
+
+/// 托盘图标解码（tp-d12）：主题名 → `kanesumi-canvas::decode` 统一解码链 → 直通 RGBA。
+/// PNG 与 SVG 两条路都走一遍，尺寸按目标物理像素（单测取 1×）。
+#[test]
+fn tray_icon_decode_uses_canvas_pipeline() {
+    let _e = EnvGuard::new();
+    select_zeta();
+
+    let png = kanesumi_platform::tray::decode_icon_name("exact", 16).expect("PNG 图标应解码");
+    // 夹具 PNG 是 1×1；`rasterize_image` 只对超过 2× 目标的图降采样，不放大。
+    assert_eq!((png.width, png.height), (1, 1));
+    assert_eq!(png.rgba.len(), 4);
+
+    let svg = kanesumi_platform::tray::decode_icon_name("vector", 32).expect("SVG 图标应解码");
+    assert_eq!((svg.width, svg.height), (32, 32));
+    assert_eq!(svg.rgba.len(), 32 * 32 * 4);
+
+    assert!(
+        kanesumi_platform::tray::decode_icon_name("no-such-icon", 16).is_none(),
+        "查不到的名字回 None，不 panic"
+    );
+}

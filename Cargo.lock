@@ -1442,6 +1442,8 @@ dependencies = [
 name = "kanesumi-platform"
 version = "0.1.0"
 dependencies = [
+ "kanesumi-appmenu",
+ "kanesumi-canvas",
  "log",
  "zbus",
 ]

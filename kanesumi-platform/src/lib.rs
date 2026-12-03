@@ -42,6 +42,10 @@ impl RequestId {
 }
 
 /// 平台服务事件：请求结果与订阅推送同一条队列、按到达顺序。
+///
+/// allow：托盘事件（tp-d12）带 `TrayItem` / `MenuTree`，比 ping 回执大得多；
+/// 事件是低频队列项，为省一次装箱不改公共形态（与 `Msg` 的取舍一致）。
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum PlatformEvent {
@@ -108,6 +112,12 @@ pub enum PlatformEvent {
     /// 带增量会让消费方无法区分「清空」与「未变」。消费方收此事件后发一次
     /// [`Platform::read_appearance`]，拿全量读值覆盖即可。
     AppearanceInvalidated,
+    /// 托盘订阅已建立（tp-d12）：此后项增删 / 属性变化经 [`PlatformEvent::Tray`] 到来。
+    TrayWatchStarted {
+        id: RequestId,
+    },
+    /// 托盘事件（tp-d12）：Item 增删 / 属性变化、菜单与激活回执，见 [`crate::tray::TrayEvent`]。
+    Tray(crate::tray::TrayEvent),
 }
 
 /// 平台服务失败语义（架构 §5）。可扩展枚举，从第一天 `#[non_exhaustive]`。
@@ -212,6 +222,40 @@ pub(crate) trait Backend: Send {
     fn cancel_request(&mut self, id: RequestId) {
         log::debug!("kanesumi-platform：取消 {id:?} —— 该后端没有可取消的门户请求");
     }
+
+    /// 订阅托盘（tp-d12）：建立 watcher / 项信号订阅后调一次 `sink`，此后项增删与
+    /// 属性变化都经它推送。无会话总线 → `Unavailable`（不 panic、不阻塞 UI 线程）。
+    fn watch_tray(&mut self, sink: crate::tray::TraySink) -> Result<(), PlatformError> {
+        let _ = sink;
+        Err(PlatformError::unavailable("tray not supported on this platform"))
+    }
+
+    /// 请求项的激活（tp-d12）。后端把请求交给协议线程后立刻返回，
+    /// 结果以 [`crate::tray::TrayEvent::ActivateRequested`] 回来。
+    fn activate_tray(
+        &mut self,
+        request: RequestId,
+        id: String,
+        activation: crate::tray::TrayActivation,
+        x: i32,
+        y: i32,
+    ) -> Result<(), PlatformError> {
+        let _ = (request, id, activation, x, y);
+        Err(PlatformError::unavailable("tray not supported on this platform"))
+    }
+
+    /// 请求项的菜单（tp-d12）：有 `Menu` 对象路径时读 dbusmenu 布局并以
+    /// [`crate::tray::TrayEvent::MenuRequested`] 回树；没有则调 `ContextMenu`。
+    fn request_tray_menu(
+        &mut self,
+        request: RequestId,
+        id: String,
+        x: i32,
+        y: i32,
+    ) -> Result<(), PlatformError> {
+        let _ = (request, id, x, y);
+        Err(PlatformError::unavailable("tray not supported on this platform"))
+    }
 }
 
 /// 外观变化回调：服务线程（或后端自己的监听线程）拿到新值后调用。
@@ -272,6 +316,7 @@ pub mod portal;
 pub mod selection;
 pub mod settings;
 pub mod settings_store;
+pub mod tray;
 // 内部模块，不属公共契约：TOML 子集解析只服务设置存储（tests 仍按老路径读取夹具）。
 // 跨 crate 有内部消费方（集成测试），故保持 `pub` 但文档隐藏；0.2 收为 `pub(crate)`。
 #[doc(hidden)]
@@ -319,6 +364,23 @@ enum RequestKind {
     SaveFile(crate::portal::FileDialogOptions),
     /// 打开 URI（tp-b6）。
     OpenUri(String, crate::portal::OpenUriOptions),
+    /// 订阅托盘（tp-d12）。
+    WatchTray,
+    /// 请求托盘项激活（tp-d12）。
+    ActivateTray {
+        request: RequestId,
+        id: String,
+        activation: crate::tray::TrayActivation,
+        x: i32,
+        y: i32,
+    },
+    /// 请求托盘项菜单（tp-d12）。
+    RequestTrayMenu {
+        request: RequestId,
+        id: String,
+        x: i32,
+        y: i32,
+    },
 }
 
 /// UI 线程与服务线程共享的出事件队列。
@@ -529,6 +591,39 @@ impl Platform {
                                 }),
                             }
                         }
+                        RequestKind::WatchTray => {
+                            let sink: crate::tray::TraySink = Box::new({
+                                let shared = shared_thread.clone();
+                                let waker = waker.clone();
+                                move |event| {
+                                    push_event(&shared, &waker, PlatformEvent::Tray(event))
+                                }
+                            });
+                            Some(match backend.watch_tray(sink) {
+                                Ok(()) => PlatformEvent::TrayWatchStarted { id },
+                                Err(error) => PlatformEvent::RequestFailed { id, error },
+                            })
+                        }
+                        // 激活 / 菜单由协议线程完成，结果带原请求 id 从 `Tray` 事件回来；
+                        // 这里只把「请求根本没送出去」报成失败。
+                        RequestKind::ActivateTray { request, id: item, activation, x, y } => {
+                            match backend.activate_tray(request, item, activation, x, y) {
+                                Ok(()) => None,
+                                Err(error) => Some(PlatformEvent::RequestFailed {
+                                    id: request,
+                                    error,
+                                }),
+                            }
+                        }
+                        RequestKind::RequestTrayMenu { request, id: item, x, y } => {
+                            match backend.request_tray_menu(request, item, x, y) {
+                                Ok(()) => None,
+                                Err(error) => Some(PlatformEvent::RequestFailed {
+                                    id: request,
+                                    error,
+                                }),
+                            }
+                        }
                     };
                     if let Some(event) = event {
                         push_event(&shared_thread, &waker, event);
@@ -685,6 +780,58 @@ impl Platform {
     /// 这里不等结果：真实后端先 `Request.Close`，再在信号泵收尾，故可能在下一轮 poll 才见。
     pub fn cancel(&self, id: RequestId) {
         let _ = self.tx.send(Msg::Cancel(id));
+    }
+
+    /// 订阅托盘（tp-d12）：建立后回 [`PlatformEvent::TrayWatchStarted`]，此后项增删 /
+    /// 属性变化经 [`PlatformEvent::Tray`] 推送。
+    ///
+    /// 一次进程只建一条订阅：重复调用回成功但**不替换**首个订阅者（避免两份 watcher
+    /// 列表各说各话）。没有会话总线、或既无 watcher 又无法自建 →
+    /// [`PlatformEvent::RequestFailed`]（`Unavailable`），应用照常启动，只是不显示托盘。
+    pub fn watch_tray(&self) -> RequestId {
+        let id = self.next_id();
+        self.send(id, RequestKind::WatchTray);
+        id
+    }
+
+    /// 请求托盘项的主 / 次激活（tp-d12）：结果以
+    /// [`crate::tray::TrayEvent::ActivateRequested`] 回来（带这里的 `id`）。
+    pub fn activate_tray(
+        &self,
+        item: impl Into<String>,
+        activation: crate::tray::TrayActivation,
+        x: i32,
+        y: i32,
+    ) -> RequestId {
+        let id = self.next_id();
+        self.send(
+            id,
+            RequestKind::ActivateTray {
+                request: id,
+                id: item.into(),
+                activation,
+                x,
+                y,
+            },
+        );
+        id
+    }
+
+    /// 请求托盘项菜单（tp-d12）：`Menu` 存在时结果带解析好的 dbusmenu 树，
+    /// 否则已替应用调用 `ContextMenu`、结果为 `Ok(None)`。结果以
+    /// [`crate::tray::TrayEvent::MenuRequested`] 回来（带这里的 `id`）。
+    pub fn request_tray_menu(
+        &self,
+        item: impl Into<String>,
+        x: i32,
+        y: i32,
+    ) -> RequestId {
+        let id = self.next_id();
+        self.send(
+            id,
+            RequestKind::RequestTrayMenu { request: id, id: item.into(), x, y },
+        );
+        id
     }
 
     /// 示例服务，不承诺保留：回声请求，结果经 [`PlatformEvent::Pong`] 回来，只为测通路。
@@ -1411,5 +1558,140 @@ mod tests {
             "Drop 应有界退出，实耗 {:?}",
             start.elapsed()
         );
+    }
+
+    // ── 托盘（tp-d12）：订阅回执、事件转发与失败语义 ──
+
+    use crate::tray::{TrayActivation, TrayEvent, TrayItem, TraySink};
+
+    struct TrayBackend {
+        sink: Arc<Mutex<Option<TraySink>>>,
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: bool,
+    }
+
+    impl Backend for TrayBackend {
+        fn ping(&mut self, payload: String) -> Result<String, PlatformError> {
+            Ok(payload)
+        }
+        fn watch_tray(&mut self, sink: TraySink) -> Result<(), PlatformError> {
+            if self.fail {
+                return Err(PlatformError::unavailable("no session bus"));
+            }
+            *self.sink.lock().unwrap() = Some(sink);
+            Ok(())
+        }
+        fn activate_tray(
+            &mut self,
+            request: RequestId,
+            id: String,
+            activation: TrayActivation,
+            x: i32,
+            y: i32,
+        ) -> Result<(), PlatformError> {
+            if self.fail {
+                return Err(PlatformError::unavailable("tray not subscribed"));
+            }
+            self.seen
+                .lock()
+                .unwrap()
+                .push(format!("activate {id} {activation:?} {x} {y} {}", request.get()));
+            Ok(())
+        }
+        fn request_tray_menu(
+            &mut self,
+            request: RequestId,
+            id: String,
+            x: i32,
+            y: i32,
+        ) -> Result<(), PlatformError> {
+            if self.fail {
+                return Err(PlatformError::unavailable("tray not subscribed"));
+            }
+            self.seen
+                .lock()
+                .unwrap()
+                .push(format!("menu {id} {x} {y} {}", request.get()));
+            Ok(())
+        }
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn tray_platform(
+        fail: bool,
+    ) -> (Platform, Arc<Mutex<Option<TraySink>>>, Arc<Mutex<Vec<String>>>) {
+        let sink = Arc::new(Mutex::new(None));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let keep_sink = sink.clone();
+        let keep_seen = seen.clone();
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let waker = {
+            let n = wakes.clone();
+            Arc::new(move || {
+                n.fetch_add(1, Ordering::Relaxed);
+            }) as Arc<dyn Fn() + Send + Sync>
+        };
+        let backend = TrayBackend { sink, seen, fail };
+        let p = Platform::with_backend_factory(waker, Box::new(move || Box::new(backend)));
+        (p, keep_sink, keep_seen)
+    }
+
+    /// 订阅回执 + 协议线程推送的 Tray 事件原样进主事件队列。
+    #[test]
+    fn tray_watch_and_events_flow_through_queue() {
+        let (p, sink, _) = tray_platform(false);
+        let watch = p.watch_tray();
+        let evs = wait_events(&p, 1);
+        assert!(matches!(&evs[0], PlatformEvent::TrayWatchStarted { id } if *id == watch));
+
+        let mut item = TrayItem::placeholder(":1.5/StatusNotifierItem", ":1.5", "/StatusNotifierItem");
+        item.title = "示例".into();
+        {
+            let mut guard = sink.lock().unwrap();
+            let push = guard.as_mut().expect("假后端应已收到 sink");
+            push(TrayEvent::ItemAdded { item: item.clone() });
+            push(TrayEvent::ItemRemoved { id: item.id.clone() });
+        }
+        let evs = wait_events(&p, 2);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::Tray(TrayEvent::ItemAdded { item: got }) if got.title == "示例"
+        ));
+        assert!(matches!(
+            &evs[1],
+            PlatformEvent::Tray(TrayEvent::ItemRemoved { id }) if id == &item.id
+        ));
+    }
+
+    /// 激活 / 菜单请求交给后端；后端立刻失败时回 RequestFailed（带原请求 id）。
+    #[test]
+    fn tray_requests_map_success_and_failure() {
+        let (p, _, seen) = tray_platform(false);
+        let activate = p.activate_tray(":1.5/StatusNotifierItem", TrayActivation::Primary, 3, 4);
+        let menu = p.request_tray_menu(":1.5/StatusNotifierItem", 3, 4);
+        assert!(p.poll_events().is_empty(), "协议线程回执前不得伪造结果");
+        // 请求走服务线程，给有界等待；不拿裸 sleep 当同步。
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while seen.lock().unwrap().len() < 2 {
+            assert!(std::time::Instant::now() < deadline, "等待后端收到两条请求超时");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 2);
+        assert!(seen[0].starts_with("activate"));
+        assert!(seen[0].contains(&activate.get().to_string()));
+        assert!(seen[1].starts_with("menu"));
+        assert!(seen[1].contains(&menu.get().to_string()));
+
+        let (p, _, _) = tray_platform(true);
+        let id = p.activate_tray(":1.5/StatusNotifierItem", TrayActivation::Secondary, 0, 0);
+        let evs = wait_events(&p, 1);
+        assert!(matches!(
+            &evs[0],
+            PlatformEvent::RequestFailed {
+                id: got,
+                error: PlatformError::Unavailable { .. }
+            } if *got == id
+        ));
     }
 }

@@ -14,6 +14,10 @@ include = ["src/**", "Cargo.toml", "README.md"]
 
 [dependencies]
 log = "0.4"
+# 托盘（tp-d12）：菜单复用 appmenu 的 dbusmenu 树模型，图标走 canvas 的统一解码链。
+# 两者都是本工作区 crate（非新增外部依赖），路径依赖与其余 crate 的写法一致。
+kanesumi-appmenu = { path = "../kanesumi-appmenu", version = "0.1.0" }
+kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.1.0" }
 
 # zbus 只挂 Linux 目标：非 Linux 平台编得过、所有 D-Bus 服务直接回 Unavailable
 #（架构 §5 失败语义）。与 kanesumi-appmenu 同版本同特性（工作区统一 5.x 全缺省，
