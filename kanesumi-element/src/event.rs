@@ -222,6 +222,24 @@ pub enum Event {
     /// 指针进入 / 离开本元素（框架比对前后悬停链合成；不冒泡）。
     PointerEnter,
     PointerLeave,
+
+    // ── 触摸（tp-b5；`id` = Wayland `wl_touch` 触点身份，多指各自独立）──────────
+    /// 触点落下。目标 = 命中元素，并沿用指针路径的焦点路由。
+    TouchDown { id: u32, pos: Point },
+    /// 触点移动。投给按下时捕获的目标；不产生悬停。
+    TouchMove { id: u32, pos: Point },
+    /// 触点抬起（框架派生点按见 [`Event::TouchTap`]）。
+    TouchUp { id: u32, pos: Point },
+    /// 触点被合成器取消（手势接管 / 表面销毁）。框架清掉该指的全部状态。
+    TouchCancel { id: u32 },
+    /// 派生语义：点按 —— 按下与抬起在同一目标上、未超长按时长、未越过拖动阈值。
+    /// 在 `TouchUp` 之后追加投递（与指针 `Click` 的相对次序一致）。
+    TouchTap { id: u32, pos: Point },
+    /// 派生语义：长按 —— 按住超过长按时长且未拖动。只投一次，不转右键菜单。
+    TouchLongPress { id: u32, pos: Point },
+    /// 派生语义：拖动开始 —— 位移超过触控拖动阈值（`DRAG_THRESHOLD_TOUCH_PX`）。
+    /// 只投一次，后续位移继续以 `TouchMove` 投给同一目标。
+    TouchDragStart { id: u32, pos: Point },
     /// 框架合成的点击：同一交互元素上 左键按下 → 在其范围内释放。
     Click,
     /// 右键请求上下文菜单。目标 = 按下瞬间的命中元素（`ContextTarget` 一等语义，ROADMAP M3-4）。

@@ -73,8 +73,14 @@ impl ClickTracker {
     }
 }
 
-/// 指针是否已移出「静止」容差框（正典 §Ⅲ：4×4 px，即任一轴位移 > 2 px）。
+/// 触摸长按阈值（毫秒）。参 `docs/CONTEXT_MENU_SPEC.md` §Ⅱ「长按（触摸，≈500ms）」。
 ///
+/// 数值沿用交互正典 §Ⅱ 在册的双击时长 `DOUBLE_CLICK_MS`（同为 500 ms 的按压窗口），
+/// 不另拍一个新数：任务书要求「阈值用现有 interaction 配置」。长按只产生
+/// [`crate::Event::TouchLongPress`]，**不**转右键菜单（CONTEXT_MENU_SPEC 该项仍是 Phase 2）。
+pub const LONG_PRESS_MS: u32 = kanesumi_core::interaction::DOUBLE_CLICK_MS;
+
+/// 指针是否已移出「静止」容差框（正典 §Ⅲ：4×4 px，即任一轴位移 > 2 px）。///
 /// 只判轴对齐的框，不判欧氏距离：正典给的是 `GetSystemMetrics` 的矩形容差，
 /// 斜向 2 px / 2 px 仍在框内（欧氏会误判为移动）。
 pub(crate) fn moved_beyond_tolerance(from: Point, to: Point) -> bool {
@@ -117,6 +123,14 @@ mod tests {
         Double,
         Context,
         KeyDown,
+        /// 触摸低层 / 派生语义（携带触点 id，供多指不串账断言）。
+        TouchDown(u32),
+        TouchMove(u32),
+        TouchUp(u32),
+        TouchCancel(u32),
+        Tap(u32),
+        LongPress(u32),
+        Drag(u32),
     }
 
     /// 可命中 / 可聚焦的探针。`open_menu` = 右键请求时打开一个锚定自身的弹层。
@@ -184,6 +198,13 @@ mod tests {
                 }
                 Event::ContextRequested { .. } => ctx.emit(Seen::Context),
                 Event::KeyDown { .. } => ctx.emit(Seen::KeyDown),
+                Event::TouchDown { id, .. } => ctx.emit(Seen::TouchDown(*id)),
+                Event::TouchMove { id, .. } => ctx.emit(Seen::TouchMove(*id)),
+                Event::TouchUp { id, .. } => ctx.emit(Seen::TouchUp(*id)),
+                Event::TouchCancel { id } => ctx.emit(Seen::TouchCancel(*id)),
+                Event::TouchTap { id, .. } => ctx.emit(Seen::Tap(*id)),
+                Event::TouchLongPress { id, .. } => ctx.emit(Seen::LongPress(*id)),
+                Event::TouchDragStart { id, .. } => ctx.emit(Seen::Drag(*id)),
                 _ => {}
             }
         }
@@ -968,6 +989,167 @@ mod tests {
              05 move(+5px)               tip=0\n\
              06 idle(0.40)               tip=0\n\
              07 idle(0.51)               tip=1",
+        );
+    }
+
+    // ── ⑧ 触摸语义：点按 / 长按 / 拖动 / 取消 / 多指（tp-b5）──────────────────
+
+    /// down + up 落在同一目标 = 点按；触摸不产生悬停，也不改最近指针位置。
+    #[test]
+    fn touch_down_up_is_tap_without_hover() {
+        let mut h = TestHarness::new(300.0, 200.0);
+        let a = probe_at(&mut h, 10.0, 10.0, 80.0, 24.0, Probe::new(80.0, 24.0));
+        h.frame();
+        let at = h.center(a);
+        h.tree.touch_down(0, at);
+        h.tree.touch_up(0, at);
+        assert_eq!(
+            seen(&mut h),
+            [
+                Seen::TouchDown(0),
+                Seen::TouchUp(0),
+                Seen::Tap(0),
+                Seen::Click
+            ],
+            "点按 = down + up，且在 TouchUp 之后派生 Tap 与指针等价的 Click"
+        );
+        assert!(
+            !h.tree.states_of(a).hovered,
+            "触摸不产生悬停（Enter/Leave 一条都没有）"
+        );
+        assert!(h.tree.pointer().is_none(), "触摸不污染指针位置");
+        assert_eq!(h.tree.focused(), Some(a), "触摸与指针共用焦点路由");
+        assert!(!h.tree.focus_is_keyboard(), "触摸焦点不画键盘焦点框");
+    }
+
+    /// 按住超过长按阈值才派生长按；阈值边界用 `input` 正典的 500 ms。
+    #[test]
+    fn touch_hold_past_threshold_is_long_press_once() {
+        let mut h = TestHarness::new(300.0, 200.0);
+        let a = probe_at(&mut h, 10.0, 10.0, 80.0, 24.0, Probe::new(80.0, 24.0));
+        h.frame();
+        let at = h.center(a);
+        h.tree.touch_down(3, at);
+        assert_eq!(seen(&mut h), [Seen::TouchDown(3)]);
+        h.tree.touch_tick(0.49);
+        assert!(seen(&mut h).is_empty(), "未到 500 ms 不派发长按");
+        h.tree.touch_tick(0.02);
+        assert_eq!(seen(&mut h), [Seen::LongPress(3)], "到期只派发一次");
+        h.tree.touch_tick(1.0);
+        assert!(seen(&mut h).is_empty(), "长按不重复派发");
+        h.tree.touch_up(3, at);
+        assert_eq!(
+            seen(&mut h),
+            [Seen::TouchUp(3)],
+            "长按后抬起不再派生点按"
+        );
+    }
+
+    /// 位移超过触控拖动阈值（10 px）→ 拖动开始一次，后续仍投 TouchMove。
+    #[test]
+    fn touch_move_past_threshold_is_drag() {
+        let mut h = TestHarness::new(300.0, 200.0);
+        let a = probe_at(&mut h, 10.0, 10.0, 80.0, 24.0, Probe::new(80.0, 24.0));
+        h.frame();
+        let at = h.center(a);
+        h.tree.touch_down(7, at);
+        h.tree.touch_move(7, Point::new(at.x + 9.0, at.y));
+        assert_eq!(
+            seen(&mut h),
+            [Seen::TouchDown(7), Seen::TouchMove(7)],
+            "阈值内只算移动"
+        );
+        h.tree.touch_move(7, Point::new(at.x + 10.0, at.y));
+        h.tree.touch_move(7, Point::new(at.x + 18.0, at.y));
+        assert_eq!(
+            seen(&mut h),
+            [
+                Seen::Drag(7),
+                Seen::TouchMove(7),
+                Seen::TouchMove(7)
+            ],
+            "越过 10 px 只派发一次拖动开始"
+        );
+        h.tree.touch_up(7, Point::new(at.x + 18.0, at.y));
+        assert_eq!(
+            seen(&mut h),
+            [Seen::TouchUp(7)],
+            "拖动后抬起不再派生点按"
+        );
+    }
+
+    /// cancel 清掉按下态与计时；之后的 up / tick 不再产生任何语义。
+    #[test]
+    fn touch_cancel_clears_state() {
+        let mut h = TestHarness::new(300.0, 200.0);
+        let a = probe_at(&mut h, 10.0, 10.0, 80.0, 24.0, Probe::new(80.0, 24.0));
+        h.frame();
+        let at = h.center(a);
+        h.tree.touch_down(5, at);
+        h.tree.touch_move(5, Point::new(at.x + 3.0, at.y));
+        h.tree.touch_cancel(5);
+        assert!(h.tree.touch_next_wake().is_none(), "取消后不再等长按");
+        assert!(!h.tree.states_of(a).pressed, "取消清掉按下态");
+        h.tree.touch_tick(1.0);
+        h.tree.touch_up(5, at);
+        assert_eq!(
+            seen(&mut h),
+            [Seen::TouchDown(5), Seen::TouchMove(5), Seen::TouchCancel(5)],
+            "取消后长按 / 点按都不再派发"
+        );
+    }
+
+    /// 多指各自记 id：抬起一指不影响另一指，事件 id 不串。
+    #[test]
+    fn touch_multi_pointer_ids_do_not_cross() {
+        let mut h = TestHarness::new(300.0, 200.0);
+        let a = probe_at(&mut h, 10.0, 10.0, 80.0, 24.0, Probe::new(80.0, 24.0));
+        let b = probe_at(&mut h, 10.0, 60.0, 80.0, 24.0, Probe::new(80.0, 24.0));
+        h.frame();
+        let (pa, pb) = (h.center(a), h.center(b));
+        h.tree.touch_down(1, pa);
+        h.tree.touch_down(2, pb);
+        h.tree.touch_up(2, pb);
+        h.tree.touch_up(1, pa);
+        assert_eq!(
+            seen(&mut h),
+            [
+                Seen::TouchDown(1),
+                Seen::TouchDown(2),
+                Seen::TouchUp(2),
+                Seen::Tap(2),
+                Seen::Click,
+                Seen::TouchUp(1),
+                Seen::Tap(1),
+                Seen::Click,
+            ],
+            "两个触点各自独立结算"
+        );
+    }
+
+    /// 两指同时按住：长按按各自 id 派发，取消一指不误伤另一指。
+    #[test]
+    fn touch_cancel_one_finger_keeps_other() {
+        let mut h = TestHarness::new(300.0, 200.0);
+        let a = probe_at(&mut h, 10.0, 10.0, 80.0, 24.0, Probe::new(80.0, 24.0));
+        let b = probe_at(&mut h, 10.0, 60.0, 80.0, 24.0, Probe::new(80.0, 24.0));
+        h.frame();
+        let (pa, pb) = (h.center(a), h.center(b));
+        h.tree.touch_down(4, pa);
+        h.tree.touch_down(6, pb);
+        h.tree.touch_cancel(4);
+        h.tree.touch_tick(0.51);
+        h.tree.touch_up(6, pb);
+        assert_eq!(
+            seen(&mut h),
+            [
+                Seen::TouchDown(4),
+                Seen::TouchDown(6),
+                Seen::TouchCancel(4),
+                Seen::LongPress(6),
+                Seen::TouchUp(6),
+            ],
+            "取消 4 号不影响 6 号的长按"
         );
     }
 

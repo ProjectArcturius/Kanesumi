@@ -27,7 +27,8 @@ use smithay_client_toolkit::{
     },
     delegate_data_device,
     delegate_compositor, delegate_dmabuf, delegate_keyboard, delegate_layer, delegate_output,
-    delegate_pointer, delegate_registry, delegate_seat, delegate_xdg_shell, delegate_xdg_window,
+    delegate_pointer, delegate_registry, delegate_seat, delegate_touch, delegate_xdg_shell,
+    delegate_xdg_window,
     dmabuf::{DmabufHandler, DmabufState},
     output::{OutputHandler, OutputState},
     registry::{ProvidesRegistryState, RegistryState},
@@ -39,6 +40,7 @@ use smithay_client_toolkit::{
             AxisScroll, PointerEvent, PointerEventKind,
             PointerHandler,
         },
+        touch::TouchHandler,
     },
     shell::{
         WaylandSurface,
@@ -56,7 +58,7 @@ use wayland_client::{
     globals::registry_queue_init,
     protocol::{
         wl_buffer, wl_data_device::WlDataDevice, wl_data_source::WlDataSource, wl_keyboard,
-        wl_output, wl_pointer, wl_seat, wl_shm, wl_shm_pool, wl_surface,
+        wl_output, wl_pointer, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch,
     },
 };
 use wayland_protocols::xdg::activation::v1::client::{
@@ -1017,6 +1019,11 @@ pub(crate) struct Shell {
     xdg_exported: Option<ZxdgExportedV2>,
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// wl_touch 对象（tp-b5）。按 seat 能力惰性创建；只为「主表面」路由触点。
+    touch: Option<wl_touch::WlTouch>,
+    /// 正在主表面上按住的触点 id 与最近内容坐标（`up` / `motion` 不带表面坐标，
+    /// 可据此过滤浮层触点、并为 `up` 还原最后位置）。
+    touch_points: Vec<(i32, Point)>,
 
     /// xdg-shell 直出渲染器（present 路径）。layer-shell 角色为 None（走 CPU）。
     renderer: Option<SurfaceRenderer>,
@@ -2025,6 +2032,8 @@ impl Shell {
             xdg_exported,
             pointer: None,
             keyboard: None,
+            touch: None,
+            touch_points: Vec::new(),
             renderer,
             cpu: None,
             gpu: None,
@@ -4901,6 +4910,13 @@ impl SeatHandler for Shell {
             }
             self.pointer = Some(pointer);
         }
+        // 触摸（tp-b5）：合成器通告 Touch 能力才建 wl_touch；无触摸设备零成本。
+        if capability == Capability::Touch && self.touch.is_none() {
+            match self.seat_state.get_touch(qh, &seat) {
+                Ok(touch) => self.touch = Some(touch),
+                Err(err) => log::warn!("wl_touch 获取失败：{err:?}，触摸输入不可用"),
+            }
+        }
         if capability == Capability::Keyboard && self.keyboard.is_none() {
             // 绑定键盘（xkbcommon keymap）→ 表面持焦点时 KeyPressed 事件推进。
             if let Ok(keyboard) = self.seat_state.get_keyboard(qh, &seat, None) {
@@ -4949,6 +4965,16 @@ impl SeatHandler for Shell {
             && let Some(kb) = self.keyboard.take()
         {
             kb.release();
+        }
+        if capability == Capability::Touch
+            && let Some(touch) = self.touch.take()
+        {
+            touch.release();
+            // 设备拔掉时把在按的触点按取消结算，避免元素树留着按下态。
+            let ids = std::mem::take(&mut self.touch_points);
+            for (id, _) in ids {
+                self.route_input(None, InputEvent::TouchCancel { id: id as u32 });
+            }
         }
     }
 
@@ -5251,6 +5277,139 @@ impl PointerHandler for Shell {
         }
         // 指针事件很大一部分是纯 Move —— 脏标记由 emit_input 的 S1 门控决定
         // （签名变化才置位），此处不再无条件置脏。
+    }
+}
+
+// ── TouchHandler（tp-b5）────────────────────────────────────────────────
+
+/// 触摸路由：只接主表面的触点，坐标按同一 `content_point` 扣 `ChromeInsets`。
+///
+/// SCTK 0.19 的 touch 实现已经在 `frame` 处把同一帧的 down/motion/up 成批派发
+/// （见 `seat::touch` 的 `process_events`），外壳无需再处理 `wl_touch.frame`。
+/// 浮层 / 弹层表面的触点当前不路由（任务书只要求内容区），由 `touch_points` 过滤。
+impl TouchHandler for Shell {
+    fn down(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _touch: &wl_touch::WlTouch,
+        serial: u32,
+        _time: u32,
+        surface: wl_surface::WlSurface,
+        id: i32,
+        position: (f64, f64),
+    ) {
+        if surface != self.surface {
+            return;
+        }
+        self.last_input_serial = Some(serial);
+        let p = self.content_point(Point::new(position.0 as f32, position.1 as f32));
+        // 同一 id 重复落下（上次漏收 up/cancel）：以新位置覆盖，元素树侧会先取消旧状态。
+        if let Some(slot) = self.touch_points.iter_mut().find(|(t, _)| *t == id) {
+            slot.1 = p;
+        } else {
+            self.touch_points.push((id, p));
+        }
+        self.pointer_pos = (p.x, p.y);
+        self.route_input(
+            None,
+            InputEvent::TouchDown {
+                id: id as u32,
+                x: p.x,
+                y: p.y,
+            },
+        );
+        self.dirty = true;
+    }
+
+    fn up(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _touch: &wl_touch::WlTouch,
+        _serial: u32,
+        _time: u32,
+        id: i32,
+    ) {
+        let Some(pos) = self
+            .touch_points
+            .iter()
+            .position(|(t, _)| *t == id)
+            .map(|i| self.touch_points.remove(i).1)
+        else {
+            return;
+        };
+        self.route_input(
+            None,
+            InputEvent::TouchUp {
+                id: id as u32,
+                x: pos.x,
+                y: pos.y,
+            },
+        );
+        self.dirty = true;
+    }
+
+    fn motion(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _touch: &wl_touch::WlTouch,
+        _time: u32,
+        id: i32,
+        position: (f64, f64),
+    ) {
+        let p = self.content_point(Point::new(position.0 as f32, position.1 as f32));
+        let Some(slot) = self.touch_points.iter_mut().find(|(t, _)| *t == id) else {
+            return;
+        };
+        slot.1 = p;
+        self.pointer_pos = (p.x, p.y);
+        self.route_input(
+            None,
+            InputEvent::TouchMove {
+                id: id as u32,
+                x: p.x,
+                y: p.y,
+            },
+        );
+        self.dirty = true;
+    }
+
+    fn cancel(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _touch: &wl_touch::WlTouch,
+    ) {
+        // `wl_touch.cancel` 是整段语义：把本外壳在按的每个触点各结算一次。
+        for (id, _) in std::mem::take(&mut self.touch_points) {
+            self.route_input(None, InputEvent::TouchCancel { id: id as u32 });
+        }
+        self.dirty = true;
+    }
+
+    /// 触点形状（椭圆轴长）：当前手势语义不用，忽略。
+    fn shape(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _touch: &wl_touch::WlTouch,
+        _id: i32,
+        _major: f64,
+        _minor: f64,
+    ) {
+    }
+
+    /// 触点方向：当前手势语义不用，忽略。
+    fn orientation(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _touch: &wl_touch::WlTouch,
+        _id: i32,
+        _orientation: f64,
+    ) {
     }
 }
 
@@ -5980,6 +6139,7 @@ delegate_output!(Shell);
 delegate_seat!(Shell);
 delegate_pointer!(Shell);
 delegate_keyboard!(Shell);
+delegate_touch!(Shell);
 delegate_registry!(Shell);
 delegate_xdg_shell!(Shell);
 delegate_xdg_window!(Shell);

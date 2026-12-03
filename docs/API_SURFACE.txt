@@ -1252,6 +1252,7 @@ pub const COPY_OR_MOVE: Self = Self(3);
 pub const DRILL_IN: Self = Self {
 pub const DRILL_OUT: Self = Self {
 pub const ENTRANCE: Self = Self {
+pub const LONG_PRESS_MS: u32 = kanesumi_core::interaction::DOUBLE_CLICK_MS;
 pub const MAX_WIDTH: f32 = 320.0;
 pub const MOVE: Self = Self(2);
 pub const NONE: Modifiers = Modifiers {
@@ -1611,6 +1612,13 @@ pub fn to_u64(self) -> u64 {
 pub fn tooltip_popup(&self) -> Option<WidgetId> {
 pub fn tooltip_style() -> TextStyle {
 pub fn tooltip_text(&self, id: WidgetId) -> Option<&str> {
+pub fn touch_cancel(&mut self, id: u32) {
+pub fn touch_cancel_all(&mut self) {
+pub fn touch_down(&mut self, id: u32, pos: Point) {
+pub fn touch_move(&mut self, id: u32, pos: Point) {
+pub fn touch_next_wake(&self) -> Option<f64> {
+pub fn touch_tick(&mut self, dt: f64) {
+pub fn touch_up(&mut self, id: u32, pos: Point) {
 pub fn tracks(&self) -> (usize, usize) {
 pub fn type_name(&self, id: WidgetId) -> &'static str {
 pub fn type_text(&mut self, text: &str) { [hidden]

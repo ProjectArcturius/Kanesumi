@@ -145,6 +145,10 @@ impl InputEvent {
             InputEvent::Scroll { .. } => "scroll",
             InputEvent::ScrollInput(_) => "scroll_input",
             InputEvent::KeyPressed { .. } => "key_pressed",
+            InputEvent::TouchDown { .. } => "touch_down",
+            InputEvent::TouchMove { .. } => "touch_move",
+            InputEvent::TouchUp { .. } => "touch_up",
+            InputEvent::TouchCancel { .. } => "touch_cancel",
             InputEvent::PointerLeft => "pointer_left",
             InputEvent::Preedit { .. } => "preedit",
             InputEvent::Commit { .. } => "commit",
@@ -159,6 +163,9 @@ impl InputEvent {
             | InputEvent::PointerPressed { x, y, .. }
             | InputEvent::PointerReleased { x, y, .. }
             | InputEvent::DoubleClick { x, y, .. }
+            | InputEvent::TouchDown { x, y, .. }
+            | InputEvent::TouchMove { x, y, .. }
+            | InputEvent::TouchUp { x, y, .. }
             | InputEvent::Scroll { x, y, .. } => Some((*x, *y)),
             _ => None,
         }
@@ -221,6 +228,15 @@ pub enum InputEvent {
         modifiers: Modifiers,
         repeat: bool,
     },
+    /// 触点按下（`wl_touch.down`；主表面整窗坐标已扣 `ChromeInsets` → 内容坐标）。
+    /// `id` 为 Wayland 触点身份，多指各自独立（tp-b5）。
+    TouchDown { id: u32, x: f32, y: f32 },
+    /// 触点移动（`wl_touch.motion`）。
+    TouchMove { id: u32, x: f32, y: f32 },
+    /// 触点抬起（`wl_touch.up`）。
+    TouchUp { id: u32, x: f32, y: f32 },
+    /// 触点被合成器取消（`wl_touch.cancel`）。
+    TouchCancel { id: u32 },
     /// 指针离开表面。
     PointerLeft,
     /// IME 组合态更新。`cursor_byte` 为组合态内光标字节偏移（None = 光标在尾部，

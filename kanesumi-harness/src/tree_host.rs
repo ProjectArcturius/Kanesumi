@@ -484,6 +484,10 @@ fn feed(t: &mut Tree, pointer: &mut Point, event: InputEvent) -> Option<(Key, Mo
             }
         }
         InputEvent::PointerLeft => t.pointer_leave(),
+        InputEvent::TouchDown { id, x, y } => t.touch_down(id, Point::new(x, y)),
+        InputEvent::TouchMove { id, x, y } => t.touch_move(id, Point::new(x, y)),
+        InputEvent::TouchUp { id, x, y } => t.touch_up(id, Point::new(x, y)),
+        InputEvent::TouchCancel { id } => t.touch_cancel(id),
         InputEvent::Preedit { text, cursor_byte } => {
             t.preedit(text, cursor_byte);
         }
@@ -508,6 +512,9 @@ pub struct TreeHost<A: TreeApp> {
     /// 定时器是墙钟语义（「多久之后」），挂起恢复后的长间隔按真实时长扣；
     /// 与动画的 `pending_dt` 分开记，方便 `update` 里只取走定时器份额。
     timer_dt: f64,
+    /// 触摸手势计时（`advance_clock` 加、`update` 取）。与 `timer_dt` 分开：
+    /// 首个触点落下时清零，避免把按下之前的空闲时长算进长按。
+    gesture_dt: f64,
     /// 上一帧的损伤（外壳在 render 之后经 `damage_hint` 取走）。
     damage: Option<Rect>,
     /// 上一帧是否整幅（元素树 `full=true`）。`damage == None` 同时表示「整幅」与「尚未出帧」，
@@ -620,6 +627,7 @@ impl<A: TreeApp> TreeHost<A> {
             tree,
             pending_dt: 0.0,
             timer_dt: 0.0,
+            gesture_dt: 0.0,
             damage: None,
             damage_full: true,
             pointer: Point::new(0.0, 0.0),
@@ -1665,6 +1673,7 @@ impl<A: TreeApp> App for TreeHost<A> {
     fn advance_clock(&mut self, dt: f64) {
         self.pending_dt += dt;
         self.timer_dt += dt;
+        self.gesture_dt += dt;
         for f in &mut self.floating {
             f.pending_dt += dt;
             f.timer_dt += dt;
@@ -1703,6 +1712,9 @@ impl<A: TreeApp> App for TreeHost<A> {
         // 大步长在这里是期望行为（一次结算），不会重复触发。
         let timers = std::mem::take(&mut self.timer_dt);
         self.tree.tick_timers(timers);
+        // 触摸长按按真实经过时间推进（tp-b5）：与控件定时器分开，语义是框架手势。
+        let gesture = std::mem::take(&mut self.gesture_dt);
+        self.tree.touch_tick(gesture);
         // 每步积分类逻辑（App tick / 控件 hover 过渡）仍用限幅 dt 防跳变。
         let logic = dt.min(0.05);
         // dk3-perf：tick 是同一主线程上的工作，Dock 的下一帧会被它推迟；分表面记下来。
@@ -1803,6 +1815,10 @@ impl<A: TreeApp> App for TreeHost<A> {
     /// 与 `TreeApp::next_wake_hint`（无控件定时器的墙钟状态，如 Ceyboard 提示方块）取较小者。
     fn next_wake_hint(&self) -> Option<f64> {
         let mut next = self.tree.next_timer();
+        // 触摸长按要在阈值到点时唤醒（无帧回调的空闲状态也要派发）。
+        if let Some(t) = self.tree.touch_next_wake() {
+            next = Some(next.map_or(t, |c| c.min(t)));
+        }
         for f in &self.floating {
             if let Some(t) = f.tree.next_timer() {
                 next = Some(next.map_or(t, |c| c.min(t)));
@@ -1887,6 +1903,10 @@ impl<A: TreeApp> App for TreeHost<A> {
         // 输入轨迹（RUST_LOG=kanesumi_harness::tree_host=debug）：排查「谁动了焦点 / 谁改了文本」。
         if !matches!(event, InputEvent::PointerMoved { .. }) {
             log::debug!("input {event:?} focus_before={:?}", self.tree.focused());
+        }
+        // 首个触点落下：手势计时从此刻起算，不把按下之前的空闲时长算进长按。
+        if matches!(&event, InputEvent::TouchDown { .. }) && self.tree.touch_next_wake().is_none() {
+            self.gesture_dt = 0.0;
         }
         // 阶段机预拦截：消费的事件不再进树（锁屏第一层任意输入 → 进第二层）。
         if self.app.on_input(&mut self.tree, &event) {
@@ -2872,6 +2892,25 @@ mod tests {
         let req = action_request(A11yActionKind::Click, kanesumi_a11y::node_id(button));
         assert!(host.handle_a11y_action(req), "声明过 Click 的按钮必须能执行");
         assert_eq!(host.app.clicks, 1, "点击必须落在按钮上（误叠 28px 会打到输入框）");
+    }
+
+    /// 触摸点按走与指针同一命中与焦点路由：既有按钮靠补发的 `Click` 激活一次；
+    /// 长按派发 `TouchLongPress` 但不激活按钮（不转右键菜单）。
+    #[test]
+    fn touch_tap_activates_button_once_but_long_press_does_not() {
+        let (mut host, engine) = host();
+        frame(&mut host, &engine);
+        let button = host.app.button.expect("按钮已建");
+        let c = host.tree().rect(button).expect("按钮已排版").center();
+        host.handle_input(InputEvent::TouchDown { id: 1, x: c.x, y: c.y });
+        host.handle_input(InputEvent::TouchUp { id: 1, x: c.x, y: c.y });
+        assert_eq!(host.app.clicks, 1, "触摸点按激活按钮一次");
+
+        host.handle_input(InputEvent::TouchDown { id: 2, x: c.x, y: c.y });
+        host.advance_clock(0.51);
+        crate::app::App::update(&mut host, 0.0);
+        host.handle_input(InputEvent::TouchUp { id: 2, x: c.x, y: c.y });
+        assert_eq!(host.app.clicks, 1, "长按不激活按钮，也不弹右键菜单");
     }
 
     /// 适配器线程入队 → UI 线程 `update` 取走执行：跨线程交接的整条链。

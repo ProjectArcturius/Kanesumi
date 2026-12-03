@@ -17,7 +17,7 @@ use crate::scene_identity::{self, Phase, SceneCommandKey};
 use crate::diagnostics;
 use crate::event::{Event, Key, Modifiers, PointerButton, ScrollInput};
 use crate::id::WidgetId;
-use crate::interaction::{DismissCause, moved_beyond_tolerance};
+use crate::interaction::{DismissCause, LONG_PRESS_MS, moved_beyond_tolerance};
 use crate::layer::{
     LayerAnimSpec, LayerClipSpec, LayerInsets, LayerOp, LayerState, ScrollerRequest, ScrollerState,
 };
@@ -545,6 +545,27 @@ impl EditCtx {
     }
 }
 
+/// 一个进行中的触摸点。多指按 `id` 分记，互不覆盖（tp-b5）。
+///
+/// 只记框架派生手势所需的事实：命中目标、按下态目标、起点、累计按住时长与
+/// 「已派生长按 / 拖动」标记。触点身份由 Wayland 分配，抬起后即可复用。
+#[derive(Debug, Clone, Copy)]
+struct TouchPoint {
+    id: u32,
+    /// 按下时命中的元素（后续 Move / Up / Cancel 都投给它）。
+    target: WidgetId,
+    /// 按下时找到的交互祖先（按下态视觉），与指针路径同一判据。
+    press_target: Option<WidgetId>,
+    start: Point,
+    last: Point,
+    /// 按住时长（秒），由 `touch_tick` 按真实经过时间累计。
+    age: f64,
+    /// 长按已派发（每指只发一次）。
+    long_press: bool,
+    /// 拖动已派发（每指只发一次）。
+    dragged: bool,
+}
+
 /// 保留元素树。
 #[non_exhaustive]
 pub struct Tree {
@@ -561,6 +582,8 @@ pub struct Tree {
     captured: Option<WidgetId>,
     press_target: Option<WidgetId>,
     context_target: Option<WidgetId>,
+    /// 进行中的触摸点（按 id 分记；与指针捕获互不干扰）。参 tp-b5。
+    touches: Vec<TouchPoint>,
     popups: Vec<(WidgetId, PopupSpec)>,
     /// 弹层表面动画状态（与 `popups` 同 key 的子集：只有开了动画的弹层在这里有一项）。
     popup_motions: Vec<(WidgetId, PopupMotionState)>,
@@ -707,6 +730,7 @@ impl Tree {
             captured: None,
             press_target: None,
             context_target: None,
+            touches: Vec::new(),
             popups: Vec::new(),
             popup_motions: Vec::new(),
             actions: Vec::new(),
@@ -1094,6 +1118,16 @@ impl Tree {
             if self.context_target == Some(*cur) {
                 self.context_target = None;
             }
+            // 触摸目标被删：该指整段作废（不再投递），按下态目标删掉则只清视觉引用。
+            self.touches.retain_mut(|t| {
+                if t.target == *cur {
+                    return false;
+                }
+                if t.press_target == Some(*cur) {
+                    t.press_target = None;
+                }
+                true
+            });
             self.hover_chain.retain(|h| h != cur);
             self.anim.retain(|a| a != cur);
             self.timers.retain(|(t, _)| t != cur);
@@ -2591,6 +2625,172 @@ impl Tree {
         if self.captured.is_none() {
             self.update_hover(None, false);
         }
+    }
+
+    // ── 触摸（tp-b5）────────────────────────────────────────────────────────
+    //
+    // 与指针路径共用命中测试、焦点路由与交互祖先的按下态；**不**共用悬停链与捕获：
+    // 触摸不产生悬停（手指按住时没有「悬停」语义），多指各自持目标，互不覆盖。
+    // 高层语义（点按 / 长按 / 拖动）由框架派生，控件只需实现自己关心的一档。
+
+    fn touch_index(&self, id: u32) -> Option<usize> {
+        self.touches.iter().position(|t| t.id == id)
+    }
+
+    /// 触点落下。`id` 为 Wayland 触点身份，同一 id 重复落下先按取消结算旧状态。
+    pub fn touch_down(&mut self, id: u32, pos: Point) {
+        self.diagnose_empty_hit_table("touch_down");
+        // 漏收 up / cancel 时同 id 再次落下：旧状态不能带进新手势（多指不串账）。
+        if self.touch_index(id).is_some() {
+            self.touch_cancel(id);
+        }
+        self.hide_tooltip();
+        // 弹层外触摸：轻量关闭并吞掉整次手势（与指针外点同语义，防误触下层）。
+        if self.top_popup().is_some() {
+            let inside = self.hit_rec(self.overlay, pos, None, false).is_some();
+            if !inside {
+                self.dismiss_top_popup(DismissCause::OutsideClick);
+                self.mark_dirty();
+                return;
+            }
+        }
+        let Some(target) = self.hit(pos) else { return };
+        self.last_hit = Some(target);
+        // 焦点路由与指针按下一致：取命中链上第一个可聚焦祖先，指针焦点不画焦点框。
+        if let Some(f) = self
+            .ancestors_inclusive(target)
+            .into_iter()
+            .find(|a| self.is_focusable(*a))
+        {
+            self.set_focus(Some(f), false);
+        }
+        let press_target = self
+            .interactive_ancestor(target)
+            .filter(|p| !self.effectively_disabled(*p));
+        if let Some(p) = press_target {
+            self.set_state(p, |s| s.pressed = true);
+        }
+        self.touches.push(TouchPoint {
+            id,
+            target,
+            press_target,
+            start: pos,
+            last: pos,
+            age: 0.0,
+            long_press: false,
+            dragged: false,
+        });
+        self.deliver(target, &Event::TouchDown { id, pos });
+    }
+
+    /// 触点移动。超过触控拖动阈值（`DRAG_THRESHOLD_TOUCH_PX`）派发一次 `TouchDragStart`。
+    pub fn touch_move(&mut self, id: u32, pos: Point) {
+        let Some(i) = self.touch_index(id) else {
+            return;
+        };
+        let target = self.touches[i].target;
+        let start = self.touches[i].start;
+        let press_target = self.touches[i].press_target;
+        self.touches[i].last = pos;
+        // 「按下」外观跟随触点是否仍在交互目标上（UWP Button 移出即恢复）。
+        if let Some(p) = press_target {
+            let inside = self
+                .hit(pos)
+                .is_some_and(|h| self.is_ancestor_or_self(p, h));
+            self.set_state(p, |s| s.pressed = inside);
+        }
+        if !self.touches[i].dragged
+            && (pos.x - start.x).hypot(pos.y - start.y)
+                >= kanesumi_core::interaction::DRAG_THRESHOLD_TOUCH_PX
+        {
+            self.touches[i].dragged = true;
+            self.deliver(target, &Event::TouchDragStart { id, pos });
+        }
+        self.deliver(target, &Event::TouchMove { id, pos });
+    }
+
+    /// 触点抬起。未超长按时长、未拖动、且仍落在原目标上 → 追加一次 `TouchTap`。
+    pub fn touch_up(&mut self, id: u32, pos: Point) {
+        let Some(i) = self.touch_index(id) else {
+            return;
+        };
+        let st = self.touches.remove(i);
+        if let Some(p) = st.press_target {
+            self.set_state(p, |s| s.pressed = false);
+        }
+        // 先 Up 后 Tap：与指针「先 PointerUp 后 Click」的相对次序一致。
+        self.deliver(st.target, &Event::TouchUp { id, pos });
+        if !st.long_press && !st.dragged {
+            // 与指针 Click 同一判据：抬起点落在交互祖先（按钮）内即可，不要求还在最深的子节点上。
+            let anchor = st.press_target.unwrap_or(st.target);
+            let inside = self
+                .hit(pos)
+                .is_some_and(|h| self.is_ancestor_or_self(anchor, h));
+            if inside && self.contains(st.target) {
+                let handled = self.deliver(st.target, &Event::TouchTap { id, pos });
+                // 兼容既有控件：无人接管 TouchTap 时补一次指针等价的 Click。
+                // 接管了 TouchTap 的控件自行处理，不再收到 Click（避免一次点按触发两次）。
+                if !handled
+                    && let Some(p) = st.press_target
+                    && self.contains(p)
+                {
+                    self.deliver(p, &Event::Click);
+                }
+            }
+        }
+    }
+
+    /// 合成器取消该触点：清掉全部状态，不派生点按 / 长按 / 拖动。
+    pub fn touch_cancel(&mut self, id: u32) {
+        let Some(i) = self.touch_index(id) else {
+            return;
+        };
+        let st = self.touches.remove(i);
+        if let Some(p) = st.press_target {
+            self.set_state(p, |s| s.pressed = false);
+        }
+        self.deliver(st.target, &Event::TouchCancel { id });
+    }
+
+    /// 取消全部触点（`wl_touch.cancel` 的整段语义）。
+    pub fn touch_cancel_all(&mut self) {
+        let ids: Vec<u32> = self.touches.iter().map(|t| t.id).collect();
+        for id in ids {
+            self.touch_cancel(id);
+        }
+    }
+
+    /// 推进按住时长（秒）并派发到期长按。由宿主每轮按真实经过时间调用。
+    ///
+    /// 不放进 `frame`：空闲时没有帧回调，长按必须靠宿主定时唤醒才能到点。
+    pub fn touch_tick(&mut self, dt: f64) {
+        if dt <= 0.0 || self.touches.is_empty() {
+            return;
+        }
+        let threshold = LONG_PRESS_MS as f64 / 1000.0;
+        let mut fired: Vec<(WidgetId, u32, Point)> = Vec::new();
+        for t in &mut self.touches {
+            t.age += dt;
+            // 已拖动的手指不再有长按语义（拖动优先，避免两种手势同时成立）。
+            if !t.long_press && !t.dragged && t.age >= threshold {
+                t.long_press = true;
+                fired.push((t.target, t.id, t.last));
+            }
+        }
+        for (target, id, pos) in fired {
+            self.deliver(target, &Event::TouchLongPress { id, pos });
+            self.mark_dirty();
+        }
+    }
+
+    /// 距最近一次长按派发还有多久（秒）；无待触发触点 → None。宿主据此安排空闲唤醒。
+    pub fn touch_next_wake(&self) -> Option<f64> {
+        let threshold = LONG_PRESS_MS as f64 / 1000.0;
+        self.touches
+            .iter()
+            .filter(|t| !t.long_press && !t.dragged)
+            .map(|t| (threshold - t.age).max(0.0))
+            .reduce(f64::min)
     }
 
     /// 滚动（旧签名）。等价于 `scroll_ex` 的 `Wheel` / `Update` 默认（像素增量）。
