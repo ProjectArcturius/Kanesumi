@@ -8,7 +8,8 @@
 - **tp-g2a 完成**：取证 `docs/research/high_contrast/`（`f2bc326`）；正典 Ether `docs/KANESUMI_DESIGN.md` §Ⅵ 已定稿。
 - **用户裁定**：§Ⅵ-6 七条按调度者建议定，记在 `THIRD_PARTY_PLAN.md` §〇-4 第 18 条。第 19 条：Kanesumi 首发版本保持
   `0.1.0`，不改称 0.9.0 / 1.0.0。
-- **tp-g2b 已成书**（`docs/third_party/tasks/tp-g2b-high-contrast-impl.md`，L2），可以派。实机截图那一步要先问用户。
+- **第四轮（最后一轮）已成书**，见 `docs/third_party/tasks/BRANCHES.md` §一-3：L2 tp-g2b（立即）、L4 tp-d6（文档段立即，
+  dry-run 段等 g2b）、L3 tp-a8b（等 g2b）。全部收口后把 `docs/RELEASE_0.1.0.md` 交用户，真发布等用户下令。
 - 下面 §〇 的步骤 2、3 已经执行完，保留作记录。
 
 ## 〇、Windows 最后一轮交接（2026-12-03 收起）

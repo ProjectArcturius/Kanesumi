@@ -70,3 +70,19 @@ L2 [tp-a10](tp-a10-spellcheck.md) `tp/a10`；`tp-g2b` 等 g2a 正典过目。L5 
 
 两道跑在同一台 Linux 上时：各用各的检出目录和 `CARGO_TARGET_DIR`（例 `~/kt/l1`、`~/kt/l2`）；
 **不同时跑 `kanesumi-harness` 的测试**——诊断日志路径共享，已知并行互踩（STATE 12-02 §六）。
+
+## 一-3、第四轮 · 发布前收口（2026-12-03 夜成书，最后一轮）
+
+目标：在最终代码上把 0.1.0 的证据补齐，然后等用户下令真发布。版本保持 `0.1.0`（`THIRD_PARTY_PLAN.md` §〇-4 第 19 条）。
+
+| 道 | 书 → 分支 | 何时开 | 备注 |
+|---|---|---|---|
+| **L2 文本** | [tp-g2b](tp-g2b-high-contrast-impl.md) `tp/g2b` | 立即 | 本轮唯一改产品代码的书；实机截图要改 GNOME 会话设置，先问用户 |
+| **L4 发布** | [tp-d6](tp-d6-release-prep.md) `tp/d6` | 第一段（README / CHANGELOG）立即；第二段等 g2b 合入 | 不上传、不打 tag；`pacman -U` 先问用户 |
+| **L3 跨桌面** | [tp-a8b](tp-a8b-final-field-gate.md) `tp/a8b` | g2b 合入后 | 只交证据，新 ❌ 交调度者开修复书 |
+
+合入顺序：g2b → d6 第一段（可先合）→ a8b、d6 第二段 → 若 a8b 出新 ❌，修复书合入后 a8b 与 d6 第二段重跑。
+三张都收口后，调度者把 `RELEASE_0.1.0.md` 交用户；**`cargo publish` 只在用户明确下令后执行**。
+
+**不在本轮**（发布后再排）：tp-e1 指出的四件控件（工具栏、按钮变体、分组 / 卡片、页栈）、hinting 与 1× 大字专项、
+Qt Gallery 对照、mutter 截图通道、b5b 尾巴（多窗口定向激活、令牌端到端）、Ether 侧 DnD 图标与 launcher transcript 隔离。
