@@ -8,8 +8,8 @@
 > 11 个 crate 已在最终代码上通过整链 dry-run，并**已按依赖序上传 crates.io**（2026-12-03）。
 > 上传命令、yank 与 tag 步骤见 `docs/RELEASE_0.1.0.md`。版本保持 `0.1.0`（`THIRD_PARTY_PLAN.md` §〇-4 第 19 条）。
 >
-> 仓库同时发布黑橙终端标识、署名横幅与标签页图标（`assets/branding/`）；README 与各 crate 的
-> crates.io 页面共用同一横幅。
+> 仓库同时发布黑橙终端标识、署名横幅与标签页图标（`assets/branding/`）；根 README 用竖排横幅
+> （窄屏可读），各 crate 的 crates.io 页面用横排横幅。
 
 ### 窗口与外壳
 
