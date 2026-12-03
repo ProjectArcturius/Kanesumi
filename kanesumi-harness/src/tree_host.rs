@@ -512,6 +512,9 @@ pub struct TreeHost<A: TreeApp> {
     /// 定时器是墙钟语义（「多久之后」），挂起恢复后的长间隔按真实时长扣；
     /// 与动画的 `pending_dt` 分开记，方便 `update` 里只取走定时器份额。
     timer_dt: f64,
+    /// 触摸手势计时（`advance_clock` 加、`update` 取）。与 `timer_dt` 分开：
+    /// 首个触点落下时清零，避免把按下之前的空闲时长算进长按。
+    gesture_dt: f64,
     /// 上一帧的损伤（外壳在 render 之后经 `damage_hint` 取走）。
     damage: Option<Rect>,
     /// 上一帧是否整幅（元素树 `full=true`）。`damage == None` 同时表示「整幅」与「尚未出帧」，
@@ -624,6 +627,7 @@ impl<A: TreeApp> TreeHost<A> {
             tree,
             pending_dt: 0.0,
             timer_dt: 0.0,
+            gesture_dt: 0.0,
             damage: None,
             damage_full: true,
             pointer: Point::new(0.0, 0.0),
@@ -1669,6 +1673,7 @@ impl<A: TreeApp> App for TreeHost<A> {
     fn advance_clock(&mut self, dt: f64) {
         self.pending_dt += dt;
         self.timer_dt += dt;
+        self.gesture_dt += dt;
         for f in &mut self.floating {
             f.pending_dt += dt;
             f.timer_dt += dt;
@@ -1708,7 +1713,8 @@ impl<A: TreeApp> App for TreeHost<A> {
         let timers = std::mem::take(&mut self.timer_dt);
         self.tree.tick_timers(timers);
         // 触摸长按按真实经过时间推进（tp-b5）：与控件定时器分开，语义是框架手势。
-        self.tree.touch_tick(timers);
+        let gesture = std::mem::take(&mut self.gesture_dt);
+        self.tree.touch_tick(gesture);
         // 每步积分类逻辑（App tick / 控件 hover 过渡）仍用限幅 dt 防跳变。
         let logic = dt.min(0.05);
         // dk3-perf：tick 是同一主线程上的工作，Dock 的下一帧会被它推迟；分表面记下来。
@@ -1897,6 +1903,10 @@ impl<A: TreeApp> App for TreeHost<A> {
         // 输入轨迹（RUST_LOG=kanesumi_harness::tree_host=debug）：排查「谁动了焦点 / 谁改了文本」。
         if !matches!(event, InputEvent::PointerMoved { .. }) {
             log::debug!("input {event:?} focus_before={:?}", self.tree.focused());
+        }
+        // 首个触点落下：手势计时从此刻起算，不把按下之前的空闲时长算进长按。
+        if matches!(&event, InputEvent::TouchDown { .. }) && self.tree.touch_next_wake().is_none() {
+            self.gesture_dt = 0.0;
         }
         // 阶段机预拦截：消费的事件不再进树（锁屏第一层任意输入 → 进第二层）。
         if self.app.on_input(&mut self.tree, &event) {
