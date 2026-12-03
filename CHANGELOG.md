@@ -68,7 +68,8 @@
 - 发布闭包无 `path` 指向未发布 crate；canvas 的 16 枚 glyph 随包发布并逐字节钉住真源（tp-d5）。
 - 第三方应用模板 `templates/kanesumi-app/` 与 `docs/GETTING_STARTED.md`；仓外冷编、单实例、
   三合成器首屏与判门通过（tp-d3）。
-- `kanesumi-runtime` 只装数据的 Arch 配方已实打并核对清单；deb 配方已写、未在 dpkg 环境实跑（tp-d2）。
+- `kanesumi-runtime` 只装数据的 Arch 配方已实打并核对清单，AUR 已发布 `0.1.0-1`；deb 配方已写、
+  未在 dpkg 环境实跑（tp-d2）。
 - 跨桌面验收门：四个合成器 × GPU / CPU × 1× / 2× 的截图与帧耗时（tp-a7）；实机补验清单（tp-a8）。
 
 ### 已知豁免（0.1.0 保留，0.2 再改）

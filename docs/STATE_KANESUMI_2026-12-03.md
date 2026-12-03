@@ -107,8 +107,9 @@ a2d 的 mutter 无截图通道；c4b 的 1× 20 pt 与显著差异需另立 hint
 ## 三-4、0.1.0 已发布（2026-12-03 夜）
 
 11 个 crate 全部上传 crates.io（`0.1.0`），上传中遇到新 crate 频率限制与索引下载失败，按 RELEASE
-清单重试后全部成功；GitHub draft release `v0.1.0` 已建并附 Arch / Debian 运行时包。正式 tag 由
-用户点发布时创建。日志 `~/.local/state/kanesumi/publish-0.1.0/`。
+清单重试后全部成功；GitHub release `v0.1.0` 已发布（用户点发布），附 Arch / Debian 运行时包。
+AUR `kanesumi-runtime` 0.1.0-1 已发布（整仓 tarball source，sha256 钉住 v0.1.0）。日志
+`~/.local/state/kanesumi/publish-0.1.0/`，AUR 检出 `/tmp/opencode/aur-kanesumi-runtime`（临时）。
 
 ## 三-3、第四轮（2026-12-03 深夜，发布前收口）
 

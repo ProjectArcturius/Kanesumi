@@ -231,7 +231,8 @@ namcap 的该条不会消失。这是配方注释里已写明的已知限制，�
 - 上传途中遇到两次 crates.io 侧限制，均按本页「出错处理」重试后成功：
   新 crate 频率限制（429，`core` 之后的第 6 个起）；索引 `config.json` 下载失败（网络，重试 30 秒）。
   已成功的 crate 未重传。
-- 运行时包：Arch 配方已构建并经用户批准 `pacman -U` 实装（`kanesumi-runtime 0.1.0-1`，11.37 KiB）；
+- 运行时包：AUR `kanesumi-runtime` 已发布 `0.1.0-1`（<https://aur.archlinux.org/packages/kanesumi-runtime>），
+  以 v0.1.0 整仓 tarball 为 source；本机 Arch 配方已构建并经用户批准 `pacman -U` 实装（11.37 KiB）；
   Debian 包在无 `dpkg-deb` 环境下用 `ar` / `tar` 组装，control 与文件清单已核对，未做 dpkg 安装验证。
 - GitHub：draft release `v0.1.0` 已建，附 `kanesumi-runtime-0.1.0-1-any.pkg.tar.zst`、
   `kanesumi-runtime_0.1.0_all.deb`、`SHA256SUMS` 与两张横幅。**未点发布、未创建正式 tag。**

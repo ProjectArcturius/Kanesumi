@@ -3,7 +3,8 @@
 # 参 docs/third_party/ARCHITECTURE.md §7、docs/third_party/tasks/tp-d2-runtime-package.md。
 #
 # 本配方只用于源码树内构建：资源从仓库 `kanesumi-i18n/i18n/` 直接拷贝，
-# 不在 packaging/ 下另存一份（真源唯一）。上传 AUR 时须改为打整仓 tarball 的 source。
+# 不在 packaging/ 下另存一份（真源唯一）。AUR 上的 `kanesumi-runtime` 用同一份逻辑、
+# 以 v0.1.0 的整仓 tarball 为 source（2026-12-03 已发布 0.1.0-1）。
 
 pkgname=kanesumi-runtime
 pkgver=0.1.0
