@@ -17,6 +17,25 @@
 5. 本轮不推进 Ether 主工程；本计划的改动只在 Kanesumi 仓内发生，Ether 五个应用不得因此编译失败
    （照 `API_STABILITY.md` 闸门）。
 
+## 〇-2 用户裁定（2026-12-03）
+
+6. **文字偏淡（tp-c4 §7）取方案 2**：只对文字覆盖率做 sRGB 等效补偿，补偿量随字号收敛；
+   半透明遮罩与非文字的线性光混合语义不变。CPU 与 GPU 两条路径同改，`TextRenderTuning` 的 contrast 重标定，
+   文字截图基线重取。落点 tp-c4b。
+7. **CSD 主表面整窗化（tp-a2c §8）立书**：主表面 = 整窗（含标题栏），内容按外框内缩绘制；
+   这条改写 tp-a2 任务书「设计 2」。落点 tp-a2d（L1）。
+8. **冻结口径：机械项清零，结构项豁免到 0.2**。0.1.0 上传前清零 F3 / F4 / F15 / F19 / F20 / F21 / F23 / F26
+   以及 F24（见 9）。豁免到 0.2 的是 F8 / F9（Action 与 props 形态）、F13（弃用的 `App` trait）、
+   F16 / F17 / F18（controls 命名与旧范式）、F25（重名合并）、F28（ether→kanesumi 主题名），
+   豁免清单写进 `API_STABILITY.md`。B1 / B3 是 12-02 裁定的执行，不属于豁免范围。落点 tp-x3、tp-d5。
+9. **F24 分层**：`kanesumi-controls` 对 `kanesumi-platform` 的依赖放进可选 feature `theme-icons`，默认关闭。
+   落点 tp-x3。
+10. **`kanesumi-render` 上架，但不承诺稳定**（修正 12-02「render 不发布」的字面）：harness 对 render 是正式依赖，
+    还把 `canvas_v2` 类型重导出到了公共面，render 不上架 harness 就发不出去。render 发布到 crates.io，文档写明
+    「实现 crate，不面向应用，无 semver 承诺」；harness 用 `=0.1.x` 精确钉版本。Ether 裁定 §132 的
+    「独立 kanesumi-render」保持不变。`kanesumi-structure` 仍然不发布（grid 并入 element，harness 里没用到的依赖删掉）。
+    落点 tp-d5。
+
 ## Ⅰ 现状：缺口三层
 
 | 层 | 现状（证据见普查对应编号） |
