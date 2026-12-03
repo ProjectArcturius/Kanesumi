@@ -102,7 +102,7 @@ $ grep -oE '`(docs|packaging|templates)/[^`]+`' README.md CHANGELOG.md docs/RELE
 
 第一段未运行 dry-run / MSRV / `api_surface` / `makepkg` / 装包；第二段已补齐，见 §六。
 
-## 五、四态
+## 五、第一段四态
 
 - ✅ **实测通过**：11 个发布 crate 的 `readme` 字段与文件一致性；README / CHANGELOG / RELEASE 中
   文内相对链接存在性；豁免编号与 `API_STABILITY.md` §五-2 逐条对应；缺口逐条对到 STATE 12-03 §四。
