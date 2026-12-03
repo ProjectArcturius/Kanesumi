@@ -30,6 +30,9 @@ type Reader = Arc<dyn Fn(RequestId, SelectionKind, String) -> bool + Send + Sync
 ///
 /// 返回 `false` 表示「这次没接住」（外壳已退出 / 尚无选择源），平台随即以
 /// `Unavailable` 结束该请求，不让应用无限等待。
+///
+/// 外壳注入点，应用不应调用（`#[doc(hidden)]`：只给外壳注册读取实现用）。
+#[doc(hidden)]
 pub fn set_reader(reader: impl Fn(RequestId, SelectionKind, String) -> bool + Send + Sync + 'static) {
     if let Ok(mut slot) = reader_slot().lock() {
         *slot = Some(Arc::new(reader));
@@ -37,6 +40,9 @@ pub fn set_reader(reader: impl Fn(RequestId, SelectionKind, String) -> bool + Se
 }
 
 /// 清掉读取实现（外壳退出时调用；没有它时 `read_selection` 立刻回 `Unavailable`）。
+///
+/// 外壳注入点，应用不应调用（`#[doc(hidden)]`：与 `set_reader` 成对）。
+#[doc(hidden)]
 pub fn clear_reader() {
     if let Ok(mut slot) = reader_slot().lock() {
         *slot = None;

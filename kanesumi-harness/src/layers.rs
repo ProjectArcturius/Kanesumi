@@ -93,7 +93,11 @@ pub struct LayerClipAnim {
 }
 
 /// App → 外壳的图层命令。
+///
+/// 加 `#[non_exhaustive]`：合成器能力只增不减，命令族会继续长新变体，
+/// 外壳侧穷举须留通配（参 reports/tp-d4-final.md F6）。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum LayerCommand {
     /// None 撤销材质；能力由 BackdropAvailability 异步回报，不能先假定可用。
     SetBackdrop { target: BackdropTarget, material: Option<BackdropMaterial> },
@@ -132,7 +136,11 @@ pub enum LayerCommand {
 }
 
 /// 外壳 → App 的图层事件。
+///
+/// 加 `#[non_exhaustive]`：协议回报会随合成器版本增加，App 侧穷举须留通配
+///（参 reports/tp-d4-final.md F6）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum LayerEvent {
     BackdropAvailability { target: BackdropTarget, available: bool },
     Done { id: LayerId, serial: u32 },
