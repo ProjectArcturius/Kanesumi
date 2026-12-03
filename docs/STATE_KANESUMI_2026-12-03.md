@@ -3,6 +3,16 @@
 > 上位：`docs/THIRD_PARTY_PLAN.md`（P0–P3）、`docs/ROADMAP_ACTIVE_2026-12-01.md`。
 > 前一份：`STATE_KANESUMI_2026-12-02.md`。细则见 `docs/third_party/reports/`。
 
+## 〇、Windows 最后一轮交接（2026-12-03 收起）
+
+本轮所有可执行分支已合入 `main` 并推送；Linux 侧工作树干净，没有未合入的本轮分支。Windows 侧拉取后：
+
+1. `git pull` + `git submodule update --init --recursive`（Kanesumi 与 Ether 两个仓都要）。
+2. 只做 **tp-g2a**：读 `docs/third_party/tasks/tp-g2a-high-contrast-canon.md`，取 Windows SDK / UWP 高对比一手源，
+   产物只写文档（正典草案），不改代码。
+3. **tp-g2b 尚未成书**；等 g2a 草案经用户过目后再由调度者成书，不要提前实现。
+4. 不要再动本轮已收口的内容；其余缺口（e1 Qt、a2d mutter、c4b 20pt/hinting、runtime 装包、真 publish）见 §四。
+
 ## 一、今日合入（`main`）
 
 12-02 晚四道并行分支（`docs/third_party/tasks/BRANCHES.md`）全部合入：
