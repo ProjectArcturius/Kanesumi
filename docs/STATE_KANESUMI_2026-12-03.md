@@ -35,6 +35,8 @@
 | `75ecbff` | tp-d5：glyph 随 canvas 包发布、网格求解器并入 element、harness 摘掉 structure、render 上架为实现 crate | 11 crate 包清单闭包；canvas 独立包复现通过；structure 计数 element / harness 均为 0 |
 | `a3e9992` | tp-d1-final：11 crate `cargo publish --workspace --dry-run` 整链通过 | 含 render 共 11 个 crate 从临时 registry 解包后 verify 全过；Sokuou 阻塞归零；只交报告，未改清单、未真 publish |
 | `3b079f1` | tp-d12：托盘 SNI 客户端（watcher / Item / Activate / dbusmenu / 图标） | 私有 dbus 集成测试覆盖注册、增删、属性变化、菜单解析；真机会话未测 |
+| `7cfc87f` | tp-a10：spellbook + hunspell 拼写检查，文本框 / 多行编辑器按控件开启 | 本机无 `/usr/share/hunspell`，系统路径未验证；真实词典截图与耗时已交 |
+| `ffaa617` | tp-g1：AccessKit ActionRequest → 元素树动作，Click / Focus 走真实路由 | AT-SPI 私有总线 DoAction 实测点按钮成功；Expand / Collapse / SetValue 不声明 |
 
 ## 二、门（合并后实测）
 
