@@ -16,6 +16,8 @@ Kanesumi Design；`Metro*` 是历史代码名，文档统一称「Kanesumi 风�
   剪贴板与主选区、拖放、光标形状、图标主题、portal（外观 / 文件选择 / 打开 URI）、通知、
   托盘（SNI）、单实例与 D-Bus 激活、区域格式、拼写检查（需系统 hunspell 词典）、触摸手势。
 - **无障碍**：元素树快照 → AccessKit（AT-SPI），读屏可枚举控件并回灌 Click / Focus。
+- **高对比**：portal 的 `contrast` 接入四套 UWP 色板（默认高对比黑）→ 8 个系统色 → 控件状态；
+  浮出层在高对比下去掉投影，改用边框分层。
 - **国际化**：Fluent 文案、语言回落链、可选运行时语言包。
 - **渲染**：wgpu 实例化批渲染与 CPU 光栅两条路径；`KANESUMI_RENDERER=cpu` 可显式回退。
 
@@ -123,6 +125,7 @@ kanesumi-platform = "0.1"    # 与窗口无关的平台服务
 - 1× 20 pt 文字墨量比仍为 0.788 / 0.824，1× 9 pt 对 GTK 的显著差异 12.2–18.2%，根因是 hinting /
   相位；留给后续大字 / hinting 专项。
 - 多窗口定向激活、令牌申请端到端演示未做。
+- 高对比只做到 8 个核心控件的状态色；GNOME 真实高对比会话截图未做，现有证据是合成场景与离线 PNG。
 
 逐条出处与更多缺口见 [`CHANGELOG.md`](CHANGELOG.md)。
 

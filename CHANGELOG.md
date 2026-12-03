@@ -53,6 +53,8 @@
   Linux 真机经 AT-SPI 读出节点；AccessKit `ActionRequest` 的 Click / Focus 回灌元素树（tp-g1）。
 - 国际化：Fluent 四语言资源、语言判定与回落链、`KANESUMI_I18N_DIR` / `/usr/share/kanesumi/i18n` /
   `/usr/share/ether/i18n` / 内置四级查找，`VERSION` 主次版本不匹配只写诊断（tp-d2）。
+- 高对比：portal 的 `contrast` 接通四套 UWP 色板（默认高对比黑）→ 8 个系统色 → 核心控件状态；
+  `ColorScheme` 不新增变体，主题走单一 Override 入口（tp-g2b）。
 - `KANESUMI_RUNTIME.md` 定义的三层 runtime 中，R1 共享资源已落地：字形按需解码
   （CJK 字体 VmRSS 增量 333.6 → 19.2 MiB）。
 
@@ -101,5 +103,7 @@
   （STATE 12-03 §四「a8 实机缺陷」）。
 - **运行时包未装包**：`kanesumi-runtime` 未做 `pacman -U` 验证，deb 未跑 D-Bus；11 个 crate 未上传
   crates.io，模板继续用 `[patch.crates-io]` 模拟（STATE 12-03 §四「发布闭环」「发布未闭环」）。
+- **高对比截图**：GNOME 真实高对比会话截图未做（本机 Plasma，未改用户会话设置）；现有证据是
+  8 核心控件合成场景、结构断言与离线 PNG（`docs/third_party/reports/tp-g2b.md` §0、§9）。
 - **Ether 侧**：DnD 图标合成未做（`ClientDndGrabHandler::started` 未保存 icon）；launcher 两条
   transcript 用例的主题隔离缺陷另立任务（STATE 12-03 §四「Ether 侧」）。
