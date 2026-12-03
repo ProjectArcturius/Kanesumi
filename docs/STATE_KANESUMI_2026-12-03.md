@@ -26,6 +26,7 @@
 | `f10ce29` | tp-x1：事件枚举 NE、`AcquireOutcome` Debug、外壳注入点 `doc(hidden)`、架构发布名单对齐 | API 快照 diff 为空（扫描器不识别属性）；Ether 三处穷举补通配 |
 | `ac3eaff` | tp-a2c：configure 按主表面尺寸解释、窗口几何取主表面框 | sway 连续缩放不再坍缩；标题栏落在窗口盒外，结构修法待拍板 |
 | `13cf347` | tp-d3：第三方应用模板 + 入门指南 | 仓外冷编；sway / weston / KWin 首屏与判门通过；仅以 patch 模拟已发布 |
+| `7539752` | tp-x2：句柄字段私有化（RequestId / LayerId）、CanvasV2 内部化、富文本输出结构 NE、testing 模块 doc(hidden)、API_STABILITY 补 platform 与第三方类型责任 | F10–F12 / F14 / N3 关闭；F3 / F4 / F15 / F16 等结构性项未动 |
 
 ## 二、门（合并后实测）
 
@@ -48,7 +49,9 @@ Ether 集成：Sokuou 抬到 `v1.0.0`，根 `Cargo.toml` 的失效 git patch 改
 - **c4 文字偏淡**：根因是覆盖率线性光混合后 sRGB 编码；方案与代价在报告 §7，等用户选。
 - **待拍板**：CSD 主表面整窗化（`task/LATER.md`，tp-a2c §8）——当前几何只含主表面，标题栏在盒外；
   c4 的文字偏淡修法（线性光混合，报告 §7 给方案与代价）。
-- **冻结未过**：tp-d4-final 清单 24 条仍在；F5/F7 的破坏路径已实证。d4 的 B1（canvas 包外资产）与
+- **冻结未过**：tp-d4-final 清单经 x1 / x2 已关 F5 / F6 / F7 / F10 / F11 / F12 / F14 / N1 / N2 / N3，
+  仍有 F3 / F4（扫描覆盖）、F8 / F9（Action / props 形态）、F15 / F16 / F17 / F18（临时值与命名）、
+  F19 / F20 / F21（模块与 NE 面）、F22 / F23 / F24 / F25 / F26 / F28 等结构性项。d4 的 B1（canvas 包外资产）与
   B3（structure / render 结构收敛）仍阻塞 canvas 及下游上传。d1 dry-run 在清单清零或用户豁免前不得开。
 - **发布未闭环**：10 个 crate 尚未上 crates.io，tp-d3 模板用 `[patch.crates-io]` 模拟；`kanesumi-runtime`
   未装包验证（D-Bus / deb 未跑）。
