@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://crates.io/crates/kanesumi-harness"><img src="https://img.shields.io/crates/v/kanesumi-harness?style=flat-square&color=E57812&label=crates.io&cacheSeconds=3600" alt="crates.io"></a>
   <a href="https://docs.rs/kanesumi-harness"><img src="https://img.shields.io/docsrs/kanesumi-harness?style=flat-square&label=docs.rs&cacheSeconds=3600" alt="docs.rs"></a>
-  <a href="https://aur.archlinux.org/packages/kanesumi-runtime"><img src="https://img.shields.io/aur/version/kanesumi-runtime?style=flat-square&label=AUR&color=1793d1" alt="AUR"></a>
+  <a href="https://aur.archlinux.org/packages/kanesumi-runtime"><img src="https://img.shields.io/aur/version/kanesumi-runtime?style=flat-square&label=AUR&color=1793d1&cacheSeconds=3600" alt="AUR"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1A1A1A?style=flat-square" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/MSRV-1.88-1A1A1A?style=flat-square" alt="MSRV 1.88">
   <img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20Wayland-1A1A1A?style=flat-square" alt="Platform: Linux · Wayland">
