@@ -3146,16 +3146,15 @@ impl Shell {
     ) {
         // Ask 只问应用一次：决定后控件仍返回 ASK 时沿用已定动作，否则每次 motion 都会把
         // 协商打回 ask（源已定的 Copy / Move 被目标重新覆盖，最终无动作可完成）。
-        let accepted = if accepted.contains(kanesumi_element::DndActions::ASK) {
-            self.dnd_ask_decided.unwrap_or(accepted)
-        } else {
-            accepted
-        };
-        let wl = wl_dnd_action(accepted);
-        offer.set_actions(wl, wl);
-        if accepted.is_empty() {
+        // 归一同时保证 set_actions 的 preferred 单值且不含 Ask（tp-b2c）。
+        let (mask, preferred) = normalize_dnd_actions(accepted, self.dnd_ask_decided);
+        if preferred.is_empty() {
+            // NONE 只拒绝：协议要求 preferred_action 恰有一位，空掩码不能发 set_actions。
             offer.accept_mime_type(offer.serial, None);
-        } else if let Some(mime) = pick_drop_mime(mimes) {
+            return;
+        }
+        offer.set_actions(wl_dnd_action(mask), wl_dnd_action(preferred));
+        if let Some(mime) = pick_drop_mime(mimes) {
             offer.accept_mime_type(offer.serial, Some(mime));
         }
     }
@@ -5803,6 +5802,24 @@ fn single_dnd_action(a: kanesumi_element::DndActions) -> kanesumi_element::DndAc
     }
 }
 
+/// 目标侧动作归一（tp-b2c）：`wl_data_offer.set_actions` 的 preferred_action 必须恰有一位，
+/// 且掩码与 preferred 都不得含 Ask —— Ask 只表示「交给应用再问一次」，不是可回发的落点位。
+/// 返回 `(mask, preferred)`；preferred 为 NONE 时调用方不发 set_actions，只拒绝。
+fn normalize_dnd_actions(
+    accepted: kanesumi_element::DndActions,
+    ask_decided: Option<kanesumi_element::DndActions>,
+) -> (kanesumi_element::DndActions, kanesumi_element::DndActions) {
+    use kanesumi_element::DndActions;
+    let accepted = if accepted.contains(DndActions::ASK) {
+        ask_decided.unwrap_or(accepted)
+    } else {
+        accepted
+    };
+    // 掩码与 preferred 取同一单值：目标只认这一种落点，不把多位掩码或 Ask 再发给源。
+    let preferred = single_dnd_action(accepted);
+    (preferred, preferred)
+}
+
 /// 拖入时优先请求的 MIME：文件 URI 列表 → UTF-8 文本 → 第一个可用的。
 fn pick_drop_mime(mimes: &[String]) -> Option<String> {
     const PREFERRED: [&str; 4] = [
@@ -6120,14 +6137,17 @@ impl DataSourceHandler for Shell {
         if !ours {
             return;
         }
-        // Ask：目标把决定交给源应用（tp-b2b）。应用答一个 Copy / Move，再写回源。
+        // 源侧只记录，不再写回 set_actions（tp-b2c）：create_drag_and_drop_source 已在
+        // start_drag 之前发过唯一一次，Wayland 规定该请求只能发一次，第二次即协议错误
+        // （sway 下直接断连接，拖放数据永远到不了目标）。Ask 的最终决定归目标侧
+        // selected_action / apply_dnd_action。
         if action.contains(wayland_client::protocol::wl_data_device_manager::DndAction::Ask) {
-            let allowed = self.dnd_offered;
-            let decided = self.app.dnd_ask_action(allowed);
-            log::info!("拖出收到 ask：允许 {allowed:?}，应用决定 {decided:?}");
-            if let Some(src) = self.dnd_source.as_ref() {
-                src.set_actions(wl_dnd_action(decided));
-            }
+            log::info!(
+                "拖出收到 ask：允许 {:?}，最终动作由目标侧决定",
+                self.dnd_offered
+            );
+        } else {
+            log::debug!("拖出动作更新：{action:?}");
         }
     }
 }
@@ -7548,6 +7568,71 @@ impl Dispatch<WpCursorShapeManagerV1, ()> for Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 拖放动作归一（tp-b2c）：`set_actions` 的掩码与 preferred 都不得含 Ask，
+    /// 且 preferred 必须恰好一位；Ask 的最终决定由 `ask_decided` 提供。
+    #[test]
+    fn dnd_actions_normalized_without_ask_and_single_preferred() {
+        use kanesumi_element::DndActions;
+
+        // Copy|Ask → 掩码 Copy、preferred Copy。
+        let (mask, preferred) =
+            normalize_dnd_actions(DndActions::COPY | DndActions::ASK, None);
+        assert_eq!(mask, DndActions::COPY);
+        assert_eq!(preferred, DndActions::COPY);
+
+        // Ask 单独 → NONE，调用方据此不发 set_actions，只拒绝 MIME。
+        let (mask, preferred) = normalize_dnd_actions(DndActions::ASK, None);
+        assert_eq!(mask, DndActions::NONE);
+        assert_eq!(preferred, DndActions::NONE);
+
+        // Move|Copy → 单选其一，掩码与 preferred 一致。
+        let (mask, preferred) =
+            normalize_dnd_actions(DndActions::MOVE | DndActions::COPY, None);
+        assert_eq!(mask, preferred);
+        assert_eq!(preferred, DndActions::COPY);
+
+        // Ask 已决定时沿用决定，不再回问。
+        let (_, preferred) =
+            normalize_dnd_actions(DndActions::COPY | DndActions::ASK, Some(DndActions::MOVE));
+        assert_eq!(preferred, DndActions::MOVE);
+
+        // 任意输入组合：结果永不含 Ask，preferred 永远只有一位，两者一致。
+        let all = DndActions::COPY | DndActions::MOVE | DndActions::ASK;
+        let inputs = [
+            DndActions::NONE,
+            DndActions::COPY,
+            DndActions::MOVE,
+            DndActions::ASK,
+            DndActions::COPY | DndActions::ASK,
+            all,
+        ];
+        let decisions = [
+            None,
+            Some(DndActions::COPY),
+            Some(DndActions::MOVE),
+            Some(DndActions::NONE),
+        ];
+        for input in inputs {
+            for decided in decisions {
+                let (mask, preferred) = normalize_dnd_actions(input, decided);
+                assert!(
+                    !mask.contains(DndActions::ASK),
+                    "{input:?}/{decided:?}: 掩码含 Ask"
+                );
+                assert!(
+                    !preferred.contains(DndActions::ASK),
+                    "{input:?}/{decided:?}: preferred 含 Ask"
+                );
+                assert_eq!(mask, preferred, "{input:?}/{decided:?}: 掩码与 preferred 不一致");
+                let bits = preferred.bits();
+                assert!(
+                    bits == 0 || bits.is_power_of_two(),
+                    "{input:?}/{decided:?}: preferred 不是单值"
+                );
+            }
+        }
+    }
 
     /// 有效光栅倍率：有 viewport 走真实倍率，没有就向上取整（协议只能报整数）。
     /// 参 docs/HIDPI_PLAN.md §Ⅰ、裁定 §148。
