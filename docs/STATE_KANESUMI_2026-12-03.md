@@ -61,6 +61,9 @@
 | `9b6088d` | tp-b3：ActionRegistry / Keyspec / 快捷键冲突 / Alt 助记符 / dispatch_action | element 274、controls 1215、harness 296 passed；跨进程快捷键未做 |
 | `7dcb89d` | tp-d6 第一段：README / CHANGELOG / RELEASE 骨架 / readme 字段核查 | 11 个发布 crate readme 均指向存在的文件；第二段待 g2b 后重跑 |
 | `47054e8` | tp-g2b：portal contrast → 8 系统色 → 8 核心控件五态；四套 Windows 色板 | controls 1113、harness 298 passed；离线 10 张截图；GNOME 实机截图未做（本机 Plasma） |
+| `97917cd` | tp-d6 第二段：最终代码 dry-run / MSRV / RELEASE 清单 / runtime 验包 | 11 crate 全过；`pacman -U` 后补装成功；namcap 两条 W、PKGBUILD 一条 `$startdir` E |
+| `903357c` | tp-a8b：发布前整套实机门复跑 | a7 4×5 全 ok；a8 7✅/4⚠️/2❌，旧三条 ❌ 全转 ✅；新 b2 协议错误与 b1 抖动 |
+| `9676ce1` | b1 主选区门时序修复 | 探针本地假象 + 轮询过早；复跑 4/4 过，产品代码未改 |
 
 ## 二、门（合并后实测）
 
@@ -106,8 +109,9 @@ g2b 已合入；d6 第一段已合入、第二段运行中；a8b 运行中。`RE
 
 ## 四、未收口
 
-- **a8 实机缺陷**：sway 右下角连续缩放坍缩已由 tp-a2c 修复（§一）；GTK4 第二次写主选区读回为空已由
-  `tp-b1b` §5.2 修复，**合入后还没复跑确认**。
+- **a8 实机缺陷**：sway 缩放与 GTK4 第二次写主选区均已在 tp-a8b 复跑确认（7 次全过）。
+  b1 中键粘贴抖动已查明为门的时序缺陷（探针本地假象），`9676ce1` 修门后 4/4 通过。
+  b2 拖出源重复 `set_actions` 的协议错误稳定复现，修复书 tp-b2c 已派工。
 - **harness 整数输出倍率（12-03 已收口）**：tp-a9 在 a2c 合入后的 main 上复现为真 2×（2×2 块同色率 0.967，
   对照 GTK 0.976 / c4 的 1× 放大样本 1.000）；c4 §8 的 1× 结论来自只输出一次的首帧诊断行，现已重发。
   余项：只有 `wl_output.scale` 的老合成器未实跑（单测覆盖），1.25 / 1.75 未截图。
@@ -123,8 +127,8 @@ g2b 已合入；d6 第一段已合入、第二段运行中；a8b 运行中。`RE
 - **发布闭环（dry-run 通过，未上架）**：tp-d1-final 首次整链通过（11 crate，含 render），MSRV 1.88 成立，
   Ether 全 workspace 280 包只读复检通过。仍未 `cargo publish`；d3 模板继续用 `[patch.crates-io]` 模拟；
   `kanesumi-runtime` 未装包验证。真实首发需按报告给的依赖序上传并占名。
-- **发布未闭环**：10 个 crate（加 render 共 11 个）尚未上 crates.io，tp-d3 模板用 `[patch.crates-io]` 模拟；
-  `kanesumi-runtime` 未装包验证（D-Bus / deb 未跑）。
+- **发布未闭环**：11 个 crate 尚未上 crates.io，tp-d3 模板用 `[patch.crates-io]` 模拟；
+  `kanesumi-runtime` 已构建、namcap、装机（11.37 KiB），deb 未跑。
 - **b5b 尾巴**：多窗口定向激活未做；令牌申请未做端到端演示。
 - **Ether 侧**：DnD 图标合成未做（`ClientDndGrabHandler::started` 未保存 icon）；Ether launcher 两个
   transcript 用例的红与本次合入无关——golden 记录于旧暗色 / 青色主题，用例读真实
