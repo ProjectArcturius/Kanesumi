@@ -19,7 +19,7 @@
 
 | id | 内容 | 参照 | 成书条件 |
 |---|---|---|---|
-| tp-e1 | **用现成 Gallery 对照元件完整性**：逐控件比对 `gtk4-demo` / `gtk4-widget-factory`（`gtk4-demos`）、Qt Widgets Gallery 与 Qt Quick Controls Gallery（`qt6-examples`）、`kirigami-gallery`，产出「Kanesumi 有 / 缺 / 行为不同」清单，只做静态与截图对照，不引依赖 | `docs/CONTROL_MATRIX.md`、`docs/CONTROL_SPEC.md` | a7 跨桌面截图门可用；本机装好三个 demo 包（需用户点头） |
+| ~~tp-e1~~（12-03 已成书） | **用现成 Gallery 对照元件完整性**：逐控件比对 `gtk4-demo` / `gtk4-widget-factory`（`gtk4-demos`）、Qt Widgets Gallery 与 Qt Quick Controls Gallery（`qt6-examples`）、`kirigami-gallery`，产出「Kanesumi 有 / 缺 / 行为不同」清单，只做静态与截图对照，不引依赖 | `docs/CONTROL_MATRIX.md`、`docs/CONTROL_SPEC.md` | a7 跨桌面截图门可用；本机装好三个 demo 包（需用户点头） |
 
 ## D 波 · P3 发布
 
@@ -30,13 +30,36 @@
 | tp-d3 | 第三方应用模板 + 入门指南：仓外新建项目只靠已发布 crate（先用 `[patch]` 指本地模拟）+ 运行时包编过并在三个合成器下跑起来；指南覆盖 TreeApp、控件、平台服务、打包 | d1、d2 |
 | tp-d4 | 公共面冻结评审：逐 crate 过一遍 `API_SURFACE.txt`，按「句柄 + 属性 + 事件」新规与 `non_exhaustive` / `Default` 覆盖出问题清单；哪些 crate 发布、哪些内部化 | A、B 两波合入 |
 
-## 尚未排期、需要用户先拍板
+## 已裁定、待成书（2026-12-03，裁定原文 `THIRD_PARTY_PLAN.md` §〇-2 / §〇-3）
 
-| 事项 | 为什么要拍板 |
+**当前没有需要用户拍板的事项。** 下表每行写明归哪一道、什么时候成书；条件满足时由调度者扩写。
+新增 **L5 平台服务道**：独占 `kanesumi-platform/`、`kanesumi-appmenu/`、`kanesumi-i18n/`，从 L1 分出
+（L1 这一轮的 a9 / a2d 只动 harness，两道不冲突）。
+
+| id | 内容 | 道 | 成书条件 |
+|---|---|---|---|
+| ~~tp-a2d~~ | CSD 主表面整窗化 | L1 | 已成书 [tp-a2d](tp-a2d-csd-whole-window.md) |
+| ~~tp-e1~~ | Gallery 对照元件完整性（装包已批准） | L3 | 已成书 [tp-e1](tp-e1-gallery-parity.md) |
+| ~~tp-g2a~~ | 高对比一手源取证 + 正典节草案（Windows 侧，只写文档） | 调度者 / Windows | 已成书 [tp-g2a](tp-g2a-high-contrast-canon.md) |
+| tp-g2b | 高对比实现：portal `contrast` 键 → 8 系统色 → 控件状态映射 | L2 | 正典节经用户过目 |
+| tp-g1 | 无障碍动作回灌：AccessKit `ActionRequest` → 元素树事件，Orca 点按钮可用 | L1 | a2d 合入（坐标换算唯一入口定型） |
+| tp-b5 | 触摸事件 API：`wl_touch` → 元素树（点、长按、拖动；捏合可后补） | L1 | a2d 合入 |
+| tp-b3 | 动作注册表与快捷键：统一注册、菜单快捷键生效、冲突检测、Alt 助记符（补 G3） | L1 | b5 合入（同改 `tree_host.rs` 的输入路由） |
+| tp-d12 | 托盘 SNI 客户端，菜单复用 `kanesumi-appmenu` 的 dbusmenu | L5 | x3 合入（platform 公共面规则定型） |
+| tp-g5 | 区域格式：glibc locale 子集，trait 接口，可换 ICU4X 后端 | L5 | x3 合入 |
+| tp-d2b | portal 列为运行时 Recommends（D5）+ i18n 接 `$XDG_DATA_DIRS`（F27） | L5 | x3 合入；可与 tp-g5 同书 |
+| tp-a10 | 拼写检查：spellbook + 系统 hunspell 词典，单行 / 多行框可开，默认关 | L2 | c4b 合入 |
+
+## 1.x（不进 0.x）
+
+| 事项 | 形态 |
 |---|---|
-| 区域格式（普查 G5：日期 / 时间 / 数字随 `LC_TIME` 等） | 要做对需要 ICU4X 一类新依赖（体积与编译时间不小）；或者只做 POSIX locale 的子集 |
-| 高对比（普查 G2） | 要一套高对比配色，属设计正典 `KANESUMI_DESIGN.md` 的范围，不是工程决定 |
-| ~~CSD 主表面整窗化（tp-a2c §8）~~ | 用户 2026-12-03 批准，已成书 [tp-a2d](tp-a2d-csd-whole-window.md) |
-| 无 portal 时的自绘文件选择框（D5 退化） | 工作量接近一个小应用；tp-b6 先返回 `Unavailable` |
-| 托盘 SNI 客户端（D12）、无障碍动作回灌（G1） | 第三方需求度待定 |
-| 拼写检查（A10）、打印（H12）、媒体播放（H11） | 各自都是独立大件，按第三方实际需求再立 |
+| 打印（H12） | portal Print + Scene 渲染成 PDF |
+| 媒体播放（H11） | 可选独立 crate（暂名 `kanesumi-media`，GStreamer，视频走 dmabuf 纹理）；首个消费方为 Ether 1.0 多媒体应用 |
+
+## 未排期（用户 12-03 确认暂不做）
+
+| 事项 | 现状 |
+|---|---|
+| 从右到左布局镜像（G6） | 文字 BiDi 已有，布局镜像没有 |
+| 运行时切换语言（G4） | 改语言要重启应用 |

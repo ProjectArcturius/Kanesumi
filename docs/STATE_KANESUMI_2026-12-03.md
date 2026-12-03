@@ -46,10 +46,18 @@ Ether 集成：Sokuou 抬到 `v1.0.0`，根 `Cargo.toml` 的失效 git patch 改
 
 五条，原文见 `THIRD_PARTY_PLAN.md` §〇-2 第 6–10 条：文字偏淡取 c4 §7 方案 2；CSD 主表面整窗化立书；
 冻结口径为机械项清零、结构项豁免到 0.2；F24 改成 controls 的可选 feature `theme-icons`；
-`kanesumi-render` 改为上架但不承诺稳定（修正 12-02「不发布」的字面）。**当前没有待拍板项。**
+`kanesumi-render` 改为上架但不承诺稳定（修正 12-02「不发布」的字面）。
+
+晚间把 `LATER.md` 里待拍板的九项一次定完（§〇-3 第 11–17 条）：区域格式用 glibc 子集；高对比照搬 UWP 模型、
+正典先行；无 portal 不自绘文件选择框；G1 / D12 / A10 / B3 / B5 排进新的 P4「框架补齐」；打印与媒体记为 1.x；
+tp-e1 获准装演示包；G6 / G4 暂不排期。**当前没有待拍板项。**
 
 第二轮派工表见 `docs/third_party/tasks/BRANCHES.md` §一-2：L1 `tp-a9` → `tp-a2d`；L2 `tp-c4b`；
-L4 `tp-x3` → `tp-d5` → d1 dry-run 正式轮。
+L3 `tp-e1`；L4 `tp-x3` → `tp-d5` → d1 dry-run 正式轮；Windows 侧 `tp-g2a`。第三轮预排在同节末尾
+（新增 L5 平台服务道）。
+
+12-03 推送：`origin` 成功；`deb`（t14p）推送失败，sshd 一连上就断开（`Connection closed by 10.175.209.247 port 22`），
+工人从 `origin` 拉分支，不受影响。
 
 ## 四、未收口
 

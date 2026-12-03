@@ -55,7 +55,14 @@
 | **L2 文本** | [tp-c4b](tp-c4b-text-coverage-compensation.md) `tp/c4b` | 只读调用 L3 的 `scripts/field/raster_compare/` |
 | **L4 发布** | [tp-x3](tp-x3-freeze-mechanical.md) `tp/x3` → [tp-d5](tp-d5-publish-structure.md) `tp/d5` → d1 dry-run 正式轮 | x3 改各 crate 的可见性与属性，**和 L1 / L2 的独占文件会有交叠**：x3 只加属性、不改函数体，冲突由后合入的一方 rebase 解决 |
 
-L3 本轮没有新书。d1 dry-run 正式轮在 x3、d5 都合入后开，任务书沿用 `tp-d1-publish-manifest.md`，报告另起 `tp-d1-final.md`。
+| **L3 跨桌面** | [tp-e1](tp-e1-gallery-parity.md) `tp/e1` | 装演示包已获批（Debian 包名先查再装）；不改产品代码 |
+| **Windows 侧** | [tp-g2a](tp-g2a-high-contrast-canon.md)（不开分支） | 只写文档；产物经用户过目后 tp-g2b 才成书 |
+
+d1 dry-run 正式轮在 x3、d5 都合入后开，任务书沿用 `tp-d1-publish-manifest.md`，报告另起 `tp-d1-final.md`。
+
+**第三轮预排**（条件与内容见 `LATER.md`「已裁定、待成书」）：L1 `tp-g1` → `tp-b5` → `tp-b3`（等 a2d）；
+新增 **L5 平台服务道**（独占 `kanesumi-platform/`、`kanesumi-appmenu/`、`kanesumi-i18n/`，从 L1 分出）
+`tp-d12` → `tp-g5`（+ `tp-d2b`）（等 x3）；L2 `tp-a10`（等 c4b）、`tp-g2b`（等正典过目）。
 
 ## 五、同机多道
 
