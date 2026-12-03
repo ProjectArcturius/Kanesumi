@@ -195,6 +195,12 @@ bash scripts/field/run_all.sh ~/.local/state/kanesumi-live/a8b-20261203/a8-rerun
   机制上「Gallery 的源现在能存活」会让外部接管更晚可见，但隔离复现又通过，**不能据此定性为产品回归**。
   交给调度者：要么给 `run_all.sh` 的 b1 步加「探针 `SET|primary|ok` 后再轮询」的稳定判据，
   要么在低负载 + `performance` 档复跑确认。
+- **已修（同日，调度者直接改门）**：根因是探针 `SET|primary|ok` 为本地假象——`cb.set()` 在没有
+  有效 serial 时失败，`is_local()` 仍为 true，探针据此停止重试；合成器其实还没换主。改两处：
+  `gtk_probe.py` 在 primary-set 成功后仍补 3 次 set（等门里注入的点击补上 serial），
+  `run_all.sh` 先等 `SET|primary|ok` 再轮询并放宽到 10×1 s。复跑 4/4 全过
+  （`~/.local/state/kanesumi/tp-b1c-test{2,3,4,5}`），读回 `GTK外部文本AQ外部主选区B`。
+  产品代码未改，判为**门的时序缺陷**，不是回归。
 - **边界**：仅 sway 无头；GNOME / KDE 真会话未测。
 
 ## 7. 截图清单

@@ -464,24 +464,34 @@ item_b1() {
 
   # ⑤ 外部写主选区 → Gallery 中键粘贴。
   gtk "$d" primary-set "外部主选区B" --hold 80 --timeout 60 --log "$d/probe-primary.log"
+  # 先等探针自己 SET 成功再轮询：GTK 启动、连接 compositor、拿 serial 的耗时不固定，
+  # 固定 5×0.8 s 常在这之前读回 Gallery 自己的源，会把正常路径误判成失败。
+  # 参 reports/tp-a8b.md §6.2（2 过 / 5 败的抖动来自时序，不是产品回归）。
+  local waited=0
+  while (( waited < 60 )) && ! grep -q 'SET|primary|ok' "$d/probe-primary.log" 2>/dev/null; do
+    sleep 0.5
+    waited=$((waited + 1))
+  done
   local prim_ext="" try2
-  for try2 in 1 2 3 4 5; do
+  for try2 in 1 2 3 4 5 6 7 8 9 10; do
     if wait_probe_geo; then
       read -r px py pw ph <<<"$PGEO"
       inj click $((px + 60)) $((py + 40))
     fi
     prim_ext=$(primary_get)
     printf '%s' "$prim_ext" | grep -q '外部主选区B' && break
-    sleep 0.8
+    sleep 1.0
   done
   inj click "$tb_x" "$tb_y"; sleep 1.8   # 取回键盘焦点：焦点回来时合成器才会重发主选区
   inj click "$tb_x" "$tb_y" --button middle; sleep 0.9
   inj key ctrl+a; sleep 0.4
   inj key ctrl+c; sleep 0.8
   local after_middle; after_middle=$(clip_get)
+  local set_note="探针未 SET"
+  grep -q 'SET|primary|ok' "$d/probe-primary.log" 2>/dev/null && set_note="探针已 SET"
   printf '%s' "$after_middle" | grep -q '外部主选区B' \
     && record b1-primary-into-gallery sway ok "外部主选区（$prim_ext）→ Gallery 中键粘贴，读回：$after_middle" \
-    || record b1-primary-into-gallery sway fail "中键粘贴未读到外部主选区（主选区当前 [$prim_ext]，读回 [$after_middle]）"
+    || record b1-primary-into-gallery sway fail "中键粘贴未读到外部主选区（$set_note；主选区当前 [$prim_ext]，读回 [$after_middle]）"
 
   [ -f "$d/probe-events.log" ] && cp "$d/probe-events.log" "$d/probe-notes.log"
   gtk_stop; kbd_stop; gallery_stop; sway_stop

@@ -85,7 +85,14 @@ class Probe(Gtk.Application):
         # wlr_data_device.c:147 `serial was never given to client`）。GTK 在没有收到任何
         # 输入事件时传 serial 0，于是 set() 返回 FALSE。门里会在窗口出现后注入一次点击，
         # 这里就每秒重试，直到成功或超时。
-        if self._set_selection():
+        ok = self._set_selection()
+        if ok:
+            # 成功可能是本地假象：set() 失败而 is_local() 仍为 true 时按成功记，
+            # 但合成器那边还没换主。门里的点击补上 serial 后再 set 几次才真正接管，
+            # 否则 wl-paste 会一直读到旧所有者（tp-a8b §6.2 的抖动）。
+            self._set_ok = getattr(self, "_set_ok", 0) + 1
+            if self.mode == "primary-set" and self._set_ok < 4:
+                return GLib.SOURCE_CONTINUE
             return GLib.SOURCE_REMOVE
         if self._set_tries >= int(self.opts.get("timeout", 6)):
             log_line(self.opts.get("log"), "SET|giveup")
