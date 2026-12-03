@@ -88,7 +88,14 @@ pub const INERTIA_STOP_VELOCITY: f32 = 30.0;
 
 /// 触发惯性的最小「松手」速度 50 px/s。正典 §Ⅴ 任务书取 50；低于此速度视为有意停住，
 /// 不启动惯性（`w-comp-ref` §⑤ 只给停止阈值 30，此为起甩门限，标估值）。
-pub const INERTIA_MIN_START_VELOCITY: f32 = 50.0;
+///
+/// 临时值 T27：用访问器而不是 `pub const` 对外（F15），定稿改值不影响下游。
+pub(crate) const INERTIA_MIN_START_VELOCITY: f32 = 50.0;
+
+/// 触发惯性的最小「松手」速度（px/s）。见 [`INERTIA_MIN_START_VELOCITY`]。
+pub const fn inertia_min_start_velocity() -> f32 {
+    INERTIA_MIN_START_VELOCITY
+}
 
 /// 触摸板速度估计窗口 100 ms（正典 §Ⅴ「最近 ~100 ms 的 delta / 时间估速度」）。
 pub const FINGER_VELOCITY_WINDOW_MS: u32 = 100;
@@ -162,6 +169,7 @@ pub const SNAP_EPSILON: f64 = 0.005;
 ///
 /// 由 harness 读取 `~/.config/ether/input.toml` 覆盖；控件层消费默认值。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct InteractionSettings {
     /// 双击时长（ms）。
     pub double_click_ms: u32,
@@ -182,6 +190,24 @@ impl Default for InteractionSettings {
 }
 
 impl InteractionSettings {
+    /// 覆盖双击时长（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn with_double_click_ms(mut self, ms: u32) -> Self {
+        self.double_click_ms = ms;
+        self
+    }
+
+    /// 覆盖滚轮一格行数。
+    pub fn with_wheel_lines(mut self, lines: u32) -> Self {
+        self.wheel_lines = lines;
+        self
+    }
+
+    /// 覆盖工具提示延迟。
+    pub fn with_tooltip_delay_ms(mut self, ms: u64) -> Self {
+        self.tooltip_delay_ms = ms;
+        self
+    }
+
     /// 滚轮一格像素步长 = 行数 × 行高（正典 §Ⅴ；默认 3 × 16 = 48）。
     pub fn wheel_step_px(&self) -> f32 {
         self.wheel_lines as f32 * WHEEL_LINE_HEIGHT_PX
@@ -221,7 +247,7 @@ mod tests {
         assert_eq!(WHEEL_SMOOTH_MS, 150);
         assert_eq!(INERTIA_DECAY_RATE, 0.95);
         assert_eq!(INERTIA_STOP_VELOCITY, 30.0);
-        assert_eq!(INERTIA_MIN_START_VELOCITY, 50.0);
+        assert_eq!(inertia_min_start_velocity(), 50.0);
         assert_eq!(FINGER_VELOCITY_WINDOW_MS, 100);
         // 滚动跟踪器 A 节拟合值 + WinUI 键盘黄金常数（`w_scroll_tracker/README.md` §二、§三）。
         assert_eq!(SCROLL_OVERSCROLL_MAX_PX, 135.59);

@@ -27,18 +27,11 @@ pub const MENU_GROUP_GAP: f32 = 8.0;
 /// 一列命令的下缘看得出来错位）。参 CONTROL_SPEC §39「视觉」。
 pub const MENU_CHECK_GUTTER: f32 = kanesumi_core::sizes::MENU_CHECK_GUTTER;
 
-/// 面板最大高度（逻辑 pt）。超过则面板封顶、内容内部滚动。
-///
-/// WinUI 的 `MenuFlyoutPresenter` 没有公开的 `MaxHeight`（模板里零声明）；504 取自同一族的
-/// ComboBox 下拉 `MaxDropDownHeight`（CONTROL_SPEC §8 一手源），**属推断值**、登记在
-/// `CANON_VS_TEMPORARY` 待真机对照。不封顶的后果是长菜单直接长到屏幕外，
-/// `place_popup` 只会平移，用户看到的是一个被裁掉一半、又没有滚动条的菜单。
-pub const MENU_MAX_HEIGHT: f32 = kanesumi_core::sizes::MENU_MAX_HEIGHT;
-
 /// 菜单项。参 CONTROL_SPEC §8（MenuFlyout）：
 /// - 项高 ≈32（Padding `11,9,11,10` + 14px 字）；图标 16px；快捷键右侧；
 /// - PointerOver = 中性高亮，瞬时；分隔线高 1、左右 12 留白。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MenuItem {
     pub label: String,
     pub icon: Option<String>,
@@ -126,6 +119,7 @@ impl MenuItem {
 
 /// 子菜单状态 —— 顶层菜单某嵌套项展开的二级菜单。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct SubmenuState {
     /// 顶层父项索引（触发展开的项）。
     pub parent: usize,
@@ -166,6 +160,7 @@ impl PartialEq for SubmenuState {
 /// 外部修改 `items` / `item_height` 后需调 [`Self::invalidate_layout`]（Rust 无法拦截
 /// pub 字段写）。缓存不区分 engine 实例，隐含约定：应用生命周期内 TextEngine 单例。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MetroDropdownMenu {
     pub items: Vec<MenuItem>,
     pub hovered: Option<usize>,
@@ -182,11 +177,11 @@ pub struct MetroDropdownMenu {
     /// 树弹层的锚点控件（元素树路径，[`Widget::event`] 据此发 `MenuInvoked`）。
     /// `None` = 旧路径纯绘用法，不发动作。参 `menu_flyout.rs` / `context_menu.rs`。
     pub(crate) owner: Option<kanesumi_element::WidgetId>,
-    /// 内容滚动偏移（逻辑 pt）。面板封顶 [MENU_MAX_HEIGHT] 后靠它看到后面的项。
+    /// 内容滚动偏移（逻辑 pt）。面板封顶 [`menu_max_height`](kanesumi_core::sizes::menu_max_height) 后靠它看到后面的项。
     pub scroll: f32,
     /// 最近一次已知的指针位置（滚轮事件不带坐标，靠它判断指针是否在面板上）。
     last_pointer: Option<Point>,
-    /// 面板高度上限（默认 [MENU_MAX_HEIGHT]；子菜单 / 测试可改小）。
+    /// 面板高度上限（默认 [`menu_max_height`](kanesumi_core::sizes::menu_max_height)；子菜单 / 测试可改小）。
     pub max_height: f32,
     /// 级联子菜单与父面板的水平间距（逻辑 pt；下拉默认 2，0 为贴边）。
     pub submenu_gap: f32,
@@ -207,7 +202,7 @@ impl MetroDropdownMenu {
             owner: None,
             scroll: 0.0,
             last_pointer: None,
-            max_height: MENU_MAX_HEIGHT,
+            max_height: kanesumi_core::sizes::menu_max_height(),
             submenu_gap: 2.0,
             hint_drag: false,
         }
@@ -959,9 +954,17 @@ impl MetroDropdownMenu {
 
 /// 命中结果 —— `parent=None` = 顶层项；`parent=Some(p)` = 顶层 p 的子菜单第 `index` 项。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MenuPath {
     pub parent: Option<usize>,
     pub index: usize,
+}
+
+impl MenuPath {
+    /// 菜单命中路径的构造（`#[non_exhaustive]` 后外部不能再写字面量）。
+    pub fn new(parent: Option<usize>, index: usize) -> Self {
+        Self { parent, index }
+    }
 }
 
 /// 悬停语义签名（S1 输入门控）：`(顶层 hovered, 子菜单 (父项索引, 子菜单 hovered))`。
@@ -1129,15 +1132,10 @@ impl Widget for MetroDropdownMenu {
     /// 当前项（悬停 / 键盘预选）放 `value` —— 条目在快照里是**合成项**（见 `access_items`），
     /// 播报「停在哪个命令」还要靠这一档。
     fn accessibility(&self) -> Option<AccessInfo> {
-        Some(AccessInfo {
-            role: AccessRole::Menu,
-            name: MENU_ACCESS_NAME.to_string(),
-            value: self
+        Some(AccessInfo::new(AccessRole::Menu, MENU_ACCESS_NAME.to_string(), self
                 .hovered
                 .and_then(|i| self.items.get(i))
-                .map(|it| it.label.clone()),
-            checked: None,
-        })
+                .map(|it| it.label.clone()), None))
     }
 
     /// 无障碍合成项：把每一行菜单命令报成 AT 子元素（UIA 的「项 Peer」）。
@@ -1831,9 +1829,9 @@ mod tests {
         let Some(engine) = find_engine() else { return };
         let menu = long_menu(40);
         let size = menu.panel_size(&engine);
-        assert_eq!(size.height, MENU_MAX_HEIGHT, "面板封顶在最大高度");
+        assert_eq!(size.height, kanesumi_core::sizes::menu_max_height(), "面板封顶在最大高度");
         assert!(
-            menu.content_height() > MENU_MAX_HEIGHT + 100.0,
+            menu.content_height() > kanesumi_core::sizes::menu_max_height() + 100.0,
             "内容本身远高于上限：{}",
             menu.content_height()
         );
@@ -1844,7 +1842,7 @@ mod tests {
         let Some(engine) = find_engine() else { return };
         let mut menu = long_menu(3);
         let size = menu.panel_size(&engine);
-        assert!(size.height < MENU_MAX_HEIGHT, "三项菜单不需要封顶");
+        assert!(size.height < kanesumi_core::sizes::menu_max_height(), "三项菜单不需要封顶");
         menu.open(Rect::new(0.0, 0.0, size.width, size.height));
         assert_eq!(menu.max_scroll(), 0.0);
         assert!(!menu.scroll_by(50.0), "装得下时滚动无效");

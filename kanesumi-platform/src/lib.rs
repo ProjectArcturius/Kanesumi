@@ -272,6 +272,9 @@ pub mod portal;
 pub mod selection;
 pub mod settings;
 pub mod settings_store;
+// 内部模块，不属公共契约：TOML 子集解析只服务设置存储（tests 仍按老路径读取夹具）。
+// 跨 crate 有内部消费方（集成测试），故保持 `pub` 但文档隐藏；0.2 收为 `pub(crate)`。
+#[doc(hidden)]
 pub mod toml_lite;
 
 /// 生产后端工厂：Linux 用 zbus 懒连接后端，其余平台用 [`UnsupportedBackend`]。
@@ -361,6 +364,7 @@ fn uri_sink(
 /// 不是 `Send`（只在 UI 线程用）；可 `Clone`——所有克隆共享同一条队列与同一服务线程，
 /// 服务线程在**最后一个**克隆的 `Drop` 里被有界关闭（克隆只在 UI 线程产生，无并发竞争）。
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Platform {
     shared: Arc<Shared>,
     tx: Sender<Msg>,

@@ -23,11 +23,12 @@ use std::sync::{Mutex, OnceLock};
 use theme::Theme;
 
 /// 查询 LRU 容量。临时值：单应用一帧内图标查询几十个量级，256 够热集；真机内存画像后再定。
-/// 登记进 `CANON_VS_TEMPORARY.md`（T30）。
-pub const ICON_QUERY_CACHE_CAPACITY: usize = 256;
+/// 登记进 `CANON_VS_TEMPORARY.md`（T30）。`pub(crate)`：临时值不构成公共契约（F15）。
+pub(crate) const ICON_QUERY_CACHE_CAPACITY: usize = 256;
 
 /// 查到的一个图标文件。光栅化走 `kanesumi-canvas::icon::rasterize_image`，本模块只给路径。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct IconFile {
     pub path: PathBuf,
     pub kind: IconKind,
@@ -39,6 +40,7 @@ pub struct IconFile {
 
 /// 支持的图标格式（XPM 规范可选且光栅化端不支持，不产生结果）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IconKind {
     Png,
     Svg,

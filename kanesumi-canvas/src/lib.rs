@@ -6,9 +6,13 @@
 // 依赖方向：core ← canvas ← controls/harness/gallery。
 
 pub mod acrylic;
+// 内部模块，不属公共契约：分配统计。渲染层（`kanesumi-render`）读取记录，故仅文档隐藏。
+#[doc(hidden)]
 pub mod census;
 pub mod decode;
 pub mod elevation;
+// 内部模块，不属公共契约：字体索引缓存。harness 集成测试读写索引，故仅文档隐藏。
+#[doc(hidden)]
 pub mod font_index;
 pub mod geometry;
 pub mod glyph;
