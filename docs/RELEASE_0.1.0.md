@@ -1,12 +1,13 @@
-# Kanesumi 0.1.0 首发上传清单（草稿，未执行）
+# Kanesumi 0.1.0 首发上传清单（未执行）
 
-> **状态：第一段骨架（tp-d6），数字待第二段。** 第二段在 `tp-g2b` 合入后的 `main` 上重跑
-> `cargo publish --workspace --dry-run` 与 MSRV，把结果填进 §三 的空格；在那之前本页任何
-> 「通过」都不作数。
+> **状态：第二段已实测（2026-12-03，基于 `main` `47054e8`，含 tp-g2b）。** 下方命令与数字来自本检出
+> `/home/rain/kt/l4c` 的真实运行；**仍未上传、未打 tag、未推送**。真发布只在用户明确下令后执行。
 >
 > 依据：`docs/THIRD_PARTY_PLAN.md` §〇-4 第 19 条（首发保持 `0.1.0`）、
 > `docs/API_STABILITY.md` §五-2（八条结构化豁免）、`docs/third_party/reports/tp-d1-final.md`
-> （整链 dry-run 已通过一次）。**本页只写命令，不执行。`cargo publish` 只在用户明确下令后执行。**
+> （整链 dry-run 第一次通过）。环境：Arch Linux，rustc / cargo 1.95.0，
+> `CARGO_TARGET_DIR=/home/rain/kt/target-l4c`；原始日志在 `~/.local/state/kanesumi/tp-d6b/`。
+> 本页只写命令，不执行；`cargo publish` 只在用户明确下令后执行。
 
 ## 一、前提与禁项
 
@@ -33,19 +34,60 @@
 | 10 | `kanesumi-controls` | 依赖 core / canvas / anim / element / i18n / platform（可选） |
 | 11 | `kanesumi-harness` | 依赖 core / canvas / render(=0.1.0) / anim / controls / platform / element / appmenu / a11y（可选） |
 
-每个 crate 的单个上传步骤：
+每个 crate 的单个上传步骤（严格按上表顺序；每条 `cargo search` 查到再发下一个）：
 
 ```bash
-cargo publish -p <crate>
-# 等索引可见再发下一个：
-cargo search <crate> --limit 1
+# 1. core
+cargo publish -p kanesumi-core
+cargo search kanesumi-core --limit 1
+
+# 2. i18n
+cargo publish -p kanesumi-i18n
+cargo search kanesumi-i18n --limit 1
+
+# 3. anim（依赖 registry 上的 sokuou 1.0）
+cargo publish -p kanesumi-anim
+cargo search kanesumi-anim --limit 1
+
+# 4. canvas
+cargo publish -p kanesumi-canvas
+cargo search kanesumi-canvas --limit 1
+
+# 5. render（实现 crate，无 semver 承诺）
+cargo publish -p kanesumi-render
+cargo search kanesumi-render --limit 1
+
+# 6. element
+cargo publish -p kanesumi-element
+cargo search kanesumi-element --limit 1
+
+# 7. a11y
+cargo publish -p kanesumi-a11y
+cargo search kanesumi-a11y --limit 1
+
+# 8. appmenu
+cargo publish -p kanesumi-appmenu
+cargo search kanesumi-appmenu --limit 1
+
+# 9. platform
+cargo publish -p kanesumi-platform
+cargo search kanesumi-platform --limit 1
+
+# 10. controls
+cargo publish -p kanesumi-controls
+cargo search kanesumi-controls --limit 1
+
+# 11. harness（最后；render 以 =0.1.0 钉住）
+cargo publish -p kanesumi-harness
+cargo search kanesumi-harness --limit 1
 ```
 
-索引有延迟；`cargo search` 还查不到时不要硬发下一个，先等 1–2 分钟再查。
+索引有延迟；`cargo search` 还查不到时不要硬发下一个，先等 1–2 分钟再查。也可以直接看
+`https://crates.io/api/v1/crates/<crate>` 的 HTTP 状态与 `max_version`。
 若下一步报 `no matching package named <前序 crate> found`，就是前序还没进索引，不是清单缺项。
 上传失败时先看错误：名称冲突 / 所有者 / 分类属服务端校验，dry-run 覆盖不到。
 
-## 三、发布前验收（第二段在最终 `main` 上重跑，逐项填）
+## 三、发布前验收（2026-12-03 在 `main` `47054e8` 实测）
 
 ```bash
 # 1. 整链 dry-run（照 tp-d1-final 原样参数）
@@ -58,16 +100,73 @@ cargo +1.88.0 check --workspace --offline
 cargo test -p kanesumi-element --test api_surface
 
 # 4. 发布闭包：不能有包内清单指向未发布 crate
-for c in <11 个 crate>; do cargo tree -p $c -e normal --offline | grep -cE 'kanesumi-(structure|gallery|cli)'; done
+for c in core i18n anim canvas render element a11y appmenu platform controls harness; do
+  cargo tree -p kanesumi-$c -e normal --offline | grep -cE 'kanesumi-(structure|gallery|cli)'
+done
 ```
 
 | 项 | 结果 | 与 tp-d1-final 对照 |
 |---|---|---|
-| dry-run 11 个 crate `EXIT` | 待填 | d1-final 为 0（11 条 Uploading / aborting dry run） |
-| MSRV `cargo +1.88.0 check` | 待填 | d1-final 为 0 |
-| `api_surface` | 待填 | 快照 `docs/API_SURFACE.txt` 零差异 |
-| 发布闭包计数 | 待填 | 全 0 |
-| 逐 crate 打包体积 | 待填 | d1-final §二 表 |
+| dry-run 11 个 crate `EXIT` | **0**：11 条 `Packaging` / `Verifying` / `Uploading`，11 条 `aborting upload due to dry run` | 同为 0；同样 11 个 crate、同样跳过 gallery / cli / structure |
+| MSRV `cargo +1.88.0 check` | **0**，`Finished dev profile in 28.93s` | 同为 0（d1-final 19.06s） |
+| `api_surface` | **1 passed; 0 failed**，与 `docs/API_SURFACE.txt`（5074 行）一致 | d1-final 未重跑；本轮实测零差异 |
+| 发布闭包计数 | 11 行全 **0**，`EXIT=0` | 同为全 0 |
+| 逐 crate 打包体积 | 见 §三-2；差异均可归因到 d1-final 之后合入的书 | d1-final §二 表 |
+
+原始日志（持久路径）：`~/.local/state/kanesumi/tp-d6b/` 下的 `publish-dry-run.log`、
+`msrv-1.88.log`、`api-surface.log`、`closure.log`、`makepkg.log`、`tar-tf.log`。
+
+### 三-1 汇总行
+
+```text
+# dry-run（最后一行；前面 11 组 Packaging/Verifying 逐 crate 见日志）
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4m 58s
+EXIT=0
+
+# MSRV
+warning: `kanesumi-harness` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 28.93s
+EXIT=0
+
+# api_surface
+test public_api_surface_matches_snapshot ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+EXIT=0
+```
+
+### 三-2 逐 crate 体积对照
+
+体积取 `cargo publish` 自报的打包 / 压缩值（含 cargo 1.95 默认塞进包的剪枝 `Cargo.lock`）。
+
+| crate | d1-final 文件 / 打包 / 压缩 | 本轮文件 / 打包 / 压缩 | 差异归因（d1-final 之后合入） |
+|---|---|---|---|
+| kanesumi-core | 21 / 226.1 KiB / 68.6 KiB | 22 / 244.9 KiB / 74.2 KiB | +`src/high_contrast.rs`（tp-g2b） |
+| kanesumi-anim | 11 / 31.8 KiB / 11.3 KiB | 11 / 31.8 KiB / 11.3 KiB | 无改动 |
+| kanesumi-canvas | 39 / 539.0 KiB / 156.1 KiB | 39 / 539.0 KiB / 156.1 KiB | 无改动 |
+| kanesumi-element | 34 / 604.2 KiB / 168.8 KiB | 35 / 654.5 KiB / 182.4 KiB | +`src/action.rs`（tp-b3） |
+| kanesumi-a11y | 7 / 61.7 KiB / 20.1 KiB | 7 / 67.9 KiB / 22.1 KiB | 源文件扩写（tp-g1 动作回灌），无新文件 |
+| kanesumi-appmenu | 11 / 66.1 KiB / 19.8 KiB | 11 / 66.1 KiB / 19.8 KiB | 无改动 |
+| kanesumi-i18n | 11 / 31.8 KiB / 10.9 KiB | 16 / 78.1 KiB / 25.0 KiB | +`src/format/{mod.rs,glibc/*.rs}` 五件（tp-g5） |
+| kanesumi-platform | 22 / 243.7 KiB / 66.8 KiB | 24 / 330.0 KiB / 88.8 KiB | +`src/tray/{mod,linux}.rs`（tp-d12） |
+| kanesumi-render | 14 / 323.9 KiB / 88.4 KiB | 14 / 323.9 KiB / 88.3 KiB | 源码自 d1-final 无改动；0.1 KiB 差异应为随包剪枝 `Cargo.lock` 变化所致（推断） |
+| kanesumi-controls | 91 / 2.2 MiB / 557.1 KiB | 93 / 2.3 MiB / 583.5 KiB | +`src/hc.rs`（tp-g2b）、`src/spellcheck.rs`（tp-a10） |
+| kanesumi-harness | 43 / 1.3 MiB / 372.0 KiB | 43 / 1.3 MiB / 378.2 KiB | 源文件扩写（tp-g2b 系统主题等），无新文件 |
+
+绝对体积仍可接受（最大 controls 583.5 KiB、harness 378.2 KiB 压缩），无需加 `exclude` 瘦身。
+11 个包内清单都只写 `version` 依赖：`grep -rn 'path *= *"\.\.' $CARGO_TARGET_DIR/package/*/Cargo.toml`
+无命中；也没有任何包引用 `kanesumi-structure` / `gallery` / `cli`。
+
+### 三-3 本轮观察到的告警
+
+- **编译告警**：harness 1 条（`Shell` 的 `layer_shell` / `appmenu` 字段未读，d1-final 同一条，
+  既有存量）；platform 在 verify 时 2 条（`UnsupportedBackend` 未构造、`UNSUPPORTED_REASON` 未使用，
+  是 Linux 下非 Linux 兜底分支缺 `cfg` 门的老问题）。两条都不是错误，本轮不修。
+- **cargo 打包提示**：57 条 `ignoring test / example … not included in the published package`，
+  是 `include` 白名单刻意不收测试与示例后的正常提示，不是失败。
+- **网络**：crates.io 索引访问出现多次 `spurious network error … Timeout was reached`，cargo 自动重试后
+  全部继续；最终 `EXIT=0`。若真发布时持续超时，按 §六「前序 crate 未进索引」处理，不要连发。
+- **锁文件**：`Cargo.lock` 中 `async-executor v1.14.0`、`pin-project-lite v0.2.17` 已被 crates.io yank，
+  cargo 只提示不改锁；不影响本次打包与 verify，留给后续依赖升级处理。
 
 ## 四、上传之后
 
@@ -87,12 +186,22 @@ cd packaging/kanesumi-runtime
 makepkg -f
 tar -tf kanesumi-runtime-0.1.0-1-any.pkg.tar.zst | head
 namcap kanesumi-runtime-0.1.0-1-any.pkg.tar.zst
+sudo pacman -U kanesumi-runtime-0.1.0-1-any.pkg.tar.zst   # 必须先问用户
 ```
 
-- `makepkg` / `tar -tf` / `namcap` 属构建与验包，可直接做。
-- `sudo pacman -U kanesumi-runtime-0.1.0-1-any.pkg.tar.zst` **必须先问用户**；不批就记 ❌ 未做，
-  只交构建与清单结果。
-- deb 配方（`packaging/kanesumi-runtime/debian/`）尚未在 dpkg 环境实跑；本轮如仍无 dpkg 工具，
+本段实测（2026-12-03，同一检出）：
+
+| 命令 | 退出码 | 结果 |
+|---|---|---|
+| `makepkg -f` | **0** | 产出 `kanesumi-runtime-0.1.0-1-any.pkg.tar.zst`（20 410 B），装包体积 11 645 B |
+| `tar -tf …` | **0** | 11 个条目：`.PKGINFO` / `.BUILDINFO` / `.MTREE`、`VERSION`、四语言 `common.ftl`、`LICENSE`；无字体文件 |
+| `namcap …` | **❌ 未运行** | 本机没有 `namcap`（`which namcap` 无输出），未擅自安装系统包 |
+| `sudo pacman -U …` | **❌ 未做** | 装系统包需用户批准；本段未装 |
+
+`tar -xOf … .PKGINFO` 核对：`pkgver = 0.1.0-1`、`arch = any`、`license = Apache-2.0`、
+`depend = noto-fonts / noto-fonts-cjk`、两条 `optdepend`（xdg-desktop-portal 及其 gtk 后端）与配方一致。
+
+- deb 配方（`packaging/kanesumi-runtime/debian/`）尚未在 dpkg 环境实跑；本机无 dpkg 工具，
   照实记 ❌。
 
 ## 六、出错处理
@@ -108,5 +217,8 @@ namcap kanesumi-runtime-0.1.0-1-any.pkg.tar.zst
 ## 七、本次未做
 
 - 未 `cargo publish`、未占名、未打 tag、未推送。
-- 未在第二段重跑 dry-run / MSRV；§三 全为「待填」。
-- 未装运行时包（需用户批准）。
+- 未 `pacman -U` 装运行时包（需用户批准）；`namcap` 因本机缺工具未运行；deb 未在 dpkg 环境跑。
+- 未为 crates.io 服务端校验（分类 / 所有者 / 名字冲突）做在线复核之外的任何操作；
+  名字可用性仍是 2026-12-03 的 404 结果，未占名。
+- 未改版本号、公共 API、`docs/API_SURFACE.txt`；`API_SURFACE.txt` 的 26 行增量来自 main 上的
+  tp-g2b，不是本段改动。
