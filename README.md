@@ -1,5 +1,9 @@
 # Kanesumi（矩隅）
 
+![Kanesumi — Artwork by Project Arcturius](assets/branding/kanesumi-banner.png)
+
+[品牌资产](assets/branding) · [图标 SVG](assets/branding/kanesumi.svg) · [图标 PNG](assets/branding/kanesumi.png) · [标签页图标](assets/branding/kanesumi-favicon.png) · [横幅 SVG](assets/branding/kanesumi-banner.svg)
+
 **Linux（Wayland）上的 Rust 原生界面框架。** 保留式元素树 + 标准控件库 + 设计令牌 + 平台服务层 +
 无障碍桥，动画由 [Sokuou](https://github.com/GuitaristRin/Sokuou)（即応エンジン）提供。设计语言为
 Kanesumi Design；`Metro*` 是历史代码名，文档统一称「Kanesumi 风格」。
