@@ -1,0 +1,41 @@
+comment_char %
+escape_char /
+
+% 最小 glibc 片段：en_US（12 小时制 + `$` 前置；`%Z` 在 d_t_fmt / date_fmt 里，
+% 本模块不做时区换算所以展开成空串）。
+
+LC_TIME
+abday	"Sun";"Mon";"Tue";"Wed";"Thu";"Fri";"Sat"
+day	"Sunday";"Monday";"Tuesday";"Wednesday";"Thursday";"Friday";"Saturday"
+abmon	"Jan";"Feb";"Mar";"Apr";"May";"Jun";"Jul";"Aug";"Sep";"Oct";"Nov";"Dec"
+mon	"January";"February";"March";"April";"May";"June";"July";"August";/
+	"September";"October";"November";"December"
+d_t_fmt "%a %d %b %Y %r %Z"
+d_fmt   "%m//%d//%Y"
+t_fmt   "%r"
+t_fmt_ampm "%I:%M:%S %p"
+date_fmt "%a %b %e %r %Z %Y"
+am_pm   "AM";"PM"
+END LC_TIME
+
+LC_NUMERIC
+decimal_point   "."
+thousands_sep   ","
+grouping        3
+END LC_NUMERIC
+
+LC_MONETARY
+currency_symbol "$"
+mon_decimal_point "."
+mon_thousands_sep ","
+mon_grouping 3
+positive_sign ""
+negative_sign "-"
+frac_digits 2
+p_cs_precedes 1
+p_sep_by_space 0
+n_cs_precedes 1
+n_sep_by_space 0
+p_sign_posn 1
+n_sign_posn 1
+END LC_MONETARY

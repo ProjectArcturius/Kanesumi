@@ -1,0 +1,66 @@
+comment_char %
+escape_char /
+
+% 最小 glibc 片段：de_DE（逗号小数、点千分位、货币符号后置；`%T` / `%Z` 走别名与空串）。
+% 用续行写数组，覆盖 `escape_char /` 的续行解析。
+
+LC_TIME
+abday	"So";"Mo";/
+	"Di";"Mi";/
+	"Do";"Fr";/
+	"Sa"
+day	"Sonntag";/
+	"Montag";/
+	"Dienstag";/
+	"Mittwoch";/
+	"Donnerstag";/
+	"Freitag";/
+	"Samstag"
+abmon	"Jan";"Feb";/
+	"Mär";"Apr";/
+	"Mai";"Jun";/
+	"Jul";"Aug";/
+	"Sep";"Okt";/
+	"Nov";"Dez"
+mon	"Januar";/
+	"Februar";/
+	"März";/
+	"April";/
+	"Mai";/
+	"Juni";/
+	"Juli";/
+	"August";/
+	"September";/
+	"Oktober";/
+	"November";/
+	"Dezember"
+am_pm   "";""
+d_t_fmt "%a %d %b %Y %T %Z"
+d_fmt   "%d.%m.%Y"
+t_fmt   "%T"
+t_fmt_ampm ""
+% 真实 de_DE 用 `%-d`（不补位的日），覆盖 glibc 的补位标志。
+date_fmt "%a %-d. %b %H:%M:%S %Z %Y"
+END LC_TIME
+
+LC_NUMERIC
+decimal_point   ","
+thousands_sep   "."
+grouping        3
+END LC_NUMERIC
+
+LC_MONETARY
+currency_symbol     "€"
+mon_decimal_point   ","
+mon_thousands_sep   "."
+mon_grouping        3
+positive_sign       ""
+negative_sign       "-"
+frac_digits         2
+p_cs_precedes       0
+p_sep_by_space      1
+n_cs_precedes       0
+n_sep_by_space      1
+p_sign_posn         1
+n_sign_posn         1
+END LC_MONETARY

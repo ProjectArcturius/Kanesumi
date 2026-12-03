@@ -424,39 +424,66 @@ pub use tokens::{Spacing, Tokens};
 pub use typography::{FontWeight, MetroTypography, TextVAlign, TextStyle};
 
 ## kanesumi-i18n
+Date.day: u32 [NE]
+Date.month: u32 [NE]
+Date.year: i32 [NE]
+DateTime.date: Date [NE]
+DateTime.time: Time [NE]
 Domain.name: &'static str [NE]
 Domain.sources: [&'static str; 4] [NE]
+Time.hour: u32 [NE]
+Time.minute: u32 [NE]
+Time.second: u32 [NE]
 macro_rules! domain {
 pub const ALL: [UiLocale; 4] = [UiLocale::EnUs, UiLocale::JaJp, UiLocale::ZhCn, UiLocale::ZhTw];
 pub const COMMON: Domain = domain!("common", "i18n");
+pub const GLIBC_LOCALE_DIR: &str = "/usr/share/i18n/locales";
 pub const RUNTIME_DIR: &str = "/usr/share/kanesumi/i18n";
 pub const RUNTIME_ROOT: &str = "/usr/share/kanesumi";
 pub const SOURCE: UiLocale = UiLocale::ZhCn;
 pub const SYSTEM_DIR: &str = "/usr/share/ether/i18n";
+pub const fn new(date: Date, time: Time) -> Self {
+pub const fn new(hour: u32, minute: u32, second: u32) -> Self {
 pub const fn new(name: &'static str, sources: [&'static str; 4]) -> Self {
+pub const fn new(year: i32, month: u32, day: u32) -> Self {
+pub enum FormatSource { [NE]
 pub enum UiLocale { [NE]
 pub fn add_domain(&mut self, domain: Domain) {
 pub fn default_dirs() -> Vec<PathBuf> {
+pub fn detect() -> Self {
 pub fn detect() -> UiLocale {
+pub fn detect_in(dir: impl AsRef<Path>) -> Self {
 pub fn detect_with(get: impl Fn(&str) -> Option<String>) -> UiLocale {
 pub fn fallback_chain(self) -> &'static [UiLocale] {
 pub fn from_posix(value: &str) -> Option<UiLocale> {
 pub fn index(self) -> usize {
+pub fn load(locale: &str) -> Self {
+pub fn load_in(dir: impl AsRef<Path>, locale: &str) -> Self {
+pub fn locale(&self) -> &str {
 pub fn locale(&self) -> UiLocale {
 pub fn message_ids(source: &str) -> Vec<String> {
 pub fn missing_translations(domain: Domain) -> Vec<(UiLocale, String)> {
 pub fn new(locale: UiLocale, dirs: Vec<PathBuf>) -> Self {
+pub fn normalize_locale(value: &str) -> String {
 pub fn register(domain: Domain) {
+pub fn source(&self) -> FormatSource {
 pub fn source(&self, locale: UiLocale) -> &'static str {
 pub fn tag(self) -> &'static str {
+pub fn timestamp(&self, dt: DateTime) -> String {
 pub fn tr(&self, id: &str) -> String {
 pub fn tr(id: &str) -> String {
 pub fn tr_args(&self, id: &str, args: &FluentArgs) -> String {
 pub fn tr_args(id: &str, args: &FluentArgs) -> String {
 pub fn ui_locale() -> UiLocale {
 pub struct Catalog { [NE]
+pub struct Date { [NE]
+pub struct DateTime { [NE]
 pub struct Domain { [NE]
+pub struct GlibcFormat {
+pub struct Time { [NE]
+pub trait RegionalFormat {
 pub use fluent_bundle::{FluentArgs, FluentValue};
+pub use glibc::{FormatSource, GLIBC_LOCALE_DIR, GlibcFormat, normalize_locale};
 pub use locale::UiLocale;
 
 ## kanesumi-anim

@@ -6,6 +6,7 @@
 // 一个目录都读不到时退到内置资源。界面语言进程启动时判定一次。
 
 mod locale;
+pub mod format;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
