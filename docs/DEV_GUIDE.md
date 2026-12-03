@@ -888,8 +888,15 @@ fn on_open(&mut self, uris: Vec<String>, platform_data: PlatformData); // Open /
 - 会话总线不可用 → 退化为不单实例，写一次诊断。
 - `XDG_ACTIVATION_TOKEN` 启动时读取并清除；首帧提交后经 `xdg_activation_v1.activate`
   对主表面提交。`platform_data["activation-token"]` 同样处理。
-- 打包侧：`.desktop` 写 `DBusActivatable=true`，并安装
-  `~/.local/share/dbus-1/services/<app_id>.service`（`Exec=` 指向可执行文件）。这两项不在库内生成。
+- `ActivateAction(name, params, platform_data)` 到 `App::on_activate_action` / `TreeApp::on_activate_action`：
+  返回 `true` 表示已处理，`false` 由外壳记日志丢弃。参数支持字符串 / 布尔 / 整数（`ActionParam`）。
+- 主动申请激活令牌：`wants_activation_token()` 返回 `true` 时，外壳用最近一次输入 serial 向
+  `xdg_activation_v1` 申请，结果经 `on_activation_token(token)` 回来；应用把它写进被拉起进程的
+  `XDG_ACTIVATION_TOKEN`，或交给 `OpenUriOptions::with_activation_token`（`open_uri` 也会自动
+  采用当前环境里已有的令牌）。
+- 打包侧：`kanesumi entry <app_id> --exec <可执行文件> [--name <显示名>] [--dir <目录>]` 生成
+  `<app_id>.desktop`（`DBusActivatable=true`）与 `<app_id>.service`；工具只写指定目录，装到
+  `~/.local/share/applications` 与 `~/.local/share/dbus-1/services` 由打包 / 用户完成。
 
 ### 5.13 系统通知（tp-b7）
 

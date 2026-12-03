@@ -644,7 +644,18 @@ impl Platform {
     }
 
     /// 用默认程序打开 URI（tp-b6）：结果经 [`PlatformEvent::UriOpened`] 回来。
-    pub fn open_uri(&self, uri: impl Into<String>, options: crate::portal::OpenUriOptions) -> RequestId {
+    pub fn open_uri(
+        &self,
+        uri: impl Into<String>,
+        mut options: crate::portal::OpenUriOptions,
+    ) -> RequestId {
+        // 发起方已被授予令牌时自动带上，避免每次调用都手抄环境变量（tp-b5b）。
+        if options.activation_token.is_empty()
+            && let Ok(token) = std::env::var("XDG_ACTIVATION_TOKEN")
+            && !token.is_empty()
+        {
+            options.activation_token = token;
+        }
         let id = self.next_id();
         self.send(id, RequestKind::OpenUri(uri.into(), options));
         id

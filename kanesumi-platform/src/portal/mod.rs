@@ -123,6 +123,8 @@ pub struct OpenUriOptions {
     pub parent_window: String,
     /// 允许目标应用写回（portal `writable`）。
     pub writable: bool,
+    /// 发起方激活令牌（tp-b5b）：被拉起窗口据此取得焦点；空串 = 不带。
+    pub activation_token: String,
 }
 
 impl OpenUriOptions {
@@ -137,6 +139,11 @@ impl OpenUriOptions {
 
     pub fn writable(mut self) -> Self {
         self.writable = true;
+        self
+    }
+
+    pub fn with_activation_token(mut self, token: impl Into<String>) -> Self {
+        self.activation_token = token.into();
         self
     }
 }

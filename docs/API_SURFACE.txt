@@ -2061,6 +2061,7 @@ pub trait ItemFactory: 'static {
 
 ## kanesumi-platform
 pub enum AcquireOutcome {
+pub enum ActionParam {
 pub enum CloseReason {
 pub enum ColorSchemePreference {
 pub enum ContrastPreference {
@@ -2118,7 +2119,7 @@ pub fn notify(&self, notification: crate::notify::Notification) -> RequestId {
 pub fn open(app_id: &str) -> Result<SettingsStore, crate::PlatformError> {
 pub fn open_file(&self, options: crate::portal::FileDialogOptions) -> RequestId {
 pub fn open_in(
-pub fn open_uri(&self, uri: impl Into<String>, options: crate::portal::OpenUriOptions) -> RequestId {
+pub fn open_uri(
 pub fn overrides() -> AppearanceValues {
 pub fn overrides_from(mut get: impl FnMut(&str) -> Option<String>) -> AppearanceValues {
 pub fn parse(text: &str) -> Result<Doc, String> {
@@ -2160,6 +2161,7 @@ pub fn watch_appearance(&self) -> RequestId {
 pub fn watch_notifications(&self) -> RequestId {
 pub fn with_accept_label(mut self, label: impl Into<String>) -> Self {
 pub fn with_action(mut self, key: impl Into<String>, label: impl Into<String>) -> Self {
+pub fn with_activation_token(mut self, token: impl Into<String>) -> Self {
 pub fn with_app_name(mut self, name: impl Into<String>) -> Self {
 pub fn with_body(mut self, body: impl Into<String>) -> Self {
 pub fn with_body_markup(mut self) -> Self {
