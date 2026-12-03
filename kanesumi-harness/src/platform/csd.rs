@@ -100,11 +100,11 @@ impl Shell {
     }
 
     /// configure 后同步外框：内容尺寸、四块子表面、窗口几何。
-    /// `geometry` 是合成器给的窗口几何（含外框）。
+    /// `configure` 是合成器要求的主表面尺寸（定性见 `chrome::content_size_from_configure`）。
     pub(super) fn sync_chrome(
         &mut self,
         qh: &QueueHandle<Self>,
-        geometry: Size,
+        configure: Size,
         maximized: bool,
         fullscreen: bool,
         activated: bool,
@@ -117,7 +117,7 @@ impl Shell {
         }
         let title = self.app.config().title.to_string();
         let scale = self.scale;
-        let (content, needs_rebuild, layout_geometry) = {
+        let (content, needs_rebuild) = {
             let state = self
                 .chrome
                 .get_or_insert_with(|| ChromeState::new(ClientChrome::new(title, 0.0, 0.0, scale)));
@@ -126,7 +126,7 @@ impl Shell {
             state.chrome.maximized = maximized;
             state.chrome.fullscreen = fullscreen;
             state.chrome.activated = activated;
-            let content = super::chrome::content_size_from_geometry(geometry, &state.chrome);
+            let content = super::chrome::content_size_from_configure(configure);
             state.chrome.content_w = content.width;
             state.chrome.content_h = content.height;
             let strips = strip_rects(&state.chrome);
@@ -145,18 +145,20 @@ impl Shell {
                 }
             }
             state.dirty = true;
-            (content, needs_rebuild, state.chrome.layout().geometry)
+            (content, needs_rebuild)
         };
         if needs_rebuild {
             self.rebuild_chrome_strips(qh);
         }
-        // 窗口几何：标题栏在 y 负向，边线在左 / 右 / 下；原点可为负。
+        // 窗口几何 = 主表面框（原点 0,0）。外框在主表面之外，几何不能比主表面大：
+        // 大了 wlroots 会裁回主表面尺寸再 configure，形成自缩（参 tp-a2c §3）。
         if let Some(win) = self.window.as_ref() {
+            let geometry = super::chrome::geometry_from_content(content);
             win.xdg_surface().set_window_geometry(
-                layout_geometry.origin.x.round() as i32,
-                layout_geometry.origin.y.round() as i32,
-                layout_geometry.size.width.round().max(1.0) as i32,
-                layout_geometry.size.height.round().max(1.0) as i32,
+                geometry.origin.x.round() as i32,
+                geometry.origin.y.round() as i32,
+                geometry.size.width.round().max(1.0) as i32,
+                geometry.size.height.round().max(1.0) as i32,
             );
         }
         // 主表面按内容尺寸重排。

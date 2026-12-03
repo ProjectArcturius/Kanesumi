@@ -7,9 +7,7 @@
 // docs/THIRD_PARTY_PLAN.md §Ⅲ P0-①）；但外框几何、尺寸扣减是纯计算，先在这里
 // 用单测锁住，平台侧只负责协议调用。
 
-use kanesumi_core::Size;
-
-use crate::client_chrome::ClientChrome;
+use kanesumi_core::{Rect, Size};
 
 /// CSD 策略（`KANESUMI_CSD`）。
 ///
@@ -48,24 +46,35 @@ impl CsdPolicy {
     }
 }
 
-/// 合成器给的窗口几何（含外框）→ 主表面内容尺寸。
+/// 合成器 configure 的尺寸 → 主表面内容尺寸。
 ///
-/// xdg-shell 的 configure 尺寸是**窗口几何**；内容尺寸要扣掉左右边线与标题栏
-/// （下边线算在高度里）。外框的边线 / 标题栏与内容尺寸无关，故直接读当前布局。
-#[allow(dead_code)] // M1.2 外框接线时启用：configure 的窗口几何 → 主表面内容尺寸。
-pub(crate) fn content_size_from_geometry(geometry: Size, chrome: &ClientChrome) -> Size {
-    let layout = chrome.layout();
-    let border = layout.border.max(0.0);
-    let titlebar = layout.titlebar.size.height.max(0.0);
-    Size::new(
-        (geometry.width - 2.0 * border).max(0.0),
-        (geometry.height - titlebar - border).max(0.0),
-    )
+/// 定性（tp-a2c 实测，sway 1.12 无头 + `WAYLAND_DEBUG` + `get_tree`，见
+/// `docs/third_party/reports/tp-a2c.md` §3）：`xdg_toplevel.configure` 的宽高是合成器要
+/// **主表面 wl_surface** 成为的尺寸。xdg-shell 的措辞是「窗口几何坐标」，但 wlroots 把客户端
+/// 申报的窗口几何裁到表面树，并按主表面尺寸记账——客户端提交一块更小的主表面后，回弹的
+/// configure 恰好就是这块主表面的尺寸。
+///
+/// 自绘外框画在主表面**之外**的子表面上（参 tp-a2 任务书 §设计 2），所以内容尺寸必须原样
+/// 采用 configure。若再减去标题栏与边线，每轮回弹都会再少一层外框：实测一次 +60/+40 的拖动
+/// 触发 467 次 configure，窗口缩到 148×29（参 reports/tp-a8.md §5.1 与 tp-a2c §3）。
+pub(crate) fn content_size_from_configure(configure: Size) -> Size {
+    Size::new(configure.width.max(0.0), configure.height.max(0.0))
+}
+
+/// 内容尺寸 → 交给 `xdg_surface.set_window_geometry` 的窗口几何。
+///
+/// 只能是主表面框（原点 0,0）：几何一旦大于主表面，wlroots 会裁回主表面尺寸并把它当作窗口
+/// 尺寸重新 configure，于是每轮再少一层外框（自缩）。外框在主表面之外，故窗口几何不含
+/// 标题栏与边线——这是「外框画在子表面」这一结构的直接后果；长期修法是把主表面做成整窗、
+/// 内容内缩绘制，需另立任务（参 tp-a2c §5）。
+pub(crate) fn geometry_from_content(content: Size) -> Rect {
+    Rect::new(0.0, 0.0, content.width.max(1.0), content.height.max(1.0))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kanesumi_core::Point;
 
     #[test]
     fn policy_parses_known_values_only() {
@@ -87,28 +96,47 @@ mod tests {
         assert!(!CsdPolicy::Off.draws_client_chrome(false));
     }
 
-    /// 窗口几何扣完外框应精确回到内容尺寸（四舍五入误差内）。
+    /// 内容 ↔ 窗口几何往返不漂移：内容 → 几何 → 内容仍是同一尺寸。
     #[test]
     fn window_geometry_round_trips_to_content_size() {
-        let mut chrome = ClientChrome::new("测试", 800.0, 600.0, 1.0);
-        let layout = chrome.layout();
-        let geometry = layout.geometry.size;
-        let content = content_size_from_geometry(geometry, &chrome);
-        assert!((content.width - 800.0).abs() < 0.01);
-        assert!((content.height - 600.0).abs() < 0.01);
+        for (w, h) in [(800.0f32, 600.0f32), (960.0, 600.0), (1020.0, 640.0)] {
+            let content = content_size_from_configure(Size::new(w, h));
+            let geometry = geometry_from_content(content);
+            assert_eq!(geometry.origin, Point::new(0.0, 0.0));
+            assert_eq!(geometry.size.width, w);
+            assert_eq!(geometry.size.height, h);
+            let back = content_size_from_configure(geometry.size);
+            assert_eq!(back.width, content.width);
+            assert_eq!(back.height, content.height);
+        }
+    }
 
-        // 最大化：无边框，几何 == 内容。
-        chrome.maximized = true;
-        let layout = chrome.layout();
-        let content = content_size_from_geometry(layout.geometry.size, &chrome);
-        assert!((content.width - 800.0).abs() < 0.01);
-        assert!((content.height - 600.0).abs() < 0.01);
+    /// 连续两次各 +60/+40 的缩放：缺口不累积（旧语义每轮少一层外框）。
+    #[test]
+    fn two_consecutive_resizes_do_not_accumulate_frame_gap() {
+        let mut content = Size::new(960.0, 600.0);
+        for _ in 0..2 {
+            // 当前状态申报的几何覆盖整块主表面。
+            assert_eq!(geometry_from_content(content).size.width, content.width);
+            let configure = Size::new(content.width + 60.0, content.height + 40.0);
+            content = content_size_from_configure(configure);
+        }
+        assert_eq!(content, Size::new(1080.0, 680.0));
+    }
+
+    /// wlroots 回弹的 configure 就是主表面尺寸：再映射回去必须是不动点（原缺陷每轮缩一层）。
+    #[test]
+    fn echoed_surface_size_is_a_fixpoint() {
+        let mut content = Size::new(1020.0, 640.0);
+        for _ in 0..3 {
+            content = content_size_from_configure(geometry_from_content(content).size);
+        }
+        assert_eq!(content, Size::new(1020.0, 640.0));
     }
 
     #[test]
     fn never_returns_negative_content_size() {
-        let chrome = ClientChrome::new("小", 10.0, 10.0, 1.0);
-        let content = content_size_from_geometry(Size::new(0.0, 0.0), &chrome);
+        let content = content_size_from_configure(Size::new(-5.0, 0.0));
         assert_eq!(content.width, 0.0);
         assert_eq!(content.height, 0.0);
     }
