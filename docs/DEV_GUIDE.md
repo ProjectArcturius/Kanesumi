@@ -448,7 +448,7 @@ impl TreeApp for SettingsPage {
     fn on_action(&mut self, tree: &mut Tree, _from: WidgetId, action: Action) {
         if let Some(link) = action.downcast_ref::<FormLinkClicked>() {
             self.navigate(&link.target);                     // 跳转键 → 应用自己的路由
-            tree.invalidate();
+            tree.request_full_repaint();                     // 整页换内容：全幅重绘
         }
     }
 }
