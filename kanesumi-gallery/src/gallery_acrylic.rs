@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use kanesumi_canvas::{Acrylic, Icon, Scene, backdrop};
+use kanesumi_core::appearance::Backdrop;
 use kanesumi_core::{Color, ColorScheme, MetroTheme, Rect};
 
 const TEXTURE_WIDTH: u32 = 192;
@@ -16,16 +17,18 @@ struct Palette {
     surface: Color,
     variant: Color,
     accent: Color,
+    material: Backdrop,
 }
 
-impl From<&MetroTheme> for Palette {
-    fn from(theme: &MetroTheme) -> Self {
+impl Palette {
+    fn new(theme: &MetroTheme, material: Backdrop) -> Self {
         Self {
             scheme: theme.scheme,
             backdrop: theme.colors.background,
             surface: theme.colors.surface,
             variant: theme.colors.surface_variant,
             accent: theme.colors.primary,
+            material,
         }
     }
 }
@@ -36,7 +39,13 @@ pub(crate) struct GalleryAcrylic {
 }
 
 impl GalleryAcrylic {
-    pub(crate) fn paint(&mut self, scene: &mut Scene, theme: &MetroTheme, pane: Rect) {
+    pub(crate) fn paint(
+        &mut self,
+        scene: &mut Scene,
+        theme: &MetroTheme,
+        pane: Rect,
+        material: Backdrop,
+    ) {
         let pane = pane.normalized();
         if pane.is_empty() || !pane.size.width.is_finite() || !pane.size.height.is_finite() {
             return;
@@ -45,9 +54,13 @@ impl GalleryAcrylic {
             scene.fill_rect(theme.colors.background, pane);
             return;
         }
+        if material == Backdrop::Solid {
+            scene.fill_rect(theme.colors.surface, pane);
+            return;
+        }
 
-        // 固定底纹独立于窗口几何，拉伸窗口时复用同一块位图，缓存只随配色变化。
-        let palette = Palette::from(theme);
+        // 固定底纹独立于窗口几何，拉伸窗口时复用同一块位图，缓存随配色与材质变化。
+        let palette = Palette::new(theme, material);
         let (previous, image) = self
             .cache
             .get_or_insert_with(|| (palette, texture(palette)));
@@ -64,6 +77,11 @@ impl GalleryAcrylic {
 fn texture(palette: Palette) -> Icon {
     let muted = palette.surface.lerp(palette.backdrop, 0.4);
     let accent = palette.variant.lerp(palette.accent, 0.16);
+    // Acrylic 是全模糊 + 细颗粒；Mica 只取轻模糊，不加颗粒（Win11 语义）。
+    let (blur, grain) = match palette.material {
+        Backdrop::Mica => (8.0, false),
+        _ => (24.0, true),
+    };
     let mut pixels = Vec::with_capacity((TEXTURE_WIDTH * TEXTURE_HEIGHT * 4) as usize);
     for y in 0..TEXTURE_HEIGHT {
         for x in 0..TEXTURE_WIDTH {
@@ -87,17 +105,19 @@ fn texture(palette: Palette) -> Icon {
         &source,
         TEXTURE_WIDTH as f32,
         TEXTURE_HEIGHT as f32,
-        &Acrylic::new(24.0, palette.surface, Acrylic::default_tint(palette.scheme)),
+        &Acrylic::new(blur, palette.surface, Acrylic::default_tint(palette.scheme)),
     );
-    // 细颗粒在模糊后叠入纹理，幅度限制在两个色阶并固定种子，截图可复现。
-    let mut grain = 0xa511_e9b3_u32;
-    for pixel in Arc::make_mut(&mut image.rgba).chunks_exact_mut(4) {
-        grain ^= grain << 13;
-        grain ^= grain >> 17;
-        grain ^= grain << 5;
-        let delta = (grain % 5) as i16 - 2;
-        for channel in &mut pixel[..3] {
-            *channel = (i16::from(*channel) + delta).clamp(0, 255) as u8;
+    if grain {
+        // 细颗粒在模糊后叠入纹理，幅度限制在两个色阶并固定种子，截图可复现。
+        let mut grain = 0xa511_e9b3_u32;
+        for pixel in Arc::make_mut(&mut image.rgba).chunks_exact_mut(4) {
+            grain ^= grain << 13;
+            grain ^= grain >> 17;
+            grain ^= grain << 5;
+            let delta = (grain % 5) as i16 - 2;
+            for channel in &mut pixel[..3] {
+                *channel = (i16::from(*channel) + delta).clamp(0, 255) as u8;
+            }
         }
     }
     image
@@ -141,18 +161,49 @@ mod tests {
         let resized_pane = Rect::new(4.0, 12.0, 44.0, 760.0);
         let mut first = Scene::new();
         let mut resized = Scene::new();
-        material.paint(&mut first, &theme, first_pane);
-        material.paint(&mut resized, &theme, resized_pane);
+        material.paint(&mut first, &theme, first_pane, Backdrop::Acrylic);
+        material.paint(&mut resized, &theme, resized_pane, Backdrop::Acrylic);
         assert!(Arc::ptr_eq(
             pane_image(&first, first_pane),
             pane_image(&resized, resized_pane)
         ));
 
         let mut light = Scene::new();
-        material.paint(&mut light, &MetroTheme::ether_light(), first_pane);
+        material.paint(&mut light, &MetroTheme::ether_light(), first_pane, Backdrop::Acrylic);
         assert!(!Arc::ptr_eq(
             pane_image(&first, first_pane),
             pane_image(&light, first_pane)
+        ));
+    }
+
+    #[test]
+    fn solid_material_paints_surface_without_texture() {
+        let theme = MetroTheme::ether_dark();
+        let pane = Rect::new(4.0, 12.0, 240.0, 680.0);
+        let mut material = GalleryAcrylic::default();
+        let mut scene = Scene::new();
+        material.paint(&mut scene, &theme, pane, Backdrop::Solid);
+
+        assert!(material.cache.is_none());
+        assert!(matches!(
+            scene.commands.as_slice(),
+            [SceneCommand::FillRect { rect, color, .. }]
+                if *rect == pane && *color == theme.colors.surface
+        ));
+    }
+
+    #[test]
+    fn mica_and_acrylic_are_distinct_materials() {
+        let theme = MetroTheme::ether_dark();
+        let pane = Rect::new(0.0, 0.0, 240.0, 680.0);
+        let mut material = GalleryAcrylic::default();
+        let mut acrylic = Scene::new();
+        let mut mica = Scene::new();
+        material.paint(&mut acrylic, &theme, pane, Backdrop::Acrylic);
+        material.paint(&mut mica, &theme, pane, Backdrop::Mica);
+        assert!(!Arc::ptr_eq(
+            pane_image(&acrylic, pane),
+            pane_image(&mica, pane)
         ));
     }
 
@@ -161,7 +212,8 @@ mod tests {
         let pane = Rect::new(0.0, 0.0, 240.0, 680.0);
         for theme in [MetroTheme::ether_dark(), MetroTheme::ether_light()] {
             let mut scene = Scene::new();
-            GalleryAcrylic::default().paint(&mut scene, &theme, pane);
+            let mut material = GalleryAcrylic::default();
+            material.paint(&mut scene, &theme, pane, Backdrop::Acrylic);
             let rgba = pane_image(&scene, pane);
 
             // 取侧栏上、下两角，比对高于细颗粒峰峰值的明暗差。
@@ -187,7 +239,7 @@ mod tests {
         let pane = Rect::new(4.0, 12.0, 240.0, 680.0);
         let mut material = GalleryAcrylic::default();
         let mut scene = Scene::new();
-        material.paint(&mut scene, &theme, pane);
+        material.paint(&mut scene, &theme, pane, Backdrop::Acrylic);
 
         assert!(material.cache.is_none());
         assert!(matches!(

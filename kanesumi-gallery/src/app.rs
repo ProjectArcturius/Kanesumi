@@ -21,7 +21,9 @@ use kanesumi_controls::{
     MetroSwitch, MetroTab, MetroTabRow, StatusItem, TabIndicator,
     MetroSelectableText, MetroTextBox, MetroTextEditor, MetroTile, TextInputKey, TileSize,
 };
-use kanesumi_core::{AppearancePack, Color, MetroTheme, Point, Rect, Size, TextStyle};
+use kanesumi_core::{
+    AppearanceId, AppearancePack, Color, IconSource, MetroTheme, Point, Rect, Size, TextStyle,
+};
 use kanesumi_harness::{CursorKind, WindowState, WindowStateRequest, 
     App, AppConfig, AppMenuHandle, EtherRole, InputEvent, PointerButton, ScrollInput,
 };
@@ -372,7 +374,7 @@ impl GalleryApp {
     /// 从字体路径构造。字体与外壳同源（App::font_path + 外壳 TextEngine）。
     pub fn new(font_path: impl AsRef<std::path::Path>) -> Self {
         let engine = TextEngine::load(font_path).expect("Gallery 字体加载失败");
-        let mut app = Self::with_engine(engine);
+        let mut app = Self::with_engine_and_appearance(engine, Self::appearance_from_env());
         let initial = std::env::var("KANESUMI_GALLERY_PAGE").unwrap_or_default();
         if initial.trim().is_empty() || initial.eq_ignore_ascii_case("home") {
             app.show_catalog();
@@ -469,8 +471,31 @@ impl GalleryApp {
         Self::with_engine_and_appearance(engine, AppearancePack::win10())
     }
 
+    /// 外观包：`KANESUMI_APPEARANCE` 优先；缺省 / 未知回落 Win10。参 docs/APPEARANCE.md §三。
+    fn appearance_from_env() -> AppearancePack {
+        Self::resolve_appearance(
+            std::env::var(kanesumi_platform::appearance::ENV_APPEARANCE)
+                .ok()
+                .as_deref(),
+        )
+    }
+
+    fn resolve_appearance(raw: Option<&str>) -> AppearancePack {
+        raw.and_then(AppearanceId::parse)
+            .map(AppearancePack::for_id)
+            .unwrap_or_else(AppearancePack::win10)
+    }
+
     /// 指定结构外观包的构造器。Gallery 默认 Win10；截图 / CI 可显式换包并写进旁注。
-    pub fn with_engine_and_appearance(engine: TextEngine, appearance: AppearancePack) -> Self {
+    pub fn with_engine_and_appearance(engine: TextEngine, mut appearance: AppearancePack) -> Self {
+        // 截图专项：`KANESUMI_GALLERY_ICON_SOURCE=bundled` 走自带字形，缺名仍回落宿主。
+        if std::env::var("KANESUMI_GALLERY_ICON_SOURCE")
+            .map(|v| v.eq_ignore_ascii_case("bundled"))
+            .unwrap_or(false)
+        {
+            appearance.icon_source = IconSource::Bundled;
+        }
+        kanesumi_controls::set_icon_source(appearance.icon_source);
         // tp-b8 演示：记住窗口宽高与主题选择。打开失败 → 不持久化（降级不致命）。
         let settings = match kanesumi_platform::settings_store::SettingsStore::open("org.ether.gallery") {
             Ok(s) => Some(s),
@@ -2601,6 +2626,10 @@ impl App for GalleryApp {
         &self.config
     }
 
+    fn appearance(&self) -> AppearancePack {
+        self.appearance
+    }
+
     fn clipboard_text(&self) -> Option<String> {
         self.system_clipboard.clone()
     }
@@ -3352,7 +3381,8 @@ impl App for GalleryApp {
             Some(Target::Theme) => Some(NavHover::Settings),
             _ => None,
         };
-        self.gallery_acrylic.paint(&mut scene, &self.theme, shell.pane);
+        self.gallery_acrylic
+            .paint(&mut scene, &self.theme, shell.pane, self.appearance.window.backdrop);
         shell.paint_nav(
             &mut scene,
             &self.theme,
@@ -4091,6 +4121,23 @@ mod tests {
                 kanesumi_core::CornerRadius::Rounded(4)
             );
         }
+    }
+
+    #[test]
+    fn appearance_env_selects_pack_and_defaults_win10() {
+        assert_eq!(GalleryApp::resolve_appearance(None).id, AppearanceId::Win10);
+        assert_eq!(
+            GalleryApp::resolve_appearance(Some("win11")).id,
+            AppearanceId::Win11
+        );
+        assert_eq!(
+            GalleryApp::resolve_appearance(Some("breeze")).id,
+            AppearanceId::Breeze
+        );
+        assert_eq!(
+            GalleryApp::resolve_appearance(Some("unknown")).id,
+            AppearanceId::Win10
+        );
     }
 
     #[test]

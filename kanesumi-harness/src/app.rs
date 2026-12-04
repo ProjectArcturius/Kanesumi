@@ -1,6 +1,6 @@
 use kanesumi_canvas::Scene;
 use kanesumi_canvas::text::TextEngine;
-use kanesumi_core::{MetroTheme, Point, Rect, Size};
+use kanesumi_core::{AppearancePack, MetroTheme, Point, Rect, Size};
 
 use crate::appmenu::{AppMenuHandle, MenuTree};
 use crate::role::EtherRole;
@@ -400,6 +400,13 @@ pub trait App {
     /// 应用存下来、在此返回即可。返回 `MetroTheme::ether_dark()` 等于「不支持跟随」。
     fn theme(&self) -> MetroTheme {
         MetroTheme::ether_dark()
+    }
+
+    /// 窗口外观包（装饰 / 标题栏 / 材质）。默认 Win10；应用可覆盖。
+    ///
+    /// 外壳据此派生 `SsdChromeMetrics` 与 CSD / SSD 决策。参 docs/APPEARANCE.md §二。
+    fn appearance(&self) -> AppearancePack {
+        AppearancePack::win10()
     }
 
     /// 外壳注入系统主题（Chorus `theme.toml` 的 accent / scheme）。
