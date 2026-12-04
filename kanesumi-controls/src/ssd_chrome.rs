@@ -30,6 +30,7 @@ pub struct SsdChromeMetrics {
     pub sep_gap: f32,        // 8   ssd.rs:216 的 px(8.0)（分隔线后的间隔）
     pub right_pad: f32,      // 8   ssd.rs:205 的 px(8.0)（标题栏右缘留白）
     pub divider: f32,        // 1   config.rs:46 WIN_DIVIDER
+    pub border: f32,         // 1   窗口外框；Win11 外观包为 0（0 = 不画）
     pub position_line: f32,  // 2   config.rs:44 WIN_POSITION_LINE
 }
 
@@ -46,6 +47,7 @@ impl Default for SsdChromeMetrics {
             sep_gap: 8.0,
             right_pad: 8.0,
             divider: 1.0,
+            border: 1.0,
             position_line: 2.0,
         }
     }
@@ -54,7 +56,7 @@ impl Default for SsdChromeMetrics {
 impl SsdChromeMetrics {
     /// 从窗口外观派生外框几何。参 docs/APPEARANCE.md §2.2。
     ///
-    /// 只取标题栏 / 标题按钮 / 标题内边距；分栏线、图标间距等仍沿用 SSD 默认，
+    /// 取标题栏 / 标题按钮 / 标题内边距与窗口外框；分栏线、图标间距等仍沿用 SSD 默认，
     /// 外观包暂不提供这些字段（要扩先补契约）。
     pub fn from_window(window: &WindowAppearance) -> Self {
         Self {
@@ -62,6 +64,7 @@ impl SsdChromeMetrics {
             btn_w: window.caption_w,
             btn_h: window.caption_h,
             title_pad_left: window.title_pad_left,
+            border: window.border,
             ..Self::default()
         }
     }
@@ -193,15 +196,20 @@ impl MetroSsdChrome {
         SsdTitleRow { icon_x, name_x, sep_x, title_x: x, title_avail: right - x }
     }
 
-    /// `(分隔线, 激活定位线)` 的物理像素厚度，各自 `.max(1)`：2× 下描边若只有一半厚，
-    /// 与标题栏 / 按钮矩形的 2× 放大不一致（`ssd.rs:637-643`）。
+    /// `(外框, 激活定位线)` 的物理像素厚度。外框为 0 时保持 0（Win11 不画自绘边线）；
+    /// 否则各自 `.max(1)`：2× 下描边若只有一半厚，与标题栏 / 按钮矩形的 2× 放大不一致
+    /// （`ssd.rs:637-643`）。
     pub fn border_thickness(&self, scale: f64) -> (f64, f64) {
-        let divider = (self.metrics.divider as f64 * scale).round().max(1.0);
+        let border = if self.metrics.border <= 0.0 {
+            0.0
+        } else {
+            (self.metrics.border as f64 * scale).round().max(1.0)
+        };
         let position = (self.metrics.position_line as f64 * scale).round().max(1.0);
-        (divider, position)
+        (border, position)
     }
 
-    /// 物理坐标下的顶、底、左、右分隔线及激活定位线。参 CONTROL_SPEC §57。
+    /// 物理坐标下的顶、底、左、右外框及激活定位线。参 CONTROL_SPEC §57。
     pub fn border_rects(&self, outer: Rect, scale: f64) -> [Rect; 5] {
         let (border, line) = self.border_thickness(scale);
         let (border, line) = (border.round() as f32, line.round() as f32);
@@ -342,6 +350,7 @@ mod tests {
         assert_eq!(m.sep_gap, 8.0);
         assert_eq!(m.right_pad, 8.0);
         assert_eq!(m.divider, 1.0);
+        assert_eq!(m.border, 1.0);
         assert_eq!(m.position_line, 2.0);
         // `new()` 与 `default()` 同一套值。
         assert_eq!(MetroSsdChrome::new(), MetroSsdChrome::default());
@@ -411,14 +420,18 @@ mod tests {
 
     #[test]
     fn border_and_line_thickness_scales_at_two() {
-        // 1 px 分隔线 / 2 pt 定位线按输出 scale 换算：2× 下为 2 / 4 物理像素。
+        // 1 px 外框 / 2 pt 定位线按输出 scale 换算：2× 下为 2 / 4 物理像素。
         // 否则 2× 上描边只有一半厚。旧 `border_and_line_thickness_scales_at_two`。
         let chrome = MetroSsdChrome::new();
         assert_eq!(chrome.border_thickness(1.0), (1.0, 2.0));
         assert_eq!(chrome.border_thickness(2.0), (2.0, 4.0));
-        // 分数倍率：1.5× 下 divider 1.5→round 2、定位线 3；且任何倍率都不低于 1 px。
+        // 分数倍率：1.5× 下外框 1.5→round 2、定位线 3；且任何倍率都不低于 1 px。
         assert_eq!(chrome.border_thickness(1.5), (2.0, 3.0));
         assert_eq!(chrome.border_thickness(0.0), (1.0, 1.0));
+        // Win11 外观包 border = 0：外框保持 0，定位线仍按默认。
+        let no_border =
+            MetroSsdChrome::with_metrics(SsdChromeMetrics { border: 0.0, ..SsdChromeMetrics::default() });
+        assert_eq!(no_border.border_thickness(2.0), (0.0, 4.0));
     }
 
     #[test]
@@ -501,12 +514,14 @@ mod tests {
             (win10.titlebar_h, win10.btn_w, win10.btn_h, win10.title_pad_left),
             (28.0, 44.0, 28.0, 12.0)
         );
+        assert_eq!(win10.border, 1.0);
 
         let win11 = SsdChromeMetrics::from_window(&AppearancePack::win11().window);
         assert_eq!(
             (win11.titlebar_h, win11.btn_w, win11.btn_h, win11.title_pad_left),
             (32.0, 46.0, 32.0, 16.0)
         );
+        assert_eq!(win11.border, 0.0);
 
         // 非几何字段沿用 SSD 默认：外观包只改窗口几何，不重定义分栏线。
         assert_eq!(win11.position_line, SsdChromeMetrics::default().position_line);
