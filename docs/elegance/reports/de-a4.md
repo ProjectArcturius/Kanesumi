@@ -244,6 +244,9 @@ hicolor → 平铺）都算命中；报告只断言「能查到」，**未逐项
   （本班只在 `symbol.rs` 补了 Noto；其余未动）。
 - clippy 的存量告警仍在（未逐条计数），主要是 `collapsible_if` 的 test helper 复制粘贴；不在本卡范围。
 - `IconLookup` 在 kdeglobals 指向不存在的主题名时静默退 hicolor；本机主题存在，未触发，未改。
+- **渲染端根因**：`IMAGE_SHADER` 用「纯白」表示「不染、用原色」，把颜色值与「有没有 tint」耦合在一起；
+  本卡只能在控件侧用 `TINT_NEAR_WHITE` 适配。根治要改 `Scene::Image` 契约（显式 tint 标志）或 shader，
+  属 `kanesumi-harness` 范围，本卡未动。
 
 ## 七、需要你做的
 
