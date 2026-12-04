@@ -126,8 +126,8 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// 图标管线：RGBA8 纹理采样。`in.color` 的 rgb 承载 tint：白色 (1,1,1) = 原色；
-/// 其他 = 染色（以图标 alpha 为形状蒙版替换颜色）；`in.color.a` 承载 opacity 乘子
+/// 图标管线：RGBA8 纹理采样。`in.color` 的 rgb 承载 tint：r < 0（哨兵）= 原色；
+/// 其他（含纯白）= 染色（以图标 alpha 为形状蒙版替换颜色）；`in.color.a` 承载 opacity 乘子
 /// （0..=1，默认 1），叠加到输出 rgb 与 alpha。输出预乘供混合。
 const IMAGE_SHADER: &str = r#"
 fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
@@ -153,7 +153,7 @@ fn vs(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) colo
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4<f32> {
     let src = textureSample(img_tex, samp, in.uv);
-    let is_tint = in.color.r != 1.0 || in.color.g != 1.0 || in.color.b != 1.0;
+    let is_tint = in.color.r >= 0.0;
     let rgb = select(src.rgb * src.a, srgb_to_linear(in.color.rgb) * src.a, is_tint);
     let opacity = in.color.a;
     return vec4<f32>(rgb * opacity, src.a * opacity);
@@ -1877,8 +1877,17 @@ fn fnv1a(data: &[u8]) -> u32 {
     h
 }
 
+/// Image 的顶点色：`None` 编码成 r = -1 哨兵（shader 用原色），`Some(c)` 原样传（纯白也染色）。
+///
+/// 旧编码用「纯白 = 原色」，`Some(Color::WHITE)` 因此被吞掉：深色主题前景、强调色上的
+/// `on_accent`、磁贴「染白」都是纯白，symbolic 图标保持深灰原色，在深底上看不见（de-a4 实测）。
+pub(crate) fn image_tint_vertex_color(tint: Option<Color>, opacity: f32) -> Color {
+    let o = opacity.clamp(0.0, 1.0);
+    tint.map_or(Color::new(-1.0, -1.0, -1.0, o), |t| t.with_alpha(o))
+}
+
 /// 为一条 Image 命令生成纹理 quad：`rgba` 直通像素 → `rect` 目标矩形。
-/// 无 tint（None）→ 白（原色）；有 tint → 染色。`opacity` 存入顶点色 alpha（shader 乘子）。
+/// 无 tint（None）→ 负值哨兵（原色）；有 tint → 染色，纯白也染。`opacity` 存入顶点色 alpha（shader 乘子）。
 /// key = rgba 内容 FNV 哈希。纹理上传去重由 `Renderer::ensure_image`（`contains_key`）负责，这里只排队。
 #[allow(clippy::too_many_arguments)]
 fn emit_image(
@@ -1894,7 +1903,7 @@ fn emit_image(
     opacity: f32,
 ) {
     let key = fnv1a(rgba);
-    let c = tint.unwrap_or(Color::WHITE).with_alpha(opacity.clamp(0.0, 1.0));
+    let c = image_tint_vertex_color(tint, opacity);
     let start = verts.len() as u32;
     push_quad(
         verts,
@@ -1917,6 +1926,16 @@ fn emit_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 回归（de-a4）：`Some(纯白)` 走染色分支（r ≥ 0），`None` 才是原色哨兵（r < 0）。
+    #[test]
+    fn image_tint_encodes_white_as_tint() {
+        let white = image_tint_vertex_color(Some(Color::WHITE), 0.5);
+        assert_eq!((white.r, white.g, white.b, white.a), (1.0, 1.0, 1.0, 0.5));
+        let none = image_tint_vertex_color(None, 2.0);
+        assert!(none.r < 0.0, "None 必须编码成负值哨兵：{none:?}");
+        assert_eq!(none.a, 1.0, "opacity 夹到 1");
+    }
 
     #[test]
     fn full_scissor_uses_rounded_configured_buffer() {

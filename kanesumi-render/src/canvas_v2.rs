@@ -1617,7 +1617,9 @@ impl CanvasV2 {
         }
         let key = fnv1a(rgba);
         let s = self.scale;
-        let c = tint.unwrap_or(Color::WHITE).with_alpha(opacity.clamp(0.0, 1.0));
+        // None → r = -1 哨兵（原色）；Some 原样染色，纯白也染。与 harness IMAGE_SHADER 同编码。
+        let o = opacity.clamp(0.0, 1.0);
+        let c = tint.map_or(Color::new(-1.0, -1.0, -1.0, o), |t| t.with_alpha(o));
         let rect_phys = [
             rect.origin.x * s,
             rect.origin.y * s,

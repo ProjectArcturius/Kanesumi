@@ -347,20 +347,6 @@ impl kanesumi_element::Widget for SymbolIcon {
     }
 }
 
-/// 渲染端把**纯白 tint** 当作「原色」：`IMAGE_SHADER` 的 `is_tint` 判据是
-/// `r != 1 || g != 1 || b != 1`（参 `kanesumi-harness/src/render.rs`）。深色主题的
-/// `on_surface` 恰好是 `#FFFFFF`，直接传进去 symbolic 图标保持深灰、在深底上看不见 ——
-/// 正是本卡要修的实证问题。压到 0.999 仍走 alpha 蒙版染色分支，肉眼无差。
-///
-/// 这是对渲染契约的适配，不是新的颜色令牌；只在 `Some(tint)` 的图标路径使用。
-pub(crate) fn tint_for_render(color: Color) -> Color {
-    if color == Color::WHITE {
-        Color::TINT_NEAR_WHITE.with_alpha(color.a)
-    } else {
-        color
-    }
-}
-
 /// 画一个 `Symbol`：取缓存位图并按 `color` 染色；查不到 / 未开 feature 返回 false。
 ///
 /// `size_pt` 是逻辑尺寸（查找主题目录与物理像素都从它算），`rect` 是绘制目标。
@@ -372,7 +358,7 @@ pub(crate) fn draw_symbol(
     size_pt: f32,
 ) -> bool {
     if let Some(icon) = icon_for(symbol, size_pt, kanesumi_canvas::surface_scale()) {
-        scene.image(&icon, rect, Some(tint_for_render(color)));
+        scene.image(&icon, rect, Some(color));
         return true;
     }
     false
@@ -528,17 +514,6 @@ mod tests {
         );
         // 装饰控件不进无障碍树（参 docs/GLYPH_ASSETS.md §Ⅱ）。
         assert!(kanesumi_element::Widget::accessibility(&SymbolIcon::new(Symbol::Play)).is_none());
-    }
-
-    /// 渲染端把纯白当作「原色」；深色主题的 `on_surface` 正是 #FFFFFF。
-    /// 这条钉住适配：白必须被压到 0.999（仍近乎白），否则 symbolic 图标保持深灰。
-    #[test]
-    fn white_tint_is_nudged_for_alpha_mask() {
-        let white = tint_for_render(Color::WHITE);
-        assert_eq!(white.a, 1.0);
-        assert!(white.r < 1.0 && white.r > 0.99, "{white:?}");
-        let dark = Color::from_hex(0x1A_1A_1A);
-        assert_eq!(tint_for_render(dark), dark, "非纯白不得改值");
     }
 
     /// 按钮宽度：查得到 = 文字 + 14 + 8 + 原内边距；查不到 = 纯文字（不留空位）。
@@ -725,8 +700,8 @@ mod tests {
             });
             assert_eq!(
                 tint,
-                Some(tint_for_render(h.tree.theme().colors.on_surface)),
-                "按主题 on_surface 染色（纯白需压到 0.999 才走染色分支）"
+                Some(h.tree.theme().colors.on_surface),
+                "按主题 on_surface 染色"
             );
         } else {
             eprintln!("skip: Play 在本机当前主题不可用");
@@ -771,16 +746,12 @@ mod tests {
             });
             assert_eq!(
                 tint,
-                Some(tint_for_render(theme.colors.on_surface)),
-                "染色应取主题前景（纯白需压到 0.999 才走染色分支）"
+                Some(theme.colors.on_surface),
+                "染色应取主题前景"
             );
             tints.push(tint);
         }
         assert_ne!(tints[0], tints[1], "深 / 浅主题前景不同");
-        assert!(
-            tints[0].expect("深色主题 tint").r < 1.0,
-            "深色主题前景是 #FFFFFF，必须压成 0.999，否则渲染端按原色画"
-        );
     }
 
     /// MetroButton：图标与文字竖向同中线，文字从图标右缘 + 8 开始。
@@ -832,7 +803,8 @@ mod tests {
             (text.origin.x - (icon.right() + 8.0)).abs() < 0.01,
             "文字从图标右缘 + 8 开始：icon={icon:?} text={text:?}"
         );
-        // 深色主题前景是纯白；必须走 0.999 的染色分支，否则图标保持原色（深灰）。
+        // 深色主题前景是纯白：渲染端只把 None 当原色，Some(纯白) 照常染白
+        // （回归在 kanesumi-render `image_white_tint_recolors_dark_icon`）。
         let tint = scene
             .commands
             .iter()
@@ -841,10 +813,7 @@ mod tests {
                 _ => None,
             })
             .expect("图标应带 tint");
-        assert!(
-            tint.r < 1.0 && tint.r > 0.99,
-            "纯白 tint 必须压到 0.999：{tint:?}"
-        );
+        assert_eq!(tint, theme.colors.on_surface, "按主题前景染色");
     }
 
     /// 查不到时退回字体 glyph 路径（`icon` = MDL2 码位），位图为空。

@@ -296,7 +296,6 @@ pub const TEXT_EDITOR_MIN_HEIGHT: f32 = 120.0;
 pub const TEXT_EDITOR_PAD_X: f32 = 10.0;
 pub const TEXT_EDITOR_PAD_Y: f32 = 6.0;
 pub const TEXT_EDITOR_SCROLLBAR_W: f32 = 4.0;
-pub const TINT_NEAR_WHITE: Color = Color::new(0.999, 0.999, 0.999, 1.0);
 pub const TITLE: TypeLevel = TypeLevel {
 pub const TOOLTIP_DELAY_MS: u64 = 500;
 pub const TOOLTIP_HIDE_MS: u64 = 5000;

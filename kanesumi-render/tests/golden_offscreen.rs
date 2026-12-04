@@ -511,6 +511,31 @@ fn test_golden_text_shaped() {
 fn test_golden_image() {
     run_for_both_scales("image", scene_image);
 }
+/// 场景 8b：深灰图标按纯白 / None 绘制（de-a4 回归：纯白 tint 必须染白，CPU / GPU 同判据）。
+fn scene_image_white_tint() -> Scene {
+    let mut s = Scene::default();
+    s.fill_rect(Color::new(0.1, 0.1, 0.12, 1.0), Rect::new(0.0, 0.0, 320.0, 320.0));
+    let rgba: Arc<[u8]> = std::iter::repeat_n([46u8, 52, 54, 255], 48 * 48)
+        .flatten()
+        .collect::<Vec<u8>>()
+        .into();
+    for (x, tint) in [(40.0, Some(Color::WHITE)), (130.0, None)] {
+        s.commands.push(SceneCommand::Image {
+            rgba: rgba.clone(),
+            width: 48,
+            height: 48,
+            rect: Rect::new(x, 50.0, 48.0, 48.0),
+            tint,
+            opacity: 1.0,
+        });
+    }
+    s
+}
+
+#[test]
+fn test_golden_image_white_tint() {
+    run_for_both_scales("image_white_tint", scene_image_white_tint);
+}
 #[test]
 fn test_golden_shadow() {
     run_for_both_scales("shadow", scene_shadow);

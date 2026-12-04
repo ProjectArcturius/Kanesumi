@@ -179,7 +179,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             (in.pos.y - in.rect.y) / in.rect.w,
         );
         let src = textureSampleLevel(img_tex, samp, uv, 0.0);
-        let is_tint = in.color.r != 1.0 || in.color.g != 1.0 || in.color.b != 1.0;
+        let is_tint = in.color.r >= 0.0;
         let rgb = select(src.rgb * src.a, srgb_to_linear(in.color.rgb) * src.a, is_tint);
         return vec4<f32>(rgb * in.color.a, src.a * in.color.a);
     } else if (kind == 0u) {

@@ -240,10 +240,7 @@ impl MetroIconButton {
     /// 绘制图标：SVG 位图优先（tint 染色），否则字体 glyph。
     fn draw_icon(&self, fg: kanesumi_core::Color, rect: Rect, scene: &mut Scene) {
         if let Some(icon) = &self.icon_bitmap {
-            let tint = self
-                .icon_tint
-                .or(Some(fg))
-                .map(crate::symbol::tint_for_render);
+            let tint = self.icon_tint.or(Some(fg));
             scene.image(icon, rect, tint);
         } else {
             scene.text(self.icon.clone(), rect, fg, icon_style(), TextAlign::Center);
