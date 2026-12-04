@@ -119,6 +119,13 @@ impl Default for TextRenderTuning {
     }
 }
 
+/// sRGB 等效补偿往「减薄」方向（浅字深底）时只取的倍数（DECISIONS_2026-12-04 §2，方案 B）。
+///
+/// tp-c4b 的等效补偿对深字浅底加重、对浅字深底减薄；减薄满量时 1× 深色小字（12–15 px）只有
+/// DirectWrite 的 0.73–0.86，完全不减薄又重到 1.06–1.11。扫描 0.2–0.4 取 0.4：1.001 / 1.000 / 0.984。
+/// 加重方向（深字浅底）不受影响，浅色主题逐值不变。数据 `docs/research/dwrite_ink_2026-12-04.md` §方案 B。
+pub const COMP_THINNING_SCALE: f32 = 0.4;
+
 /// 小字号区的亮度系数：`gamma_eff = gamma · (1 + 0.30 · (luma − 0.5))`（§67 起沿用，tp-c4b 据此标定 1×）。
 const LUMA_SLOPE_SMALL: f32 = 0.30;
 
@@ -238,7 +245,8 @@ impl TextRenderTuning {
         let luma = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]).clamp(0.0, 1.0);
         let k = self.srgb_compensation_for_size(size_px);
         let mut cov = if k > 0.0 {
-            cov + k * (srgb_equivalent_coverage(cov, luma) - cov)
+            let d = srgb_equivalent_coverage(cov, luma) - cov;
+            cov + k * if d < 0.0 { d * COMP_THINNING_SCALE } else { d }
         } else {
             cov
         };
@@ -789,7 +797,8 @@ mod tests {
             } else {
                 ((decode(target) - decode(bg)) / den).clamp(0.0, 1.0)
             };
-            cov = cov + comp * (eq - cov);
+            let d = eq - cov;
+            cov = cov + comp * if d < 0.0 { d * COMP_THINNING_SCALE } else { d };
         }
         if contrast == 0.0 && gamma_eff == 1.0 {
             return cov;
@@ -904,8 +913,9 @@ mod tests {
         }
     }
 
-    /// 1× 小字守卫（DECISIONS_2026-12-04 §1 只换 2× 基准）：物理 em ≤ 16 px 的查表与改动前
-    /// 「`gamma` + 0.30 亮度项 + 满量补偿」公式逐值相同。
+    /// 1× 小字守卫：物理 em ≤ 16 px 的查表与改动前「`gamma` + 0.30 亮度项 + 满量补偿」公式比较 ——
+    /// 深字浅底（补偿往加重方向）逐值相同（§1 只换 2× 基准）；浅字深底的减薄量按
+    /// [`COMP_THINNING_SCALE`] 缩小（§2 方案 B）。参照公式在本测试内独立写出，不经 `wgsl_formula`。
     #[test]
     fn small_sizes_keep_pre_dwrite_formula() {
         let t = TextRenderTuning::default();
@@ -919,10 +929,21 @@ mod tests {
                 let old_gamma = (t.gamma * (1.0 + 0.30 * (luma - 0.5))).max(0.05);
                 let comp = t.srgb_compensation_for_size(size);
                 assert_eq!(comp, 1.0, "{size} px 应满量补偿");
+                let reference = |cov: f32| {
+                    let d = srgb_equivalent_coverage(cov, luma) - cov;
+                    let d = if d < 0.0 { d * 0.4 } else { d };
+                    let c = cov + d;
+                    let g = c.powf(1.0 / old_gamma);
+                    (0.5 + (g - 0.5) * (1.0 + t.contrast)).clamp(0.0, 1.0)
+                };
                 let lut = t.coverage_lut(color, size).expect("默认档应有表");
                 for (i, &entry) in lut.iter().enumerate() {
-                    let old = wgsl_formula(i as f32 / 255.0, color, t.contrast, old_gamma, comp);
-                    assert_eq!(entry, (old * 255.0).round() as u8, "字号 {size} 覆盖率 {i} 被改动");
+                    let cov = i as f32 / 255.0;
+                    assert_eq!(entry, (reference(cov) * 255.0).round() as u8, "字号 {size} 覆盖率 {i}");
+                    if luma < 0.5 {
+                        // 深字：补偿只往加重方向，0.4 倍分支不触发，即与改动前逐值相同。
+                        assert!(srgb_equivalent_coverage(cov, luma) >= cov - 1e-6, "深字补偿不得减薄");
+                    }
                 }
             }
         }

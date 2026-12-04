@@ -115,7 +115,12 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         if (abs(den) >= 1e-4) {
             eq = clamp((srgb_decode(lerped) - srgb_decode(bg)) / den, 0.0, 1.0);
         }
-        cov = cov + in.tunev.x * (eq - cov);
+        // 方案 B（DECISIONS_2026-12-04 §2）：减薄方向（浅字深底）只取 0.4 倍（COMP_THINNING_SCALE）。
+        var dd = eq - cov;
+        if (dd < 0.0) {
+            dd = dd * 0.4;
+        }
+        cov = cov + in.tunev.x * dd;
     }
     // 恒等档短路（与 CPU 查表返回 None 一致），保证旧行为逐像素不变。
     // 有效 gamma 由 CPU 按字号与亮度预算（DECISIONS_2026-12-04 §1 起分大小字号两档）。
@@ -1939,6 +1944,13 @@ fn emit_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WGSL 写死的减薄倍数必须与 CPU 常量同值（方案 B，DECISIONS_2026-12-04 §2）。
+    #[test]
+    fn text_shader_thinning_scale_matches_cpu() {
+        let lit = format!("dd = dd * {:?};", kanesumi_canvas::glyph_layout::COMP_THINNING_SCALE);
+        assert!(TEXT_SHADER.contains(&lit), "TEXT_SHADER 缺 `{lit}`");
+    }
 
     /// 回归（de-a4）：`Some(纯白)` 走染色分支（r ≥ 0），`None` 才是原色哨兵（r < 0）。
     #[test]

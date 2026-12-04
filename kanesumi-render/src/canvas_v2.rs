@@ -2665,6 +2665,13 @@ fn record_draw_insts<'a>(
 mod tests {
     use super::*;
 
+    /// WGSL 写死的减薄倍数必须与 CPU 常量同值（方案 B，DECISIONS_2026-12-04 §2）。
+    #[test]
+    fn canvas2_shader_thinning_scale_matches_cpu() {
+        let lit = format!("dd = dd * {:?};", kanesumi_canvas::glyph_layout::COMP_THINNING_SCALE);
+        assert!(shaders::CANVAS2_SHADER.contains(&lit), "CANVAS2_SHADER 缺 `{lit}`");
+    }
+
     // ── SDF 数学的 CPU 对拍（任务书验证 2）──
     //
     // 与 shaders.wgsl.rs 同公式的 Rust 参考实现；在网格特征点上与解析期望值对拍。

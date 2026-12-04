@@ -758,6 +758,7 @@ Triangle.p1: Point
 Triangle.p2: Point
 pub const ALL: [GlyphName; 16] = [
 pub const CARD: Self = Self::new(6.0, 2.0, 0.34, 0.10);
+pub const COMP_THINNING_SCALE: f32 = 0.4;
 pub const DEFAULT_CACHE_BYTES: u64 = 64 * 1024 * 1024;
 pub const DIALOG: Self = Self::new(24.0, 8.0, 0.58, 0.22);
 pub const FLUSH_INTERVAL: Duration = Duration::from_secs(10);
