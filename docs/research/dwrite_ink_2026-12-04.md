@@ -1,9 +1,9 @@
-# 2× 文字浓度改以 DirectWrite 为基准（2026-12-04）
+# 文字浓度的 DirectWrite 标定（2026-12-04）
 
-上位：Ether `docs/DECISIONS_2026-12-04.md` §1（用户同意把 2× 标定基准由 Chrome 期望图换成 DirectWrite）。
+上位：Ether `docs/DECISIONS_2026-12-04.md` §1（2× 改用 DirectWrite）与 §2（1× 浅字深底对齐 DirectWrite）。
 前作：`docs/research/dark_ink_2026-12-04.md`（字迹偏淡根因）、`docs/third_party/reports/tp-c4b.md`（1× 补偿）。
 
-## 结论
+## 2× 标定
 
 1. 改前 Kanesumi 2× 的墨量只有 DirectWrite（同字体）的 **0.83–0.90**（浅色），深色为 1.01–1.08。
 2. DirectWrite 下 Noto Sans SC 与微软雅黑 UI 六行墨量相差 ≤ 6%（雅黑略重），§112「字重与雅黑 UI 等同」
@@ -20,8 +20,25 @@
 | 1× 浅 | 0.817 0.749 0.920 0.986 0.919 1.042 | 1.007 0.974 0.987 0.986 0.919 1.042 |
 | 1× 深 | 1.088 1.067 0.983 0.857 0.776 0.726 | 1.030 0.981 0.964 0.857 0.776 0.726 |
 
-   1× 的 Base / Body / Caption（物理 ≤ 16 px）按设计逐值不变；1× 深色小字仍偏淡（0.73–0.86），
-   即 dark_ink 待拍板 B（1× 小字浅字「减薄」方向），本次未动。
+   本表记录 §1 单独落地后的结果。Base / Body / Caption 在 1× 的小字号档沿用原公式，深色小字随后按方案 B 校准。
+
+## 方案 B
+
+浅字深底时，tp-c4b 的 sRGB 等效补偿会减薄字形。满量减薄后，1× 的 15 / 14 / 12 px 三行墨量只有
+同字体 DirectWrite 的 0.73–0.86。按 §2 把负向补偿差值缩为原来的 **0.4 倍**，再应用原有的字号权重。
+CPU 和两条 GPU 管线共用 `COMP_THINNING_SCALE` 的取值，登记见 `CANON_VS_TEMPORARY.md` T76。
+
+| 1× 深色，Noto Sans SC | 方案 B 前 | 方案 B 后 |
+|---|---:|---:|
+| Subtitle 20 px（过渡区） | 0.964 | 1.016 |
+| Base 15 px | 0.857 | 1.001 |
+| Body 14 px | 0.776 | 1.000 |
+| Caption 12 px | 0.726 | 0.984 |
+
+同批浅色六行 PNG 逐字节一致。深色 Header 34 / Title 28 px 的 PNG 也逐字节一致，2× 的六行物理 em
+均 ≥ 24 px，按公式处于补偿权重为零的范围。对照图和前后原图保存在 t14p Arch
+`~/.local/state/kanesumi/dwrite-ink-20261204/` 的 `compare-1x-dark.png` 与 `b/{cur,final}-{light,dark}/`。
+用同目录的 `dw1x/` 作基准，将任一组原图传给下文的 `dw_compare.py` 命令即可重算。
 
 ## 为什么亮度系数要翻号
 
