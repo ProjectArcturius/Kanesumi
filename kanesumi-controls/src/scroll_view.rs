@@ -25,6 +25,14 @@ pub const SCROLLBAR_THICKNESS: f32 = 8.0;
 /// 滚动条拇指最小长度（避免内容极长时拇指缩为点）。
 pub const SCROLLBAR_MIN_THUMB: f32 = 24.0;
 
+/// 滚动条可见时内容区右侧预留的空白 = 轨道宽 8 + 间距 4。
+///
+/// 旧实现把内容排满视口宽、滚动条叠在内容右上（`paint_after`）——「全部播放」这类
+/// 右缘按钮正好被拇指压住。现在改为**让位**：内容画在轨道左侧，滚动条仍只画细拇指，
+/// 视觉值（8 px 轨道 / 6 px 拇指 / 24 px 下限）一个不改。参 DEFAULT_ELEGANCE_PLAN §三-6。
+pub(crate) const SCROLLBAR_CONTENT_GUTTER: f32 =
+    SCROLLBAR_THICKNESS + kanesumi_core::sizes::SCROLLBAR_CONTENT_GAP;
+
 /// 滚动模式。对齐 ScrollingScrollMode。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -506,13 +514,20 @@ impl kanesumi_element::Widget for MetroScrollView {
             self.scroll_to(max, false);
         }
         let content_h = self.content_size.height.max(rect.size.height);
+        // 滚动条可见 → 内容右侧让出轨道 + 间距（滚动条不压内容）。量测仍按整宽进行：
+        // 外层尺寸不因「这一帧刚好可滚」而缩一圈，避免容器尺寸随内容高度来回抖。
+        let content_w = if self.scrollbar_visible() {
+            (rect.size.width - SCROLLBAR_CONTENT_GUTTER).max(0.0)
+        } else {
+            rect.size.width
+        };
         for c in ctx.children() {
             ctx.arrange_child(
                 c,
                 Rect::new(
                     rect.origin.x,
                     rect.origin.y - self.offset,
-                    rect.size.width,
+                    content_w,
                     content_h,
                 ),
             );
