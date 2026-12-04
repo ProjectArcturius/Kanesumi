@@ -454,6 +454,8 @@ pub fn run(app: &mut dyn App) -> ! {
     // `&mut dyn App` 的胖指针（数据指针 + vtable）在进程剩余生命周期内始终有效
     // （App 由调用方在 `main` 栈上持有并跨 `run` 存活），故延长到 'static 不会被悬垂引用。
     let app: &'static mut dyn App = unsafe { std::mem::transmute(app) };
+    // 外观包的图标来源在首帧前落一次；环境覆盖（KANESUMI_ICON_THEME）仍更高。
+    kanesumi_controls::set_icon_source(app.appearance().icon_source);
     // 会话内无日志 UI：panic / Err 都写文件供排查（Ether 下客户端启动失败定位）。
     // 用裸指针穿透闭包生命周期（app 已在 run 入口提升为 'static）。
     let app_ptr = app as *mut dyn App;
@@ -1749,6 +1751,7 @@ impl Shell {
 
         match role.surface_kind() {
             SurfaceKind::XdgShell => {
+                let appearance = app.appearance();
                 let shell =
                     XdgShell::bind(globals, qh).map_err(|e| format!("xdg_wm_base 不可用：{e}"))?;
                 let win =
@@ -1759,8 +1762,8 @@ impl Shell {
                     cfg.min_width.round().max(1.0) as u32,
                     cfg.min_height.round().max(1.0) as u32,
                 )));
-                // 显式 CSD 策略：请求客户端装饰（KDE 等在 xdg-decoration 协商中尊重）。
-                if csd_policy == chrome::CsdPolicy::Client {
+                // 外观包 + 策略：Client 包在 Auto 下也请求客户端装饰，避免被画成 SSD。
+                if chrome::requests_client_decoration(csd_policy, appearance.window.decoration) {
                     win.request_decoration_mode(Some(DecorationMode::Client));
                 }
                 // xdg 窗口几何必须显式给主表面尺寸：不设时合成器拿「表面树 bbox」当几何，

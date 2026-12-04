@@ -11,6 +11,7 @@
 // 输入：主表面指针事件先过 `ClientChrome::hit`（主表面空间）；内容区由调用方用
 // `ChromeInsets` 换算成内容坐标后交给元素树。
 
+use kanesumi_controls::SsdChromeMetrics;
 use kanesumi_core::{Point, Size};
 use smithay_client_toolkit::seat::pointer::PointerEventKind;
 use smithay_client_toolkit::shell::xdg::window::Window;
@@ -76,7 +77,12 @@ impl Shell {
         activated: bool,
         compositor_client: bool,
     ) {
-        let want = self.csd_policy.draws_client_chrome(compositor_client);
+        let appearance = self.app.appearance();
+        let want = chrome::wants_client_chrome(
+            self.csd_policy,
+            compositor_client,
+            appearance.window.decoration,
+        );
         if !want {
             self.drop_chrome();
             return;
@@ -87,7 +93,14 @@ impl Shell {
             let state = self
                 .chrome
                 .get_or_insert_with(|| {
-                    ChromeState::new(ClientChrome::new(title.clone(), 0.0, 0.0, scale))
+                    let metrics = SsdChromeMetrics::from_window(&appearance.window);
+                    ChromeState::new(ClientChrome::with_metrics(
+                        metrics,
+                        title.clone(),
+                        0.0,
+                        0.0,
+                        scale,
+                    ))
                 });
             state.chrome.title = title;
             state.chrome.scale = if scale > 0.0 { scale } else { 1.0 };

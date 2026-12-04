@@ -188,8 +188,19 @@ pub(crate) struct ClientChrome {
 
 impl ClientChrome {
     pub(crate) fn new(title: impl Into<String>, window_w: f32, window_h: f32, scale: f32) -> Self {
+        Self::with_metrics(SsdChromeMetrics::default(), title, window_w, window_h, scale)
+    }
+
+    /// 指定外框几何（来自 `AppearancePack::window`）。参 docs/APPEARANCE.md §二。
+    pub(crate) fn with_metrics(
+        metrics: SsdChromeMetrics,
+        title: impl Into<String>,
+        window_w: f32,
+        window_h: f32,
+        scale: f32,
+    ) -> Self {
         Self {
-            metrics: SsdChromeMetrics::default(),
+            metrics,
             window_w,
             window_h,
             scale: if scale.is_finite() && scale > 0.0 { scale } else { 1.0 },
@@ -254,8 +265,8 @@ impl ClientChrome {
             let z = Rect::new(0.0, 0.0, 0.0, 0.0);
             return ChromeLayout { titlebar: z, minimize: z, maximize: z, close: z, content: r, geometry: r, extent: r, title_right: 0.0, border: 0.0, margin: 0.0 };
         }
-        // 边线至少 1 物理像素：与合成器 `border_thickness` 同一取整（参 MetroSsdChrome）。
-        let (border_px, _) = MetroSsdChrome::new().border_thickness(self.scale as f64);
+        // 外框按外观包的 `border` 重绘：与合成器 `border_thickness` 同一取整。
+        let (border_px, _) = MetroSsdChrome::with_metrics(self.metrics).border_thickness(self.scale as f64);
         let border = if self.maximized { 0.0 } else { border_px as f32 / self.scale };
         let margin = if self.maximized { 0.0 } else { RESIZE_MARGIN };
         let tb = self.metrics.titlebar_h;
@@ -456,7 +467,7 @@ impl ClientChrome {
         }
         let l = self.layout();
         let c = &theme.colors;
-        let chrome = MetroSsdChrome::new();
+        let chrome = MetroSsdChrome::with_metrics(self.metrics);
         let bar = c.surface.with_alpha(1.0);
         let fg = if self.activated { c.on_surface } else { chrome.over(bar, c.on_surface, INACTIVE_ALPHA) };
         scene.fill_rect(bar, l.titlebar);
@@ -597,6 +608,20 @@ mod tests {
         let r = Rect::new(16.0, 20.0, 100.0, 40.0);
         assert_eq!(insets.to_window_rect(r), Rect::new(17.0, 48.0, 100.0, 40.0));
         assert_eq!(c.window_to_content(Point::new(17.0, 48.0)), Point::new(16.0, 20.0));
+    }
+
+    #[test]
+    fn appearance_metrics_drive_insets() {
+        use kanesumi_core::AppearancePack;
+        let win10 = SsdChromeMetrics::from_window(&AppearancePack::win10().window);
+        let win11 = SsdChromeMetrics::from_window(&AppearancePack::win11().window);
+        let c10 = ClientChrome::with_metrics(win10, "t", 800.0, 600.0, 1.0);
+        let c11 = ClientChrome::with_metrics(win11, "t", 800.0, 600.0, 1.0);
+        assert_eq!(c10.insets().top, 28.0);
+        assert_eq!(c11.insets().top, 32.0);
+        assert_eq!(c11.layout().titlebar.size.height, 32.0);
+        assert_eq!(c10.layout().border, 1.0);
+        assert_eq!(c11.layout().border, 0.0);
     }
 
     #[test]

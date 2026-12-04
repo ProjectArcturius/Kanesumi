@@ -7,6 +7,7 @@
 // docs/THIRD_PARTY_PLAN.md §Ⅲ P0-①）；但外框几何、尺寸扣减是纯计算，先在这里
 // 用单测锁住，平台侧只负责协议调用。
 
+use kanesumi_core::appearance::DecorationMode;
 use kanesumi_core::{Rect, Size};
 
 pub(crate) use crate::client_chrome::ChromeInsets;
@@ -45,6 +46,34 @@ impl CsdPolicy {
             Self::Client => true,
             Self::Off => false,
         }
+    }
+}
+
+/// 外观包 + 策略 → 是否绘制客户端外框。
+///
+/// `Auto` 仍以合成器答复为准；但 `Server` 包（Adwaita / Breeze）在 `Auto` 下不画
+/// 客户端外框，交给宿主。`Client` / `Off` 仍是显式调试覆盖。
+pub(crate) fn wants_client_chrome(
+    policy: CsdPolicy,
+    compositor_client: bool,
+    decoration: DecorationMode,
+) -> bool {
+    match policy {
+        CsdPolicy::Auto => decoration == DecorationMode::Client && compositor_client,
+        CsdPolicy::Client => true,
+        CsdPolicy::Off => false,
+    }
+}
+
+/// 是否向合成器请求客户端装饰（`xdg-decoration`）。
+///
+/// `Auto` + `Client` 包时请求，避免 Win10 包在支持协商的合成器上被画成 SSD；
+/// `Server` 包保持缺省的 `RequestServer`。
+pub(crate) fn requests_client_decoration(policy: CsdPolicy, decoration: DecorationMode) -> bool {
+    match policy {
+        CsdPolicy::Auto => decoration == DecorationMode::Client,
+        CsdPolicy::Client => true,
+        CsdPolicy::Off => false,
     }
 }
 
@@ -98,6 +127,21 @@ mod tests {
         assert!(CsdPolicy::Client.draws_client_chrome(false));
         assert!(!CsdPolicy::Off.draws_client_chrome(true));
         assert!(!CsdPolicy::Off.draws_client_chrome(false));
+    }
+
+    #[test]
+    fn appearance_decoration_gates_client_chrome() {
+        use kanesumi_core::appearance::DecorationMode::{Client, Server};
+        assert!(wants_client_chrome(CsdPolicy::Auto, true, Client));
+        assert!(!wants_client_chrome(CsdPolicy::Auto, false, Client));
+        assert!(!wants_client_chrome(CsdPolicy::Auto, true, Server));
+        assert!(!wants_client_chrome(CsdPolicy::Auto, false, Server));
+        assert!(wants_client_chrome(CsdPolicy::Client, false, Server));
+        assert!(!wants_client_chrome(CsdPolicy::Off, true, Client));
+        assert!(requests_client_decoration(CsdPolicy::Auto, Client));
+        assert!(!requests_client_decoration(CsdPolicy::Auto, Server));
+        assert!(requests_client_decoration(CsdPolicy::Client, Server));
+        assert!(!requests_client_decoration(CsdPolicy::Off, Client));
     }
 
     /// 整窗 → 内容 → 整窗往返不漂移，窗口几何恒为整窗且原点 (0,0)。
