@@ -16,6 +16,7 @@ Rust 版因 `MetroNavigationView` 缺这些能力，只能用 Border + Stack + �
    带行号）——ItemHeader、ItemSeparator、AutoSuggestBox 区、PaneToggle 的尺寸 / 边距从这里取。
 3. WinUI 2 公开属性默认值：`CompactModeThresholdWidth = 641`、`ExpandedModeThresholdWidth = 1008`、
    `OpenPaneLength = 320`、`CompactPaneLength = 48`、`PaneDisplayMode = Auto`。
+   （2026-12-04 补：dv-1 合入后，641 / 1008 一律引用 `kanesumi_core::sizes::breakpoints::{COMPACT, EXPANDED}`，不写字面量。）
 4. 上面三处都没有的数值：**不许自定**，在报告「缺值」节列出，代码里用最近的已有常量并加注释
    `// 临时值：<原因>`，同时追加登记到 `docs/CANON_VS_TEMPORARY.md`（编号用 T80–T89）。
 

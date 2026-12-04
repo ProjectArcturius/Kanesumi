@@ -1,7 +1,11 @@
 # dg-1 · Gallery 骨架迁到 TreeApp（目录表 + NavigationView 壳 + 按需建页）
 
 上位：`docs/elegance/GALLERY_GAP_2026-12-04.md` §〇、§三 D1/D4/D7。分支 `oc/dg-1`。
-前置：用户已处理 gallery-win10 工作树（§六-1），本书基于处理后的 main。
+前置：用户已处理 gallery-win10 工作树（§六-1），本书基于处理后的 main；**dm-1 已合入**。
+
+> **2026-12-04 修订**：页宿主改用 dm-1 的 `MetroFrame`（框架级，带返回栈与导航转场）。下文第 4 条的
+> `src/frame.rs` 只写 `PageFactory<PageId>` 实现（PageId → 页子树的映射），**不再自管返回栈、滚动恢复与转场**；
+> 第 4 条里的单测由 dm-1 覆盖，本书改测「Gallery 的每个 PageId 都能由工厂建出页」。
 
 ## 目标
 

@@ -39,7 +39,7 @@ WinUI 2 Gallery 的每个控件页都是同一个范式（对照图 `docs/resear
 3. `source.rs`：`snippet(file: &'static str, id: &str) -> &'static str`：截取 `// [example:<id>]` 与 `// [/example]`
    之间的行，去掉公共缩进。示例代码写在独立函数里并被标记包住，页面用 `include_str!("pages/button.rs")` 取源。
    找不到标记 = **编译期不可知，运行时 panic 不可接受**：返回固定提示串「（源码标记缺失：<id>）」，并有单测覆盖。
-4. 页边距（临时值，登记进 `docs/CANON_VS_TEMPORARY.md` 新行）：内容区左右 24；内容区宽 ≥ 1008 时 56
+4. 页边距（临时值，登记进 `docs/CANON_VS_TEMPORARY.md` 新行）：内容区左右 24；内容区宽 ≥ 1008 时 56（dv-1 合入后改由 `on_width_class` + `WidthStates` 驱动，阈值用 `breakpoints::EXPANDED`，不写字面量）
    （WinUI 2 Gallery 实测约 54，取 8 的倍数）。最大内容宽不设。
 5. `pages/button.rs`：Button 页样板，三个示例：
    - 「纯文字按钮」：`MetroButton`；选项栏一个 `MetroCheckBox`「禁用按钮」，勾上后按钮禁用；输出「已点击 N 次」。

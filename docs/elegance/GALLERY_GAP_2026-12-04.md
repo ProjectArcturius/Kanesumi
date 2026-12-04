@@ -150,8 +150,44 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
 | dc-2 | `tasks/dc-2-combobox-border.md` | — | 小 |
 | de-a2（已补） | `tasks/de-a2-text-vcenter.md`「追加：单行控件统一高度 32」 | de-a1（已合） | 中 |
 | de-a3b | `tasks/de-a3b-navigation-hierarchy.md` | de-a3 | 中 |
-| dg-1 | `tasks/dg-1-gallery-tree-skeleton.md` | §六-1 | 大 |
+| dg-1 | `tasks/dg-1-gallery-tree-skeleton.md` | §六-1、dm-1 | 大 |
 | dg-2 | `tasks/dg-2-control-example.md` | dg-1 | 中 |
 | dg-3 | `tasks/dg-3-migrate-pages.md` | dg-2、§六-2 | 大 |
 | dg-4 | `tasks/dg-4-home-search-settings.md` | dg-3、de-a3、de-a5、de-ap1 | 中 |
 | dg-5 | `tasks/dg-5-coverage-pages.md`（a~d 四批） | dg-2（可与 dg-3 之后并行排队） | 每批中 |
+| de-ap2f | `tasks/de-ap2f-appearance-fix.md` | de-ap2 / de-ap3（未提交，先落地再变基） | 中 |
+| ic-1a | `tasks/ic-1-bundled-symbols.md`（Kanesumi 侧） | de-ap2f | 小 |
+| ic-1b~e | 同上（ether-theme 侧，107 枚分四批） | — | 每批中 |
+| tb-1 | `tasks/tb-1-extend-titlebar.md` | de-ap2f | 中 |
+| dm-1 | `tasks/dm-1-frame-navigation.md` | — | 中 |
+| dm-2 | `tasks/dm-2-motion-wiring.md` | — | 中 |
+| dv-1 | `tasks/dv-1-width-states.md` | — | 小 |
+| dc-3 | `tasks/dc-3-light-neutrals.md` | — | 小（金图另批） |
+
+建议派工顺序：可立即并行的 dc-1、dc-2、dc-3、dm-1、dm-2、dv-1、ic-1b（互不碰同一文件；dm-2 与 dc-2 都碰
+`dropdown_menu.rs`，先 dc-2 后 dm-2）→ de-ap2f → ic-1a、tb-1 → dg-1 …
+
+## 八、完整性判据（2026-12-04 用户口径）
+
+用户澄清：要的不是 Win11 Fluent 观感，而是 WinUI Gallery **那种完整**——目标仍是 **Win10 正典**
+（Ether `docs/DECISIONS_2026-12-04.md` §8–§9）。「完整」拆成可验的六条，每条都有卡：
+
+| # | 判据 | 现状 | 卡 |
+|---|---|---|---|
+| 1 | 外壳与页面都在元素树上，不手算矩形 | 手绘外壳 | dg-1~dg-3 |
+| 2 | 一个界面只有一套图标风格（不混宿主主题） | 197 个 Symbol 中 107 个无 Ether 画稿 | ic-1 |
+| 3 | 每个控件有示例页（示例卡 + 选项 + 源码） | 19 页、无示例卡 | dg-2、dg-5 |
+| 4 | 窗口外壳完整：外观包随应用 / 桌面、可延伸进标题栏 | Auto 装饰协商有误、无延伸 | de-ap2f、tb-1 |
+| 5 | 切页、选中、列表、弹层有动效 | 转场库零调用 | dm-1、dm-2 |
+| 6 | 窄 / 中 / 宽三档窗口布局正确 | 自适应容器 0 使用者、无窗口断点 | dv-1、de-a3 |
+
+配色（亮色中性色 T3）同属完整：暗色已逐值等于 Win10 SDK，亮色仍是临时值 → dc-3。
+
+## 九、de-ap2 / de-ap3 审查（2026-12-04，静态审查，未重跑测试）
+
+- **阻塞 1**：`KANESUMI_CSD` 未设（Auto）时，缺省 Win10 包令 `requests_client_decoration` 返回 true，所有应用向合成器申请 CSD，
+  Ether / KDE 的服务端标题栏丢失。
+- **阻塞 2**：`wants_client_chrome(Auto, true, Server)` = false，GNOME 上 Adwaita / Breeze 包的窗口没有标题栏；测试断言了该行为。
+- **重要**：`TreeApp` 没有 `appearance()` 钩子；外框几何只在首次创建时取，运行中换包不生效；缺省包未按 `APPEARANCE.md` §三优先级。
+- **细节**：图标来源是进程全局状态，测试互扰。
+- 需变基到 main（`API_SURFACE.txt` 冲突）。返修全部写进 de-ap2f。
