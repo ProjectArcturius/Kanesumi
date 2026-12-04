@@ -197,7 +197,7 @@ define_symbols! {
     ClosedCaption => ('\u{E190}', "ClosedCaption", ["media-view-subtitles"]),
     StopSlideShow => ('\u{E191}', "StopSlideShow", ["slideshow-stop"]),
     Permissions => ('\u{E192}', "Permissions", ["preferences-system-privacy"]),
-    Highlight => ('\u{E193}', "Highlight", ["draw-highlight"]),
+    Highlight => ('\u{E193}', "Highlight", ["draw-highlight", "applications-graphics"]),
     DisableUpdates => ('\u{E194}', "DisableUpdates", ["system-software-update-disabled"]),
     UnFavorite => ('\u{E195}', "UnFavorite", ["non-starred"]),
     UnPin => ('\u{E196}', "UnPin", ["view-unpin"]),
