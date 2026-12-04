@@ -512,7 +512,7 @@ impl ListView {
         before != self.selection.items()
     }
 
-    /// 键盘移动焦点；Single 跟着改选中，Multiple 只在 Shift 时扩选。
+    /// 移动键盘焦点，返回选中集合是否变化。
     fn move_lead(&mut self, index: usize, extend: bool) -> bool {
         if self.count == 0 {
             return false;
@@ -536,7 +536,7 @@ impl ListView {
             }
             SelectionMode::Multiple => {}
         }
-        before_lead != self.lead || before_items != self.selection.items()
+        before_items != self.selection.items()
     }
 
     /// 把 `index` 滚进视口；返回偏移是否变化。
@@ -652,8 +652,8 @@ impl ListView {
         if changed || scrolled {
             ctx.invalidate_realize();
             ctx.invalidate_arrange();
-            ctx.invalidate_paint();
         }
+        ctx.invalidate_paint();
     }
 }
 
@@ -1464,6 +1464,20 @@ mod tree_tests {
         assert_eq!(h.take::<ListItemInvoked>(), vec![(id, ListItemInvoked(3))]);
         let list = h.tree.get::<ListView>(id).unwrap();
         assert_eq!(list.selected_indices(), &[3], "Enter 后仍唯一选中");
+    }
+
+    #[test]
+    fn moving_focus_without_selection_does_not_emit_selection_change() {
+        for mode in [SelectionMode::None, SelectionMode::Multiple] {
+            let (mut h, id, _) = harness(100);
+            h.tree.edit(id, |list: &mut ListView, _| list.selection_mode = mode);
+            h.tab();
+            assert!(h.key(Key::Down));
+            let list = h.tree.get::<ListView>(id).unwrap();
+            assert_eq!(list.focus_index(), Some(1));
+            assert!(list.selected_indices().is_empty());
+            assert!(h.take::<ListSelectionChanged>().is_empty());
+        }
     }
 
     #[test]
