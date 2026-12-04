@@ -486,7 +486,12 @@ impl kanesumi_element::Widget for MetroScrollView {
             let d = ctx.measure_child(c, Size::new(available.width, f32::INFINITY));
             content = Size::new(content.width.max(d.width), content.height.max(d.height));
         }
-        self.content_size = content;
+        // 滚动条拇指的大小由内容高决定。内容异步变长 / 变短时，视口矩形与 offset 都可能
+        // 不变，框架不会自动重画滚动器根；必须主动失效绘制，否则拇指沿用旧长度。
+        if self.content_size != content {
+            self.content_size = content;
+            ctx.invalidate_paint();
+        }
         Size::new(
             content.width.min(available.width),
             content.height.min(available.height),
@@ -1006,6 +1011,34 @@ mod tree_tests {
         h.frame();
         let ops = h.tree.take_layer_ops();
         assert!(ops.is_empty(), "不建滚动器图层：{ops:?}");
+    }
+
+    /// 内容高在两次滚动之间变化（异步列表 / 展开项）时，滚动条拇指必须重画：
+    /// 视口矩形与 offset 都没变，框架不会替控件重画 `paint_after`。
+    #[test]
+    fn thumb_repaints_when_content_shrinks_without_scrolling() {
+        let (mut h, sv, items) = harness();
+        for id in items.iter().skip(5) {
+            h.tree.remove(*id);
+        }
+        h.frame();
+        let expected = h
+            .tree
+            .get::<MetroScrollView>(sv)
+            .unwrap()
+            .scrollbar_thumb_rect()
+            .size
+            .height;
+        let drawn = h.last.scene.commands.iter().find_map(|c| match c {
+            kanesumi_canvas::SceneCommand::FillRect { rect, .. }
+                if (rect.size.width - (SCROLLBAR_THICKNESS - 2.0)).abs() < 0.01 =>
+            {
+                Some(rect.size.height)
+            }
+            _ => None,
+        });
+        assert_eq!(drawn, Some(expected), "滚动条拇指须按新内容高重画");
+        assert_eq!(expected, 50.0, "内容 200 / 视口 100 → 拇指 50");
     }
 }
 
