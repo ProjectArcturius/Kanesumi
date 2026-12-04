@@ -2208,7 +2208,16 @@ impl Tree {
         }
         // 图层 / 滚动器子树的内容不进主场景（compose 剔除），重画只更新其内容缓冲，
         // 不得记入主表面损伤——否则滚动期间每帧虚报半幅，主表面无谓整段重传（fp4b）。
-        let in_layer_subtree = self.enclosing_composited_root(id).is_some();
+        // 例外：滚动器根**自身**的 paint / paint_after 留在主表面（视口装饰，即滚动条），
+        // 它的移动必须记损伤；否则外壳跳过主表面光栅，内容已滚到底而拇指停在原处
+        // （2026-12-04 Settings 截图：offset 96、拇指纹丝不动）。
+        let own_on_main = match self.enclosing_composited_root(id) {
+            None => true,
+            Some(root) => {
+                root == id && self.scrollers.contains_key(&id) && !self.layers.contains_key(&id)
+            }
+        };
+        let in_layer_subtree = !own_on_main;
         // 纯容器（自己一笔不画、上一帧也没画）不算损伤来源：覆盖层 / 根容器覆盖整表面，
         // 只要它被重画就把整表面记成损伤 —— 弹层一开就退化成全量帧。2026-11-12 实测：
         // 420×320 表面 + 120×40 弹层 ⇒ damage 整表面。子节点各自的绘制范围仍照记。

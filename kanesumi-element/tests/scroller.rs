@@ -52,6 +52,8 @@ struct Pane {
     viewport: Size,
     request: Option<ScrollerRequest>,
     disabled_called: bool,
+    /// 是否画一条随 offset 移动的「视口装饰」（模拟滚动条拇指，留在主表面）。
+    decor: bool,
 }
 
 impl Pane {
@@ -63,6 +65,7 @@ impl Pane {
             viewport: Size::ZERO,
             request: None,
             disabled_called: false,
+            decor: false,
         }
     }
 }
@@ -84,6 +87,15 @@ impl Widget for Pane {
     }
 
     fn paint(&mut self, _ctx: &mut kanesumi_element::PaintCtx, _scene: &mut kanesumi_canvas::Scene) {}
+
+    /// 视口装饰：与 MetroScrollView 的滚动条同构 —— 画在滚动器根自身，留在主表面。
+    fn paint_after(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut kanesumi_canvas::Scene) {
+        if !self.decor {
+            return;
+        }
+        let r = ctx.rect();
+        scene.fill_rect(RED, Rect::new(r.origin.x + 1.0, r.origin.y + self.offset + 1.0, 4.0, 10.0));
+    }
 
     fn scrolls_children(&self) -> bool {
         true
@@ -253,5 +265,40 @@ fn disable_all_scrollers_resets_widget_and_returns_content() {
     assert!(
         h.last.scene.commands.iter().any(|c| matches!(c, kanesumi_canvas::SceneCommand::FillRect { color, .. } if *color == RED)),
         "Border 内容应回主场景"
+    );
+}
+
+/// 滚动器根自身的视口装饰（滚动条拇指）留在主表面：offset 一变，装饰必须移动、
+/// 且旧位置 ∪ 新位置要记入**主表面损伤**。旧实现把滚动器根也算进「图层子树」，
+/// 抑制了这条损伤 → 外壳不重光栅主表面，内容已滚到底而拇指仍停在顶端
+/// （2026-12-04 Settings 无头截图复现：offset 96、拇指仍在 y=200）。
+#[test]
+fn scroller_decor_moves_and_damages_main_surface() {
+    let mut h = TestHarness::new(400.0, 300.0);
+    let pane = h.tree.insert_with(
+        h.root(),
+        Pane { decor: true, ..Pane::new(500.0) },
+        LayoutProps::default().with_width(Some(200.0)).with_height(Some(100.0)),
+    );
+    h.tree.insert(pane, Border::new().background(RED));
+    assert!(h.tree.set_scroller(pane, true), "全局开关默认开");
+    h.frame();
+    h.frame();
+
+    h.tree.deliver_scroller_offset(pane, 0.0, 60.0, 0);
+    let f = h.frame();
+    let decor_y = f.scene.commands.iter().find_map(|c| match c {
+        kanesumi_canvas::SceneCommand::FillRect { rect, .. }
+            if rect.size.width == 4.0 && rect.size.height == 10.0 =>
+        {
+            Some(rect.origin.y)
+        }
+        _ => None,
+    });
+    assert_eq!(decor_y, Some(61.0), "装饰应随 offset 移到 61（0 + 60 + 1）");
+    let d = f.damage.expect("装饰移动必须记主表面损伤；damage=None 外壳会跳过光栅");
+    assert!(
+        d.origin.y <= 1.0 && d.bottom() >= 71.0,
+        "损伤须覆盖新旧装饰位置（1..11 与 61..71）：{d:?}"
     );
 }
