@@ -18,6 +18,8 @@ log = "0.4"
 # 两者都是本工作区 crate（非新增外部依赖），路径依赖与其余 crate 的写法一致。
 kanesumi-appmenu = { path = "../kanesumi-appmenu", version = "0.1.0" }
 kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.1.0" }
+# 外观标识与结构包（docs/APPEARANCE.md）：core 只提供数据，不把 UI 渲染带进来。
+kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
 
 # zbus 只挂 Linux 目标：非 Linux 平台编得过、所有 D-Bus 服务直接回 Unavailable
 #（架构 §5 失败语义）。与 kanesumi-appmenu 同版本同特性（工作区统一 5.x 全缺省，

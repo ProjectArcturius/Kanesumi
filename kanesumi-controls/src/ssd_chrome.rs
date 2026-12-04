@@ -9,6 +9,7 @@
 // 自绘命令。逻辑坐标是 pt，物理量由调用方给 `scale` —— 与 `ssd.rs` 同一口径。
 // 参 `docs/CONTROL_SPEC.md` §56、`docs/research/m1115_ssd_chrome/REPORT.md`。
 
+use kanesumi_core::appearance::WindowAppearance;
 use kanesumi_core::{Color, Point, Rect, Size};
 
 /// SSD 几何参数。缺省值全部来自 Ether `compositor/src/config.rs:31-46`，逐字段注出处行。
@@ -46,6 +47,22 @@ impl Default for SsdChromeMetrics {
             right_pad: 8.0,
             divider: 1.0,
             position_line: 2.0,
+        }
+    }
+}
+
+impl SsdChromeMetrics {
+    /// 从窗口外观派生外框几何。参 docs/APPEARANCE.md §2.2。
+    ///
+    /// 只取标题栏 / 标题按钮 / 标题内边距；分栏线、图标间距等仍沿用 SSD 默认，
+    /// 外观包暂不提供这些字段（要扩先补契约）。
+    pub fn from_window(window: &WindowAppearance) -> Self {
+        Self {
+            titlebar_h: window.titlebar_h,
+            btn_w: window.caption_w,
+            btn_h: window.caption_h,
+            title_pad_left: window.title_pad_left,
+            ..Self::default()
         }
     }
 }
@@ -473,6 +490,27 @@ mod tests {
         let hover = chrome.over(Color::new(0.0, 0.0, 0.0, 0.0), Color::new(1.0, 1.0, 1.0, 0.0), 0.08);
         assert!((hover.r - 0.08).abs() < 1e-6);
         assert_eq!(hover.a, 1.0);
+    }
+
+    #[test]
+    fn window_appearance_drives_titlebar_geometry() {
+        use kanesumi_core::AppearancePack;
+
+        let win10 = SsdChromeMetrics::from_window(&AppearancePack::win10().window);
+        assert_eq!(
+            (win10.titlebar_h, win10.btn_w, win10.btn_h, win10.title_pad_left),
+            (28.0, 44.0, 28.0, 12.0)
+        );
+
+        let win11 = SsdChromeMetrics::from_window(&AppearancePack::win11().window);
+        assert_eq!(
+            (win11.titlebar_h, win11.btn_w, win11.btn_h, win11.title_pad_left),
+            (32.0, 46.0, 32.0, 16.0)
+        );
+
+        // 非几何字段沿用 SSD 默认：外观包只改窗口几何，不重定义分栏线。
+        assert_eq!(win11.position_line, SsdChromeMetrics::default().position_line);
+        assert_eq!(win11.divider, SsdChromeMetrics::default().divider);
     }
 
     #[test]

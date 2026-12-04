@@ -6,6 +6,7 @@
 // 本 crate 回归纯运行时（tokens/主题/排版/几何），参 PLAN.md §6.1。
 
 pub mod accent;
+pub mod appearance;
 pub mod brush;
 pub mod color;
 pub mod colors;
@@ -23,6 +24,9 @@ pub mod tokens;
 pub mod typography;
 
 pub use accent::{Accent, ColorScheme};
+pub use appearance::{
+    AppearanceId, AppearancePack, Backdrop, DecorationMode, Density, IconSource, WindowAppearance,
+};
 pub use brush::{Brush, ThemeColor};
 pub use color::Color;
 pub use colors::MetroColors;

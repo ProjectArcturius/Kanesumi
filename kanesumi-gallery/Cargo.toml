@@ -13,7 +13,7 @@ kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
 kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.1.0" }
 kanesumi-anim = { path = "../kanesumi-anim", version = "0.1.0" }
 kanesumi-structure = { path = "../kanesumi-structure", version = "0.1.0" }
-kanesumi-controls = { path = "../kanesumi-controls", version = "0.1.0" }
+kanesumi-controls = { path = "../kanesumi-controls", version = "0.1.0", features = ["theme-icons"] }
 
 # daily driver 接 harness 外壳（Linux 上 platform::run）。Phase 3 续（HANDOVER §1）。
 kanesumi-harness = { path = "../kanesumi-harness", version = "0.1.0" }

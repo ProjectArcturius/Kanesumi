@@ -17,6 +17,7 @@
 //! 测试经 [`Platform::with_backend_factory`]（crate 内）注入假后端；生产用 [`default_backend`]。
 
 pub mod app;
+pub mod appearance;
 
 use std::collections::VecDeque;
 use std::marker::PhantomData;

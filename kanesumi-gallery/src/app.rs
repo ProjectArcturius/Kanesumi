@@ -21,29 +21,19 @@ use kanesumi_controls::{
     MetroSwitch, MetroTab, MetroTabRow, StatusItem, TabIndicator,
     MetroSelectableText, MetroTextBox, MetroTextEditor, MetroTile, TextInputKey, TileSize,
 };
-use kanesumi_core::{Color, MetroTheme, Point, Rect, Size, TextStyle};
+use kanesumi_core::{AppearancePack, Color, MetroTheme, Point, Rect, Size, TextStyle};
 use kanesumi_harness::{CursorKind, WindowState, WindowStateRequest, 
     App, AppConfig, AppMenuHandle, EtherRole, InputEvent, PointerButton, ScrollInput,
 };
 use kanesumi_structure::TileWall;
 
+use crate::gallery_acrylic::GalleryAcrylic;
 use crate::pages::{GalleryPage, page_tree, palette};
 
-/// 布局常量（逻辑像素）。
-const PAD: f32 = 16.0;
-/// 标题 y 起点。
-const TITLE_Y: f32 = 20.0;
-/// 标题 rect 高度 —— subheader (34/42) 行高，与 emit_text 实际排版一致
-/// （原本用 36 与 line_height 42 不一致，视觉上标题会溢出 rect 6px）。
-const TITLE_H: f32 = 42.0;
-/// 页导航栏（TabRow, UWP NavigationView Top 模式的等价物）。
-const NAV_Y: f32 = TITLE_Y + TITLE_H + 8.0;
-const NAV_H: f32 = 48.0;
-/// 内容区起点 = 导航栏底 + 48 gap。首组卡片顶边在控件上方 40 px（内含分组标题），
-/// 卡片与导航下划线之间留 8 px。
-const CTRL_Y0: f32 = NAV_Y + NAV_H + 48.0;
-/// footer（声明式区）高度。
-const FOOTER_H: f32 = 48.0;
+#[path = "gallery_shell.rs"]
+mod gallery_shell;
+
+use gallery_shell::{Destination, GalleryShell, NavHover};
 
 /// 一组矩形的最小包围盒（分组卡片用）。空组返回 `None`。
 fn union_rects(rects: &[Rect]) -> Option<Rect> {
@@ -147,8 +137,11 @@ fn page_from_index(i: usize) -> GalleryPage {
 /// 交互目标 —— 常规控件命中标识。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Target {
-    /// 页导航栏（顶部 TabRow，UWP NavigationView Top）。切换 GalleryPage。
-    Nav,
+    /// 抬起和按下必须位于同一入口，避免横跨侧栏与目录时误触发。
+    Nav(Destination),
+    Catalog(Destination),
+    /// 侧栏底部设置行（当前动作：切换深浅主题）。
+    Theme,
     Button,
     Accent,
     Icon,
@@ -222,6 +215,8 @@ impl LayoutLeaf for SizedSlot {
 /// Gallery 应用状态。
 pub struct GalleryApp {
     theme: MetroTheme,
+    /// 结构外观包（docs/APPEARANCE.md）。Gallery 默认钉 Win10；截图 / CI 可显式换包。
+    appearance: AppearancePack,
     engine: TextEngine,
     config: AppConfig,
     /// 应用设置存档（tp-b8 演示：记住窗口宽高与主题选择）。`None` = 打开失败，降级为
@@ -236,8 +231,11 @@ pub struct GalleryApp {
 
     /// 当前页（UWP NavigationView 选中项的等价）。
     page: GalleryPage,
-    /// 页导航栏 —— TabRow 作为 top-mode NavigationView。
     nav: MetroTabRow,
+    catalog_open: bool,
+    nav_scroll: f32,
+    body_scroll: f32,
+    gallery_acrylic: GalleryAcrylic,
 
     // 控件
     button: MetroButton,
@@ -374,7 +372,12 @@ impl GalleryApp {
     /// 从字体路径构造。字体与外壳同源（App::font_path + 外壳 TextEngine）。
     pub fn new(font_path: impl AsRef<std::path::Path>) -> Self {
         let engine = TextEngine::load(font_path).expect("Gallery 字体加载失败");
-        Self::with_engine(engine)
+        let mut app = Self::with_engine(engine);
+        let initial = std::env::var("KANESUMI_GALLERY_PAGE").unwrap_or_default();
+        if initial.trim().is_empty() || initial.eq_ignore_ascii_case("home") {
+            app.show_catalog();
+        }
+        app
     }
 
     /// 直接注入 TextEngine（外壳已加载同源字体）。
@@ -382,32 +385,92 @@ impl GalleryApp {
     /// 离屏快照按主题批量出图用；构造后直属覆盖主题，不再碰设置存档。
     pub fn with_theme(engine: TextEngine, theme: &str) -> Self {
         let mut app = Self::with_engine(engine);
-        app.theme = Self::resolve_theme(theme);
+        app.theme = Self::styled_theme(app.appearance, Self::resolve_theme(theme));
         app
     }
 
-    /// 主题名（`light` / 其它=暗色）→ 具体主题，并应用 `KANESUMI_GALLERY_RADIUS`
-    /// （逻辑 px，缺省 0 = 直角）。圆角是显式 opt-in，这里只是给实拍 / 快照一个开关。
+    /// 主题名（`light` / 其它=暗色）→ 具体主题；圆角由外观包或实拍开关决定。
     fn resolve_theme(theme: &str) -> MetroTheme {
-        let radius = std::env::var("KANESUMI_GALLERY_RADIUS")
-            .ok()
-            .and_then(|s| s.trim().parse::<u16>().ok())
-            .unwrap_or(0);
-        let base = match theme {
+        match theme {
             "light" => MetroTheme::ether_light(),
             _ => MetroTheme::ether_dark(),
-        };
-        base.with_corner_radius(radius)
+        }
+    }
+
+    /// 外观包 + 实拍圆角覆盖。`KANESUMI_GALLERY_RADIUS` 存在时优先（逻辑 px），
+    /// 否则消费 `AppearancePack::control_radius_px`。参 docs/APPEARANCE.md §四。
+    fn styled_theme(appearance: AppearancePack, base: MetroTheme) -> MetroTheme {
+        match std::env::var("KANESUMI_GALLERY_RADIUS")
+            .ok()
+            .and_then(|s| s.trim().parse::<u16>().ok())
+        {
+            Some(radius) => base.with_corner_radius(radius),
+            None => appearance.apply(base),
+        }
     }
 
     /// 切到指定页（同步顶部导航选中态）。宿主 / 离屏快照用。
     pub fn set_page(&mut self, page: GalleryPage) {
         self.page = page;
+        self.catalog_open = false;
         self.nav.select(page_index(page));
+        self.reset_page_view();
+    }
+
+    /// 打开 Gallery 首启总览。
+    pub fn show_catalog(&mut self) {
+        self.catalog_open = true;
+        self.reset_page_view();
+    }
+
+    fn open_destination(&mut self, destination: Destination) {
+        match destination {
+            Destination::Overview => self.show_catalog(),
+            Destination::Page(index) => self.set_page(page_from_index(index)),
+        }
+        let shell = self.shell();
+        self.nav_scroll = shell.reveal_destination(destination, self.nav_scroll);
+    }
+
+    fn reset_page_view(&mut self) {
+        self.body_scroll = 0.0;
+        self.dropdown.close();
+        self.selector.close();
+        self.textbox.blur();
+        self.password.blur();
+        self.number.blur();
+        self.suggest.blur();
+        self.editor.focused = false;
+        self.selectable.focused = false;
+        self.editor.pointer_up();
+        self.selectable.pointer_up();
+        self.split.dragging = false;
+        self.command_bar.close();
+        self.command_bar_open = false;
+        self.dirty = true;
+    }
+
+    /// 深浅主题切换 —— 侧栏设置行与旧 footer 按钮共用同一条路径。
+    fn toggle_theme(&mut self) {
+        let name = if self.theme == MetroTheme::ether_light() { "dark" } else { "light" };
+        let base = if name == "light" {
+            MetroTheme::ether_light()
+        } else {
+            MetroTheme::ether_dark()
+        };
+        self.theme = Self::styled_theme(self.appearance, base);
+        if let Some(s) = &self.settings {
+            s.set_string("appearance.theme", name);
+        }
         self.dirty = true;
     }
 
     pub fn with_engine(engine: TextEngine) -> Self {
+        Self::with_engine_and_appearance(engine, AppearancePack::win10())
+    }
+
+    /// 指定结构外观包的构造器。Gallery 默认 Win10；截图 / CI 可显式换包并写进旁注。
+    pub fn with_engine_and_appearance(engine: TextEngine, appearance: AppearancePack) -> Self {
         // tp-b8 演示：记住窗口宽高与主题选择。打开失败 → 不持久化（降级不致命）。
         let settings = match kanesumi_platform::settings_store::SettingsStore::open("org.ether.gallery") {
             Ok(s) => Some(s),
@@ -428,7 +491,7 @@ impl GalleryApp {
                 .map(|s| s.get_string("appearance.theme", "dark"))
                 .unwrap_or_default()
         });
-        let theme = Self::resolve_theme(&theme_name);
+        let theme = Self::styled_theme(appearance, Self::resolve_theme(&theme_name));
         // 首启页 = Controls（含所有控件示范）。`KANESUMI_GALLERY_PAGE` 可指定其他页，
         // 供无头 / 实拍验收逐页截图（免得为看一页改代码重编）。
         let initial_page = match std::env::var("KANESUMI_GALLERY_PAGE")
@@ -456,6 +519,7 @@ impl GalleryApp {
         nav.select(page_index(initial_page));
         Self {
             theme,
+            appearance,
             engine,
             settings,
             persisted_size: None,
@@ -471,6 +535,10 @@ impl GalleryApp {
             viewport: Size::new(w, h),
             page: initial_page,
             nav,
+            catalog_open: false,
+            nav_scroll: 0.0,
+            body_scroll: 0.0,
+            gallery_acrylic: GalleryAcrylic::default(),
             button: MetroButton::new("Standard"),
             accent: MetroButton::accent("打开对话框"),
             icon: MetroIconButton::with_svg(
@@ -734,122 +802,92 @@ impl GalleryApp {
         })
     }
 
-    /// Controls 页布局树：按钮行 → Switch → Tabs → List + 右侧弹层列。
-    /// Controls 页两列（布局与卡片共用同一份几何，避免「卡片按 union、控件按树」漂移）。
-    /// 列间距 48：两侧卡片各向外留 16 px，卡片之间仍有 16 px 空隙。
+    /// 宽栏并排，窄栏按阅读顺序上下衔接；两种布局共用一套控件槽位。
     fn controls_columns(&self) -> (Rect, Rect) {
         let c = self.content_rect();
-        let gap = 48.0;
-        let left_w = ((c.size.width - gap) * 0.46).max(300.0);
-        let right_w = (c.size.width - gap - left_w).max(260.0);
+        if !self.has_demo_columns() {
+            return (c, c);
+        }
+        let gap = self.theme.tokens.spacing.s32;
+        let left_w = (c.size.width - gap) * 0.46;
+        let right_w = c.size.width - gap - left_w;
         (
             Rect::new(c.origin.x, c.origin.y, left_w, c.size.height),
             Rect::new(c.origin.x + left_w + gap, c.origin.y, right_w, c.size.height),
         )
     }
 
+    fn demo_layout(
+        &self,
+        first: Vec<LayoutNode<SizedSlot>>,
+        second: Vec<LayoutNode<SizedSlot>>,
+    ) -> LayoutNode<SizedSlot> {
+        let group_spacing = self.theme.tokens.spacing.s32 + self.theme.tokens.spacing.s24;
+        if self.has_demo_columns() {
+            LayoutNode::row_with(
+                self.theme.tokens.spacing.s32,
+                CrossAlign::Start,
+                vec![
+                    LayoutNode::column_with(group_spacing, CrossAlign::Start, first),
+                    LayoutNode::column_with(group_spacing, CrossAlign::Start, second),
+                ],
+            )
+        } else {
+            LayoutNode::column_with(group_spacing, CrossAlign::Start, first.into_iter().chain(second).collect())
+        }
+    }
+
     fn build_controls_tree(&self) -> LayoutNode<SizedSlot> {
         let body = self.theme.typography.body;
+        let spacing = self.theme.tokens.spacing;
         let button_w = self.button.measure(&self.engine, body).width;
         let accent_w = self.accent.measure(&self.engine, body).width;
-        // 两列构图（对照 Qt / GTK Gallery 的分组网格）：左列放操作 / 状态 / 菜单，
-        // 右列放导航与列表。分组标题由 `render_page_controls` 画在卡片上沿。
         let (left, right) = self.controls_columns();
         let left_w = left.size.width;
         let right_w = right.size.width;
-        let gap = right.origin.x - (left.origin.x + left_w);
-        LayoutNode::row_with(
-            gap,
-            CrossAlign::Start,
+        let icon_w = self.icon.measure().width.min(left_w / 5.0);
+        let button_area = (left_w - icon_w - spacing.s8 * 2.0).max(0.0);
+        let button_w = button_w.min(button_area / 2.0);
+        let accent_w = accent_w.min(button_area - button_w);
+        let dropdown_w = left_w.min(260.0) / 2.0;
+        self.demo_layout(
             vec![
-                LayoutNode::column_with(
-                    64.0,
-                    CrossAlign::Start,
-                    vec![
-                        LayoutNode::row_with(
-                            8.0,
-                            CrossAlign::Start,
-                            vec![
-                                self.leaf(Slot::Button, button_w, 38.0),
-                                self.leaf(Slot::Accent, accent_w, 38.0),
-                                self.leaf(Slot::Icon, 68.0, 56.0),
-                            ],
-                        ),
-                        self.leaf(Slot::Switch, left_w, 60.0),
-                        LayoutNode::row_with(
-                            8.0,
-                            CrossAlign::Start,
-                            vec![
-                                self.leaf(Slot::Dropdown, 130.0, 32.0),
-                                self.leaf(Slot::Selector, (left_w - 138.0).max(140.0), 32.0),
-                            ],
-                        ),
-                    ],
-                ),
-                LayoutNode::column_with(
-                    64.0,
-                    CrossAlign::Start,
-                    vec![
-                        self.leaf(Slot::Tabs, right_w, 48.0),
-                        self.leaf(Slot::List, right_w, 320.0),
-                    ],
-                ),
+                LayoutNode::row_with(spacing.s8, CrossAlign::Center, vec![
+                    self.leaf(Slot::Button, button_w, 38.0),
+                    self.leaf(Slot::Accent, accent_w, 38.0),
+                    self.leaf(Slot::Icon, icon_w, self.icon.measure().height),
+                ]),
+                self.leaf(Slot::Switch, left_w, 60.0),
+                LayoutNode::row_with(spacing.s8, CrossAlign::Start, vec![
+                    self.leaf(Slot::Dropdown, dropdown_w, 32.0),
+                    self.leaf(Slot::Selector, (left_w - dropdown_w - spacing.s8).max(0.0), 32.0),
+                ]),
             ],
+            vec![self.leaf(Slot::Tabs, right_w, 48.0), self.leaf(Slot::List, right_w, 224.0)],
         )
     }
 
-    /// Input 页布局树：两列（文本 / 列表 | 数值建议 / 选择）。
-    ///
-    /// 一屏两列而不是四行竖排：600 高的窗口里四行加分组标题会挤到 footer 上
-    /// （2026-11-30 实拍：提示文字压在列表首行、列表盖住声明式区域）。列表压到
-    /// 左列下半并限高 150，靠滚轮浏览，与 Qt / GTK Gallery 的窄屏分组一致。
     fn build_input_tree(&self) -> LayoutNode<SizedSlot> {
         let (left, right) = self.controls_columns();
         let left_w = left.size.width;
         let right_w = right.size.width;
-        let gap = right.origin.x - (left.origin.x + left_w);
-        let half = ((right_w - 8.0) * 0.45).max(120.0);
-        LayoutNode::row_with(
-            gap,
-            CrossAlign::Start,
+        let spacing = self.theme.tokens.spacing;
+        let half = ((right_w - spacing.s8 - 56.0).max(0.0)) / 2.0;
+        self.demo_layout(
             vec![
-                LayoutNode::column_with(
-                    64.0,
-                    CrossAlign::Start,
-                    vec![
-                        LayoutNode::column_with(
-                            24.0,
-                            CrossAlign::Start,
-                            vec![
-                                self.leaf(Slot::TextBox, left_w, 60.0),
-                                self.leaf(Slot::Password, left_w, 60.0),
-                            ],
-                        ),
-                        self.leaf(Slot::VirtualList, left_w, 150.0),
-                    ],
-                ),
-                LayoutNode::column_with(
-                    64.0,
-                    CrossAlign::Start,
-                    vec![
-                        LayoutNode::column_with(
-                            24.0,
-                            CrossAlign::Start,
-                            vec![
-                                self.leaf(Slot::Number, right_w, 60.0),
-                                self.leaf(Slot::Suggest, right_w, 60.0),
-                            ],
-                        ),
-                        LayoutNode::row_with(
-                            8.0,
-                            CrossAlign::Start,
-                            vec![
-                                self.leaf(Slot::CheckBox, half, 40.0),
-                                self.leaf(Slot::Slider, (right_w - half - 56.0).max(120.0), 56.0),
-                            ],
-                        ),
-                    ],
-                ),
+                LayoutNode::column_with(spacing.s16, CrossAlign::Start, vec![
+                    self.leaf(Slot::TextBox, left_w, 48.0), self.leaf(Slot::Password, left_w, 48.0),
+                ]),
+                self.leaf(Slot::VirtualList, left_w, 150.0),
+            ],
+            vec![
+                LayoutNode::column_with(spacing.s16, CrossAlign::Start, vec![
+                    self.leaf(Slot::Number, right_w, 60.0), self.leaf(Slot::Suggest, right_w, 60.0),
+                ]),
+                LayoutNode::row_with(spacing.s8, CrossAlign::Center, vec![
+                    self.leaf(Slot::CheckBox, half, 40.0),
+                    self.leaf(Slot::Slider, half, 56.0),
+                ]),
             ],
         )
     }
@@ -873,22 +911,71 @@ impl GalleryApp {
         tree.leaves()
             .find(|(_, l)| l.slot == slot)
             .map(|(r, _)| r)
-            .unwrap_or(Rect::new(PAD, CTRL_Y0, 0.0, 0.0))
+            .unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0))
     }
 
-    /// 页导航矩形（顶部横向 TabRow）。宽 = 窗口去 padding；高 = NAV_H。
+    fn shell(&self) -> GalleryShell {
+        GalleryShell::new(self.viewport, &self.theme, !self.catalog_open)
+    }
+
+    #[cfg(test)]
     fn nav_rect(&self) -> Rect {
-        Rect::new(PAD, NAV_Y, self.viewport.width - PAD * 2.0, NAV_H)
+        self.shell().first_page_row()
     }
 
-    /// 内容区矩形（导航栏下 → footer 上）。所有页在此区域内布局。
+    fn destination(&self) -> Destination {
+        if self.catalog_open {
+            Destination::Overview
+        } else {
+            Destination::Page(page_index(self.page))
+        }
+    }
+
+    fn navigation_target_at(&self, point: Point) -> Option<Target> {
+        let shell = self.shell();
+        if shell.settings_contains(point) {
+            return Some(Target::Theme);
+        }
+        if let Some(destination) = shell.nav_at(point, self.nav_scroll) {
+            return Some(Target::Nav(destination));
+        }
+        if self.catalog_open {
+            return shell.catalog_at(point, self.body_scroll).map(Target::Catalog);
+        }
+        None
+    }
+
+    fn content_height(&self, shell: &GalleryShell) -> f32 {
+        if self.catalog_open {
+            return shell.catalog_height();
+        }
+        let minimum: f32 = match self.page {
+            GalleryPage::Controls if !self.has_demo_columns() => 704.0,
+            GalleryPage::Input if !self.has_demo_columns() => 672.0,
+            GalleryPage::DesignTokens => 466.0,
+            GalleryPage::Animation | GalleryPage::Tiles => 316.0,
+            GalleryPage::Controls => 408.0,
+            GalleryPage::Input => 392.0,
+            GalleryPage::Structure | GalleryPage::Editor => 324.0,
+            GalleryPage::Window => 180.0,
+        };
+        minimum.max(shell.body.size.height)
+    }
+
+    /// 布局原点随滚动平移，视口保持固定。绘制、命中和弹层锚点都使用平移后的矩形。
     fn content_rect(&self) -> Rect {
-        Rect::new(
-            PAD,
-            CTRL_Y0,
-            self.viewport.width - PAD * 2.0,
-            self.viewport.height - CTRL_Y0 - FOOTER_H,
-        )
+        let shell = self.shell();
+        let body = shell.body;
+        let heading_space = if !self.catalog_open && matches!(self.page, GalleryPage::Controls | GalleryPage::Input) {
+            self.theme.tokens.spacing.s32 + self.theme.tokens.spacing.s8
+        } else {
+            0.0
+        };
+        Rect::new(body.origin.x, body.origin.y + heading_space - self.body_scroll, body.size.width, self.content_height(&shell) - heading_space)
+    }
+
+    fn has_demo_columns(&self) -> bool {
+        self.shell().body.size.width >= 616.0
     }
 
     /// 按钮宽度由内容驱动（CONTROL_SPEC §1「无 MinWidth，尺寸 = 内容 + Padding」）。
@@ -920,48 +1007,16 @@ impl GalleryApp {
         self.slot_rect(&self.controls_layout(), Slot::Selector)
     }
 
-    /// 分组卡片：一组控件外包 16 px 留白的 `surface` 底 + 1 px 描边。
-    /// 只画底、不参与命中（点击落在卡片空白处仍是页面空白）。
-    fn group_card(&self, scene: &mut Scene, rects: &[Rect], column: Rect) {
-        let Some(union) = union_rects(rects) else {
+    /// 控件类别用一行标题和分隔线定位，交互状态仍由各个原生控件绘制。
+    fn demo_section(&self, scene: &mut Scene, title: &str, rects: &[Rect], column: Rect) {
+        let Some(bounds) = union_rects(rects) else {
             return;
         };
-        // 卡片顶边在控件上方 40 px：分组标题坐在卡片内部上沿，不压到上一张卡片。
-        // 宽度取整列（列内所有卡片同宽），不按内容宽度抖动。
-        let card = Rect::new(
-            column.origin.x - 16.0,
-            union.origin.y - 40.0,
-            column.size.width + 32.0,
-            union.size.height + 56.0,
-        );
-        // 只描边不填底：控件自身的 surface 与页面底色已经差一档，再铺一层卡片底会把
-        // 下拉 / 选择器的触发区吞掉（首版实测，菜单文字像浮在空白上）。边框定界、
-        // 底色留给控件，与 Qt Widget Gallery 的分组框同一做法。
-        scene.stroke_rounded_rect(
-            self.theme.colors.divider,
-            card,
-            1.0,
-            kanesumi_core::CornerRadius::Slight,
-        );
-    }
-
-    /// 分组标题：画在一组控件上方 26 px 的留白里，左缘与本组最左控件对齐。
-    /// 只看几何、不参与命中 —— 分组是构图信息，不应成为可点节点。
-    fn group_label(&self, scene: &mut Scene, text: &str, rects: &[Rect]) {
-        let Some(x) = rects.iter().map(|r| r.origin.x).reduce(f32::min) else {
-            return;
-        };
-        let Some(y) = rects.iter().map(|r| r.origin.y).reduce(f32::min) else {
-            return;
-        };
-        let style = self.theme.typography.caption;
-        scene.text(
-            text.to_string(),
-            Rect::new(x, y - 34.0, 240.0, style.line_height),
-            self.theme.colors.on_surface_variant,
-            style,
-            TextAlign::Left,
-        );
+        let spacing = self.theme.tokens.spacing;
+        let style = self.theme.typography.base;
+        let y = bounds.origin.y - style.line_height - spacing.s8;
+        scene.label(title.into(), Rect::new(column.origin.x, y, column.size.width, style.line_height), self.theme.colors.on_surface, style, TextAlign::Left);
+        scene.fill_rect(self.theme.colors.divider, Rect::new(column.origin.x, y - spacing.s8, column.size.width, 1.0));
     }
 
     /// 弹层面板锚点（方向自适应：下方空间不足时上翻，参 CONTROL_SPEC §8）。
@@ -1222,13 +1277,15 @@ impl GalleryApp {
             .ctx_result
             .as_deref()
             .unwrap_or("右键任意位置试试");
-        Decl::row(vec![
-            Decl::text(format!("声明式区域 · 计数 {} · {ctx}", self.decl_count)),
-            Decl::spacer(1.0),
-            Decl::button("点我 +1", DeclAction::Custom(9001)),
-            // tp-b8 演示：切换深浅主题，选择写入应用设置存档。
-            Decl::button("切换深浅主题", DeclAction::Custom(9002)),
-        ])
+        let mut row = Vec::new();
+        if !self.catalog_open && self.decl_rect.size.width >= 600.0 {
+            row.push(Decl::text(format!("计数 {} · {ctx}", self.decl_count)));
+        }
+        row.push(Decl::spacer(1.0));
+        if !self.catalog_open {
+            row.push(Decl::button("点我 +1", DeclAction::Custom(9001)));
+        }
+        Decl::row(row)
     }
 
     /// Tiles 页：MetroTile + TileWall 磁贴墙演示（TILES_DESIGN §2/§3/§4/§6）。
@@ -1296,12 +1353,15 @@ impl GalleryApp {
     /// （画在哪里，点就得在哪里；容器裁剪自动生效）。子目标特判保留
     /// （Number 上下按钮、Slider 精确命中）。
     fn hit_regular(&self, p: Point) -> Option<Target> {
-        if self.nav_rect().contains(p) {
-            return Some(Target::Nav);
+        if let Some(target) = self.navigation_target_at(p) {
+            return Some(target);
         }
         // 命令条（Input 页浮出，任何位置之上）—— 弹层，不在布局树内。
         if self.command_bar_open && self.command_bar_rect().contains(p) {
             return Some(Target::CommandBar);
+        }
+        if self.catalog_open || !self.shell().body.contains(p) {
+            return None;
         }
         match self.page {
             GalleryPage::Controls => {
@@ -1386,14 +1446,13 @@ impl GalleryApp {
             }
         }
 
-        // Tiles 页：磁贴墙优先（不含常规控件）。
-        if self.page == GalleryPage::Tiles {
-            let t = self.tile_at(p);
+        // 移动跨过页内裁剪后不保留磁贴悬停，侧栏走常规命中。
+        if !self.catalog_open && self.page == GalleryPage::Tiles {
+            let t = self.shell().body.contains(p).then(|| self.tile_at(p)).flatten();
             if t != self.tile_hovered {
                 self.tile_hovered = t;
                 self.sync_tile_states();
             }
-            return;
         }
 
         // A1：Switch 拖动 —— pressed 在 switch 上时，motion 直接喂 drag_to（不走 hover）
@@ -1439,6 +1498,7 @@ impl GalleryApp {
         }
         self.clear_hover();
         self.hovered = target;
+        self.dirty = true;
         match target {
             Some(Target::Button) => self.button.set_state(ControlState::Hovered),
             Some(Target::Accent) => self.accent.set_state(ControlState::Hovered),
@@ -1507,15 +1567,15 @@ impl GalleryApp {
 
     /// 按下（常规控件）。
     fn press(&mut self, p: Point) {
-        // V18：页导航栏 —— 恒为最高优先级，任何页面（含 Tiles）都能切换。
-        // 旧 bug：Tiles 分支在 nav 检查之前 early-return，导致点 nav tab 无响应。
-        if self.nav_rect().contains(p) {
-            self.pressed = Some(Target::Nav);
+        // 磁贴等页面有自己的早退分支；先路由侧栏，才从任一页回得去。
+        if !self.any_popup_open() && let Some(target) = self.navigation_target_at(p) {
+            self.pressed = Some(target);
             return;
         }
+        let in_body = !self.catalog_open && self.shell().body.contains(p);
 
         // Editor 页：点击编辑框 → 聚焦 + 定位光标；下半只读文字 → 选区。
-        if self.page == GalleryPage::Editor {
+        if in_body && self.page == GalleryPage::Editor {
             let content = self.content_rect();
             let rect = self.editor_rect(content);
             if rect.contains(p) {
@@ -1534,7 +1594,7 @@ impl GalleryApp {
         }
 
         // Window 页：四个操作直接改请求；外壳在下一帧去重下发。
-        if self.page == GalleryPage::Window {
+        if in_body && self.page == GalleryPage::Window {
             let rects = self.window_buttons_rects(self.content_rect());
             if rects[0].contains(p) {
                 self.window_request = Some(if self.window_state.maximized {
@@ -1562,7 +1622,7 @@ impl GalleryApp {
         }
 
         // Structure 页：按下分隔条即开始拖拽。
-        if self.page == GalleryPage::Structure
+        if in_body && self.page == GalleryPage::Structure
             && self.split.hit_divider(self.structure_split_rect(), p)
         {
             self.split.dragging = true;
@@ -1571,7 +1631,7 @@ impl GalleryApp {
         }
 
         // Tiles 页：磁贴 / 翻页按钮。
-        if self.page == GalleryPage::Tiles {
+        if in_body && self.page == GalleryPage::Tiles {
             if let Some(i) = self.tile_at(p) {
                 self.tile_pressed = Some(i);
                 self.sync_tile_states();
@@ -1594,7 +1654,7 @@ impl GalleryApp {
         // 弹层优先
         if self.dialog.is_visible() {
             // 按钮路由：命中按钮 → 记录身份并关闭；未命中（遮罩/空白）仅关闭（简化）。
-            let screen = Rect::new(0.0, 0.0, 960.0, 600.0);
+            let screen = self.screen();
             self.dialog_result = self.dialog.hit_button(screen, p);
             self.dialog.hide();
             self.pressed = None;
@@ -1648,15 +1708,6 @@ impl GalleryApp {
         if let Some(hit) = self.decl_hits.iter().find(|h| h.rect.contains(p)) {
             if hit.action == kanesumi_controls::DeclAction::Custom(9001) {
                 self.decl_count += 1;
-            }
-            // tp-b8 演示：切换深浅主题并记住选择。
-            if hit.action == kanesumi_controls::DeclAction::Custom(9002) {
-                let name = if self.theme == MetroTheme::ether_light() { "dark" } else { "light" };
-                self.theme = if name == "light" { MetroTheme::ether_light() } else { MetroTheme::ether_dark() };
-                if let Some(s) = &self.settings {
-                    s.set_string("appearance.theme", name);
-                }
-                self.dirty = true;
             }
             self.pressed = None;
             return;
@@ -1759,17 +1810,17 @@ impl GalleryApp {
             self.split.dragging = false;
             return;
         }
-        // V18：Nav 恒优先 —— 若 press 记的是 Nav，先结算再判 Tiles 分支
-        // （否则 Tiles 页永远切不出去，参 press 同款修复）。
-        if self.pressed == Some(Target::Nav) {
+        if self.pressed == Some(Target::Theme) {
             self.pressed = None;
-            if self.nav_rect().contains(p)
-                && let Some(i) = self.nav.tab_at(&self.engine, self.nav_rect(), p)
-            {
-                self.nav.select(i);
-                self.page = page_from_index(i);
-                self.dropdown.close();
-                self.selector.close();
+            if self.shell().settings_contains(p) {
+                self.toggle_theme();
+            }
+            return;
+        }
+        if let Some(target @ (Target::Nav(destination) | Target::Catalog(destination))) = self.pressed {
+            self.pressed = None;
+            if self.navigation_target_at(p) == Some(target) {
+                self.open_destination(destination);
             }
             return;
         }
@@ -1806,7 +1857,8 @@ impl GalleryApp {
         self.pressed = None;
         // 弹起位置仍在同一目标上才算触发
         let hit_now = match t {
-            Target::Nav => self.nav_rect().contains(p),
+            Target::Nav(_) | Target::Catalog(_) => self.navigation_target_at(p) == Some(t),
+            Target::Theme => self.shell().settings_contains(p),
             Target::Button => self.button_rect().contains(p),
             Target::Accent => self.accent_rect().contains(p),
             Target::Icon => self.icon_rect().contains(p),
@@ -1845,16 +1897,7 @@ impl GalleryApp {
         }
 
         match t {
-            Target::Nav => {
-                // 页切换：nav.tab_at 命中 → 更新 selected + page；关闭任何弹层。
-                if let Some(i) = self.nav.tab_at(&self.engine, self.nav_rect(), p) {
-                    self.nav.select(i);
-                    self.page = page_from_index(i);
-                    // 页切换时收拢所有弹层（避免残留 dropdown 显示在错位置）。
-                    self.dropdown.close();
-                    self.selector.close();
-                }
-            }
+            Target::Nav(_) | Target::Catalog(_) | Target::Theme => {}
             Target::Button | Target::Accent | Target::Icon => {
                 // 还原悬停态（若仍在其上）
                 self.clear_hover();
@@ -2089,11 +2132,9 @@ impl GalleryApp {
 
     /// Controls 页：所有交互控件的示范（按钮 / 开关 / Tabs / List / 菜单）。
     /// 使用现有的 rect helpers（button_rect / accent_rect / …）以保持既有测试有效。
-    fn render_page_controls(&mut self, engine: &TextEngine, size: Size, scene: &mut Scene) {
+    fn render_page_controls(&mut self, engine: &TextEngine, scene: &mut Scene) {
         let colors = &self.theme.colors;
 
-        // 分组标题 + 卡片底：每个控件簇上方一行小字，簇外包一块 `surface` 卡片。
-        // 卡片是构图元素（不是控件），顺序必须在所有控件之前，否则会盖住内容。
         let actions = [self.button_rect(), self.accent_rect(), self.icon_rect()];
         let status = [self.switch_rect()];
         let menus = [self.dropdown_trigger(), self.selector_trigger()];
@@ -2107,8 +2148,7 @@ impl GalleryApp {
             ("导航", &navigation[..], right_col),
             ("列表", &list[..], right_col),
         ] {
-            self.group_card(scene, group, column);
-            self.group_label(scene, title, group);
+            self.demo_section(scene, title, group, column);
         }
 
         self.button
@@ -2150,23 +2190,9 @@ impl GalleryApp {
             ),
             colors.on_surface,
         );
-        self.dropdown.render(
-            &self.theme,
-            engine,
-            Rect::new(0.0, 0.0, size.width, size.height),
-            scene,
-        );
-        // 二级级联子菜单（画在顶层之上）
-        self.dropdown.render_submenu(&self.theme, engine, scene);
-
-        // Selector（触发器 + 弹层同 render 拥有）
-        self.selector.render(
-            &self.theme,
-            engine,
-            self.selector_trigger(),
-            Rect::new(0.0, 0.0, size.width, size.height),
-            scene,
-        );
+        if !self.selector.anim.is_visible() {
+            self.selector.render(&self.theme, engine, self.selector_trigger(), self.screen(), scene);
+        }
     }
 
     /// Input 页：文本输入控件全示范（TextBox / PasswordBox / CheckBox / NumberBox /
@@ -2175,7 +2201,6 @@ impl GalleryApp {
         let style = self.theme.typography.body;
         let colors = &self.theme.colors;
 
-        // 分组卡片 + 标题：与 Controls 页同一套构图（列宽固定、卡片同宽）。
         let text_group = [self.textbox_rect(), self.password_rect()];
         let value_group = [self.number_rect(), self.suggest_rect()];
         let choice_group = [self.checkbox_rect(), self.slider_rect()];
@@ -2187,8 +2212,7 @@ impl GalleryApp {
             ("数值 / 建议", &value_group[..], right_col),
             ("选择", &choice_group[..], right_col),
         ] {
-            self.group_card(scene, group, column);
-            self.group_label(scene, title, group);
+            self.demo_section(scene, title, group, column);
         }
 
         // TextBox
@@ -2233,10 +2257,6 @@ impl GalleryApp {
         if has_selection && !self.command_bar_open {
             // 提示：双击文本框全选后可看到命令条
         }
-        if self.command_bar_open {
-            self.command_bar.render(&self.theme, engine, scene);
-        }
-
         // CommandBar 结果回显
         if let Some(msg) = &self.command_result {
             scene.text(
@@ -2725,6 +2745,9 @@ impl App for GalleryApp {
     }
 
     fn cursor_kind(&self, pos: Point) -> CursorKind {
+        if self.catalog_open || !self.shell().body.contains(pos) {
+            return CursorKind::Default;
+        }
         if self.page == GalleryPage::Editor {
             let content = self.content_rect();
             if self.editor_rect(content).contains(pos)
@@ -2775,8 +2798,7 @@ impl App for GalleryApp {
     fn hover_signature(&self) -> Option<u64> {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        // 页签 / 悬停目标（kind）/ 列表 / 下拉 + 级联 / 选择器 / 命令条 / 磁贴 / 滑杆。
-        (self.nav.hovered, self.nav.selected).hash(&mut h);
+        self.destination().hash(&mut h);
         self.hovered.hash(&mut h);
         self.list.hovered.hash(&mut h);
         self.list.selected.hash(&mut h);
@@ -2810,9 +2832,6 @@ impl App for GalleryApp {
             // 其它页面保持「静止零提交」的按需渲染（旧实现漏了这条 → 进度环只动第一帧）。
             || (self.page == GalleryPage::Animation
                 && (self.bar.is_animating() || self.ring.is_animating()))
-            // 页签管道滑行：初次设页 / 切页后必须续帧到稳态，否则停在半路
-            //（旧实现漏了这条 → 启动在 Window 页时导航下划线还停在 Controls）。
-            || self.nav.is_animating()
             || self.tabs.is_animating()
     }
 
@@ -2998,6 +3017,8 @@ impl App for GalleryApp {
             }
             InputEvent::PointerPressed { x, y, button, .. } => {
                 if button == PointerButton::Middle
+                    && !self.catalog_open
+                    && self.shell().body.contains(Point::new(x, y))
                     && self.page == GalleryPage::Input
                     && self.textbox_rect().contains(Point::new(x, y))
                     && let Some(text) = self.system_primary.clone()
@@ -3010,7 +3031,9 @@ impl App for GalleryApp {
                     let p = Point::new(x, y);
                     self.press(p);
                     // 按下在文本框内且已有文本 → 记候选，移动超过阈值后拖出。
-                    if self.page == GalleryPage::Input
+                    if !self.catalog_open
+                        && self.shell().body.contains(p)
+                        && self.page == GalleryPage::Input
                         && self.textbox_rect().contains(p)
                         && !self.textbox.field.text().is_empty()
                     {
@@ -3025,22 +3048,26 @@ impl App for GalleryApp {
                 }
             }
             InputEvent::Scroll { y, .. } | InputEvent::ScrollInput(ScrollInput { dy: y, .. }) => {
-                // 滚轮 / 触控板：指针在列表视口上时滚动列表；否则无操作。
-                // 触控板跟手惯性由元素树 `TreeApp` 承担，旧 App 沿用同一直跟路径。
+                // 内部列表、编辑器与外层页面各消费所在视口的滚动。
                 let p = self.pointer_pos();
-                if self.page == GalleryPage::Editor
-                    && self.editor_rect(self.content_rect()).contains(p)
-                {
+                let shell = self.shell();
+                if shell.nav_contains(p) {
+                    self.nav_scroll = (self.nav_scroll + y).clamp(0.0, shell.nav_scroll_limit());
+                    self.update_hover(p);
+                    self.dirty = true;
+                    return;
+                }
+                if !shell.body.contains(p) {
+                    return;
+                }
+                let content = self.content_rect();
+                if !self.catalog_open && self.page == GalleryPage::Editor && self.editor_rect(content).contains(p) {
                     self.editor.scroll_by(y);
                     self.dirty = true;
-                }
-                if self.page == GalleryPage::Editor
-                    && self.selectable_rect(self.content_rect()).contains(p)
-                {
+                } else if !self.catalog_open && self.page == GalleryPage::Editor && self.selectable_rect(content).contains(p) {
                     self.selectable.scroll_by(y);
                     self.dirty = true;
-                }
-                if self.page == GalleryPage::Input && self.virtual_list_rect().contains(p) {
+                } else if !self.catalog_open && self.page == GalleryPage::Input && self.virtual_list_rect().contains(p) {
                     self.virtual_list.viewport_size = self.virtual_list_rect().size;
                     self.virtual_list.content_size = Size::new(
                         self.virtual_list_rect().size.width,
@@ -3051,16 +3078,39 @@ impl App for GalleryApp {
                     } else {
                         self.virtual_list.scroll_wheel(y);
                     }
-                } else if self.list_rect().contains(p) {
-                    self.list
-                        .scroll_by(&self.theme, self.list_rect().size.height, y);
+                } else if !self.catalog_open && self.page == GalleryPage::Controls && self.list_rect().contains(p) {
+                    self.list.scroll_by(&self.theme, self.list_rect().size.height, y);
+                } else if !self.any_popup_open() {
+                    let limit = (self.content_height(&shell) - shell.body.size.height).max(0.0);
+                    self.body_scroll = (self.body_scroll + y).clamp(0.0, limit);
+                    self.update_hover(p);
+                    self.dirty = true;
                 }
             }
             InputEvent::KeyPressed { key, modifiers, .. } => {
+                use kanesumi_harness::Key as HarnessKey;
+                if modifiers.ctrl && !self.dialog.is_visible() {
+                    let current = match self.destination() {
+                        Destination::Overview => 0,
+                        Destination::Page(i) => i + 1,
+                    };
+                    let next = match key {
+                        HarnessKey::PageUp => Some(current.saturating_sub(1)),
+                        HarnessKey::PageDown => Some((current + 1).min(page_tree().len())),
+                        _ => None,
+                    };
+                    if let Some(next) = next {
+                        let destination = if next == 0 { Destination::Overview } else { Destination::Page(next - 1) };
+                        self.open_destination(destination);
+                        return;
+                    }
+                }
+                if self.catalog_open && !self.dialog.is_visible() {
+                    return;
+                }
                 // 键盘路由：聚焦的输入控件优先（TextBox / PasswordBox / NumberBox / AutoSuggestBox）
                 let focused = self.focused_input();
 
-                use kanesumi_harness::Key as HarnessKey;
                 // Editor 页：只读文字优先（选中复制），其次多行编辑框。
                 if self.page == GalleryPage::Editor && self.selectable.focused {
                     if let Some(req) = self.selectable.handle_key(key, &modifiers) {
@@ -3292,55 +3342,90 @@ impl App for GalleryApp {
             Rect::new(0.0, 0.0, size.width, size.height),
         );
 
-        // 标题
-        let title_style = self.theme.typography.subheader;
-        scene.text(
-            "Kanesumi Gallery".into(),
-            Rect::new(PAD, TITLE_Y, size.width - PAD * 2.0, TITLE_H),
-            colors.on_background,
-            title_style,
-            TextAlign::Left,
+        let shell = self.shell();
+        let body_limit = (self.content_height(&shell) - shell.body.size.height).max(0.0);
+        self.nav_scroll = self.nav_scroll.min(shell.nav_scroll_limit());
+        self.body_scroll = self.body_scroll.min(body_limit);
+        let destination = self.destination();
+        let nav_hovered = match self.hovered {
+            Some(Target::Nav(destination)) => Some(NavHover::Destination(destination)),
+            Some(Target::Theme) => Some(NavHover::Settings),
+            _ => None,
+        };
+        self.gallery_acrylic.paint(&mut scene, &self.theme, shell.pane);
+        shell.paint_nav(
+            &mut scene,
+            &self.theme,
+            engine,
+            destination,
+            nav_hovered,
+            self.nav_scroll,
         );
+        shell.paint_header(&mut scene, &self.theme, destination);
 
-        // 页导航（UWP NavigationView Top 等价）—— 永久可点，切换 GalleryPage。
-        self.nav
-            .render(&self.theme, engine, self.nav_rect(), &mut scene);
-        // 导航栏底 1px 分割线（UWP NavigationView 分区）。
-        scene.fill_rect(
-            colors.divider,
-            Rect::new(PAD, NAV_Y + NAV_H, size.width - PAD * 2.0, 1.0),
-        );
-
-        // 页内容：按当前 GalleryPage 分发。
         let content = self.content_rect();
-        match self.page {
-            GalleryPage::DesignTokens => self.render_page_tokens(engine, content, &mut scene),
-            GalleryPage::Animation => self.render_page_animation(engine, content, &mut scene),
-            GalleryPage::Controls => self.render_page_controls(engine, size, &mut scene),
-            GalleryPage::Input => self.render_page_input(engine, &mut scene),
-            GalleryPage::Structure => self.render_page_structure(engine, content, &mut scene),
-            GalleryPage::Tiles => self.render_page_tiles(engine, content, &mut scene),
-            GalleryPage::Window => self.render_page_window(engine, content, &mut scene),
-            GalleryPage::Editor => self.render_page_editor(engine, content, &mut scene),
+        scene.push_clip(shell.body);
+        if self.catalog_open {
+            let catalog_hovered = match self.hovered {
+                Some(Target::Catalog(destination)) => Some(destination),
+                _ => None,
+            };
+            shell.paint_catalog(&mut scene, &self.theme, engine, catalog_hovered, self.body_scroll);
+        } else {
+            match self.page {
+                GalleryPage::DesignTokens => self.render_page_tokens(engine, content, &mut scene),
+                GalleryPage::Animation => self.render_page_animation(engine, content, &mut scene),
+                GalleryPage::Controls => self.render_page_controls(engine, &mut scene),
+                GalleryPage::Input => self.render_page_input(engine, &mut scene),
+                GalleryPage::Structure => self.render_page_structure(engine, content, &mut scene),
+                GalleryPage::Tiles => self.render_page_tiles(engine, content, &mut scene),
+                GalleryPage::Window => self.render_page_window(engine, content, &mut scene),
+                GalleryPage::Editor => self.render_page_editor(engine, content, &mut scene),
+            }
+        }
+        scene.pop_clip();
+
+        // 页脚和内容裁剪互不相交，弹层最后画，免得菜单被滚动视口截断。
+        // 目录页不保留页脚，让目录铺到窗口底；主题切换已收进侧栏设置行。
+        if !self.catalog_open {
+            let footer = shell.footer;
+            // 先铺回窗口底色，再用 1px 分隔线把演示条与滚动内容切开 —— 否则窄窗里
+            // 页脚按钮会像浮在末张卡片上。
+            scene.fill_rect(self.theme.colors.background, footer);
+            scene.fill_rect(
+                self.theme.colors.divider,
+                Rect::new(footer.origin.x, footer.origin.y, footer.size.width, 1.0),
+            );
+            let inner = footer.inset(
+                0.0,
+                self.theme.tokens.spacing.s8,
+                0.0,
+                self.theme.tokens.spacing.s8,
+            );
+            self.decl_rect = inner;
+            let tree = self.decl_footer();
+            let commands = self.decl_retained.update(&self.theme, engine, &tree, inner).0.to_vec();
+            self.decl_hits = self.decl_retained.hits().iter().copied().filter_map(|mut hit| {
+                hit.rect = hit.rect.intersect(inner)?;
+                Some(hit)
+            }).collect();
+            scene.push_clip(inner);
+            scene.commands.extend(commands);
+            scene.pop_clip();
+        } else {
+            self.decl_rect = Rect::new(0.0, 0.0, 0.0, 0.0);
+            self.decl_hits.clear();
         }
 
-        // ── 声明式 footer（view! + RetainedScene 增量渲染的真实 UI 区域） ──
-        {
-            let footer = Rect::new(
-                PAD,
-                size.height - FOOTER_H,
-                size.width - PAD * 2.0,
-                FOOTER_H - 16.0,
-            );
-            self.decl_rect = footer;
-            let tree = self.decl_footer();
-            let commands = self
-                .decl_retained
-                .update(&self.theme, engine, &tree, footer)
-                .0
-                .to_vec();
-            self.decl_hits = self.decl_retained.hits().to_vec();
-            scene.commands.extend(commands);
+        if !self.catalog_open && self.page == GalleryPage::Controls {
+            self.dropdown.render(&self.theme, engine, self.screen(), &mut scene);
+            self.dropdown.render_submenu(&self.theme, engine, &mut scene);
+            if self.selector.anim.is_visible() {
+                self.selector.render(&self.theme, engine, self.selector_trigger(), self.screen(), &mut scene);
+            }
+        }
+        if !self.catalog_open && self.page == GalleryPage::Input && self.command_bar_open {
+            self.command_bar.render(&self.theme, engine, &mut scene);
         }
 
         // 对话框（最上层）—— 任何页都可见。accent 按钮触发（Controls 页），
@@ -3703,11 +3788,15 @@ mod tests {
             .filter(|c| matches!(c, kanesumi_canvas::SceneCommand::Text { .. }))
             .count();
         assert!(texts >= 4, "标题 + 各控件文本");
-        // 图标按钮应产出 Image 命令（SVG 位图管线）
+        // 侧栏材料和导航各自也发出位图命令，Share 的 SVG 契约由自己的槽位独立验证。
+        let share = g.icon_rect();
         let images = scene
             .commands
             .iter()
-            .filter(|c| matches!(c, kanesumi_canvas::SceneCommand::Image { .. }))
+            .filter(|c| {
+                matches!(c, kanesumi_canvas::SceneCommand::Image { rect, .. }
+                    if share.intersect(*rect) == Some(*rect))
+            })
             .count();
         assert_eq!(images, 1, "Share 图标应为 SVG 位图");
     }
@@ -3920,6 +4009,88 @@ mod tests {
             "点 nav 第一项应切到 Tokens"
         );
         assert_eq!(g.nav.selected, 0);
+    }
+
+    #[test]
+    fn catalog_and_side_rail_share_visible_navigation_geometry() {
+        let mut g = app();
+        g.show_catalog();
+        let engine = g.engine.clone();
+        let scene = g.render(&engine, Size::new(960.0, 600.0));
+        let shell = g.shell();
+        let card = shell.catalog_rect(page_index(GalleryPage::Controls), 0.0);
+        assert!(matches!(
+            g.hit_regular(card.center()),
+            Some(Target::Catalog(Destination::Page(2)))
+        ));
+        assert!(scene.commands.iter().any(|command| {
+            matches!(command, kanesumi_canvas::SceneCommand::Image { rect, .. } if *rect == shell.pane)
+        }));
+        click(&mut g, card);
+        assert!(!g.catalog_open);
+        assert_eq!(g.page, GalleryPage::Controls);
+        g.handle_input(InputEvent::KeyPressed {
+            key: kanesumi_harness::Key::PageDown,
+            modifiers: kanesumi_harness::Modifiers { ctrl: true, ..kanesumi_harness::Modifiers::NONE },
+            repeat: false,
+        });
+        assert_eq!(g.page, GalleryPage::Input);
+        let home = Rect::new(0.0, shell.first_page_row().origin.y - 40.0, shell.pane.size.width, 40.0);
+        click(&mut g, home);
+        assert!(g.catalog_open);
+    }
+
+    #[test]
+    fn compact_catalog_scroll_keeps_footer_and_navigation_clicks_separate() {
+        let mut g = app();
+        g.show_catalog();
+        let engine = g.engine.clone();
+        let _ = g.render(&engine, Size::new(320.0, 240.0));
+        let shell = g.shell();
+        assert!(shell.pane.intersect(shell.body).is_none());
+        assert!(shell.body.intersect(shell.footer).is_none());
+        let body = shell.body.center();
+        g.handle_input(InputEvent::PointerMoved { x: body.x, y: body.y });
+        g.handle_input(InputEvent::Scroll {
+            x: 0.0,
+            y: 10_000.0,
+            modifiers: kanesumi_harness::Modifiers::NONE,
+        });
+        let last_page = page_tree().len() - 1;
+        let last_card = shell.catalog_rect(last_page, g.body_scroll);
+        assert!(shell.body.contains(last_card.center()));
+        assert!(g.hit_regular(shell.footer.center()).is_none());
+        assert_eq!(g.hit_regular(last_card.center()), Some(Target::Catalog(Destination::Page(last_page))));
+        click(&mut g, last_card);
+        assert_eq!(g.page, GalleryPage::Editor);
+        assert_eq!(g.body_scroll, 0.0);
+    }
+
+    #[test]
+    fn catalog_has_no_footer_and_side_settings_toggles_theme() {
+        let mut g = app();
+        g.show_catalog();
+        assert_eq!(g.shell().footer.size.height, 0.0, "目录页不保留页脚");
+        let settings = g.shell().settings;
+        assert_eq!(g.hit_regular(settings.center()), Some(Target::Theme));
+        let before = g.theme;
+        click(&mut g, settings);
+        assert_ne!(g.theme, before, "侧栏设置行应切换主题");
+    }
+
+    #[test]
+    fn appearance_pack_is_pinned_and_drives_control_radius() {
+        let engine = TextEngine::load(find_font().unwrap()).unwrap();
+        let win10 = GalleryApp::with_engine_and_appearance(engine.clone(), AppearancePack::win10());
+        assert_eq!(win10.appearance.id, kanesumi_core::AppearanceId::Win10);
+        let win11 = GalleryApp::with_engine_and_appearance(engine, AppearancePack::win11());
+        assert_eq!(win11.appearance.id, kanesumi_core::AppearanceId::Win11);
+        if std::env::var_os("KANESUMI_GALLERY_RADIUS").is_none() {
+            assert_eq!(
+                win11.theme.tokens.corner_radius,
+                kanesumi_core::CornerRadius::Rounded(4)
+            );
+        }
     }
 
     #[test]
