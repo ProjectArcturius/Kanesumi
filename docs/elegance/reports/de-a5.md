@@ -161,3 +161,29 @@ let grid = GridView::new(24, Size::new(176.0, 232.0), |b, i| {
    当前定高已覆盖歌曲 / 专辑列表。
 3. 若要读屏播报真实曲名，给 `ItemBuilder` 加一个「项名称」出口（模板侧提供），
    再把 `ListView::access_items` 接上；现在只有「第 N 项」占位名。
+
+## 十二、替班复核（2026-12-04）
+
+Saiku 在 `9983030` 留下四个提交，终态为 `ACCEPTANCE_UNFINISHED`。下列结果由接班会话独立复现。
+复看两张 2400×1640 深色 2× 离屏图，列表由第 0 行滚到第 188 行，网格保持首屏，两侧拇指均未盖住示例内容。
+
+- **选中事件**：`SelectionMode::None` 下，方向键将焦点从第 0 行移到第 1 行，选中集合仍为空，
+  原实现却发出 `ListSelectionChanged`。现在按选中集合的变化发事件，焦点移动保留重绘。
+  回归同时覆盖 None 与 Multiple，Single 仍由原键盘测试覆盖。
+- **窄视口命中**：80×200 的列表中，点击拇指内 x=76、y=10，原实现发出
+  `ListItemInvoked(0)`。行壳仍保留最小宽度，点击判定以扣除让位后的内容区为边界。
+  回归同时确认点击拇指区不发动作、点击行内容仍发首行动作。
+
+用工人的 `e7deef7` 制作隔离副本，把 `de-a5-review-repro.rs` 放进 `kanesumi-controls/tests/` 执行。
+三项探针在修复前 1 通过、2 失败，修复后 3 通过。日志与探针位于 t14p Arch
+`~/.local/state/kanesumi/codex-cover-20261204/`。探针以外的已有测试沿用原边界。
+
+**合入前需处理**：任务书 §要做的事要求复用 `ItemsRepeater` 的实现与滚动。
+当前 ListView 复用它的底层 `MetroRepeater` 和 `MetroScrollView`，另有自己的实现窗口和项生命周期，
+GridView 的窗口也单独计算。项离开视口后销毁，滚回时重建模板。定高项是任务书允许的取舍。
+本轮复核修正了两处交互缺陷，分支继续留在 `oc/de-a5`。
+
+最终工作树验证完成。单线程运行工作区测试，2525 项通过、0 失败、7 项沿用既有忽略标记。
+工作区 Clippy 所有目标以 0 退出，按源文件与告警信息对照，较 Arch 本地 main 无新增告警。
+从修复后的示例重新渲染首屏和中段，两个 2400×1640 PNG 均与目视过的对应图逐字节一致。
+验证日志为同目录下的 de-a5-final-tests.log、de-a5-final-clippy.log 和 de-a5-snapshots.log。
