@@ -145,6 +145,34 @@ pub const PATH_BAR_ELLIPSIS_W: f32 = 12.0;
 /// 不走本令牌 —— 不把两处不同语义的值强行归一。
 pub const LIST_ROW_MIN_HEIGHT: f32 = 40.0;
 
+/// ListViewItem 左右内边距 12（Windows SDK 26100 `generic.xaml`：`Padding` = `12,0,12,0`）。
+/// 与 `LIST_ROW_MIN_HEIGHT` 同属列表项真值；行壳在左右各让出本值，内容不得画进内边距。
+pub const LIST_ITEM_PAD_X: f32 = 12.0;
+
+/// ListViewItem 最小宽 88（同上 `MinWidth`）。窄于此值的视口里行仍按 88 建，
+/// 超出部分由列表裁剪。
+pub const LIST_ITEM_MIN_WIDTH: f32 = 88.0;
+
+/// ListViewItem 选中边框厚 4（`ListViewItemSelectedBorderThemeThickness`）。
+/// Kanesumi 用左侧强调条表达同一条真值，条宽取本值。
+pub const LIST_ITEM_SELECTED_BAR: f32 = 4.0;
+
+/// ListView 行内容的主轴间距 12：色块 / 文本列 / 时长之间同一档，模板不再手填。
+pub const LIST_ITEM_CONTENT_GAP: f32 = 12.0;
+
+/// GridViewItem 外边距 4（`generic.xaml`：`Margin` = `0,0,4,4`；右、下各 4）。
+pub const GRID_ITEM_MARGIN: f32 = 4.0;
+
+/// GridViewItem 最小高 44（同上 `MinHeight`；宽度由 `GridView::new` 的 cell 决定）。
+pub const GRID_ITEM_MIN_HEIGHT: f32 = 44.0;
+
+/// GridView 磁贴内容的纵向间距 8：方图 / 标题 / 说明之间同一档。
+pub const GRID_ITEM_CONTENT_GAP: f32 = 8.0;
+
+/// 滚动条让位间距 4：滚动条轨道宽 8 之外再留 4，内容右缘与拇指之间不贴死。
+/// 消费方：`MetroScrollView` 的 arrange 与 `ListView` / `GridView` 的行宽收窄。
+pub const SCROLLBAR_CONTENT_GAP: f32 = 4.0;
+
 /// 图标尺寸档 —— 现用档位 12 / 16 / 20 / 24 / 32 / 48（盘点 N18「图标尺寸档」，搬现值）。
 /// 各档来源见各自注释；档位取值不随用途改，新图标只准落在档位上。
 ///
@@ -386,6 +414,14 @@ mod tests {
         assert_eq!(DOCK_START_HOP, 3.0);
         assert_eq!(DOCK_ACRYLIC_BLUR, 30.0);
         assert_eq!(LIST_ROW_MIN_HEIGHT, 40.0);
+        assert_eq!(LIST_ITEM_PAD_X, 12.0);
+        assert_eq!(LIST_ITEM_MIN_WIDTH, 88.0);
+        assert_eq!(LIST_ITEM_SELECTED_BAR, 4.0);
+        assert_eq!(LIST_ITEM_CONTENT_GAP, 12.0);
+        assert_eq!(GRID_ITEM_MARGIN, 4.0);
+        assert_eq!(GRID_ITEM_MIN_HEIGHT, 44.0);
+        assert_eq!(GRID_ITEM_CONTENT_GAP, 8.0);
+        assert_eq!(SCROLLBAR_CONTENT_GAP, 4.0);
         assert_eq!(ICON_12, 12.0);
         assert_eq!(ICON_16, 16.0);
         assert_eq!(ICON_20, 20.0);

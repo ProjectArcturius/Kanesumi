@@ -813,6 +813,25 @@ impl RealizeCtx<'_> {
         self.tree.insert_boxed_with(self.id, widget, LayoutProps::default())
     }
 
+    /// 在**任意节点**下追加子节点（不限于自身）。
+    ///
+    /// 给「模板在 realize 期铺进项容器」用：容器的子节点是项壳，模板内容要落到
+    /// 项壳里面；`RealizeCtx` 只能看到自身，所以必须能指定父节点。非容器控件不要
+    /// 用它绕过自己的布局 —— 子节点仍归父节点量测 / 排列。
+    pub fn insert_child_at(&mut self, parent: WidgetId, widget: impl Widget) -> WidgetId {
+        self.tree.insert(parent, widget)
+    }
+
+    /// 同 [`Self::insert_child_at`]，带框架布局属性。
+    pub fn insert_child_at_with(
+        &mut self,
+        parent: WidgetId,
+        widget: impl Widget,
+        props: LayoutProps,
+    ) -> WidgetId {
+        self.tree.insert_with(parent, widget, props)
+    }
+
     /// 删除一个**直接子节点**（及其子树）。非直接子节点忽略。
     pub fn remove_child(&mut self, child: WidgetId) {
         if self.tree.parent(child) == Some(self.id) {

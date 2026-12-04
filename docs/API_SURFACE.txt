@@ -204,6 +204,9 @@ pub const GESTURE_DISTANCE: f64 = 300.0;
 pub const GESTURE_MIN_VELOCITY: f64 = 2.0;
 pub const GESTURE_VELOCITY_WINDOW_MS: u32 = 150;
 pub const GRID_BOTTOM: f32 = 8.0;
+pub const GRID_ITEM_CONTENT_GAP: f32 = 8.0;
+pub const GRID_ITEM_MARGIN: f32 = 4.0;
+pub const GRID_ITEM_MIN_HEIGHT: f32 = 44.0;
 pub const GRID_PAD: f32 = 12.0;
 pub const HC_1: Self = Self {
 pub const HC_2: Self = Self {
@@ -223,6 +226,10 @@ pub const INERTIA_TAU_S: f32 = 0.3338;
 pub const KEY_REPEAT_DELAY_MS: u32 = 500;
 pub const KEY_REPEAT_RATE_HZ: u32 = 30;
 pub const LINK_H: f32 = 44.0;
+pub const LIST_ITEM_CONTENT_GAP: f32 = 12.0;
+pub const LIST_ITEM_MIN_WIDTH: f32 = 88.0;
+pub const LIST_ITEM_PAD_X: f32 = 12.0;
+pub const LIST_ITEM_SELECTED_BAR: f32 = 4.0;
 pub const LIST_ROW_MIN_H: f32 = 40.0;
 pub const LIST_ROW_MIN_HEIGHT: f32 = 40.0;
 pub const MENU_CHECK_GUTTER: f32 = 16.0;
@@ -248,6 +255,7 @@ pub const PATH_BAR_H: f32 = 28.0;
 pub const PATH_BAR_MIN_SEGMENT_W: f32 = 24.0;
 pub const PATH_BAR_PAD_H: f32 = 12.0;
 pub const PRESETS: [Self; 4] = [Self::HC_BLACK, Self::HC_WHITE, Self::HC_1, Self::HC_2];
+pub const SCROLLBAR_CONTENT_GAP: f32 = 4.0;
 pub const SCROLL_BY_BASELINE_VELOCITY: f64 = 30.0;
 pub const SCROLL_BY_DECAY_RATE: f64 = 0.9995;
 pub const SCROLL_BY_VELOCITY_PER_PX: f64 = 7.600855902349023;
@@ -1470,6 +1478,8 @@ pub fn insert(&mut self, parent: WidgetId, widget: impl Widget) -> WidgetId {
 pub fn insert_boxed_with(
 pub fn insert_child(&mut self, parent: WidgetId, widget: impl Widget) -> WidgetId {
 pub fn insert_child(&mut self, widget: impl Widget) -> WidgetId {
+pub fn insert_child_at(&mut self, parent: WidgetId, widget: impl Widget) -> WidgetId {
+pub fn insert_child_at_with(
 pub fn insert_child_boxed(&mut self, widget: Box<dyn Widget>) -> WidgetId {
 pub fn insert_child_with(
 pub fn insert_child_with(&mut self, widget: impl Widget, props: LayoutProps) -> WidgetId {
@@ -2948,6 +2958,7 @@ pub enum RepeaterLayout { [NE]
 pub enum RepeaterOrientation { [NE]
 pub enum ScrollBarVisibility { [NE]
 pub enum ScrollMode { [NE]
+pub enum SelectionMode { [NE]
 pub enum SpinButton { [NE]
 pub enum SpinPlacement { [NE]
 pub enum SplitButtonClick { [NE]
@@ -3132,6 +3143,7 @@ pub fn elevated(theme: MetroTheme, elevation: Elevation) -> Self {
 pub fn ellipsis_rect(&self, engine: &TextEngine, rect: Rect) -> Option<Rect> {
 pub fn enabled(&self) -> bool {
 pub fn end_frame(&mut self) {
+pub fn engine(&self) -> &TextEngine {
 pub fn ensure_caret_visible(&mut self) {
 pub fn ensure_layout(&mut self, engine: &TextEngine, width: f32, size: f32, line_height: f32) {
 pub fn ensure_selected_visible(&mut self, engine: &TextEngine, rect: Rect) {
@@ -3154,6 +3166,7 @@ pub fn flyout_panel_rect(&self) -> Option<Rect> {
 pub fn focus(&mut self) {
 pub fn focus(&mut self, id: FocusId) -> bool {
 pub fn focus_by(&mut self, delta: i32) -> Option<(usize, usize)> {
+pub fn focus_index(&self) -> Option<usize> {
 pub fn focus_next(&mut self, backward: bool) -> Option<FocusId> {
 pub fn focused(&self) -> Option<(usize, usize)> {
 pub fn focused(&self) -> Option<FocusId> {
@@ -3246,6 +3259,7 @@ pub fn hit_test(&self, rect: Rect, _theme: &MetroTheme, pos: Point) -> bool {
 pub fn hit_test(&self, rect: Rect, pos: Point) -> bool {
 pub fn hit_test(&self, rect: Rect, pos: kanesumi_core::Point) -> bool {
 pub fn hits(&self) -> &[crate::decl::DeclHit] {
+pub fn host(&self) -> WidgetId {
 pub fn hover(&mut self, engine: &TextEngine, rect: Rect, pos: Point) {
 pub fn hover(&mut self, engine: &TextEngine, rect: Rect, screen: Rect, p: Point) {
 pub fn hover(&mut self, engine: &TextEngine, screen: Rect, pos: Point) -> bool {
@@ -3308,6 +3322,7 @@ pub fn issues(&self, text: &str) -> Vec<SpellIssue> {
 pub fn item_at(&self, p: Point) -> Option<(usize, usize)> {
 pub fn item_at(&self, pos: Point) -> Option<usize> {
 pub fn item_at(&self, viewport: Size, offset: f32, pos: Point) -> Option<usize> {
+pub fn item_count(&self) -> usize {
 pub fn item_rect(&self, i: usize) -> Rect {
 pub fn item_rect(&self, index: usize, viewport: Size, offset: f32) -> Rect {
 pub fn item_rect(&self, rect: Rect, i: usize) -> Rect {
@@ -3545,8 +3560,13 @@ pub fn primary_rect(&self, rect: Rect) -> Rect {
 pub fn progress(&self) -> f32 {
 pub fn push(
 pub fn push(&mut self, ch: char, now_ms: u64) -> &str {
+pub fn push(&mut self, widget: impl Widget) -> WidgetId {
+pub fn push_into(&mut self, parent: WidgetId, widget: impl Widget) -> WidgetId {
+pub fn push_into_with(
+pub fn push_with(&mut self, widget: impl Widget, mut props: LayoutProps) -> WidgetId {
 pub fn radio(mut self, group: impl Into<String>) -> Self {
 pub fn realized_count(&self) -> usize {
+pub fn realized_indices(&self) -> Vec<usize> {
 pub fn realized_node(&self, index: usize) -> Option<WidgetId> {
 pub fn rect(&self) -> Rect {
 pub fn rect(&self, slot: Rect) -> Rect {
@@ -3636,6 +3656,7 @@ pub fn scroll_into_view(&self, index: usize, viewport_len: f32, offset: f32) -> 
 pub fn scroll_meter_on() -> bool {
 pub fn scroll_offset(&self) -> f32 {
 pub fn scroll_page(&mut self, dir: f32) {
+pub fn scroll_to(&mut self, offset: f32) {
 pub fn scroll_to(&mut self, offset: f32, animate: bool) {
 pub fn scroll_to(&mut self, theme: &MetroTheme, viewport_h: f32, offset: f32) {
 pub fn scroll_wheel(&mut self, dy: f32) {
@@ -3665,6 +3686,7 @@ pub fn selected_indices(&self) -> &[usize] {
 pub fn selected_item_index(&self) -> Option<usize> {
 pub fn selected_text(&self) -> String {
 pub fn selection(&self) -> Option<(usize, usize)> {
+pub fn selection_mode(&self) -> SelectionMode {
 pub fn selection_progress(&self) -> f32 {
 pub fn separator(mut self) -> Self {
 pub fn separator_rect(&self, rect: Rect) -> Rect {
@@ -3677,6 +3699,7 @@ pub fn set_close_hovered(&mut self, on: bool) {
 pub fn set_cluster_boundaries_override(&mut self, boundaries: Option<Vec<usize>>) {
 pub fn set_compat_metrics(&mut self, metrics: Option<TileWallMetrics>) {
 pub fn set_composed_scroll(&mut self, on: bool) {
+pub fn set_count(&mut self, count: usize) {
 pub fn set_cursor(&mut self, pos: usize) {
 pub fn set_cursor_byte(&mut self, byte: usize) {
 pub fn set_delete_icon(&mut self, icon: Option<Icon>) {
@@ -3786,6 +3809,7 @@ pub fn tab_at(&self, engine: &TextEngine, rect: Rect, pos: Point) -> Option<usiz
 pub fn tab_rect(&self, rect: Rect, k: usize) -> Rect {
 pub fn tab_width(&self, avail_w: f32) -> f32 {
 pub fn take_composed_request(&mut self) -> Option<ScrollerRequest> {
+pub fn template_calls(&self) -> usize {
 pub fn text(&self) -> &str {
 pub fn text(&self) -> String {
 pub fn text(content: impl Into<String>) -> Self {
@@ -3797,6 +3821,7 @@ pub fn text_input_inner_rect(body: Rect, border: f32) -> Rect {
 pub fn text_input_line_rect(content: Rect, inner: Rect, line_height: f32) -> Rect {
 pub fn text_rect(&self) -> Rect {
 pub fn text_rect(&self, theme: &MetroTheme, rect: Rect) -> Rect {
+pub fn theme(&self) -> &MetroTheme {
 pub fn tick(&mut self, dt_ms: f64) -> Vec<NotificationEvent> {
 pub fn tick(&mut self, dt_ms: f64) -> bool {
 pub fn tick(&mut self, text: &str, dt: f64) -> bool {
@@ -3879,6 +3904,8 @@ pub fn with_icon(mut self, icon: Icon) -> Self {
 pub fn with_icon_box(mut self, size: f32, pad_x: f32, pad_y: f32) -> Self {
 pub fn with_image_icon(label: impl Into<String>, icon: Icon) -> Self {
 pub fn with_indent(mut self, indent: u8) -> Self {
+pub fn with_initial_scroll(mut self, offset: f32) -> Self {
+pub fn with_item_height(mut self, height: f32) -> Self {
 pub fn with_items(mut self, items: Vec<StatusItem>) -> Self {
 pub fn with_label(icon: impl Into<String>, label: impl Into<String>) -> Self {
 pub fn with_label(label: impl Into<String>) -> Self {
@@ -3909,6 +3936,7 @@ pub fn with_selectable(mut self, on: bool) -> Self {
 pub fn with_selected(mut self, date: Date) -> Self {
 pub fn with_selected(mut self, selected: bool) -> Self {
 pub fn with_selection(mut self, lo: usize, hi: usize) -> Self {
+pub fn with_selection_mode(mut self, mode: SelectionMode) -> Self {
 pub fn with_shape(mut self, shape: SwitchShape) -> Self {
 pub fn with_shortcut(mut self, text: impl Into<String>) -> Self {
 pub fn with_size(mut self, pt: f32) -> Self {
@@ -3919,6 +3947,7 @@ pub fn with_smooth_scroll(mut self, on: bool) -> Self {
 pub fn with_sort(mut self, column: usize, ascending: bool) -> Self {
 pub fn with_source_line_progress(mut self, source: usize, progress: f32) -> Self {
 pub fn with_source_offset(mut self, source: usize, dx: f32) -> Self {
+pub fn with_spacing(mut self, spacing: f32) -> Self {
 pub fn with_spell_checker(mut self, checker: SpellChecker) -> Self {
 pub fn with_spellcheck(mut self, enabled: bool) -> Self {
 pub fn with_state_text(mut self, on: impl Into<String>, off: impl Into<String>) -> Self {
@@ -3991,14 +4020,18 @@ pub struct FocusRing { [NE]
 pub struct Form { [NE]
 pub struct FormExpander { [NE]
 pub struct FormLinkClicked { [NE]
+pub struct GridView {
 pub struct IconButtonClicked;
 pub struct InfoBarClosed;
+pub struct ItemBuilder<'a, 'b> {
 pub struct ItemsRepeater { [NE]
 pub struct KeyOutcome { [NE]
 pub struct LinkActivated(pub u32);
+pub struct ListItemInvoked(pub usize);
 pub struct ListRowMeta { [NE]
 pub struct ListSelection { [NE]
 pub struct ListSelectionChanged(pub usize);
+pub struct ListView {
 pub struct ListWindow { [NE]
 pub struct MeasureCounter(Cell<usize>);
 pub struct MenuBarItem { [NE]
@@ -4209,6 +4242,7 @@ pub use kanesumi_element::ime::{ImeContentHint, ImeContext};
 pub use kanesumi_element::widgets::{
 pub use list::{ListRowMeta, ListSelectionChanged, MetroList};
 pub use list_view::{
+pub use list_view_control::{GridView, ItemBuilder, ListItemInvoked, ListView, SelectionMode};
 pub use menu_bar::{MenuBarItem, MetroMenuBar};
 pub use menu_flyout::{MenuFlyout, MenuInvoked};
 pub use metro_tile::{MetroTile, TileClicked, TileLive, TileSize};
