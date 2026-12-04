@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod demo;
+mod gallery_acrylic;
 pub mod pages;
 
 pub use app::GalleryApp;

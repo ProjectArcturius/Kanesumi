@@ -24,14 +24,14 @@ pub enum GalleryPage {
 impl GalleryPage {
     pub fn title(self) -> &'static str {
         match self {
-            GalleryPage::DesignTokens => "Design Tokens",
-            GalleryPage::Animation => "Animation",
-            GalleryPage::Controls => "Controls",
-            GalleryPage::Input => "Input",
-            GalleryPage::Structure => "Structure",
-            GalleryPage::Tiles => "Tiles",
-            GalleryPage::Window => "Window",
-            GalleryPage::Editor => "Editor",
+            GalleryPage::DesignTokens => "设计令牌",
+            GalleryPage::Animation => "动画",
+            GalleryPage::Controls => "控件",
+            GalleryPage::Input => "输入",
+            GalleryPage::Structure => "结构",
+            GalleryPage::Tiles => "磁贴",
+            GalleryPage::Window => "窗口",
+            GalleryPage::Editor => "编辑器",
         }
     }
 }
