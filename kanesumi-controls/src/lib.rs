@@ -36,6 +36,7 @@ pub mod info_bar;
 pub mod items_repeater;
 pub mod list;
 pub mod list_view;
+pub mod list_view_control;
 pub mod menu_bar;
 pub mod menu_flyout;
 pub mod metro_tile;
@@ -153,6 +154,7 @@ pub use list_view::{
     KeyOutcome, LIST_OVERSCAN_ROWS, ListSelection, ListWindow, MeasureCounter, ScrollAnchor,
     TypeAhead,
 };
+pub use list_view_control::{GridView, ItemBuilder, ListItemInvoked, ListView, SelectionMode};
 pub use menu_bar::{MenuBarItem, MetroMenuBar};
 pub use menu_flyout::{MenuFlyout, MenuInvoked};
 pub use metro_tile::{MetroTile, TileClicked, TileLive, TileSize};
