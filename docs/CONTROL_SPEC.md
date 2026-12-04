@@ -263,6 +263,35 @@
 > 行的稳定身份：`rows: Vec<String>` 没有 id，锚定只能按行标签就近匹配（重名取最接近旧索引的一处）。
 > 需要「重排后同一项不跳」的调用方，应等列表行模型带稳定键（`ItemsRepeater` 的 `ItemFactory::key` 已有）。
 
+### 元素树 ListView / GridView + ItemTemplate（2026-12-04，de-a5）
+
+`kanesumi-controls/src/list_view_control.rs`：数据条数 + 模板闭包 → 项壳 + 模板子树的虚拟化列表。
+模板通过 `ItemBuilder::push` / `push_with` / `push_into` 只描述「一项里放什么」；行高、内边距、
+悬停 / 选中底、键盘导航、虚拟化与滚动全由控件负责。
+
+| 项 | ListViewItem | GridViewItem |
+|---|---|---|
+| Padding | `12,0,12,0` | 0 |
+| Margin | 0 | `0,0,4,4` |
+| 内容对齐（横 / 竖） | Left / Center | Center / Center |
+| MinWidth / MinHeight | 88 / 40 | — / 44 |
+| 选中边框厚 | 4（`LIST_ITEM_SELECTED_BAR`，左侧强调条） | 同左 |
+| 项高 | `with_item_height(h)`，默认 40、下限 40 | `GridView::new(count, cell, template)` 的 cell 高 |
+
+- **虚拟化**：只实现视口 + 上下各 2 行（`LIST_OVERSCAN_ROWS`）。1000 行 / 视口 400 / 行高 40
+  实测实现 **12 项**（可见 10 + 下方 2），模板调用 12 次；滚动 200 px 后只给新进入的 5 项
+  再调用模板。
+- **不支持变高行**：`ItemsRepeater` / 本控件都按定高排布；`with_item_height` 是唯一入口。
+  模板内容高于行高时按行高居中并裁剪（不撑行）。
+- **滚动条让位**：`MetroScrollView` 与 ListView / GridView 在滚动条可见时，把内容区右缘收到
+  `轨道宽 8 + 间距 4 = 12` 的左侧；滚动条仍只画细拇指（视觉值不改）。项内容右缘因此恒在
+  拇指左侧。
+- **选择**：`SelectionMode::{None, Single, Multiple}`，默认 Single；点击 / 空格 / 回车选中，
+  ↑↓ / Home / End / PageUp / PageDown 移动焦点，Enter / 点击发 `ListItemInvoked(index)`，
+  选中变化发既有 `ListSelectionChanged(index)`。
+- **无障碍**：列表报 `List` 角色，项壳报 `ListItem` 角色（名字为「第 N 项」）；模板内容的
+  文字没有稳定反查通道，未合成逐项名称。
+
 ### 多选（备） | 网格（备）
 - 多选：左侧 20×20、2px 边框勾选框，出现动画 X 位移 0↔−32，**0.333s**，spline `0.1,0.9,0.2,1`
 - 网格：右上 34×34 对勾角标
