@@ -91,9 +91,9 @@ WinUI = 本机 XAML Controls Gallery 1.2.26（标题「WinUI 2 Gallery」，SDK 
 ## 四、分期与依赖
 
 ```
-G0 调度者：裁定 §六 → 处理 gallery-win10 树 → 合 de-a5
+G0 调度者：裁定 §六 → 处理 gallery-win10 树 → 合 de-a5   ← 2026-12-04 晚已完成
    │
-   ├─ dc-1 ToggleSwitch 滑块色（独立，可立即派）
+   ├─ dc-1 ToggleSwitch 滑块色、dc-2 下拉框边框、de-a2 文字居中 + 统一高度（彼此独立，可立即派）
    ├─ de-a3 → de-a3b NavigationView 层级 + 返回键
    │
 G1 dg-1 骨架（TreeApp + 目录表 + NavigationView 壳 + 按需建页 Frame + 8 钩子契约）
@@ -125,6 +125,10 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
 
 ## 六、需要用户裁定
 
+> **已裁定**（2026-12-04 晚，五条全部按建议）：落档为 Ether `docs/DECISIONS_2026-12-04.md` §3–§7。
+> 执行结果：§六-1 gallery-win10 已提交并合入 main；§六-5 de-a5 已合入，偏离登记为 `CANON_VS_TEMPORARY.md` T77；
+> §六-3 成书 dc-2；§六-4 补进 de-a2「统一高度」一节，**统一值改取 32**（不是下文的 33，原因见 DECISIONS §6）。
+
 1. **gallery-win10 工作树**：外观层（`kanesumi-core/appearance.rs`、`kanesumi-platform/appearance.rs`、
    `SsdChromeMetrics::from_window`、Symbol 兜底名）建议合入；手绘侧栏 `gallery_shell.rs` +
    `gallery_acrylic.rs` 建议**作过渡版一起合入**（dg-1 落地前 Gallery 至少不退步），dg-1 再整体替换。
@@ -143,6 +147,8 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
 | ID | 书 | 依赖 | 体量 |
 |---|---|---|---|
 | dc-1 | `tasks/dc-1-toggleswitch-knob.md` | — | 小 |
+| dc-2 | `tasks/dc-2-combobox-border.md` | — | 小 |
+| de-a2（已补） | `tasks/de-a2-text-vcenter.md`「追加：单行控件统一高度 32」 | de-a1（已合） | 中 |
 | de-a3b | `tasks/de-a3b-navigation-hierarchy.md` | de-a3 | 中 |
 | dg-1 | `tasks/dg-1-gallery-tree-skeleton.md` | §六-1 | 大 |
 | dg-2 | `tasks/dg-2-control-example.md` | dg-1 | 中 |

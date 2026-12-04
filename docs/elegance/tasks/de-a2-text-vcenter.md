@@ -22,6 +22,23 @@
   以命令实际输出为准，逐条进报告），逐处改为把**整块容器矩形**交给 Scene 并在样式上 `with_v_align(TextVAlign::Center)`。
   迁移只改竖向放置，不改横向、字号、颜色、裁剪范围。
 
+## 追加：单行控件统一高度 32（2026-12-04 晚补，Ether `docs/DECISIONS_2026-12-04.md` §6）
+
+现状四种高度并存：按钮 / 下拉按钮 / 拆分按钮 `line_height + 11` = 33；文本框 / NumberBox `line_height + 13` = 35；
+日期选择器 `line_height + 12` = 34；ComboBox 触发器 32。同一行里高低不齐，且 33 / 35 在 1.5× 下落半像素。
+
+1. **先改规格**：`docs/CONTROL_SPEC.md` 里 Button（§1，Padding 8/5/8/6 → 8/5/8/5）与文本框 / NumberBox / 日期选择器
+   各章的高度写成「单行控件统一 32，参 DECISIONS_2026-12-04 §6」；`kanesumi-core/src/sizes.rs` 新增
+   `pub const CONTROL_HEIGHT: f32 = 32.0;`（文档注释写出处），`BUTTON_PAD_BOTTOM` 改 5。
+2. 以下控件的 `measure` 高度改为 `CONTROL_HEIGHT.max(style.line_height + 10.0)`（字号变大时仍可长高，body 15/22 时正好 32）：
+   `MetroButton`、`MetroDropDownButton`、`MetroSplitButton`、`MetroTextBox`（不含 header 部分）、`MetroPasswordBox`、
+   `MetroNumberBox`、`MetroCalendarDatePicker`；`MetroAutoSuggestBox` 的输入框若自算高度同样改。ComboBox 触发器已是 32，
+   改成引用常量。用 `rg -n "line_height \+ 1[0-9]\.0" kanesumi-controls/src` 核对没有漏网的单行控件，逐条进报告。
+3. 文字在 32 高内的竖向放置走本书上面的光学中线口径。
+4. **测试口径**：已有测试里**只写死这些控件旧高度**（33 / 34 / 35 或由旧内边距推出的坐标）的断言，按 §6 改成新值，
+   报告逐条列「测试名 / 旧值 → 新值」；其它任何测试变红都停下列出，不改。金样规则同下文「禁止 / 注意」。
+5. 新增测试 `single_line_controls_share_height`：上述控件以 body 样式 measure，高度全部 == 32。
+
 ## 测试（新增）
 
 - `optical_center_is_string_independent`：同样式下，`"Ag"`、`"AB"`、`"中文"`、`"123"` 四串经 Center 放进同一矩形，
