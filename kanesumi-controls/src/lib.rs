@@ -201,7 +201,7 @@ pub use style::{
 pub use surface::MetroSurface;
 pub use swipe_control::{MetroSwipeControl, SwipeAction, SwipeInvoked, SwipeItem, SwipeItemAction, SwipeMode};
 pub use switch::{MetroSwitch, SwitchToggled};
-pub use symbol::{Symbol, SymbolIcon};
+pub use symbol::{set_icon_source, Symbol, SymbolIcon};
 pub use tab_row::{
     MetroTab, MetroTabRow, TabIndicator, TabRowVariant, TabSelectionChanged,
 };
