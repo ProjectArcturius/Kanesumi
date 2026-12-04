@@ -739,6 +739,8 @@ TextLayoutOptions.wrap: bool [NE]
 TextLineGeometry.width: f32 [NE]
 TextRenderTuning.contrast: f32 [NE]
 TextRenderTuning.gamma: f32 [NE]
+TextRenderTuning.gamma_large: f32 [NE]
+TextRenderTuning.luma_slope_large: f32 [NE]
 TextRenderTuning.outline_embolden_px: f32 [NE]
 TextRenderTuning.srgb_compensation: f32 [NE]
 TextRenderTuning.stem_darken_px: f32 [NE]
@@ -761,6 +763,7 @@ pub const DIALOG: Self = Self::new(24.0, 8.0, 0.58, 0.22);
 pub const FLUSH_INTERVAL: Duration = Duration::from_secs(10);
 pub const FLYOUT: Self = Self::new(12.0, 4.0, 0.46, 0.16);
 pub const LATENCY_WINDOW: usize = 512;
+pub const LUMA_SLOPE_LARGE: f32 = -0.64;
 pub const MAX_DIRFP_COUNT: usize = 64; [hidden]
 pub const MAX_LOG_BYTES: u64 = 1024 * 1024;
 pub const ROUNDED_SEGS: usize = 12;
@@ -777,7 +780,9 @@ pub const fn tight(size: Size) -> Self {
 pub const fn unbounded() -> Self {
 pub const fn with_contrast(mut self, contrast: f32) -> Self {
 pub const fn with_gamma(mut self, gamma: f32) -> Self {
+pub const fn with_gamma_large(mut self, gamma: f32) -> Self {
 pub const fn with_italic(mut self, italic: bool) -> Self {
+pub const fn with_luma_slope_large(mut self, slope: f32) -> Self {
 pub const fn with_monospace(mut self, monospace: bool) -> Self {
 pub const fn with_outline_embolden_px(mut self, px: f32) -> Self {
 pub const fn with_srgb_compensation(mut self, compensation: f32) -> Self {
@@ -866,6 +871,7 @@ pub fn format_decode_line(proc: &str, s: &DecodeStats, window: &[f32]) -> String
 pub fn format_line(event: Event, use_: &str, fmt: &str, w: u32, h: u32, bytes: usize) -> String { [hidden]
 pub fn format_line_glyph( [hidden]
 pub fn from_bytes(bytes: &[u8]) -> Result<Self, TextLoadError> {
+pub fn gamma_for(&self, color: [f32; 4], size_px: f32) -> f32 {
 pub fn get(&self, key: &DecodeKey) -> Option<Arc<DecodeOutput>> {
 pub fn get_or_decode(&self, key: &DecodeKey, job: impl FnOnce() -> Option<DecodeOutput>) -> Option<Arc<DecodeOutput>> {
 pub fn global() -> &'static Arc<DecodeService> {
