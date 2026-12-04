@@ -93,5 +93,8 @@
 | de-a5 | ListView / GridView + 模板 + 滚动条让位 | de-a1 合入 | 待成书 |
 | de-p1 | 性能基线 | — | 待成书（调度者亲自量或派） |
 
+**Gallery 主线（2026-12-04 晚立）**：Gallery 对照 WinUI 2 Gallery 的差距、难点与 dc / de-a3b / dg 系列任务书见
+`docs/elegance/GALLERY_GAP_2026-12-04.md`。
+
 机器：t14p Arch（`ssh ether-arch-wire`）。`/home` 2026-12-04 仅余 15 GB，同时只派一件，
 `CARGO_INCREMENTAL=0`。
