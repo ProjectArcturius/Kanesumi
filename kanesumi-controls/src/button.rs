@@ -5,12 +5,18 @@ use kanesumi_core::{MetroTheme, Rect, Size};
 use kanesumi_element::Align;
 
 use crate::state::ControlState;
+use crate::symbol::Symbol;
 
 /// 内边距（CONTROL_SPEC §1：`8,5,8,6`）。标签与内容槽共用同一组值 ——
 /// 两处各写一套会让「有内容 / 无内容」的按钮在同一个界面上差 1px。
 const PAD_X: f32 = 8.0;
 const PAD_TOP: f32 = kanesumi_core::sizes::BUTTON_PAD_TOP;
 const PAD_BOTTOM: f32 = kanesumi_core::sizes::BUTTON_PAD_BOTTOM;
+
+/// `with_symbol` 的图标尺寸：对应 Ncrust「全部播放」按钮里的 `<FontIcon FontSize="14"/>`。
+const SYMBOL_SIZE: f32 = kanesumi_core::sizes::SYMBOL_BUTTON_ICON;
+/// 图标与文字之间的间距：`<StackPanel Orientation="Horizontal" Spacing="8">`。
+const SYMBOL_GAP: f32 = kanesumi_core::sizes::SYMBOL_TEXT_GAP;
 
 /// 按钮种类：Standard（surface 底）/ Accent（强调色底）。对齐 UWP Standard/Accent。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +36,9 @@ pub struct MetroButton {
     pub label: String,
     pub state: ControlState,
     pub kind: ButtonKind,
+    /// `with_symbol` 设置的图标；`None` = 纯文字按钮。查不到图标时量测与绘制都退化为
+    /// 纯文字（同一判据 `shows_symbol`），字段保留原值不改写。
+    pub symbol: Option<Symbol>,
 }
 
 impl MetroButton {
@@ -38,6 +47,7 @@ impl MetroButton {
             label: label.into(),
             state: ControlState::Normal,
             kind: ButtonKind::Standard,
+            symbol: None,
         }
     }
 
@@ -46,7 +56,27 @@ impl MetroButton {
             label: label.into(),
             state: ControlState::Normal,
             kind: ButtonKind::Accent,
+            symbol: None,
         }
+    }
+
+    /// 构造「14pt 图标 + 间距 8 + 文字」按钮（对应 Ncrust「全部播放」按钮的
+    /// `<StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="14"/><TextBlock/></StackPanel>`）。
+    ///
+    /// 查不到 freedesktop 图标时退化成纯文字按钮，**不留空位**（量测与绘制同一判据）。
+    pub fn with_symbol(symbol: Symbol, text: impl Into<String>) -> Self {
+        Self {
+            label: text.into(),
+            state: ControlState::Normal,
+            kind: ButtonKind::Standard,
+            symbol: Some(symbol),
+        }
+    }
+
+    /// 当前图标主题里有没有这颗图标（没有就按纯文字量测 / 绘制）。
+    fn shows_symbol(&self) -> bool {
+        self.symbol
+            .is_some_and(|s| crate::symbol::is_available(s, SYMBOL_SIZE))
     }
 
     pub fn set_state(&mut self, state: ControlState) {
@@ -55,10 +85,22 @@ impl MetroButton {
 
     /// 固有尺寸：文本宽度 + 左右 8px 内边距（UWP `8,5,8,6`），高 = 行高 + 上下 5/6px。
     /// 量测随声明字重（T7）：窄量测会让加粗标签画出量得的矩形。
+    ///
+    /// `with_symbol` 且图标可解析时再加「图标 14 + 间距 8」；图标不可解析时与纯文字同宽
+    /// （`button_with_symbol_measures_icon_plus_text` 两种宽度都测）。
     pub fn measure(&self, engine: &TextEngine, style: TextStyle) -> Size {
-        let width =
-            engine.measure_with_spacing_weighted(&self.label, style.size, style.letter_spacing_em, style.weight)
-                + 16.0;
+        let text = engine.measure_with_spacing_weighted(
+            &self.label,
+            style.size,
+            style.letter_spacing_em,
+            style.weight,
+        );
+        let icon = if self.shows_symbol() {
+            SYMBOL_SIZE + SYMBOL_GAP
+        } else {
+            0.0
+        };
+        let width = text + 16.0 + icon;
         let height = style.line_height + 11.0;
         Size::new(width, height)
     }
@@ -68,9 +110,42 @@ impl MetroButton {
         rect.contains(pos)
     }
 
-    /// 渲染到 `rect`。顺序：底色 → 交互 tint → 焦点描边 → 居中标签。
+    /// 渲染到 `rect`。顺序：底色 → 交互 tint → 焦点描边 →（可选）图标 + 标签。
     pub fn render(&self, theme: &MetroTheme, _engine: &TextEngine, rect: Rect, scene: &mut Scene) {
         self.render_chrome(theme, rect, scene);
+
+        let fg = self.foreground(theme);
+        if self.shows_symbol()
+            && let Some(symbol) = self.symbol
+        {
+            // 图标按按钮矩形竖向居中；文字在同一矩形里用 TextVAlign::Center，
+            // 行盒中线也落在矩形中线上，于是两者同中线（回归见
+            // `button_with_symbol_centers_icon_and_text`）。
+            let icon_rect = Rect::new(
+                rect.origin.x + PAD_X,
+                rect.origin.y + (rect.size.height - SYMBOL_SIZE) / 2.0,
+                SYMBOL_SIZE,
+                SYMBOL_SIZE,
+            );
+            // draw_symbol 内部走（Symbol, 物理像素）缓存：首帧查文件，之后每帧只 clone Arc。
+            if crate::symbol::draw_symbol(scene, symbol, icon_rect, fg, SYMBOL_SIZE) {
+                let text_x = icon_rect.right() + SYMBOL_GAP;
+                let label_rect = Rect::new(
+                    text_x,
+                    rect.origin.y,
+                    (rect.right() - PAD_X - text_x).max(0.0),
+                    rect.size.height,
+                );
+                scene.label(
+                    self.label.clone(),
+                    label_rect,
+                    fg,
+                    theme.typography.body.with_v_align(TextVAlign::Center),
+                    TextAlign::Left,
+                );
+                return;
+            }
+        }
 
         // 标签：用**按钮内边距内的可用矩形**居中，单行省略号收束。
         //
@@ -88,7 +163,7 @@ impl MetroButton {
         scene.label(
             self.label.clone(),
             label_rect,
-            self.foreground(theme),
+            fg,
             theme.typography.body.with_v_align(TextVAlign::Center),
             TextAlign::Center,
         );

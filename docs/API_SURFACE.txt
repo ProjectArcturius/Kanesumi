@@ -282,6 +282,8 @@ pub const STATUS_BAR_PAD_X: f32 = 12.0;
 pub const SUBMENU_DELAY_MS: u64 = 400;
 pub const SUBMENU_GRACE_MS: u64 = 400;
 pub const SUBTITLE: TypeLevel = TypeLevel {
+pub const SYMBOL_BUTTON_ICON: f32 = 14.0;
+pub const SYMBOL_TEXT_GAP: f32 = 8.0;
 pub const TABLE_GAP: f32 = 8.0;
 pub const TABLE_HEADER_H: f32 = 28.0;
 pub const TABLE_ICON: f32 = 16.0;
@@ -294,6 +296,7 @@ pub const TEXT_EDITOR_MIN_HEIGHT: f32 = 120.0;
 pub const TEXT_EDITOR_PAD_X: f32 = 10.0;
 pub const TEXT_EDITOR_PAD_Y: f32 = 6.0;
 pub const TEXT_EDITOR_SCROLLBAR_W: f32 = 4.0;
+pub const TINT_NEAR_WHITE: Color = Color::new(0.999, 0.999, 0.999, 1.0);
 pub const TITLE: TypeLevel = TypeLevel {
 pub const TOOLTIP_DELAY_MS: u64 = 500;
 pub const TOOLTIP_HIDE_MS: u64 = 5000;
@@ -2089,6 +2092,7 @@ MetroBreadcrumbBar.menu: MetroDropdownMenu [NE]
 MetroButton.kind: ButtonKind [NE]
 MetroButton.label: String [NE]
 MetroButton.state: ControlState [NE]
+MetroButton.symbol: Option<Symbol> [NE]
 MetroCalendarDatePicker.placeholder: String [NE]
 MetroCalendarDatePicker.selected: Option<Date> [NE]
 MetroCalendarDatePicker.state: ControlState [NE]
@@ -2586,6 +2590,9 @@ SwipeInvoked.index: usize [NE]
 SwipeInvoked.left: bool [NE]
 SwipeItem.action: SwipeItemAction [NE]
 SwipeItem.label: String [NE]
+SymbolIcon.color: Option<Brush> [NE]
+SymbolIcon.size: f32 [NE]
+SymbolIcon.symbol: Symbol [NE]
 TableRowClicked.column: usize [NE]
 TableRowClicked.index: usize [NE]
 TableRowContextRequested.index: usize [NE]
@@ -2656,6 +2663,7 @@ WallTile.id: String [NE]
 WallTile.label: String [NE]
 WallTile.size: TileWallSize [NE]
 macro_rules! view {
+pub const ALL: &[Symbol] = &[
 pub const ALL_CHANNELS: [ColorChannel; 4] = [
 pub const AUTOSUGGEST_BORDER: f32 = 1.0;
 pub const AUTOSUGGEST_ITEM_H: f32 = 40.0;
@@ -2824,6 +2832,7 @@ pub const STATUS_BAR_ITEM_GAP: f32 = kanesumi_core::sizes::STATUS_BAR_ITEM_GAP;
 pub const STATUS_BAR_PAD_X: f32 = kanesumi_core::sizes::STATUS_BAR_PAD_X;
 pub const SWIPE_ITEM_W: f32 = 64.0;
 pub const SWIPE_SNAP_THRESHOLD: f32 = 0.5;
+pub const SYMBOL_ICON_DEFAULT_SIZE: f32 = kanesumi_core::sizes::ICON_20;
 pub const TABVIEW_ADD_W: f32 = 32.0;
 pub const TABVIEW_CLOSE_H: f32 = 24.0;
 pub const TABVIEW_CLOSE_W: f32 = 32.0;
@@ -2949,6 +2958,7 @@ pub enum SwipeAction { [NE]
 pub enum SwipeItemAction { [NE]
 pub enum SwipeMode { [NE]
 pub enum SwitchShape { [NE]
+pub enum Symbol { [NE]
 pub enum TabHover { [NE]
 pub enum TabIndicator { [NE]
 pub enum TabRowVariant { [NE]
@@ -3154,6 +3164,7 @@ pub fn for_tree(owner: WidgetId, items: Vec<MenuItem>) -> Self {
 pub fn force(&mut self, text: &str) -> bool {
 pub fn foreground(&self, theme: &MetroTheme) -> kanesumi_core::Color {
 pub fn fraction(&self) -> f32 {
+pub fn freedesktop_names(self) -> &'static [&'static str] {
 pub fn from_action(
 pub fn from_dir(dir: impl AsRef<Path>, lang: &str) -> Result<Self, SpellUnavailable> {
 pub fn from_epoch_days(days: i64) -> Self {
@@ -3351,6 +3362,7 @@ pub fn max_scroll(&self, theme: &MetroTheme, viewport_h: f32) -> f32 {
 pub fn max_scroll_with(&self, row_h: f32, viewport_h: f32) -> f32 {
 pub fn max_shift(&self) -> f32 {
 pub fn max_visible(&self) -> usize {
+pub fn mdl2(self) -> char {
 pub fn measure(&self) -> (f32, f32) {
 pub fn measure(&self) -> Size {
 pub fn measure(&self) -> kanesumi_core::Size {
@@ -3378,6 +3390,7 @@ pub fn move_home(&mut self, select: bool) {
 pub fn move_left(&mut self, select: bool) {
 pub fn move_right(&mut self, select: bool) {
 pub fn move_vertical(&self, cursor: usize, delta: isize, chars: &[char]) -> usize {
+pub fn name(self) -> &'static str {
 pub fn nav_rects(&self, rect: Rect) -> (Rect, Rect, Rect) {
 pub fn nav_rects(self) -> (Rect, Rect) {
 pub fn needs_check(&self, text: &str) -> bool {
@@ -3431,6 +3444,7 @@ pub fn new(rows: usize, cols: usize) -> Self {
 pub fn new(runs: Vec<TextRun>) -> Self {
 pub fn new(slot: DialogButton, label: impl Into<String>) -> Self {
 pub fn new(start: usize, end: usize) -> Self {
+pub fn new(symbol: Symbol) -> Self {
 pub fn new(tabs: Vec<MetroTab>) -> Self {
 pub fn new(tabs: Vec<String>) -> Self {
 pub fn new(text: &str, target: &str) -> Self {
@@ -3848,6 +3862,7 @@ pub fn with_checked(mut self, checked: bool) -> Self {
 pub fn with_checker(checker: SpellChecker) -> Self {
 pub fn with_children(label: impl Into<String>, children: Vec<TreeViewNode>) -> Self {
 pub fn with_close(mut self, visible: bool) -> Self {
+pub fn with_color(mut self, color: impl Into<Brush>) -> Self {
 pub fn with_compact(mut self, compact: bool) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<Icon>) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<kanesumi_canvas::Icon>) -> Self {
@@ -3898,6 +3913,7 @@ pub fn with_shape(mut self, shape: SwitchShape) -> Self {
 pub fn with_shortcut(mut self, text: impl Into<String>) -> Self {
 pub fn with_size(mut self, pt: f32) -> Self {
 pub fn with_size(mut self, size: IconButtonSize) -> Self {
+pub fn with_size(mut self, size: f32) -> Self {
 pub fn with_slot_offset(mut self, id: impl Into<String>, dx: f32) -> Self {
 pub fn with_smooth_scroll(mut self, on: bool) -> Self {
 pub fn with_sort(mut self, column: usize, ascending: bool) -> Self {
@@ -3912,6 +3928,8 @@ pub fn with_submenu(mut self, items: Vec<MenuItem>) -> Self {
 pub fn with_suggestions(mut self, items: Vec<String>) -> Self {
 pub fn with_svg(
 pub fn with_svg(mut self, path: impl AsRef<std::path::Path>, target: u32) -> Self {
+pub fn with_symbol(symbol: Symbol, label: impl Into<String>) -> Self {
+pub fn with_symbol(symbol: Symbol, text: impl Into<String>) -> Self {
 pub fn with_text(mut self, text: impl Into<String>) -> Self {
 pub fn with_text(text: impl Into<String>) -> Self {
 pub fn with_theme_icon(
@@ -4122,6 +4140,7 @@ pub struct SuggestionList { [NE]
 pub struct SwipeInvoked { [NE]
 pub struct SwipeItem { [NE]
 pub struct SwitchToggled(pub bool);
+pub struct SymbolIcon { [NE]
 pub struct TabAddRequested;
 pub struct TabCloseRequested(pub usize);
 pub struct TabSelected(pub usize);
@@ -4223,6 +4242,7 @@ pub use style::{
 pub use surface::MetroSurface;
 pub use swipe_control::{MetroSwipeControl, SwipeAction, SwipeInvoked, SwipeItem, SwipeItemAction, SwipeMode};
 pub use switch::{MetroSwitch, SwitchToggled};
+pub use symbol::{Symbol, SymbolIcon};
 pub use tab_row::{
 pub use tab_view::{
 pub use table::{

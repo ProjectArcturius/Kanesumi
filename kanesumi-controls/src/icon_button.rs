@@ -6,6 +6,7 @@ use kanesumi_core::{MetroTheme, Rect, Size};
 use kanesumi_element::Align;
 
 use crate::state::ControlState;
+use crate::symbol::Symbol;
 
 /// 图标按钮尺寸档（`Normal` = UWP AppBarButton 默认；`Compact` = 紧凑工具栏档）。
 ///
@@ -104,6 +105,23 @@ impl MetroIconButton {
             size: IconButtonSize::Normal,
             state: ControlState::Normal,
         })
+    }
+
+    /// 按 WinUI `Symbol` 构建（de-a4）：图标走与 `SymbolIcon` 相同的候选名查找与染色，
+    /// 查不到时退回字体 glyph 路径（`icon` = 该 Symbol 的 Segoe MDL2 码位；字体没有该字形
+    /// 时只剩 label，与旧行为一致）。
+    ///
+    /// 染色不在构造期定值：`icon_tint` 保持 `None`，`draw_icon` 每帧取主题前景，
+    /// 深 / 浅主题切换时图标跟着变（`symbol_icon_button_tint_follows_theme` 验证）。
+    pub fn with_symbol(symbol: Symbol, label: impl Into<String>) -> Self {
+        // 未开 theme-icons 时没有位图可设，`mut` 只在有 feature 的构建里需要。
+        #[allow(unused_mut)]
+        let mut btn = Self::with_label(symbol.mdl2().to_string(), label);
+        #[cfg(feature = "theme-icons")]
+        if let Some(icon) = crate::symbol::icon_for(symbol, ICON_16, kanesumi_canvas::surface_scale()) {
+            btn.icon_bitmap = Some(icon);
+        }
+        btn
     }
 
     /// 设尺寸档（链式）。
@@ -222,7 +240,10 @@ impl MetroIconButton {
     /// 绘制图标：SVG 位图优先（tint 染色），否则字体 glyph。
     fn draw_icon(&self, fg: kanesumi_core::Color, rect: Rect, scene: &mut Scene) {
         if let Some(icon) = &self.icon_bitmap {
-            let tint = self.icon_tint.or(Some(fg));
+            let tint = self
+                .icon_tint
+                .or(Some(fg))
+                .map(crate::symbol::tint_for_render);
             scene.image(icon, rect, tint);
         } else {
             scene.text(self.icon.clone(), rect, fg, icon_style(), TextAlign::Center);

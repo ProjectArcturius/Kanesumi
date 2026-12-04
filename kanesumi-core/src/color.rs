@@ -70,6 +70,14 @@ impl Color {
     pub const BLACK: Color = Color::new(0.0, 0.0, 0.0, 1.0);
     pub const WHITE: Color = Color::new(1.0, 1.0, 1.0, 1.0);
 
+    /// 图标按 alpha 蒙版染色时替代纯白的「近白」。
+    ///
+    /// 渲染端把**纯白 tint** 当作「不染、用原色」：`IMAGE_SHADER` 的 `is_tint` 判据是
+    /// `r != 1 || g != 1 || b != 1`（参 `kanesumi-harness/src/render.rs`）。深色主题的
+    /// `on_surface` 恰好是 `#FFFFFF`，直接传进去 symbolic 图标会保持深灰、在深底上看不见。
+    /// 0.999 肉眼无差，但会走染色分支。**不是设计令牌**，不得用于普通填充。
+    pub const TINT_NEAR_WHITE: Color = Color::new(0.999, 0.999, 0.999, 1.0);
+
     /// source-over 合成（非预乘）：`self` 叠在 `dst` 之上，返回等效实色。
     ///
     /// 控件层的「10% tint 叠 surface」必须算成实色再交给 Scene：直接把半透明令牌
