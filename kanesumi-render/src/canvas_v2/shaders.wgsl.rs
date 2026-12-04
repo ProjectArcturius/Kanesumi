@@ -167,9 +167,9 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             }
             cov = cov + in.p.x * (eq - cov);
         }
-        if (u.z != 0.0 || u.w != 1.0) {
-            let gamma_eff = max(u.w * (1.0 + 0.30 * (luma - 0.5)), 0.05);
-            let g = pow(cov, 1.0 / gamma_eff);
+        // p.y = 有效 gamma，由 CPU 按字号与亮度预算（DECISIONS_2026-12-04 §1）。
+        if (u.z != 0.0 || in.p.y != 1.0) {
+            let g = pow(cov, 1.0 / in.p.y);
             cov = clamp(0.5 + (g - 0.5) * (1.0 + u.z), 0.0, 1.0);
         }
     } else if (kind == 5u) {

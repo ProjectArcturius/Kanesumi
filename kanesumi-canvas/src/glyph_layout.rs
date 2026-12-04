@@ -33,8 +33,14 @@ pub struct TextRenderTuning {
     pub srgb_compensation: f32,
     /// 对比度增强强度（0 = 关）。以 0.5 为轴做 S 形拉伸。
     pub contrast: f32,
-    /// gamma（1.0 = 关）。>1 提亮中间调，细笔画变浓。
+    /// 小字号区（物理 em ≤ 16 px）的 gamma（1.0 = 关）。>1 提亮中间调，细笔画变浓。
     pub gamma: f32,
+    /// 大字号区（物理 em ≥ 24 px）的 gamma，配 [`LUMA_SLOPE_LARGE`]；16–24 px 与 `gamma`
+    /// 按补偿同一条 smoothstep 过渡。标定对象是 Windows DirectWrite（DECISIONS_2026-12-04 §1）。
+    pub gamma_large: f32,
+    /// 大字号区的亮度系数（`gamma_eff = gamma_large · (1 + 系数 · (luma − 0.5))`）。生产默认
+    /// [`LUMA_SLOPE_LARGE`]；`identity` / `with_gamma` 取旧值 0.30，复现分档前的公式。
+    pub luma_slope_large: f32,
     /// 笔画加粗基准量（物理像素，2× 下的档位 0 / 0.25 / 0.5）。实际量按字号递减。
     pub stem_darken_px: f32,
     /// 轮廓外扩基准量（物理像素，2× 下的档位 0 / 0.15 / 0.30）。实际量按字号递减。
@@ -54,9 +60,25 @@ impl TextRenderTuning {
         self
     }
 
-    /// 链式改 gamma。
+    /// 链式改 gamma：复现 2026-12-04 分档前的单一 gamma 公式 —— 大小字号同值、亮度系数
+    /// 都取 0.30（实验与旧样张复现用）。只改大字号档用 [`Self::with_gamma_large`] /
+    /// [`Self::with_luma_slope_large`]，须在本调用之后。
     pub const fn with_gamma(mut self, gamma: f32) -> Self {
         self.gamma = gamma;
+        self.gamma_large = gamma;
+        self.luma_slope_large = LUMA_SLOPE_SMALL;
+        self
+    }
+
+    /// 链式改大字号区 gamma。
+    pub const fn with_gamma_large(mut self, gamma: f32) -> Self {
+        self.gamma_large = gamma;
+        self
+    }
+
+    /// 链式改大字号区亮度系数。
+    pub const fn with_luma_slope_large(mut self, slope: f32) -> Self {
+        self.luma_slope_large = slope;
         self
     }
 
@@ -74,25 +96,38 @@ impl TextRenderTuning {
 }
 
 impl Default for TextRenderTuning {
-    /// 生产默认（§112 + tp-c4b）：contrast 0.2 / gamma 1.0；覆盖率补偿满量；加粗仍关。
+    /// 生产默认：contrast 0.2；小字号区 gamma 1.0 + 覆盖率补偿满量（tp-c4b，1×）；大字号区
+    /// gamma 1.37 + 亮度系数 −0.64（DirectWrite，2×）；加粗仍关。
     ///
-    /// §112 把正文由 Medium 改回 Regular 后，§67 为 Medium 调的 contrast 0.5 / gamma 1.4
-    /// 会明显过浓。以 `docs/research/fw1/` 的六行字重对照表逐行比对期望图（Chrome +
-    /// NotoSansSC-VF，2×）的平均墨迹覆盖率，标定出 contrast 0.2 / gamma 1.0 —— 六行偏差
-    /// ≤ ±2%（旧值最大 +9.4%，恒等档 +4.5%）。数据表 `docs/research/fw1/TUNE.md`。
+    /// 大字号区（物理 em ≥ 24 px，即 2× 下 §112 六行全部）2026-12-04 起以 Windows DirectWrite
+    /// （192 DPI 灰度，Noto Sans SC 按 wght 轴取值）为标定基准（Ether `DECISIONS_2026-12-04` §1）：
+    /// 浅色六行偏差 ≤ 1.2%，深色 −2.2…+2.1%。此前对 Chrome 期望图标定的 gamma 1.0 / 系数 +0.30
+    /// 让 2× 浅色只有 DirectWrite 的 0.83–0.90。数据 `docs/research/dwrite_ink_2026-12-04.md`。
     ///
-    /// tp-c4b 加的覆盖率补偿把强度收敛点压在 2× 最小字号（24 px）以下，故 §112 的 2×
-    /// 六行不被补偿改变；曲线取值与来源参 `docs/CANON_VS_TEMPORARY.md` T53–T54。
+    /// 小字号区（≤ 16 px）与改动前逐值相同；16–24 px 两档按补偿同一条 smoothstep 过渡。
+    /// 取值与来源登记在 `docs/CANON_VS_TEMPORARY.md` T53–T54、T75。
     fn default() -> Self {
         Self {
             srgb_compensation: 1.0,
             contrast: 0.2,
             gamma: 1.0,
+            gamma_large: 1.37,
+            luma_slope_large: LUMA_SLOPE_LARGE,
             stem_darken_px: 0.0,
             outline_embolden_px: 0.0,
         }
     }
 }
+
+/// 小字号区的亮度系数：`gamma_eff = gamma · (1 + 0.30 · (luma − 0.5))`（§67 起沿用，tp-c4b 据此标定 1×）。
+const LUMA_SLOPE_SMALL: f32 = 0.30;
+
+/// 大字号区的亮度系数（DECISIONS_2026-12-04 §1）：取负 —— 深字多加、浅字少加。
+///
+/// 对拍 DirectWrite（192 DPI 灰度，Noto Sans SC 按 wght 轴取值）：旧系数 +0.30 让浅字深底反而更浓，
+/// 2× 下 gamma 调到能让深字浅底贴上 DirectWrite 时，浅字深底会重到 1.10–1.21。与 `gamma_large = 1.37`
+/// 联合扫描得出：浅色六行偏差 ≤ 1.2%，深色六行 −2.2…+2.1%。数据 `docs/research/dwrite_ink_2026-12-04.md`。
+pub const LUMA_SLOPE_LARGE: f32 = -0.64;
 
 impl TextRenderTuning {
     /// 恒等档（改动前行为）：不查表、不加粗、不补偿。用于「显式关闭」与旧样张复现。
@@ -101,6 +136,8 @@ impl TextRenderTuning {
             srgb_compensation: 0.0,
             contrast: 0.0,
             gamma: 1.0,
+            gamma_large: 1.0,
+            luma_slope_large: LUMA_SLOPE_SMALL,
             stem_darken_px: 0.0,
             outline_embolden_px: 0.0,
         }
@@ -111,6 +148,7 @@ impl TextRenderTuning {
         self.srgb_compensation == 0.0
             && self.contrast == 0.0
             && self.gamma == 1.0
+            && self.gamma_large == 1.0
             && self.stem_darken_px == 0.0
             && self.outline_embolden_px == 0.0
     }
@@ -144,27 +182,35 @@ impl TextRenderTuning {
         if self.srgb_compensation <= 0.0 || !size_px.is_finite() || size_px <= 0.0 {
             return 0.0;
         }
-        const FULL_PX: f32 = 16.0;
-        const ZERO_PX: f32 = 24.0;
-        let k = if size_px <= FULL_PX {
-            1.0
-        } else if size_px >= ZERO_PX {
-            0.0
-        } else {
-            let t = (size_px - FULL_PX) / (ZERO_PX - FULL_PX);
-            1.0 - t * t * (3.0 - 2.0 * t)
-        };
-        (k * self.srgb_compensation).clamp(0.0, 1.0)
+        (small_size_weight(size_px) * self.srgb_compensation).clamp(0.0, 1.0)
+    }
+
+    /// contrast / gamma 是否全关（旧「contrast == 0 && gamma == 1」短路，加上大字号档）。
+    const fn gamma_off(&self) -> bool {
+        self.contrast == 0.0 && self.gamma == 1.0 && self.gamma_large == 1.0
+    }
+
+    /// 该前景色、物理字号下的有效 gamma（含亮度项）；全关时返回 1.0（GPU 据此短路）。
+    ///
+    /// 小字号区沿用 `gamma` 与 `LUMA_SLOPE_SMALL`（1× 小字的 tp-c4b 标定不动），大字号区用
+    /// `gamma_large` 与 `luma_slope_large`（默认档 2× 对拍 DirectWrite），中间按补偿同一条曲线过渡。
+    /// GPU 两条管线逐顶点 / 实例携带本值，片元只做 `pow(cov, 1 / gamma_eff)`，公式不在 WGSL 里分叉。
+    pub fn gamma_for(&self, color: [f32; 4], size_px: f32) -> f32 {
+        if self.gamma_off() {
+            return 1.0;
+        }
+        let luma = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]).clamp(0.0, 1.0);
+        let small = self.gamma * (1.0 + LUMA_SLOPE_SMALL * (luma - 0.5));
+        let large = self.gamma_large * (1.0 + self.luma_slope_large * (luma - 0.5));
+        let w = small_size_weight(size_px);
+        (large + (small - large) * w).max(0.05)
     }
 
     /// 前景色（sRGB 直通 rgba）+ 物理字号 → 覆盖率映射表；恒等档时返回 `None`（保持原样）。
     ///
     /// 表由 `tune_coverage` 逐档生成，保证 CPU 与 GPU 片元着色器是同一条公式。
     pub fn coverage_lut(&self, color: [f32; 4], size_px: f32) -> Option<[u8; 256]> {
-        if self.srgb_compensation_for_size(size_px) <= 0.0
-            && self.contrast == 0.0
-            && self.gamma == 1.0
-        {
+        if self.srgb_compensation_for_size(size_px) <= 0.0 && self.gamma_off() {
             return None;
         }
         let mut lut = [0u8; 256];
@@ -196,14 +242,31 @@ impl TextRenderTuning {
         } else {
             cov
         };
-        if self.contrast == 0.0 && self.gamma == 1.0 {
+        let gamma_eff = self.gamma_for(color, size_px);
+        if self.contrast == 0.0 && gamma_eff == 1.0 {
             return cov;
         }
-        let gamma_eff = (self.gamma * (1.0 + 0.30 * (luma - 0.5))).max(0.05);
         let g = cov.powf(1.0 / gamma_eff);
         cov = (0.5 + (g - 0.5) * (1.0 + self.contrast)).clamp(0.0, 1.0);
         cov
     }
+}
+
+/// 小字号权重：物理 em ≤ 16 px 为 1，≥ 24 px 为 0，中间 smoothstep（tp-c4b 曲线原值）。
+///
+/// 16 px = 1× 下 12 pt，24 px = 2× 下 12 pt（§112 六行表最小行）。非法字号按小字号处理
+/// （gamma 取小字号档）；补偿那一侧仍由 `srgb_compensation_for_size` 先判「非法即不补」。
+fn small_size_weight(size_px: f32) -> f32 {
+    const FULL_PX: f32 = 16.0;
+    const ZERO_PX: f32 = 24.0;
+    if !size_px.is_finite() || size_px <= FULL_PX {
+        return 1.0;
+    }
+    if size_px >= ZERO_PX {
+        return 0.0;
+    }
+    let t = (size_px - FULL_PX) / (ZERO_PX - FULL_PX);
+    1.0 - t * t * (3.0 - 2.0 * t)
 }
 
 /// sRGB 解码。
@@ -568,6 +631,8 @@ mod tests {
         let t = TextRenderTuning::default();
         assert_eq!(t.contrast, 0.2);
         assert_eq!(t.gamma, 1.0);
+        assert_eq!(t.gamma_large, 1.37, "大字号区对拍 DirectWrite（DECISIONS_2026-12-04 §1）");
+        assert_eq!(t.luma_slope_large, LUMA_SLOPE_LARGE);
         assert_eq!(t.srgb_compensation, 1.0);
         assert!(!t.is_identity());
         assert!(!t.needs_glyph_tuning(), "§112 默认不加粗字形几何");
@@ -704,8 +769,8 @@ mod tests {
 
     /// `render.rs` `TEXT_SHADER` / `canvas_v2` `CANVAS2_SHADER` 片元公式的逐行转写。
     /// 与 `TextRenderTuning::tune_coverage` 必须逐值一致；WGSL 侧改动此处同步。
-    /// `comp` 是已按物理 em 收敛过的有效强度（GPU 由顶点 / 实例携带）。
-    fn wgsl_formula(cov: f32, color: [f32; 4], contrast: f32, gamma: f32, comp: f32) -> f32 {
+    /// `comp` 是已按物理 em 收敛过的有效强度，`gamma_eff` 是 `gamma_for` 的结果（GPU 都由顶点 / 实例携带）。
+    fn wgsl_formula(cov: f32, color: [f32; 4], contrast: f32, gamma_eff: f32, comp: f32) -> f32 {
         let decode = |c: f32| {
             if c <= 0.040_45 {
                 c / 12.92
@@ -726,10 +791,9 @@ mod tests {
             };
             cov = cov + comp * (eq - cov);
         }
-        if contrast == 0.0 && gamma == 1.0 {
+        if contrast == 0.0 && gamma_eff == 1.0 {
             return cov;
         }
-        let gamma_eff = (gamma * (1.0 + 0.30 * (luma - 0.5))).max(0.05);
         let g = cov.powf(1.0 / gamma_eff);
         (0.5 + (g - 0.5) * (1.0 + contrast)).clamp(0.0, 1.0)
     }
@@ -760,6 +824,13 @@ mod tests {
                 gamma: 1.4,
                 ..TextRenderTuning::identity()
             },
+            TextRenderTuning {
+                srgb_compensation: 1.0,
+                contrast: 0.3,
+                gamma: 1.2,
+                gamma_large: 1.8,
+                ..TextRenderTuning::identity()
+            },
         ];
         for t in tunings {
             for color in colors {
@@ -769,7 +840,13 @@ mod tests {
                     };
                     let comp = t.srgb_compensation_for_size(size);
                     for (i, &entry) in lut.iter().enumerate() {
-                        let gpu = wgsl_formula(i as f32 / 255.0, color, t.contrast, t.gamma, comp);
+                        let gpu = wgsl_formula(
+                            i as f32 / 255.0,
+                            color,
+                            t.contrast,
+                            t.gamma_for(color, size),
+                            comp,
+                        );
                         assert_eq!(
                             entry,
                             (gpu * 255.0).round() as u8,
@@ -781,15 +858,16 @@ mod tests {
         }
     }
 
-    /// §112 守卫：fw1 六行（2×，物理 24–68 px）的补偿强度必须为 0，查表与「只有
-    /// contrast / gamma」的旧公式逐值相同 —— 补偿不得改动六行字重表的标定结果。
+    /// §112 守卫：fw1 六行（2×，物理 24–68 px）补偿强度为 0，查表与「大字号公式」
+    /// （`gamma_large` + `LUMA_SLOPE_LARGE`，对拍 DirectWrite，DECISIONS_2026-12-04 §1）逐值相同。
+    /// 2026-12-04 前本测试钉的是 Chrome 标定的 `gamma` + 0.30 公式；基准改了，被钉的公式随之换。
     #[test]
     fn fw1_2x_rows_are_byte_equivalent_to_legacy_lut() {
         let t = TextRenderTuning::default();
         let legacy = |cov: f32, color: [f32; 4]| {
             let luma = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2])
                 .clamp(0.0, 1.0);
-            let gamma_eff = (t.gamma * (1.0 + 0.30 * (luma - 0.5))).max(0.05);
+            let gamma_eff = (t.gamma_large * (1.0 + LUMA_SLOPE_LARGE * (luma - 0.5))).max(0.05);
             let g = cov.powf(1.0 / gamma_eff);
             (0.5 + (g - 0.5) * (1.0 + t.contrast)).clamp(0.0, 1.0)
         };
@@ -808,6 +886,43 @@ mod tests {
                         (legacy(cov, color) * 255.0).round() as u8,
                         "字号 {size} 覆盖率 {i} 与旧公式不一致"
                     );
+                }
+            }
+        }
+    }
+
+    /// `with_gamma` 复现分档前的单一 gamma 公式：任何字号下与旧「gamma + 0.30 亮度项」逐值相同。
+    #[test]
+    fn with_gamma_reproduces_single_gamma_formula() {
+        let t = TextRenderTuning::identity().with_contrast(0.5).with_gamma(1.4);
+        for size in [12.0f32, 20.0, 30.0, 68.0] {
+            for color in [[0.1f32, 0.1, 0.1, 1.0], [1.0, 1.0, 1.0, 1.0]] {
+                let luma = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]).clamp(0.0, 1.0);
+                let old = (1.4 * (1.0 + 0.30 * (luma - 0.5))).max(0.05);
+                assert!((t.gamma_for(color, size) - old).abs() < 1e-6, "{size} px {color:?}");
+            }
+        }
+    }
+
+    /// 1× 小字守卫（DECISIONS_2026-12-04 §1 只换 2× 基准）：物理 em ≤ 16 px 的查表与改动前
+    /// 「`gamma` + 0.30 亮度项 + 满量补偿」公式逐值相同。
+    #[test]
+    fn small_sizes_keep_pre_dwrite_formula() {
+        let t = TextRenderTuning::default();
+        for size in [9.0f32, 12.0, 14.0, 16.0] {
+            for color in [
+                [26.0 / 255.0, 26.0 / 255.0, 26.0 / 255.0, 1.0],
+                [1.0, 1.0, 1.0, 1.0],
+                [0.0, 0.47, 0.84, 1.0],
+            ] as [[f32; 4]; 3] {
+                let luma = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]).clamp(0.0, 1.0);
+                let old_gamma = (t.gamma * (1.0 + 0.30 * (luma - 0.5))).max(0.05);
+                let comp = t.srgb_compensation_for_size(size);
+                assert_eq!(comp, 1.0, "{size} px 应满量补偿");
+                let lut = t.coverage_lut(color, size).expect("默认档应有表");
+                for (i, &entry) in lut.iter().enumerate() {
+                    let old = wgsl_formula(i as f32 / 255.0, color, t.contrast, old_gamma, comp);
+                    assert_eq!(entry, (old * 255.0).round() as u8, "字号 {size} 覆盖率 {i} 被改动");
                 }
             }
         }

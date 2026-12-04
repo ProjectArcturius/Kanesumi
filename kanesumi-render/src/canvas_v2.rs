@@ -1383,14 +1383,18 @@ impl CanvasV2 {
                 kind: KIND_GLYPH,
                 flags: 0,
                 rect: [x0, y0, gw, gh],
-                // p.x = sRGB 等效补偿的有效强度（已按物理 em 收敛）；其余分量字形不用。
-                p: [
-                    self.text_tuning
-                        .srgb_compensation_for_size(f32::from_bits(g.key.size_bits)),
-                    0.0,
-                    0.0,
-                    0.0,
-                ],
+                // p.x = sRGB 等效补偿的有效强度（已按物理 em 收敛）；p.y = 有效 gamma
+                // （`gamma_for`，含字号与亮度项）；其余分量字形不用。
+                p: {
+                    let size = f32::from_bits(g.key.size_bits);
+                    let c = [color.r, color.g, color.b, color.a];
+                    [
+                        self.text_tuning.srgb_compensation_for_size(size),
+                        self.text_tuning.gamma_for(c, size),
+                        0.0,
+                        0.0,
+                    ]
+                },
                 q: [
                     ax as f32 / pw,
                     ay as f32 / ph,
@@ -1481,14 +1485,16 @@ impl CanvasV2 {
                     kind: KIND_GLYPH,
                     flags: 0,
                     rect: [x0, y0, gw, gh],
-                    // p.x = sRGB 等效补偿的有效强度（已按物理 em 收敛）；其余分量字形不用。
-                    p: [
-                        self.text_tuning
-                            .srgb_compensation_for_size(f32::from_bits(key.size_bits)),
-                        0.0,
-                        0.0,
-                        0.0,
-                    ],
+                    // p.x = sRGB 等效补偿的有效强度；p.y = 有效 gamma（`gamma_for`）；其余字形不用。
+                    p: {
+                        let size = f32::from_bits(key.size_bits);
+                        [
+                            self.text_tuning.srgb_compensation_for_size(size),
+                            self.text_tuning.gamma_for(color, size),
+                            0.0,
+                            0.0,
+                        ]
+                    },
                     q: [
                         ax as f32 / pw,
                         ay as f32 / ph,

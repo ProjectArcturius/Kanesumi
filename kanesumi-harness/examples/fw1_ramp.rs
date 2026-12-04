@@ -32,6 +32,7 @@ const ROWS: [(&str, f32, FontWeight, &str); 6] = [
 /// 样张内边距（逻辑 px）。
 const PAD: f32 = 8.0;
 /// 渲染缩放（2×，与期望图同）。
+/// 默认 2×（§112 标定倍率）；`FW1_SCALE=1` 出 1× 对照。
 const SCALE: f32 = 2.0;
 
 fn env_f32(name: &str, default: f32) -> f32 {
@@ -81,13 +82,20 @@ fn main() -> Result<(), String> {
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("docs/research/fw1/rust"));
-    let contrast = env_f32("FW1_CONTRAST", 0.5);
-    let gamma = env_f32("FW1_GAMMA", 1.4);
-    // tp-c4b：补偿在 2× 六行（物理 24–68 px）恒为 0；FW1_COMP=0 用于开关对照。
-    let tuning = TextRenderTuning::identity()
+    // 默认 = 生产档（2× 六行在大字号区，对拍 DirectWrite，DECISIONS_2026-12-04 §1）；
+    // FW1_GAMMA_LARGE / FW1_SLOPE_LARGE 覆盖大字号档；设了 FW1_GAMMA 则走分档前的单一 gamma 公式。
+    let prod = TextRenderTuning::default();
+    let contrast = env_f32("FW1_CONTRAST", prod.contrast);
+    let mut tuning = prod
         .with_srgb_compensation(env_f32("FW1_COMP", 1.0))
-        .with_contrast(contrast)
-        .with_gamma(gamma);
+        .with_contrast(contrast);
+    if std::env::var("FW1_GAMMA").is_ok() {
+        tuning = tuning.with_gamma(env_f32("FW1_GAMMA", 1.0));
+    }
+    let tuning = tuning
+        .with_gamma_large(env_f32("FW1_GAMMA_LARGE", tuning.gamma_large))
+        .with_luma_slope_large(env_f32("FW1_SLOPE_LARGE", tuning.luma_slope_large));
+    let gamma = tuning.gamma_large;
     let engine = load_engine()?;
     eprintln!(
         "contrast={contrast} gamma={gamma} vf={}",
@@ -97,19 +105,26 @@ fn main() -> Result<(), String> {
     // 与期望图同前景色（ramp.html 正文 #1A1A1A），避免颜色差污染覆盖率对比。
     let black = Color::new(26.0 / 255.0, 26.0 / 255.0, 26.0 / 255.0, 1.0);
     let white = Color::WHITE;
+    // FW1_DARK=1：白字黑底，与 docs/research/dark_ink_2026-12-04.md 同色，对拍 DirectWrite 深色。
+    let (fg, bg) = if env_f32("FW1_DARK", 0.0) != 0.0 {
+        (Color::WHITE, Color::BLACK)
+    } else {
+        (black, white)
+    };
+    let scale = env_f32("FW1_SCALE", SCALE);
     for (i, (name, size, weight, text)) in ROWS.iter().enumerate() {
         let lh = engine.line_height(*size);
         let text_w = engine.measure_with_spacing_weighted(text, *size, 0.0, *weight);
         let lw = PAD + text_w.ceil() + PAD;
         let lh_total = PAD + lh + PAD;
-        let mut r = CpuRenderer::new(lw, lh_total, SCALE);
+        let mut r = CpuRenderer::new(lw, lh_total, scale);
         r.set_text_tuning(tuning);
         let mut scene = Scene::default();
-        scene.fill_rect(white, Rect::new(0.0, 0.0, lw, lh_total));
+        scene.fill_rect(bg, Rect::new(0.0, 0.0, lw, lh_total));
         scene.text_with_options(
             (*text).to_string(),
             Rect::new(PAD, PAD, text_w.ceil() + 1.0, lh),
-            black,
+            fg,
             TextStyle::new(*size, lh, *weight),
             kanesumi_canvas::TextAlign::Left,
             false,
