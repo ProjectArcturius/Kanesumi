@@ -256,7 +256,30 @@ fn render_svg(data: &[u8], target: Option<(u32, u32)>) -> Option<Icon> {
 /// usvg 解析（跨 `rasterize_svg` 与统一入口共用）。
 fn parse_svg(data: &[u8]) -> Option<resvg::usvg::Tree> {
     let options = resvg::usvg::Options::default();
-    resvg::usvg::Tree::from_data(data, &options).ok()
+    if let Ok(tree) = resvg::usvg::Tree::from_data(data, &options) {
+        return Some(tree);
+    }
+    // 野生图标主题常见缺陷：根 `<svg>` 不写 SVG 命名空间（2026-12-04 实测 We10X 的
+    // go-up / go-next / go-previous / go-first-symbolic），usvg 因此判为非 SVG，而 GTK 的
+    // librsvg 照常显示。补上命名空间再解析一次；本来就合法的文件不走这条路。
+    let fixed = with_svg_namespace(data)?;
+    resvg::usvg::Tree::from_data(&fixed, &options).ok()
+}
+
+/// 根 `<svg` 缺 `xmlns` 时插入 SVG 命名空间；已有 `xmlns=` 或找不到根标签返回 None。
+fn with_svg_namespace(data: &[u8]) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(data).ok()?;
+    let start = text.find("<svg")?;
+    let tag_end = start + text[start..].find('>')?;
+    if text[start..tag_end].contains("xmlns=") {
+        return None;
+    }
+    let insert_at = start + "<svg".len();
+    let mut out = String::with_capacity(text.len() + 40);
+    out.push_str(&text[..insert_at]);
+    out.push_str(r#" xmlns="http://www.w3.org/2000/svg""#);
+    out.push_str(&text[insert_at..]);
+    Some(out.into_bytes())
 }
 
 /// SVG 光栅核心：画布 `px_w × px_h`，SVG 内容以 `scale` 等比缩放并**居中**放置
@@ -359,6 +382,17 @@ fn downsample_rgba(rgba: &[u8], w: u32, h: u32, max_w: u32, max_h: u32) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 回归（2026-12-04 We10X go-up-symbolic）：根 `<svg>` 缺命名空间仍能光栅，且有墨迹。
+    #[test]
+    fn svg_without_namespace_still_rasterizes() {
+        let svg = br##"<svg width="16" height="16" version="1.1">
+ <path d="M2,2 H14 V14 H2 Z" fill="#dedede"/>
+</svg>"##;
+        let icon = rasterize_svg_bytes(svg, 16).expect("缺 xmlns 的 SVG 也应光栅");
+        assert!(icon.rgba.chunks_exact(4).any(|px| px[3] > 0), "应有墨迹");
+        assert!(with_svg_namespace(br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).is_none());
+    }
     /// 回归：**无 `fill` 属性的 SVG**（全用默认填充）必须能栅格化出可见像素。
     ///
     /// 起因：gallery 的 `assets/icons/share.svg` 三个 `<rect>` 都没写 `fill`，用它做列表行
