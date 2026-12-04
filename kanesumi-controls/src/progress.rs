@@ -2,6 +2,7 @@ use kanesumi_anim::{DURATION_INDETERMINATE, EasingMode, MetroAnim, UwpEasing};
 use kanesumi_canvas::Scene;
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_core::{CornerRadius, MetroTheme, Point, Rect};
+use kanesumi_element::Align;
 
 use crate::state::ControlState;
 use crate::style::{ControlStyle, resolve, state_name};
@@ -333,6 +334,11 @@ impl MetroProgressBar {
 }
 
 impl kanesumi_element::Widget for MetroProgressBar {
+    /// 默认摆放按 WinUI 2 默认样式：横向不设（Stretch）/ Center（参 DEFAULT_ELEGANCE_PLAN §二）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Stretch, Align::Center)
+    }
+
     /// 无默认宽（CONTROL_SPEC §4「由宿主定」）：宽度取可用约束，高取 `min_height`。
     fn measure(
         &mut self,
@@ -374,6 +380,11 @@ impl kanesumi_element::Widget for MetroProgressBar {
 }
 
 impl kanesumi_element::Widget for MetroProgressRing {
+    /// 默认摆放按 WinUI 2 默认样式：Center / Center（参 DEFAULT_ELEGANCE_PLAN §二）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Center, Align::Center)
+    }
+
     /// 默认 32×32、Min 16（CONTROL_SPEC §5）。
     fn measure(
         &mut self,

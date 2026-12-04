@@ -2,6 +2,7 @@ use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_core::typography::{TextVAlign, TextStyle};
 use kanesumi_core::{MetroTheme, Rect, Size};
+use kanesumi_element::Align;
 
 use crate::state::ControlState;
 
@@ -219,6 +220,11 @@ impl MetroButton {
 pub struct ButtonClicked;
 
 impl kanesumi_element::Widget for MetroButton {
+    /// 默认摆放按 WinUI 2 默认样式：Left / Center（参 DEFAULT_ELEGANCE_PLAN §二）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Start, Align::Center)
+    }
+
     fn measure(&mut self, ctx: &mut kanesumi_element::MeasureCtx, available: Size) -> Size {
         let kids = ctx.children();
         if !MetroButton::has_content(kids.len()) {
@@ -646,5 +652,46 @@ mod tests {
         let accent = MetroButton::accent("确定");
         assert_eq!(accent.background(&theme), p.button_face);
         assert_eq!(accent.foreground(&theme), p.button_text);
+    }
+
+    /// 默认样式层：`MetroButton` 默认 (Start, Center)（参 DEFAULT_ELEGANCE_PLAN §二）。
+    /// 只 `tree.insert`、不传 LayoutProps —— 按钮就应落到自己的默认摆放，不必应用手写
+    /// `with_h_align(Align::Start)` / `with_v_align(Align::Center)`。
+    #[test]
+    fn default_align_keeps_measured_width_and_centers_in_row() {
+        use kanesumi_element::LayoutProps;
+        use kanesumi_element::testing::TestHarness;
+        use kanesumi_element::widgets::Stack;
+
+        let measured = {
+            let h = TestHarness::new(400.0, 200.0);
+            MetroButton::new("确定").measure(&h.engine, h.tree.theme().typography.body)
+        };
+
+        // 400 宽列 Stack：默认 Start，不被拉满。
+        let mut h = TestHarness::new(400.0, 200.0);
+        let col = h.tree.insert(h.root(), Stack::column());
+        let btn = h.tree.insert(col, MetroButton::new("确定"));
+        h.frame();
+        let r = h.rect(btn);
+        assert!(r.size.width < 400.0, "按钮不被拉满 400：{r:?}");
+        assert_eq!(r.size.width, measured.width, "宽度 = 量测宽");
+        assert_eq!(r.origin.x, 0.0, "默认 Start：贴父内容左缘");
+
+        // 64 高行 Stack：默认 Center，竖向居中（行定高 64，与按钮高度无关）。
+        let mut h = TestHarness::new(400.0, 200.0);
+        let row = h.tree.insert_with(
+            h.root(),
+            Stack::row(),
+            LayoutProps::default().with_height(Some(64.0)),
+        );
+        let btn = h.tree.insert(row, MetroButton::new("确定"));
+        h.frame();
+        let r = h.rect(btn);
+        assert_eq!(r.size.height, measured.height, "高度 = 量测高");
+        assert!(
+            (r.center().y - 32.0).abs() <= 0.5,
+            "竖向居中于 64 高行槽：{r:?}"
+        );
     }
 }

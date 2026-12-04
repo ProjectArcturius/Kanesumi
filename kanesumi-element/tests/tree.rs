@@ -1846,3 +1846,133 @@ fn drag_leave_clears_target_without_drop() {
         "离开后不得再向旧目标投 Drop"
     );
 }
+
+// ── 默认样式层（参 docs/DEFAULT_ELEGANCE_PLAN.md §二、§三-1）─────────────────────
+//
+// `Align::Auto` = 应用没设本地值；框架在 arrange 时取控件 `default_align()`。
+// 应用显式设了本地值（`with_h_align` / `with_v_align`）时本地值优先 —— 对应 XAML
+// 「本地值覆盖 Style setter」。
+
+/// 覆写默认样式的测试控件：固定 80×24，默认 (Start, Center)。
+struct DefaultAligned;
+
+impl Widget for DefaultAligned {
+    fn measure(&mut self, _ctx: &mut MeasureCtx, _available: Size) -> Size {
+        Size::new(80.0, 24.0)
+    }
+    fn paint(&mut self, _ctx: &mut PaintCtx, _scene: &mut Scene) {}
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Start, Align::Center)
+    }
+}
+
+#[test]
+fn widget_default_align_positions_child_in_column_stack() {
+    let mut h = TestHarness::new(200.0, 100.0);
+    let col = h.tree.insert(h.root(), Stack::column());
+    let child = h.tree.insert(col, DefaultAligned);
+    h.frame();
+    let r = h.rect(child);
+    assert_eq!(
+        r.size.width, 80.0,
+        "控件默认 Start：宽度 = 量测宽，不拉满 200"
+    );
+    assert_eq!(r.origin.x, 0.0, "x = 父内容左缘");
+}
+
+#[test]
+fn widget_default_align_centers_child_in_row_stack() {
+    let mut h = TestHarness::new(200.0, 100.0);
+    let row = h.tree.insert(h.root(), Stack::row());
+    let child = h.tree.insert(row, DefaultAligned);
+    h.frame();
+    let r = h.rect(child);
+    assert_eq!(r.size.height, 24.0, "控件默认 Center：高度 = 量测高");
+    assert!(
+        (r.center().y - 50.0).abs() <= 0.5,
+        "竖向居中于 100 高行槽：{r:?}"
+    );
+}
+
+#[test]
+fn explicit_local_align_overrides_widget_default() {
+    let mut h = TestHarness::new(200.0, 100.0);
+    let col = h.tree.insert(h.root(), Stack::column());
+    let child = h.tree.insert_with(
+        col,
+        DefaultAligned,
+        LayoutProps::default().with_h_align(Align::Stretch),
+    );
+    h.frame();
+    assert_eq!(
+        h.rect(child).size.width,
+        200.0,
+        "本地值 Stretch 覆盖控件默认 Start（本地值优先）"
+    );
+}
+
+/// Kanesumi 有意偏离：`Label` 竖向默认 Center（参计划 §二）。行槽比字高时字居中。
+#[test]
+fn label_defaults_to_vertical_center_in_row_stack() {
+    let mut h = TestHarness::new(300.0, 64.0);
+    let row = h.tree.insert(h.root(), Stack::row());
+    // 64 高定高邻居把行槽撑到 64：Label 自己的槽比字高，才看得见居中。
+    let _tall = h.tree.insert_with(
+        row,
+        Border::new(),
+        LayoutProps::default()
+            .with_width(Some(40.0))
+            .with_height(Some(64.0)),
+    );
+    let label = h.tree.insert(row, Label::new("居中"));
+    h.frame();
+    let r = h.rect(label);
+    assert!(r.size.height > 0.0, "Label 有字高：{r:?}");
+    assert!(
+        (r.center().y - 32.0).abs() <= 0.5,
+        "Label 竖向居中于 64 高行槽：{r:?}"
+    );
+}
+
+/// 绘制期双保险：本地值 Stretch 让 Label 的 rect 保持槽高（arrange 不缩），单行文字仍按
+/// measure 块高画在槽的竖向中间 —— 这条路径只在「槽比字高」时可见，且不改 measure 结果。
+#[test]
+fn label_paints_single_line_centered_in_taller_slot() {
+    let mut h = TestHarness::new(300.0, 64.0);
+    let row = h.tree.insert(h.root(), Stack::row());
+    let _tall = h.tree.insert_with(
+        row,
+        Border::new(),
+        LayoutProps::default()
+            .with_width(Some(40.0))
+            .with_height(Some(64.0)),
+    );
+    let label = h.tree.insert_with(
+        row,
+        Label::new("居中"),
+        LayoutProps::default().with_v_align(Align::Stretch),
+    );
+    h.frame();
+    assert_eq!(
+        h.rect(label).size.height,
+        64.0,
+        "本地 Stretch：rect 保持槽高"
+    );
+    let text = h
+        .tree
+        .painted(label)
+        .iter()
+        .find_map(|c| match c {
+            SceneCommand::Text { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .expect("Label 必有一条 Text 命令");
+    assert!(
+        text.size.height < 64.0,
+        "绘制矩形取块高、不铺满槽：{text:?}"
+    );
+    assert!(
+        (text.center().y - 32.0).abs() <= 0.5,
+        "单行字画在槽的竖向中间：{text:?}"
+    );
+}

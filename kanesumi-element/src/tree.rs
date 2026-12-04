@@ -2106,6 +2106,19 @@ impl Tree {
         }
         let props = n.props;
         let desired = n.desired;
+        // 默认样式层（参 DEFAULT_ELEGANCE_PLAN §三-1）：`Auto` = 应用没设本地值，
+        // 取控件默认样式的对齐（XAML「未设本地值时取 Style setter」）。
+        // 从未量测过的节点（父容器没在 measure 步问过它，例如收起态 Expander 的子节点）
+        // 没有可信的自然尺寸：`Auto` 按旧行为 `Stretch` 兜底 —— 与「拿不到 widget 默认样式
+        // 时按 Stretch」同一规则，否则 `Start` / `Center` 会把零期望尺寸排成零矩形。
+        let (default_h, default_v) = if n.last_available.is_some() {
+            n.widget
+                .as_ref()
+                .map(|w| w.default_align())
+                .unwrap_or((Align::Stretch, Align::Stretch))
+        } else {
+            (Align::Stretch, Align::Stretch)
+        };
         let inner_slot = props.margin.deflate(slot);
         let content_desired = props.margin.shrink(desired);
         let (x, w) = resolve_axis(
@@ -2115,7 +2128,7 @@ impl Tree {
             props.width,
             props.min.width,
             props.max.width,
-            props.h_align,
+            resolve_default_align(props.h_align, default_h),
         );
         let (y, h) = resolve_axis(
             inner_slot.origin.y,
@@ -2124,7 +2137,7 @@ impl Tree {
             props.height,
             props.min.height,
             props.max.height,
-            props.v_align,
+            resolve_default_align(props.v_align, default_v),
         );
         let rect = Rect::new(x, y, w, h);
         // 几何不变量（参 BEHAVIOR_CORPUS §一-4）：debug 构建下任何 LayoutProps 产出的矩形
@@ -4497,16 +4510,33 @@ fn resolve_axis(
 ) -> (f32, f32) {
     let natural = match (fixed, align) {
         (Some(f), _) => f,
-        (None, Align::Stretch) => slot,
+        // 手头没有 widget 可问默认样式（`PopupSpec::align` 这类调用方）：`Auto` 按旧行为
+        // `Stretch` 处理，不得当成 `Start`。arrange 正常路径已在调用前解析掉 `Auto`。
+        (None, Align::Stretch | Align::Auto) => slot,
         (None, _) => desired,
     };
     let len = natural.min(max).max(min).min(slot).max(0.0);
     let offset = match align {
-        Align::Start | Align::Stretch => 0.0,
+        // 同上：`Auto` 兜底按 `Stretch`（长度已取满槽位，位置贴起始边）。
+        Align::Start | Align::Stretch | Align::Auto => 0.0,
         Align::Center => (slot - len) / 2.0,
         Align::End => slot - len,
     };
     (origin + offset.max(0.0), len)
+}
+
+/// 解析「默认样式层」：`Auto` 取控件 `default_align()` 的对应轴（XAML 未设本地值 → Style setter）。
+///
+/// 控件违约返回 `Auto` 时退回 `Stretch`（旧行为）——`Widget::default_align` 的契约禁止
+/// `Auto`，这里防御的是第三方控件的错误实现，不让未解析值流进 [`resolve_axis`]。
+fn resolve_default_align(local: Align, default: Align) -> Align {
+    match local {
+        Align::Auto => match default {
+            Align::Auto => Align::Stretch,
+            other => other,
+        },
+        other => other,
+    }
 }
 
 fn sanitize(s: Size) -> Size {

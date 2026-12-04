@@ -3,6 +3,7 @@ use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_core::sizes::ICON_16;
 use kanesumi_core::{MetroTheme, Rect, Size};
+use kanesumi_element::Align;
 
 use crate::state::ControlState;
 
@@ -250,6 +251,11 @@ fn label_style() -> kanesumi_core::TextStyle {
 pub struct IconButtonClicked;
 
 impl kanesumi_element::Widget for MetroIconButton {
+    /// 默认摆放按 WinUI 2 默认样式：Left / Center（参 DEFAULT_ELEGANCE_PLAN §二）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Start, Align::Center)
+    }
+
     fn measure(
         &mut self,
         _ctx: &mut kanesumi_element::MeasureCtx,

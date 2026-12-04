@@ -12,6 +12,7 @@
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign, TextOverflow};
 use kanesumi_core::{MetroTheme, Point, Rect, TextVAlign};
+use kanesumi_element::Align;
 
 use crate::ime::{ImeContentHint, ImeContext};
 use crate::state::ControlState;
@@ -902,6 +903,11 @@ impl MetroAutoSuggestBox {
 }
 
 impl kanesumi_element::Widget for MetroAutoSuggestBox {
+    /// 默认摆放按 WinUI 2 默认样式：横向不设（Stretch）/ Top（参 DEFAULT_ELEGANCE_PLAN §二）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Stretch, Align::Start)
+    }
+
     /// 宽 = max(MinWidth 64, 占位 / 标题宽 + Padding 16)；高 = 标题行 + max(MinHeight 32,
     /// 行高 + 上下 Padding 11 + 边框 2)（与 MetroTextBox 对齐，无删除按钮列）。
     fn measure(

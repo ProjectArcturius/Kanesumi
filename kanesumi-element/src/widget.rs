@@ -15,7 +15,7 @@ use crate::action::ActionRegistry;
 use crate::event::Event;
 use crate::id::WidgetId;
 use crate::ime::ImeContext;
-use crate::props::{Insets, LayoutProps};
+use crate::props::{Align, Insets, LayoutProps};
 use crate::tree::{PopupSpec, Tree};
 
 /// 框架维护的交互状态（对应 XAML 的 PointerOver / Pressed / Focused / Disabled 视觉状态）。
@@ -173,6 +173,16 @@ pub trait Widget: Any {
     /// 量测：返回期望尺寸（内容 + 内边距；**不含** margin，margin 由框架加）。
     /// `available` 已扣 margin 并被固定尺寸 / max 收窄；可为无穷（该轴无界）。
     fn measure(&mut self, ctx: &mut MeasureCtx, available: Size) -> Size;
+
+    /// 控件默认样式给出的对齐（横, 竖）= XAML 默认样式里的 `HorizontalAlignment` /
+    /// `VerticalAlignment`。框架只在子节点的 [`LayoutProps::h_align`] / `v_align` 为
+    /// [`Align::Auto`]（应用没设本地值）时取它；应用显式设了本地值就覆盖本方法。
+    ///
+    /// 返回值**不得含 `Auto`**：控件必须给具体值（缺省 = 旧行为 `Stretch`）。参
+    /// `docs/DEFAULT_ELEGANCE_PLAN.md` §二（WinUI 2 `generic.xaml` 真值）与 §三-1。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Stretch, Align::Stretch)
+    }
 
     /// 排列：容器对每个子节点调用 `ctx.arrange_child`。
     /// 默认把每个子节点铺满自身矩形（XAML `ContentControl` 语义）—— 带内容的控件

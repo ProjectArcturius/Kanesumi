@@ -12,6 +12,7 @@ use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_core::sizes::ICON_12;
 use kanesumi_core::typography::{TextVAlign, TextStyle};
 use kanesumi_core::{MetroTheme, Point, Rect, Size};
+use kanesumi_element::Align;
 
 use crate::dropdown_menu::{MenuItem, MetroDropdownMenu};
 use crate::popup::{place_popup, popup_gap};
@@ -297,6 +298,11 @@ impl MetroSplitButton {
 pub struct SplitButtonInvoked;
 
 impl kanesumi_element::Widget for MetroSplitButton {
+    /// 默认摆放按 WinUI 2 默认样式：Left / Center（参 DEFAULT_ELEGANCE_PLAN §二）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Start, Align::Center)
+    }
+
     fn measure(
         &mut self,
         ctx: &mut kanesumi_element::MeasureCtx,

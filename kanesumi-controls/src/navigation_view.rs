@@ -833,7 +833,14 @@ mod tree_tests {
     #[test]
     fn label_child_fills_content_rect() {
         let (mut h, id) = harness(800.0, 600.0);
-        let label = h.tree.insert(id, Label::new("页面内容"));
+        // 本测试验的是**容器**：子节点铺进 content_rect。de-a1 起 Label 竖向默认 Center
+        // （参 DEFAULT_ELEGANCE_PLAN §二），要验「铺满」就得显式声明本地值 Stretch ——
+        // 断言不变，只是把夹具原先隐含依赖的旧默认显式写出来。
+        let label = h.tree.insert_with(
+            id,
+            Label::new("页面内容"),
+            LayoutProps::default().with_v_align(Align::Stretch),
+        );
         h.frame();
         let cr = h
             .tree

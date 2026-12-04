@@ -6,8 +6,8 @@ use kanesumi_core::sizes::ICON_12;
 use kanesumi_core::{MetroTheme, Point, Rect, Size, TextStyle, TextVAlign};
 
 use kanesumi_element::{
-    AccessInfo, AccessRole, ActionId, ActionRegistry, ArrangeCtx, Event, EventCtx, Insets, Key,
-    MeasureCtx, PaintCtx, PointerButton, UpdateCtx, Widget,
+    AccessInfo, AccessRole, ActionId, ActionRegistry, Align, ArrangeCtx, Event, EventCtx, Insets,
+    Key, MeasureCtx, PaintCtx, PointerButton, UpdateCtx, Widget,
 };
 
 use crate::popup::{PopupAnim, PopupState, place_submenu, render_overlay, snap_edge};
@@ -1110,6 +1110,11 @@ fn icon_style() -> TextStyle {
 // 面板之外（`paint_overflow` 声明、`hit_test` 一并命中）；选中发 `MenuInvoked`（owner
 // = 打开它的控件）并关闭自身；任何原因的关闭都由框架交还焦点（`close_popup` 契约）。
 impl Widget for MetroDropdownMenu {
+    /// 默认摆放按 WinUI 2 默认样式（ComboBox）：Left / Top（参 DEFAULT_ELEGANCE_PLAN §二）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Start, Align::Start)
+    }
+
     fn measure(&mut self, ctx: &mut MeasureCtx, _available: Size) -> Size {
         self.sync_actions(ctx.actions());
         self.panel_size(ctx.engine())
