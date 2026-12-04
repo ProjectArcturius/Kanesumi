@@ -111,7 +111,7 @@ impl MetroButton {
     }
 
     /// 渲染到 `rect`。顺序：底色 → 交互 tint → 焦点描边 →（可选）图标 + 标签。
-    pub fn render(&self, theme: &MetroTheme, _engine: &TextEngine, rect: Rect, scene: &mut Scene) {
+    pub fn render(&self, theme: &MetroTheme, engine: &TextEngine, rect: Rect, scene: &mut Scene) {
         self.render_chrome(theme, rect, scene);
 
         let fg = self.foreground(theme);
@@ -121,8 +121,19 @@ impl MetroButton {
             // 图标按按钮矩形竖向居中；文字在同一矩形里用 TextVAlign::Center，
             // 行盒中线也落在矩形中线上，于是两者同中线（回归见
             // `button_with_symbol_centers_icon_and_text`）。
+            // 「图标 + 间距 + 文字」整组水平居中（WinUI Button `HorizontalContentAlignment=Center`）：
+            // 按钮被拉宽时内容不贴左；固有宽度时起点恰为 PAD_X，窄于固有宽度时也不越过 PAD_X。
+            let body = theme.typography.body;
+            let text_w = engine.measure_with_spacing_weighted(
+                &self.label,
+                body.size,
+                body.letter_spacing_em,
+                body.weight,
+            );
+            let group_w = SYMBOL_SIZE + SYMBOL_GAP + text_w;
+            let start_x = rect.origin.x + ((rect.size.width - group_w) / 2.0).max(PAD_X);
             let icon_rect = Rect::new(
-                rect.origin.x + PAD_X,
+                start_x,
                 rect.origin.y + (rect.size.height - SYMBOL_SIZE) / 2.0,
                 SYMBOL_SIZE,
                 SYMBOL_SIZE,

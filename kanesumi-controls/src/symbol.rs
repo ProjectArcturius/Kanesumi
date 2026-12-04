@@ -816,6 +816,39 @@ mod tests {
         assert_eq!(tint, theme.colors.on_surface, "按主题前景染色");
     }
 
+    /// 拉宽的「图标 + 文字」按钮：整组水平居中，不贴左（WinUI Button 内容默认居中）。
+    #[cfg(feature = "theme-icons")]
+    #[test]
+    fn stretched_symbol_button_centers_group() {
+        use kanesumi_canvas::SceneCommand;
+        use kanesumi_core::{Accent, MetroTheme, Rect};
+
+        if !is_available(Symbol::Play, 14.0) {
+            eprintln!("skip: 本机当前主题没有 Play");
+            return;
+        }
+        let Some(engine) = find_engine() else {
+            eprintln!("skip: 本机无测试字体");
+            return;
+        };
+        let theme = MetroTheme::dark(Accent::default());
+        let btn = crate::button::MetroButton::with_symbol(Symbol::Play, "全部播放");
+        let body = theme.typography.body;
+        let text_w = engine.measure_with_spacing_weighted("全部播放", body.size, body.letter_spacing_em, body.weight);
+        let mut scene = Scene::default();
+        btn.render(&theme, &engine, Rect::new(10.0, 0.0, 300.0, 32.0), &mut scene);
+        let icon = scene
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                SceneCommand::Image { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .expect("应画图标");
+        let group_center = icon.origin.x + (14.0 + 8.0 + text_w) / 2.0;
+        assert!((group_center - 160.0).abs() < 0.01, "整组中心应在按钮中线：icon={icon:?}");
+    }
+
     /// 查不到时退回字体 glyph 路径（`icon` = MDL2 码位），位图为空。
     #[test]
     fn icon_button_symbol_falls_back_to_glyph() {

@@ -34,6 +34,10 @@ pub struct MetroIconButton {
     pub icon: String,
     /// SVG 光栅化位图（可选）。`Some` 时替代字体 glyph 绘制。
     pub icon_bitmap: Option<Icon>,
+    /// `with_symbol` 的 Symbol：绘制时按**当前**表面缩放取图（与 `SymbolIcon` 同一缓存）。
+    /// 构造期预光栅的 `icon_bitmap` 只按当时的缩放出图 —— 构造早于表面拿到 2× 时会被放大发虚
+    /// （de-a4 审阅 2× 样张实测），故 Symbol 优先于位图。
+    pub symbol: Option<Symbol>,
     /// 图标染色（`Some` 时按 alpha 蒙版替换颜色；`None` = 原色）。
     pub icon_tint: Option<kanesumi_core::Color>,
     /// 标签（可空 → 纯图标模式，48×48）。
@@ -48,6 +52,7 @@ impl MetroIconButton {
         Self {
             icon: icon.into(),
             icon_bitmap: None,
+            symbol: None,
             icon_tint: None,
             label: String::new(),
             size: IconButtonSize::Normal,
@@ -59,6 +64,7 @@ impl MetroIconButton {
         Self {
             icon: icon.into(),
             icon_bitmap: None,
+            symbol: None,
             icon_tint: None,
             label: label.into(),
             size: IconButtonSize::Normal,
@@ -76,6 +82,7 @@ impl MetroIconButton {
         Some(Self {
             icon: String::new(),
             icon_bitmap: Some(icon),
+            symbol: None,
             icon_tint: None,
             label: label.into(),
             size: IconButtonSize::Normal,
@@ -100,6 +107,7 @@ impl MetroIconButton {
         Some(Self {
             icon: String::new(),
             icon_bitmap: Some(icon),
+            symbol: None,
             icon_tint: None,
             label: label.into(),
             size: IconButtonSize::Normal,
@@ -114,9 +122,8 @@ impl MetroIconButton {
     /// 染色不在构造期定值：`icon_tint` 保持 `None`，`draw_icon` 每帧取主题前景，
     /// 深 / 浅主题切换时图标跟着变（`symbol_icon_button_tint_follows_theme` 验证）。
     pub fn with_symbol(symbol: Symbol, label: impl Into<String>) -> Self {
-        // 未开 theme-icons 时没有位图可设，`mut` 只在有 feature 的构建里需要。
-        #[allow(unused_mut)]
         let mut btn = Self::with_label(symbol.mdl2().to_string(), label);
+        btn.symbol = Some(symbol);
         #[cfg(feature = "theme-icons")]
         if let Some(icon) = crate::symbol::icon_for(symbol, ICON_16, kanesumi_canvas::surface_scale()) {
             btn.icon_bitmap = Some(icon);
@@ -237,8 +244,13 @@ impl MetroIconButton {
         }
     }
 
-    /// 绘制图标：SVG 位图优先（tint 染色），否则字体 glyph。
+    /// 绘制图标：Symbol（绘制时按当前缩放取图）→ SVG 位图（tint 染色）→ 字体 glyph。
     fn draw_icon(&self, fg: kanesumi_core::Color, rect: Rect, scene: &mut Scene) {
+        if let Some(symbol) = self.symbol
+            && crate::symbol::draw_symbol(scene, symbol, rect, self.icon_tint.unwrap_or(fg), rect.size.width)
+        {
+            return;
+        }
         if let Some(icon) = &self.icon_bitmap {
             let tint = self.icon_tint.or(Some(fg));
             scene.image(icon, rect, tint);
