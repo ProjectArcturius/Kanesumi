@@ -1,0 +1,859 @@
+// symbol.rs —— WinUI 2 `Symbol` 枚举与 `SymbolIcon`（de-a4）。
+//
+// 为什么（参 docs/DEFAULT_ELEGANCE_PLAN.md §三-4）：WinUI 应用写 `<SymbolIcon Symbol="Play"/>`
+// 就有图标；Kanesumi 应用此前只能自己找 freedesktop 图标名，移植者干脆不放图标，界面全是
+// 文字按钮（Ncrust 实证）。本文件只做「名字映射」：图标仍由系统 freedesktop 主题提供，
+// 层界参 docs/GLYPH_ASSETS.md §Ⅰ —— 不在 Kanesumi 内画 L1 图标。
+//
+// 映射规则：候选名一律取 freedesktop Icon Naming Specification 的名字，且必须在 Arch 本机
+// `/usr/share/icons/Adwaita` 或 `/usr/share/icons/breeze` 里真实存在（`symbol_names_exist`
+// 逐个校验）。查不到合适名字的返回空切片，**不编造**；宁可不画，也不拿一张语义不对的图充数。
+
+use kanesumi_canvas::Scene;
+use kanesumi_canvas::icon::Icon;
+use kanesumi_core::{Brush, Color, Rect, Size, ThemeColor};
+use kanesumi_element::Align;
+
+/// `SymbolIcon` 默认尺寸（WinUI 2 `SymbolIcon` 的 `FontSize` 20）。
+pub const SYMBOL_ICON_DEFAULT_SIZE: f32 = kanesumi_core::sizes::ICON_20;
+
+/// 一张表同时生成枚举、`ALL`、`name` / `mdl2` / `freedesktop_names` —— 变体顺序只有一处真源，
+/// 避免「枚举加了、映射表忘了」这类只能靠人眼发现的漂移。
+macro_rules! define_symbols {
+    ($( $variant:ident => ($mdl2:literal, $name:literal, [$($icon:literal),* $(,)?]) ),* $(,)?) => {
+        /// WinUI 2 `Windows.UI.Xaml.Controls.Symbol` 的同名枚举（197 个变体）。
+        ///
+        /// 名字与顺序逐一取自 `docs/elegance/winui_symbols.tsv`；`symbol_table_matches_winui`
+        /// 逐行比对，改表不改枚举（或反之）会红。
+        #[non_exhaustive]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Symbol {
+            $( $variant, )*
+        }
+
+        impl Symbol {
+            /// TSV 顺序的全部变体（遍历与覆盖率统计用）。
+            pub const ALL: &[Symbol] = &[
+                $( Symbol::$variant, )*
+            ];
+
+            /// WinUI 名（TSV 第一列）。
+            pub fn name(self) -> &'static str {
+                match self {
+                    $( Symbol::$variant => $name, )*
+                }
+            }
+
+            /// Segoe MDL2 码位（TSV 第二列）—— 仅作对照与测试，**不用于绘制**。
+            pub fn mdl2(self) -> char {
+                match self {
+                    $( Symbol::$variant => $mdl2, )*
+                }
+            }
+
+            /// 候选 freedesktop 图标基名，按优先级排列；空切片 = 没有合适名字。
+            ///
+            /// 基名不带 `-symbolic` 后缀：查找时先试 `-symbolic`（`IconLookup::find_ex(.., true)`），
+            /// 因为 symbolic 图标在深浅主题下都能靠染色读出来（参 [`SymbolIcon`]）。
+            pub fn freedesktop_names(self) -> &'static [&'static str] {
+                match self {
+                    $( Symbol::$variant => &[$($icon),*], )*
+                }
+            }
+        }
+    };
+}
+
+define_symbols! {
+    Previous => ('\u{E100}', "Previous", ["media-skip-backward", "go-previous"]),
+    Next => ('\u{E101}', "Next", ["media-skip-forward", "go-next"]),
+    Play => ('\u{E102}', "Play", ["media-playback-start"]),
+    Pause => ('\u{E103}', "Pause", ["media-playback-pause"]),
+    Edit => ('\u{E104}', "Edit", ["document-edit"]),
+    Save => ('\u{E105}', "Save", ["document-save"]),
+    Clear => ('\u{E106}', "Clear", ["edit-clear"]),
+    Delete => ('\u{E107}', "Delete", ["edit-delete", "user-trash"]),
+    Remove => ('\u{E108}', "Remove", ["list-remove"]),
+    Add => ('\u{E109}', "Add", ["list-add"]),
+    Cancel => ('\u{E10A}', "Cancel", ["process-stop", "window-close"]),
+    Accept => ('\u{E10B}', "Accept", ["dialog-ok"]),
+    More => ('\u{E10C}', "More", ["view-more-horizontal", "view-more"]),
+    Redo => ('\u{E10D}', "Redo", ["edit-redo"]),
+    Undo => ('\u{E10E}', "Undo", ["edit-undo"]),
+    Home => ('\u{E10F}', "Home", ["go-home"]),
+    Up => ('\u{E110}', "Up", ["go-up"]),
+    Forward => ('\u{E111}', "Forward", ["go-next"]),
+    Back => ('\u{E112}', "Back", ["go-previous"]),
+    Favorite => ('\u{E113}', "Favorite", ["starred", "emblem-favorite"]),
+    Camera => ('\u{E114}', "Camera", ["camera-photo"]),
+    Setting => ('\u{E115}', "Setting", ["preferences-system"]),
+    Video => ('\u{E116}', "Video", ["camera-video", "video-x-generic"]),
+    Sync => ('\u{E117}', "Sync", ["emblem-synchronizing", "view-refresh"]),
+    Download => ('\u{E118}', "Download", ["folder-download"]),
+    Mail => ('\u{E119}', "Mail", ["mail-message", "mail-unread"]),
+    Find => ('\u{E11A}', "Find", ["edit-find", "system-search"]),
+    Help => ('\u{E11B}', "Help", ["help-browser", "help-about"]),
+    Upload => ('\u{E11C}', "Upload", ["go-up"]),
+    Emoji => ('\u{E11D}', "Emoji", ["face-smile"]),
+    TwoPage => ('\u{E11E}', "TwoPage", ["view-pages-facing"]),
+    LeaveChat => ('\u{E11F}', "LeaveChat", []),
+    MailForward => ('\u{E120}', "MailForward", ["mail-forward"]),
+    Clock => ('\u{E121}', "Clock", ["preferences-system-time"]),
+    Send => ('\u{E122}', "Send", ["document-send", "mail-send"]),
+    Crop => ('\u{E123}', "Crop", ["image-crop"]),
+    RotateCamera => ('\u{E124}', "RotateCamera", []),
+    People => ('\u{E125}', "People", ["system-users"]),
+    OpenPane => ('\u{E126}', "OpenPane", ["view-left-new"]),
+    ClosePane => ('\u{E127}', "ClosePane", ["view-left-close"]),
+    World => ('\u{E128}', "World", ["applications-internet"]),
+    Flag => ('\u{E129}', "Flag", ["flag"]),
+    PreviewLink => ('\u{E12A}', "PreviewLink", ["document-preview"]),
+    Globe => ('\u{E12B}', "Globe", ["applications-internet"]),
+    Trim => ('\u{E12C}', "Trim", ["edit-cut"]),
+    AttachCamera => ('\u{E12D}', "AttachCamera", []),
+    ZoomIn => ('\u{E12E}', "ZoomIn", ["zoom-in"]),
+    Bookmarks => ('\u{E12F}', "Bookmarks", ["user-bookmarks"]),
+    Document => ('\u{E130}', "Document", ["text-x-generic", "x-office-document"]),
+    ProtectedDocument => ('\u{E131}', "ProtectedDocument", ["document-encrypted"]),
+    Page => ('\u{E132}', "Page", ["x-office-document"]),
+    Bullets => ('\u{E133}', "Bullets", ["view-list-bullet"]),
+    Comment => ('\u{E134}', "Comment", ["edit-comment"]),
+    MailFilled => ('\u{E135}', "MailFilled", ["mail-unread"]),
+    ContactInfo => ('\u{E136}', "ContactInfo", ["x-office-contact"]),
+    HangUp => ('\u{E137}', "HangUp", ["call-stop"]),
+    ViewAll => ('\u{E138}', "ViewAll", ["view-grid"]),
+    MapPin => ('\u{E139}', "MapPin", ["mark-location"]),
+    Phone => ('\u{E13A}', "Phone", ["call-start", "phone"]),
+    VideoChat => ('\u{E13B}', "VideoChat", ["camera-web"]),
+    Switch => ('\u{E13C}', "Switch", []),
+    Contact => ('\u{E13D}', "Contact", ["avatar-default"]),
+    Rename => ('\u{E13E}', "Rename", ["edit-rename"]),
+    Pin => ('\u{E141}', "Pin", ["view-pin"]),
+    MusicInfo => ('\u{E142}', "MusicInfo", ["audio-x-generic", "media-album-cover"]),
+    Go => ('\u{E143}', "Go", ["go-next"]),
+    Keyboard => ('\u{E144}', "Keyboard", ["input-keyboard"]),
+    DockLeft => ('\u{E145}', "DockLeft", ["view-left-new"]),
+    DockRight => ('\u{E146}', "DockRight", ["view-right-new"]),
+    DockBottom => ('\u{E147}', "DockBottom", ["view-split-top-bottom"]),
+    Remote => ('\u{E148}', "Remote", []),
+    Refresh => ('\u{E149}', "Refresh", ["view-refresh"]),
+    Rotate => ('\u{E14A}', "Rotate", ["object-rotate-right"]),
+    Shuffle => ('\u{E14B}', "Shuffle", ["media-playlist-shuffle"]),
+    List => ('\u{E14C}', "List", ["view-list", "view-list-text"]),
+    Shop => ('\u{E14D}', "Shop", []),
+    SelectAll => ('\u{E14E}', "SelectAll", ["edit-select-all"]),
+    Orientation => ('\u{E14F}', "Orientation", ["preferences-desktop-display-randr"]),
+    Import => ('\u{E150}', "Import", ["document-import"]),
+    ImportAll => ('\u{E151}', "ImportAll", ["document-import"]),
+    BrowsePhotos => ('\u{E155}', "BrowsePhotos", ["folder-pictures", "image-x-generic"]),
+    WebCam => ('\u{E156}', "WebCam", ["camera-web"]),
+    Pictures => ('\u{E158}', "Pictures", ["folder-pictures"]),
+    SaveLocal => ('\u{E159}', "SaveLocal", ["document-save"]),
+    Caption => ('\u{E15A}', "Caption", ["media-view-subtitles"]),
+    Stop => ('\u{E15B}', "Stop", ["media-playback-stop"]),
+    ShowResults => ('\u{E15C}', "ShowResults", ["view-list"]),
+    Volume => ('\u{E15D}', "Volume", ["audio-volume-high"]),
+    Repair => ('\u{E15E}', "Repair", []),
+    Message => ('\u{E15F}', "Message", ["mail-message"]),
+    Page2 => ('\u{E160}', "Page2", ["x-office-document"]),
+    CalendarDay => ('\u{E161}', "CalendarDay", ["view-calendar-day"]),
+    CalendarWeek => ('\u{E162}', "CalendarWeek", ["view-calendar-week"]),
+    Calendar => ('\u{E163}', "Calendar", ["x-office-calendar"]),
+    Character => ('\u{E164}', "Character", ["format-text-symbol"]),
+    MailReplyAll => ('\u{E165}', "MailReplyAll", ["mail-reply-all"]),
+    Read => ('\u{E166}', "Read", ["mail-mark-read", "mail-read"]),
+    Link => ('\u{E167}', "Link", ["insert-link"]),
+    Account => ('\u{E168}', "Account", ["avatar-default"]),
+    ShowBcc => ('\u{E169}', "ShowBcc", []),
+    HideBcc => ('\u{E16A}', "HideBcc", []),
+    Cut => ('\u{E16B}', "Cut", ["edit-cut"]),
+    Attach => ('\u{E16C}', "Attach", ["mail-attachment"]),
+    Paste => ('\u{E16D}', "Paste", ["edit-paste"]),
+    Filter => ('\u{E16E}', "Filter", ["view-filter"]),
+    Copy => ('\u{E16F}', "Copy", ["edit-copy"]),
+    Emoji2 => ('\u{E170}', "Emoji2", ["face-smile"]),
+    Important => ('\u{E171}', "Important", ["emblem-important"]),
+    MailReply => ('\u{E172}', "MailReply", ["mail-reply-sender"]),
+    SlideShow => ('\u{E173}', "SlideShow", ["view-presentation"]),
+    Sort => ('\u{E174}', "Sort", ["view-sort-ascending"]),
+    Manage => ('\u{E178}', "Manage", ["preferences-system"]),
+    AllApps => ('\u{E179}', "AllApps", ["view-grid", "view-list-icons"]),
+    DisconnectDrive => ('\u{E17A}', "DisconnectDrive", []),
+    MapDrive => ('\u{E17B}', "MapDrive", ["folder-network"]),
+    NewWindow => ('\u{E17C}', "NewWindow", ["window-new"]),
+    OpenWith => ('\u{E17D}', "OpenWith", []),
+    ContactPresence => ('\u{E181}', "ContactPresence", ["user-available"]),
+    Priority => ('\u{E182}', "Priority", ["emblem-important"]),
+    GoToToday => ('\u{E184}', "GoToToday", ["go-jump-today"]),
+    Font => ('\u{E185}', "Font", ["font-x-generic"]),
+    FontColor => ('\u{E186}', "FontColor", ["format-text-color"]),
+    Contact2 => ('\u{E187}', "Contact2", ["x-office-contact"]),
+    Folder => ('\u{E188}', "Folder", ["folder"]),
+    Audio => ('\u{E189}', "Audio", ["audio-x-generic"]),
+    Placeholder => ('\u{E18A}', "Placeholder", []),
+    View => ('\u{E18B}', "View", ["view-visible", "view-reveal"]),
+    SetLockScreen => ('\u{E18C}', "SetLockScreen", ["system-lock-screen"]),
+    SetTile => ('\u{E18D}', "SetTile", []),
+    ClosedCaption => ('\u{E190}', "ClosedCaption", ["media-view-subtitles"]),
+    StopSlideShow => ('\u{E191}', "StopSlideShow", []),
+    Permissions => ('\u{E192}', "Permissions", ["preferences-system-privacy"]),
+    Highlight => ('\u{E193}', "Highlight", ["draw-highlight"]),
+    DisableUpdates => ('\u{E194}', "DisableUpdates", []),
+    UnFavorite => ('\u{E195}', "UnFavorite", ["non-starred"]),
+    UnPin => ('\u{E196}', "UnPin", []),
+    OpenLocal => ('\u{E197}', "OpenLocal", ["document-open"]),
+    Mute => ('\u{E198}', "Mute", ["audio-volume-muted"]),
+    Italic => ('\u{E199}', "Italic", ["format-text-italic"]),
+    Underline => ('\u{E19A}', "Underline", ["format-text-underline"]),
+    Bold => ('\u{E19B}', "Bold", ["format-text-bold"]),
+    MoveToFolder => ('\u{E19C}', "MoveToFolder", ["edit-move"]),
+    LikeDislike => ('\u{E19D}', "LikeDislike", []),
+    Dislike => ('\u{E19E}', "Dislike", []),
+    Like => ('\u{E19F}', "Like", []),
+    AlignRight => ('\u{E1A0}', "AlignRight", ["format-justify-right"]),
+    AlignCenter => ('\u{E1A1}', "AlignCenter", ["format-justify-center"]),
+    AlignLeft => ('\u{E1A2}', "AlignLeft", ["format-justify-left"]),
+    Zoom => ('\u{E1A3}', "Zoom", ["zoom-fit-best", "zoom-in"]),
+    ZoomOut => ('\u{E1A4}', "ZoomOut", ["zoom-out"]),
+    OpenFile => ('\u{E1A5}', "OpenFile", ["document-open"]),
+    OtherUser => ('\u{E1A6}', "OtherUser", ["system-switch-user"]),
+    Admin => ('\u{E1A7}', "Admin", ["preferences-system-user-sudo", "dialog-password"]),
+    Street => ('\u{E1C3}', "Street", ["map"]),
+    Map => ('\u{E1C4}', "Map", ["map"]),
+    ClearSelection => ('\u{E1C5}', "ClearSelection", ["edit-select-none"]),
+    FontDecrease => ('\u{E1C6}', "FontDecrease", ["format-font-size-less"]),
+    FontIncrease => ('\u{E1C7}', "FontIncrease", ["format-font-size-more"]),
+    FontSize => ('\u{E1C8}', "FontSize", ["preferences-desktop-font"]),
+    CellPhone => ('\u{E1C9}', "CellPhone", ["phone", "smartphone"]),
+    ReShare => ('\u{E1CA}', "ReShare", ["mail-forward"]),
+    Tag => ('\u{E1CB}', "Tag", ["tag"]),
+    RepeatOne => ('\u{E1CC}', "RepeatOne", ["media-playlist-repeat-song"]),
+    RepeatAll => ('\u{E1CD}', "RepeatAll", ["media-playlist-repeat"]),
+    OutlineStar => ('\u{E1CE}', "OutlineStar", ["non-starred"]),
+    SolidStar => ('\u{E1CF}', "SolidStar", ["starred"]),
+    Calculator => ('\u{E1D0}', "Calculator", ["accessories-calculator"]),
+    Directions => ('\u{E1D1}', "Directions", []),
+    Target => ('\u{E1D2}', "Target", []),
+    Library => ('\u{E1D3}', "Library", ["folder-library"]),
+    PhoneBook => ('\u{E1D4}', "PhoneBook", ["x-office-address-book"]),
+    Memo => ('\u{E1D5}', "Memo", ["text-x-generic", "accessories-text-editor"]),
+    Microphone => ('\u{E1D6}', "Microphone", ["audio-input-microphone"]),
+    PostUpdate => ('\u{E1D7}', "PostUpdate", ["mail-send"]),
+    BackToWindow => ('\u{E1D8}', "BackToWindow", ["view-restore"]),
+    FullScreen => ('\u{E1D9}', "FullScreen", ["view-fullscreen"]),
+    NewFolder => ('\u{E1DA}', "NewFolder", ["folder-new"]),
+    CalendarReply => ('\u{E1DB}', "CalendarReply", []),
+    UnSyncFolder => ('\u{E1DD}', "UnSyncFolder", []),
+    ReportHacked => ('\u{E1DE}', "ReportHacked", ["dialog-warning", "emblem-warning"]),
+    SyncFolder => ('\u{E1DF}', "SyncFolder", ["folder-sync"]),
+    BlockContact => ('\u{E1E0}', "BlockContact", ["user-busy"]),
+    SwitchApps => ('\u{E1E1}', "SwitchApps", ["view-task"]),
+    AddFriend => ('\u{E1E2}', "AddFriend", ["contact-new"]),
+    TouchPointer => ('\u{E1E3}', "TouchPointer", ["input-mouse"]),
+    GoToStart => ('\u{E1E4}', "GoToStart", ["go-first"]),
+    ZeroBars => ('\u{E1E5}', "ZeroBars", ["network-wireless-signal-none"]),
+    OneBar => ('\u{E1E6}', "OneBar", ["network-wireless-signal-weak"]),
+    TwoBars => ('\u{E1E7}', "TwoBars", ["network-wireless-signal-ok"]),
+    ThreeBars => ('\u{E1E8}', "ThreeBars", ["network-wireless-signal-good"]),
+    FourBars => ('\u{E1E9}', "FourBars", ["network-wireless-signal-excellent"]),
+    Scan => ('\u{E294}', "Scan", ["scanner", "document-scan"]),
+    Preview => ('\u{E295}', "Preview", ["document-preview"]),
+    GlobalNavigationButton => ('\u{E700}', "GlobalNavigationButton", ["open-menu"]),
+    Share => ('\u{E72D}', "Share", ["document-share", "emblem-shared"]),
+    Print => ('\u{E749}', "Print", ["document-print"]),
+    XboxOneConsole => ('\u{E990}', "XboxOneConsole", []),
+}
+
+/// `SymbolIcon` —— 装饰性图标（对应 WinUI 2 `SymbolIcon`）。
+///
+/// `measure` 恒为 `size × size`；查不到图标时**尺寸照占**、不画（避免布局随图标主题抖动）。
+/// `accessibility()` 返回 `None`：图形本身是装饰，语义由所在按钮的 label 给
+/// （参 docs/GLYPH_ASSETS.md §Ⅱ 的 a11y 约定）。
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct SymbolIcon {
+    pub symbol: Symbol,
+    /// 逻辑尺寸（默认 20，同 WinUI `SymbolIcon` 默认 `FontSize`）。
+    pub size: f32,
+    /// `None` = 主题 `on_surface`（深浅主题跟随）。
+    pub color: Option<Brush>,
+}
+
+impl SymbolIcon {
+    pub fn new(symbol: Symbol) -> Self {
+        Self {
+            symbol,
+            size: SYMBOL_ICON_DEFAULT_SIZE,
+            color: None,
+        }
+    }
+
+    /// 链式改尺寸（逻辑像素，等于 WinUI 的 `FontSize`）。
+    pub fn with_size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// 链式改染色（`Color` / `ThemeColor` 都可传入；`None` = 主题 `on_surface`）。
+    pub fn with_color(mut self, color: impl Into<Brush>) -> Self {
+        self.color = Some(color.into());
+        self
+    }
+
+    /// 固有尺寸：`size × size`（负值按 0 收）。
+    pub fn measure(&self) -> Size {
+        let side = self.size.max(0.0);
+        Size::new(side, side)
+    }
+}
+
+impl kanesumi_element::Widget for SymbolIcon {
+    /// 图标在行里靠左、竖向居中（与 `MetroIconButton` 的默认摆放一致）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Start, Align::Center)
+    }
+
+    fn measure(&mut self, _ctx: &mut kanesumi_element::MeasureCtx, _available: Size) -> Size {
+        SymbolIcon::measure(self)
+    }
+
+    fn paint(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut Scene) {
+        let color = self
+            .color
+            .unwrap_or(Brush::Theme(ThemeColor::OnSurface))
+            .resolve(ctx.theme());
+        // 矩形容器若把图标拉大，仍按声明的 size 居中画 —— `size` 是控件的契约，
+        // 不能因为父容器 Stretch 就变成另一张图。
+        let rect = ctx.rect();
+        let side = self
+            .size
+            .max(0.0)
+            .min(rect.size.width)
+            .min(rect.size.height);
+        let icon_rect = Rect::new(
+            rect.origin.x + (rect.size.width - side) / 2.0,
+            rect.origin.y + (rect.size.height - side) / 2.0,
+            side,
+            side,
+        );
+        if !draw_symbol(scene, self.symbol, icon_rect, color, self.size) {
+            warn_missing_once(self.symbol);
+        }
+    }
+
+    /// 装饰：不进无障碍树。
+    fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
+        None
+    }
+}
+
+/// 画一个 `Symbol`：取缓存位图并按 `color` 染色；查不到 / 未开 feature 返回 false。
+///
+/// `size_pt` 是逻辑尺寸（查找主题目录与物理像素都从它算），`rect` 是绘制目标。
+pub(crate) fn draw_symbol(
+    scene: &mut Scene,
+    symbol: Symbol,
+    rect: Rect,
+    color: Color,
+    size_pt: f32,
+) -> bool {
+    if let Some(icon) = icon_for(symbol, size_pt, kanesumi_canvas::surface_scale()) {
+        scene.image(&icon, rect, Some(color));
+        return true;
+    }
+    false
+}
+
+/// 按（Symbol, 物理像素）缓存的光栅结果；查不到返回 None。
+///
+/// 缓存键只含物理像素，不含逻辑 pt：同一张 32px 位图无论是 16pt@2× 还是 32pt@1× 都复用。
+/// 查找与光栅都在锁外完成（`IconLookup` 自己取锁，持锁递归会死锁）。
+pub(crate) fn icon_for(symbol: Symbol, size_pt: f32, scale: f32) -> Option<Icon> {
+    #[cfg(feature = "theme-icons")]
+    {
+        use std::collections::HashMap;
+        use std::sync::{Mutex, OnceLock};
+
+        /// （Symbol, 物理像素）→ 光栅位图。`None` 也缓存：查不到同样是稳定结果，
+        /// 不缓存会每帧重走一遍文件查找。
+        type Cache = HashMap<(Symbol, u32), Option<Icon>>;
+
+        static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+
+        let size_pt = size_pt.max(1.0);
+        let scale = scale.max(1.0);
+        let px = (size_pt * scale).round().max(1.0) as u32;
+        let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Some(hit) = cache.lock().expect("symbol icon cache").get(&(symbol, px)) {
+            return hit.clone();
+        }
+        let mut found = None;
+        for name in symbol.freedesktop_names() {
+            let Some(file) =
+                kanesumi_platform::icons::IconLookup::find_ex(name, size_pt, scale, true)
+            else {
+                continue;
+            };
+            let Some(icon) = kanesumi_canvas::rasterize_image(&file.path, Some((px, px))) else {
+                continue;
+            };
+            found = Some(icon);
+            break;
+        }
+        cache
+            .lock()
+            .expect("symbol icon cache")
+            .insert((symbol, px), found.clone());
+        found
+    }
+    #[cfg(not(feature = "theme-icons"))]
+    {
+        let _ = (symbol, size_pt, scale);
+        None
+    }
+}
+
+/// 当前图标主题里有没有这个 Symbol 的图（量测用；不取像素）。
+pub(crate) fn is_available(symbol: Symbol, size_pt: f32) -> bool {
+    icon_for(symbol, size_pt, kanesumi_canvas::surface_scale()).is_some()
+}
+
+/// 每个 Symbol 首次查不到时打一行说明；后续静默（避免每帧刷屏）。
+pub(crate) fn warn_missing_once(symbol: Symbol) {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+
+    static WARNED: OnceLock<Mutex<HashSet<Symbol>>> = OnceLock::new();
+    let mut warned = WARNED
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock()
+        .expect("symbol warn set");
+    if !warned.insert(symbol) {
+        return;
+    }
+    #[cfg(feature = "theme-icons")]
+    eprintln!(
+        "kanesumi-controls: Symbol::{} 在 freedesktop 图标主题中查不到，不绘制（尺寸照占）",
+        symbol.name()
+    );
+    #[cfg(not(feature = "theme-icons"))]
+    eprintln!(
+        "kanesumi-controls: Symbol::{} 需要 theme-icons feature 才能取图标，不绘制（尺寸照占）",
+        symbol.name()
+    );
+}
+
+/// 测试字体（与 button.rs / icon_button.rs 同一套查找顺序）。
+#[cfg(test)]
+fn find_engine() -> Option<kanesumi_canvas::text::TextEngine> {
+    if let Ok(p) = std::env::var("KANESUMI_TEST_FONT")
+        && let Ok(e) = kanesumi_canvas::text::TextEngine::load(p)
+    {
+        return Some(e);
+    }
+    for p in [
+        "C:/Windows/Fonts/segoeui.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        // 本班机器（Arch）没有 DejaVu；Noto Sans 是 fc-match sans 的默认结果。
+        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+    ] {
+        if let Ok(e) = kanesumi_canvas::text::TextEngine::load(p) {
+            return Some(e);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kanesumi_core::typography::TextStyle;
+
+    /// TSV 逐行比对：名字、码位、数量。改表不改枚举（或反之）必红。
+    #[test]
+    fn symbol_table_matches_winui() {
+        const TSV: &str = include_str!("../../docs/elegance/winui_symbols.tsv");
+        let rows: Vec<(&str, char)> = TSV
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+            .map(|l| {
+                let (name, cp) = l.split_once('\t').expect("TSV 两列：名<TAB>U+XXXX");
+                let hex = cp.trim().strip_prefix("U+").expect("码位形如 U+E100");
+                let value = u32::from_str_radix(hex, 16).expect("码位是十六进制");
+                (name.trim(), char::from_u32(value).expect("码位是合法 char"))
+            })
+            .collect();
+
+        assert_eq!(rows.len(), 197, "WinUI Symbol 表应为 197 行");
+        assert_eq!(Symbol::ALL.len(), 197, "Symbol::ALL 应为 197 项");
+        for (symbol, (name, cp)) in Symbol::ALL.iter().zip(&rows) {
+            assert_eq!(
+                symbol.name(),
+                *name,
+                "第 {} 项名字与 TSV 不一致",
+                symbol.mdl2() as u32
+            );
+            assert_eq!(
+                symbol.mdl2(),
+                *cp,
+                "Symbol::{} 码位与 TSV 不一致",
+                symbol.name()
+            );
+        }
+    }
+
+    #[test]
+    fn symbol_icon_measures_size() {
+        assert_eq!(
+            SymbolIcon::new(Symbol::Play).measure(),
+            Size::new(20.0, 20.0)
+        );
+        assert_eq!(
+            SymbolIcon::new(Symbol::Play).with_size(32.0).measure(),
+            Size::new(32.0, 32.0)
+        );
+        // 装饰控件不进无障碍树（参 docs/GLYPH_ASSETS.md §Ⅱ）。
+        assert!(kanesumi_element::Widget::accessibility(&SymbolIcon::new(Symbol::Play)).is_none());
+    }
+
+    /// 按钮宽度：查得到 = 文字 + 14 + 8 + 原内边距；查不到 = 纯文字（不留空位）。
+    #[test]
+    fn button_with_symbol_measures_icon_plus_text() {
+        let Some(engine) = find_engine() else {
+            eprintln!("skip: 本机无测试字体");
+            return;
+        };
+        let style: TextStyle = kanesumi_core::MetroTheme::default().typography.body;
+        let text = "全部播放";
+        let plain = crate::button::MetroButton::new(text).measure(&engine, style);
+
+        // 查不到：候选表为空（不编造），退化成纯文字。
+        let degraded = crate::button::MetroButton::with_symbol(Symbol::XboxOneConsole, text)
+            .measure(&engine, style);
+        assert_eq!(degraded, plain, "无图标时不得留空位");
+
+        let with_icon =
+            crate::button::MetroButton::with_symbol(Symbol::Play, text).measure(&engine, style);
+        #[cfg(feature = "theme-icons")]
+        {
+            if icon_theme_present() && is_available(Symbol::Play, 14.0) {
+                assert!(
+                    (with_icon.width - (plain.width + 22.0)).abs() < 0.01,
+                    "有图标时应为 文字 + 14 + 8 + 内边距：plain={plain:?} with={with_icon:?}"
+                );
+                assert_eq!(with_icon.height, plain.height, "图标不改变按钮高度");
+            } else {
+                eprintln!("skip: 本机当前主题没有 Play，按退化宽度断言");
+                assert_eq!(with_icon, plain);
+            }
+        }
+        #[cfg(not(feature = "theme-icons"))]
+        assert_eq!(with_icon, plain, "未开 theme-icons 时退化为纯文字");
+    }
+
+    #[cfg(feature = "theme-icons")]
+    fn icon_theme_present() -> bool {
+        std::path::Path::new("/usr/share/icons/Adwaita").is_dir()
+            || std::path::Path::new("/usr/share/icons/breeze").is_dir()
+    }
+
+    #[cfg(feature = "theme-icons")]
+    fn collect_svg_names(dir: &std::path::Path, out: &mut std::collections::HashSet<String>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                collect_svg_names(&path, out);
+            } else if let Some(name) = path.file_name().and_then(|n| n.to_str())
+                && name.ends_with(".svg")
+            {
+                out.insert(name.to_string());
+            }
+        }
+    }
+
+    /// 候选表里每个名字都必须在 Adwaita 或 breeze 里真实存在
+    /// （`<名>.svg` 或 `<名>-symbolic.svg`，递归找）。
+    #[cfg(feature = "theme-icons")]
+    #[test]
+    fn symbol_names_exist() {
+        if !icon_theme_present() {
+            eprintln!("skip: /usr/share/icons/Adwaita 与 /usr/share/icons/breeze 都不存在");
+            return;
+        }
+        let mut files = std::collections::HashSet::new();
+        for root in ["/usr/share/icons/Adwaita", "/usr/share/icons/breeze"] {
+            collect_svg_names(std::path::Path::new(root), &mut files);
+        }
+        let missing: Vec<String> = Symbol::ALL
+            .iter()
+            .flat_map(|s| s.freedesktop_names().iter().map(move |n| (*s, *n)))
+            .filter(|(_, name)| {
+                !files.contains(&format!("{name}.svg"))
+                    && !files.contains(&format!("{name}-symbolic.svg"))
+            })
+            .map(|(s, name)| format!("{} -> {name}", s.name()))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "以下候选名在 Adwaita / breeze 里都不存在（{} 条）：\n{}",
+            missing.len(),
+            missing.join("\n")
+        );
+    }
+
+    /// 32 个核心图标必须能通过 `IconLookup`（当前系统主题）解析到文件。
+    #[cfg(feature = "theme-icons")]
+    #[test]
+    fn core_symbols_resolve() {
+        use kanesumi_platform::icons::IconLookup;
+        if !icon_theme_present() {
+            eprintln!("skip: /usr/share/icons/Adwaita 与 /usr/share/icons/breeze 都不存在");
+            return;
+        }
+        let core = [
+            Symbol::Play,
+            Symbol::Pause,
+            Symbol::Previous,
+            Symbol::Next,
+            Symbol::Volume,
+            Symbol::Mute,
+            Symbol::Shuffle,
+            Symbol::RepeatAll,
+            Symbol::Home,
+            Symbol::Find,
+            Symbol::Setting,
+            Symbol::Contact,
+            Symbol::Add,
+            Symbol::Remove,
+            Symbol::Delete,
+            Symbol::Edit,
+            Symbol::Save,
+            Symbol::Refresh,
+            Symbol::Back,
+            Symbol::Forward,
+            Symbol::More,
+            Symbol::Favorite,
+            Symbol::List,
+            Symbol::Download,
+            Symbol::Upload,
+            Symbol::Share,
+            Symbol::Cancel,
+            Symbol::Accept,
+            Symbol::GlobalNavigationButton,
+            Symbol::FullScreen,
+            Symbol::BackToWindow,
+            Symbol::Library,
+        ];
+        let unresolved: Vec<&str> = core
+            .iter()
+            .filter(|s| {
+                !s.freedesktop_names()
+                    .iter()
+                    .any(|name| IconLookup::find_ex(name, 20.0, 1.0, true).is_some())
+            })
+            .map(|s| s.name())
+            .collect();
+        assert!(
+            unresolved.is_empty(),
+            "以下核心 Symbol 在本机当前图标主题里查不到（候选见 freedesktop_names）：{unresolved:?}"
+        );
+    }
+
+    /// 查得到时画 `Image` 且染色取主题 `on_surface`；查不到时尺寸照占、不画。
+    #[cfg(feature = "theme-icons")]
+    #[test]
+    fn symbol_icon_paints_and_degrades() {
+        use kanesumi_canvas::SceneCommand;
+        use kanesumi_element::testing::TestHarness;
+        use kanesumi_element::{Align, LayoutProps};
+
+        let mut h = TestHarness::new(200.0, 100.0);
+        let found = h.tree.insert_with(
+            h.root(),
+            SymbolIcon::new(Symbol::Play),
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
+        );
+        let missing = h.tree.insert_with(
+            h.root(),
+            SymbolIcon::new(Symbol::XboxOneConsole),
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
+        );
+        h.frame();
+        assert_eq!(h.rect(found).size, Size::new(20.0, 20.0));
+        assert_eq!(
+            h.rect(missing).size,
+            Size::new(20.0, 20.0),
+            "查不到也占尺寸"
+        );
+
+        if is_available(Symbol::Play, 20.0) {
+            let tint = h.tree.painted(found).iter().find_map(|c| match c {
+                SceneCommand::Image { tint, .. } => *tint,
+                _ => None,
+            });
+            assert_eq!(
+                tint,
+                Some(h.tree.theme().colors.on_surface),
+                "按主题 on_surface 染色"
+            );
+        } else {
+            eprintln!("skip: Play 在本机当前主题不可用");
+        }
+        assert!(
+            !h.tree
+                .painted(missing)
+                .iter()
+                .any(|c| matches!(c, SceneCommand::Image { .. })),
+            "查不到不得画占位图"
+        );
+    }
+
+    /// MetroIconButton：染色取主题前景，深 / 浅主题下都正确且不同。
+    #[cfg(feature = "theme-icons")]
+    #[test]
+    fn icon_button_symbol_tint_follows_theme() {
+        use kanesumi_canvas::SceneCommand;
+        use kanesumi_core::{Accent, MetroTheme, Rect};
+
+        if !icon_theme_present() || !is_available(Symbol::Play, kanesumi_core::sizes::ICON_16) {
+            eprintln!("skip: 本机当前主题没有 Play");
+            return;
+        }
+        let Some(engine) = find_engine() else {
+            eprintln!("skip: 本机无测试字体");
+            return;
+        };
+        let btn = crate::icon_button::MetroIconButton::with_symbol(Symbol::Play, "播放");
+        assert!(btn.icon_bitmap.is_some(), "Symbol 图标应已光栅化为位图");
+
+        let mut tints = Vec::new();
+        for theme in [
+            MetroTheme::dark(Accent::default()),
+            MetroTheme::light(Accent::default()),
+        ] {
+            let mut scene = Scene::default();
+            btn.render(&theme, &engine, Rect::new(0.0, 0.0, 68.0, 56.0), &mut scene);
+            let tint = scene.commands.iter().find_map(|c| match c {
+                SceneCommand::Image { tint, .. } => *tint,
+                _ => None,
+            });
+            assert_eq!(
+                tint,
+                Some(theme.colors.on_surface),
+                "染色应取主题前景"
+            );
+            tints.push(tint);
+        }
+        assert_ne!(tints[0], tints[1], "深 / 浅主题前景不同");
+    }
+
+    /// MetroButton：图标与文字竖向同中线，文字从图标右缘 + 8 开始。
+    #[cfg(feature = "theme-icons")]
+    #[test]
+    fn button_with_symbol_centers_icon_and_text() {
+        use kanesumi_canvas::SceneCommand;
+        use kanesumi_core::{Accent, MetroTheme, Rect};
+
+        if !is_available(Symbol::Play, 14.0) {
+            eprintln!("skip: 本机当前主题没有 Play");
+            return;
+        }
+        let Some(engine) = find_engine() else {
+            eprintln!("skip: 本机无测试字体");
+            return;
+        };
+        let theme = MetroTheme::dark(Accent::default());
+        let btn = crate::button::MetroButton::with_symbol(Symbol::Play, "全部播放");
+        let mut scene = Scene::default();
+        btn.render(
+            &theme,
+            &engine,
+            Rect::new(0.0, 0.0, 200.0, 38.0),
+            &mut scene,
+        );
+
+        let icon = scene
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                SceneCommand::Image { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .expect("应画图标");
+        let text = scene
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                SceneCommand::Text { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .expect("应画文字");
+        assert!(
+            (icon.center().y - text.center().y).abs() < 0.01,
+            "图标与文字同中线：icon={icon:?} text={text:?}"
+        );
+        assert!(
+            (text.origin.x - (icon.right() + 8.0)).abs() < 0.01,
+            "文字从图标右缘 + 8 开始：icon={icon:?} text={text:?}"
+        );
+        // 深色主题前景是纯白：渲染端只把 None 当原色，Some(纯白) 照常染白
+        // （回归在 kanesumi-render `image_white_tint_recolors_dark_icon`）。
+        let tint = scene
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                SceneCommand::Image { tint, .. } => *tint,
+                _ => None,
+            })
+            .expect("图标应带 tint");
+        assert_eq!(tint, theme.colors.on_surface, "按主题前景染色");
+    }
+
+    /// 拉宽的「图标 + 文字」按钮：整组水平居中，不贴左（WinUI Button 内容默认居中）。
+    #[cfg(feature = "theme-icons")]
+    #[test]
+    fn stretched_symbol_button_centers_group() {
+        use kanesumi_canvas::SceneCommand;
+        use kanesumi_core::{Accent, MetroTheme, Rect};
+
+        if !is_available(Symbol::Play, 14.0) {
+            eprintln!("skip: 本机当前主题没有 Play");
+            return;
+        }
+        let Some(engine) = find_engine() else {
+            eprintln!("skip: 本机无测试字体");
+            return;
+        };
+        let theme = MetroTheme::dark(Accent::default());
+        let btn = crate::button::MetroButton::with_symbol(Symbol::Play, "全部播放");
+        let body = theme.typography.body;
+        let text_w = engine.measure_with_spacing_weighted("全部播放", body.size, body.letter_spacing_em, body.weight);
+        let mut scene = Scene::default();
+        btn.render(&theme, &engine, Rect::new(10.0, 0.0, 300.0, 32.0), &mut scene);
+        let icon = scene
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                SceneCommand::Image { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .expect("应画图标");
+        let group_center = icon.origin.x + (14.0 + 8.0 + text_w) / 2.0;
+        assert!((group_center - 160.0).abs() < 0.01, "整组中心应在按钮中线：icon={icon:?}");
+    }
+
+    /// 查不到时退回字体 glyph 路径（`icon` = MDL2 码位），位图为空。
+    #[test]
+    fn icon_button_symbol_falls_back_to_glyph() {
+        let btn = crate::icon_button::MetroIconButton::with_symbol(Symbol::XboxOneConsole, "主机");
+        assert_eq!(btn.icon, Symbol::XboxOneConsole.mdl2().to_string());
+        assert!(btn.icon_bitmap.is_none(), "无候选名时不得造位图");
+    }
+}

@@ -1250,7 +1250,7 @@ impl CpuRenderer {
     }
 
     /// Image 命令 → 双线性采样 blit（sRGB 解码后线性插值，同 GPU 采样器语义）。
-    /// `tint` 复刻 IMAGE_SHADER：None/白 = 原色；其他 = 以图标 alpha 蒙版染色。
+    /// `tint` 复刻 IMAGE_SHADER：None = 原色；Some（含纯白）= 以图标 alpha 蒙版染色。
     /// `opacity` 为整体不透明度乘子（0..=1）：在 tint 之上再乘最终 alpha。
     #[allow(clippy::too_many_arguments)]
     fn emit_image(
@@ -1289,9 +1289,9 @@ impl CpuRenderer {
         if x1c <= x0c || y1c <= y0c {
             return;
         }
-        let tint_is_white = tint
-            .map(|t| t.r == 1.0 && t.g == 1.0 && t.b == 1.0)
-            .unwrap_or(true);
+        // 只有 None 用原色；Some(纯白) 也按 alpha 蒙版染白（旧判据把纯白当原色，参 harness
+        // `image_tint_vertex_color`）。
+        let no_tint = tint.is_none();
         let tint_rgb = tint.map(|t| {
             [
                 srgb_decode_f32(t.r),
@@ -1319,7 +1319,7 @@ impl CpuRenderer {
             && (dst_h - dst_h.round()).abs() < 0.01;
         if !aligned
             && pixel_aligned
-            && tint_is_white
+            && no_tint
             && opacity >= 1.0
             && dst_w >= 1.0
             && dst_h >= 1.0
@@ -1343,7 +1343,7 @@ impl CpuRenderer {
             self.scaled_used.insert(key);
             return self.emit_image(&scaled, tw, th, rect, tint, opacity, clip);
         }
-        // 逐行 memcpy 快路径（任务 lx2-copy §1）：像素对齐 + 目标尺寸 == 源尺寸 + 白 tint +
+        // 逐行 memcpy 快路径（任务 lx2-copy §1）：像素对齐 + 目标尺寸 == 源尺寸 + 无 tint +
         // 不透明度 1 + **源区域整幅不透明** 时，一行一次 `copy_from_slice`，不进逐像素循环。
         //
         // 为什么：下面 `fast` 分支虽然省掉了双线性，仍是逐像素 `texel` + 分支 + 4 字节拷贝 ——
@@ -1361,7 +1361,7 @@ impl CpuRenderer {
         let row_blit_allowed = !self.no_row_blit;
         #[cfg(not(test))]
         let row_blit_allowed = true;
-        if one_to_one && tint_is_white && opacity >= 1.0 && row_blit_allowed {
+        if one_to_one && no_tint && opacity >= 1.0 && row_blit_allowed {
             let (sx, sy) = (x0.round() as i64, y0.round() as i64);
             let (u0, v0) = (px0 as i64 - sx, py0 as i64 - sy);
             let cols = (px1 - px0) as usize;
@@ -1385,7 +1385,7 @@ impl CpuRenderer {
                 return;
             }
         }
-        let fast = aligned && tint_is_white && opacity >= 1.0;
+        let fast = aligned && no_tint && opacity >= 1.0;
         for py in py0..py1 {
             for px in px0..px1 {
                 if fast {
@@ -1439,7 +1439,7 @@ impl CpuRenderer {
                 }
                 // 预乘线性（复刻 IMAGE_SHADER：rgb × alpha；tint 时以 tint 替换颜色）。
                 let a = lin[3];
-                let rgb = match (&tint_rgb, tint_is_white) {
+                let rgb = match (&tint_rgb, no_tint) {
                     (Some(t), false) => [t[0] * a, t[1] * a, t[2] * a],
                     _ => [lin[0] * a, lin[1] * a, lin[2] * a],
                 };
@@ -1778,6 +1778,32 @@ mod tests {
     fn px_at(r: &CpuRenderer, x: u32, y: u32) -> [u8; 4] {
         let idx = (y * r.w + x) as usize * 4;
         [r.buf[idx], r.buf[idx + 1], r.buf[idx + 2], r.buf[idx + 3]]
+    }
+
+    /// 回归（de-a4）：`Some(纯白)` 必须把深灰 symbolic 图标染白；旧判据把纯白当原色，
+    /// 深色主题前景 / `on_accent` / 磁贴染白都因此画成深灰。
+    #[test]
+    fn image_white_tint_recolors_dark_icon() {
+        let rgba: std::sync::Arc<[u8]> = std::iter::repeat_n([46u8, 52, 54, 255], 16)
+            .flatten()
+            .collect::<Vec<u8>>()
+            .into();
+        let draw = |tint: Option<Color>| {
+            let mut scene = Scene::default();
+            scene.commands.push(SceneCommand::Image {
+                rgba: rgba.clone(),
+                width: 4,
+                height: 4,
+                rect: Rect::new(0.0, 0.0, 4.0, 4.0),
+                tint,
+                opacity: 1.0,
+            });
+            px_at(&render_scene(&scene, 4.0, 4.0), 2, 2)
+        };
+        let white = draw(Some(Color::WHITE));
+        assert_eq!([white[0], white[1], white[2], white[3]], [255, 255, 255, 255], "纯白必须染白");
+        let orig = draw(None);
+        assert_eq!([orig[0], orig[1], orig[2]], [46, 52, 54], "None 保持原色");
     }
 
     #[test]

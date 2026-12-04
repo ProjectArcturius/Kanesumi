@@ -91,6 +91,7 @@ pub mod style;
 pub mod surface;
 pub mod swipe_control;
 pub mod switch;
+pub mod symbol;
 pub mod tab_row;
 pub mod tab_view;
 pub mod table;
@@ -200,6 +201,7 @@ pub use style::{
 pub use surface::MetroSurface;
 pub use swipe_control::{MetroSwipeControl, SwipeAction, SwipeInvoked, SwipeItem, SwipeItemAction, SwipeMode};
 pub use switch::{MetroSwitch, SwitchToggled};
+pub use symbol::{Symbol, SymbolIcon};
 pub use tab_row::{
     MetroTab, MetroTabRow, TabIndicator, TabRowVariant, TabSelectionChanged,
 };

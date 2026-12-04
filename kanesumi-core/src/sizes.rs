@@ -173,6 +173,18 @@ pub const ICON_32: f32 = 32.0;
 /// 48 —— 主图标档，与 Dock 图标同值（§158）。独立名列出以保持档位表完整。
 pub const ICON_48: f32 = DOCK_ICON;
 
+/// `MetroButton::with_symbol` 的图标 14 —— 不是新档位，是 WinUI `FontIcon FontSize="14"`。
+///
+/// 来源：Ncrust「全部播放」按钮的
+/// `<StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="14"/><TextBlock/></StackPanel>`
+/// （参 `docs/elegance/tasks/de-a4-symbol.md` §要做的事 4）。12/16 档是**图标美术**尺寸，
+/// 这里是**字体字号**语义，故另立名字而不往图标档里塞第 7 档。
+pub const SYMBOL_BUTTON_ICON: f32 = 14.0;
+
+/// Symbol 图标与按钮文字的间距 8（WinUI `StackPanel Spacing="8"`）。来源同
+/// [`SYMBOL_BUTTON_ICON`]。
+pub const SYMBOL_TEXT_GAP: f32 = 8.0;
+
 // ── 页面语法族（form）────────────────────────────────────────────────────────
 //
 // 来源统一为 `settings/src/window/grammar.rs`（这套版式的原始实现：36 个页面逐项照抄
