@@ -39,6 +39,9 @@ impl EnvGuard {
         set("HOME", &home);
         set("XDG_DATA_HOME", &home.join("share"));
         set("XDG_CONFIG_HOME", &home.join("config"));
+        // 同时隔离 XDG_DATA_DIRS：否则声明主题缺失时会回退到真实 /usr/share 的
+        // Adwaita / Breeze，测试结果随宿主安装的主题漂移。
+        set("XDG_DATA_DIRS", &home.join("share"));
         // SAFETY: 同上。
         unsafe { std::env::remove_var("KANESUMI_ICON_THEME") };
         saved.push(("KANESUMI_ICON_THEME", std::env::var_os("KANESUMI_ICON_THEME")));

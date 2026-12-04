@@ -174,25 +174,61 @@ pub(crate) fn clear_cache() {
 }
 
 /// 当前主题名（架构 §3 来源链；结果缓存在推送值与覆盖变量变化之外不重解析）。
+///
+/// 来源链给的是**声明**主题名，可能指向一个未安装的目录（例如 kdeglobals 遗留旧名）。
+/// 直接返回它会让 lookup 在主题缺失时落到 hicolor，连 Breeze / Adwaita 里现成的
+/// `*-symbolic` 也查不到，界面退化成方框。这里先验证 `index.theme` 存在，再依次
+/// 退回本机实际安装的主题。参 docs/GLYPH_ASSETS.md §层界。
 pub(crate) fn theme() -> String {
+    let declared = declared_theme();
+    let base_dirs = lookup::base_dirs();
+    resolved_theme(declared.as_deref(), &fallback_themes(), &base_dirs)
+}
+
+/// 声明主题不可用时的本机兜底顺序：KDE 先 Breeze，其余先 Adwaita，hicolor 最后。
+fn fallback_themes() -> [&'static str; 3] {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+        .or_else(|_| std::env::var("DESKTOP_SESSION"))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let kde = desktop.contains("kde") || desktop.contains("plasma");
+    if kde {
+        ["breeze", "Adwaita", "hicolor"]
+    } else {
+        ["Adwaita", "breeze", "hicolor"]
+    }
+}
+
+/// 声明主题名（未验证是否安装）。来源优先级见模块注释。
+fn declared_theme() -> Option<String> {
     if let Ok(v) = std::env::var("KANESUMI_ICON_THEME")
         && !v.is_empty()
     {
-        return v;
+        return Some(v);
     }
     if let Some(p) = pushed() {
-        return p;
+        return Some(p);
     }
     // KDE 文件回退：$XDG_CONFIG_HOME/kdeglobals，缺省 ~/.config/kdeglobals。
     let config_dir = match std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
         Some(d) => PathBuf::from(d),
         None => match std::env::var_os("HOME") {
             Some(h) => PathBuf::from(h).join(".config"),
-            None => return "hicolor".into(),
+            None => return None,
         },
     };
-    if let Some(t) = theme::kde_theme_from_kdeglobals(&config_dir) {
-        return t;
+    theme::kde_theme_from_kdeglobals(&config_dir)
+}
+
+/// 验证声明主题；未安装时按本机常见主题退回，最后才是 hicolor。
+///
+/// `hicolor` 只保证规格兜底，不保证含符号图标；把它放最后，避免声明主题缺失时
+/// 整个界面失去图标。
+fn resolved_theme(declared: Option<&str>, fallbacks: &[&str], base_dirs: &[PathBuf]) -> String {
+    for name in declared.into_iter().chain(fallbacks.iter().copied()) {
+        if load_theme(name, base_dirs).is_some() {
+            return name.to_string();
+        }
     }
     "hicolor".into()
 }
@@ -276,5 +312,33 @@ mod tests {
         assert_eq!(name_chain("a-b-c"), ["a-b-c", "a-b", "a"]);
         assert_eq!(name_chain("folder"), ["folder"]);
         assert_eq!(name_chain("-x"), ["-x"], "剥离到空串即止");
+    }
+
+    #[test]
+    fn missing_declared_theme_falls_back_to_installed() {
+        let fallback = format!("kanesumi-test-fallback-{}", std::process::id());
+        let root = std::env::temp_dir().join(&fallback);
+        let dir = root.join(&fallback);
+        std::fs::create_dir_all(&dir).expect("建立测试主题目录");
+        std::fs::write(
+            dir.join("index.theme"),
+            "[Icon Theme]\nDirectories=actions/16\n\n[actions/16]\nSize=16\n",
+        )
+        .expect("写入测试 index.theme");
+        let base_dirs = vec![root.clone()];
+        let fallbacks = [fallback.as_str()];
+
+        // 声明主题未安装 → 落到本机兜底主题，而不是直接 hicolor。
+        assert_eq!(
+            resolved_theme(Some("kanesumi-missing-theme"), &fallbacks, &base_dirs),
+            fallback
+        );
+        // 声明主题本身可用时保持原选择。
+        assert_eq!(
+            resolved_theme(Some(fallback.as_str()), &fallbacks, &base_dirs),
+            fallback
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
