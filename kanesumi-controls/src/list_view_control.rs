@@ -579,12 +579,8 @@ impl ListView {
         }
         let local_x = pos.x - rect.origin.x;
         let local_y = pos.y - rect.origin.y + self.scroll.offset;
-        // 窄视口里 List 行仍按 MinWidth 88 建（超出视口部分被裁剪），命中也要覆盖到 88。
-        let hit_width = match self.kind {
-            ListKind::List { .. } => self.content_width().max(sizes::LIST_ITEM_MIN_WIDTH),
-            ListKind::Grid { .. } => self.content_width(),
-        };
-        if local_x < 0.0 || local_x > hit_width {
+        // 行壳的最小宽度可以超出窄视口，滚动条的让位区仍在行命中范围之外。
+        if local_x < 0.0 || local_x >= self.content_width() {
             return None;
         }
         match self.kind {
@@ -1565,6 +1561,12 @@ mod tree_tests {
         assert_eq!(h.rect(shell).size.width, 88.0, "ListViewItem MinWidth 88");
         let host = h.tree.children(shell)[0];
         assert_eq!(h.rect(host).size.width, 64.0, "内容 = 88 − 左右各 12");
+        let viewport = h.rect(id);
+        let thumb = Point::new(viewport.right() - 4.0, viewport.origin.y + 10.0);
+        h.click_at(thumb);
+        assert!(h.take::<ListItemInvoked>().is_empty());
+        h.click_at(Point::new(viewport.origin.x + 24.0, thumb.y));
+        assert_eq!(h.take::<ListItemInvoked>(), vec![(id, ListItemInvoked(0))]);
     }
 }
 
