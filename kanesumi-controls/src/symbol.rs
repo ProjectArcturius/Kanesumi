@@ -93,15 +93,15 @@ define_symbols! {
     Mail => ('\u{E119}', "Mail", ["mail-message", "mail-unread"]),
     Find => ('\u{E11A}', "Find", ["edit-find", "system-search"]),
     Help => ('\u{E11B}', "Help", ["help-browser", "help-about"]),
-    Upload => ('\u{E11C}', "Upload", ["go-up"]),
+    Upload => ('\u{E11C}', "Upload", ["document-upload"]),
     Emoji => ('\u{E11D}', "Emoji", ["face-smile"]),
     TwoPage => ('\u{E11E}', "TwoPage", ["view-pages-facing"]),
-    LeaveChat => ('\u{E11F}', "LeaveChat", []),
+    LeaveChat => ('\u{E11F}', "LeaveChat", ["chat-leave"]),
     MailForward => ('\u{E120}', "MailForward", ["mail-forward"]),
     Clock => ('\u{E121}', "Clock", ["preferences-system-time"]),
     Send => ('\u{E122}', "Send", ["document-send", "mail-send"]),
     Crop => ('\u{E123}', "Crop", ["image-crop"]),
-    RotateCamera => ('\u{E124}', "RotateCamera", []),
+    RotateCamera => ('\u{E124}', "RotateCamera", ["camera-rotate"]),
     People => ('\u{E125}', "People", ["system-users"]),
     OpenPane => ('\u{E126}', "OpenPane", ["view-left-new"]),
     ClosePane => ('\u{E127}', "ClosePane", ["view-left-close"]),
@@ -110,7 +110,7 @@ define_symbols! {
     PreviewLink => ('\u{E12A}', "PreviewLink", ["document-preview"]),
     Globe => ('\u{E12B}', "Globe", ["applications-internet"]),
     Trim => ('\u{E12C}', "Trim", ["edit-cut"]),
-    AttachCamera => ('\u{E12D}', "AttachCamera", []),
+    AttachCamera => ('\u{E12D}', "AttachCamera", ["camera-attach"]),
     ZoomIn => ('\u{E12E}', "ZoomIn", ["zoom-in"]),
     Bookmarks => ('\u{E12F}', "Bookmarks", ["user-bookmarks"]),
     Document => ('\u{E130}', "Document", ["text-x-generic", "x-office-document"]),
@@ -125,7 +125,7 @@ define_symbols! {
     MapPin => ('\u{E139}', "MapPin", ["mark-location"]),
     Phone => ('\u{E13A}', "Phone", ["call-start", "phone"]),
     VideoChat => ('\u{E13B}', "VideoChat", ["camera-web"]),
-    Switch => ('\u{E13C}', "Switch", []),
+    Switch => ('\u{E13C}', "Switch", ["edit-swap"]),
     Contact => ('\u{E13D}', "Contact", ["avatar-default"]),
     Rename => ('\u{E13E}', "Rename", ["edit-rename"]),
     Pin => ('\u{E141}', "Pin", ["view-pin"]),
@@ -134,15 +134,15 @@ define_symbols! {
     Keyboard => ('\u{E144}', "Keyboard", ["input-keyboard"]),
     DockLeft => ('\u{E145}', "DockLeft", ["view-left-new"]),
     DockRight => ('\u{E146}', "DockRight", ["view-right-new"]),
-    DockBottom => ('\u{E147}', "DockBottom", ["view-split-top-bottom"]),
-    Remote => ('\u{E148}', "Remote", []),
+    DockBottom => ('\u{E147}', "DockBottom", ["view-dock-bottom"]),
+    Remote => ('\u{E148}', "Remote", ["input-remote"]),
     Refresh => ('\u{E149}', "Refresh", ["view-refresh"]),
     Rotate => ('\u{E14A}', "Rotate", ["object-rotate-right"]),
     Shuffle => ('\u{E14B}', "Shuffle", ["media-playlist-shuffle"]),
     List => ('\u{E14C}', "List", ["view-list", "view-list-text"]),
-    Shop => ('\u{E14D}', "Shop", []),
+    Shop => ('\u{E14D}', "Shop", ["shopping-bag"]),
     SelectAll => ('\u{E14E}', "SelectAll", ["edit-select-all"]),
-    Orientation => ('\u{E14F}', "Orientation", ["preferences-desktop-display-randr"]),
+    Orientation => ('\u{E14F}', "Orientation", ["display-rotate"]),
     Import => ('\u{E150}', "Import", ["document-import"]),
     ImportAll => ('\u{E151}', "ImportAll", ["document-import"]),
     BrowsePhotos => ('\u{E155}', "BrowsePhotos", ["folder-pictures", "image-x-generic"]),
@@ -153,7 +153,7 @@ define_symbols! {
     Stop => ('\u{E15B}', "Stop", ["media-playback-stop"]),
     ShowResults => ('\u{E15C}', "ShowResults", ["view-list"]),
     Volume => ('\u{E15D}', "Volume", ["audio-volume-high"]),
-    Repair => ('\u{E15E}', "Repair", []),
+    Repair => ('\u{E15E}', "Repair", ["tool-wrench"]),
     Message => ('\u{E15F}', "Message", ["mail-message"]),
     Page2 => ('\u{E160}', "Page2", ["x-office-document"]),
     CalendarDay => ('\u{E161}', "CalendarDay", ["view-calendar-day"]),
@@ -164,8 +164,8 @@ define_symbols! {
     Read => ('\u{E166}', "Read", ["mail-mark-read", "mail-read"]),
     Link => ('\u{E167}', "Link", ["insert-link"]),
     Account => ('\u{E168}', "Account", ["avatar-default"]),
-    ShowBcc => ('\u{E169}', "ShowBcc", []),
-    HideBcc => ('\u{E16A}', "HideBcc", []),
+    ShowBcc => ('\u{E169}', "ShowBcc", ["mail-bcc-show"]),
+    HideBcc => ('\u{E16A}', "HideBcc", ["mail-bcc-hide"]),
     Cut => ('\u{E16B}', "Cut", ["edit-cut"]),
     Attach => ('\u{E16C}', "Attach", ["mail-attachment"]),
     Paste => ('\u{E16D}', "Paste", ["edit-paste"]),
@@ -178,10 +178,10 @@ define_symbols! {
     Sort => ('\u{E174}', "Sort", ["view-sort-ascending"]),
     Manage => ('\u{E178}', "Manage", ["preferences-system"]),
     AllApps => ('\u{E179}', "AllApps", ["view-grid", "view-list-icons"]),
-    DisconnectDrive => ('\u{E17A}', "DisconnectDrive", []),
+    DisconnectDrive => ('\u{E17A}', "DisconnectDrive", ["drive-harddisk-disconnected"]),
     MapDrive => ('\u{E17B}', "MapDrive", ["folder-network"]),
     NewWindow => ('\u{E17C}', "NewWindow", ["window-new"]),
-    OpenWith => ('\u{E17D}', "OpenWith", []),
+    OpenWith => ('\u{E17D}', "OpenWith", ["document-open-with"]),
     ContactPresence => ('\u{E181}', "ContactPresence", ["user-available"]),
     Priority => ('\u{E182}', "Priority", ["emblem-important"]),
     GoToToday => ('\u{E184}', "GoToToday", ["go-jump-today"]),
@@ -190,26 +190,26 @@ define_symbols! {
     Contact2 => ('\u{E187}', "Contact2", ["x-office-contact"]),
     Folder => ('\u{E188}', "Folder", ["folder"]),
     Audio => ('\u{E189}', "Audio", ["audio-x-generic"]),
-    Placeholder => ('\u{E18A}', "Placeholder", []),
+    Placeholder => ('\u{E18A}', "Placeholder", ["view-placeholder"]),
     View => ('\u{E18B}', "View", ["view-visible", "view-reveal"]),
     SetLockScreen => ('\u{E18C}', "SetLockScreen", ["system-lock-screen"]),
-    SetTile => ('\u{E18D}', "SetTile", []),
+    SetTile => ('\u{E18D}', "SetTile", ["view-tile-set"]),
     ClosedCaption => ('\u{E190}', "ClosedCaption", ["media-view-subtitles"]),
-    StopSlideShow => ('\u{E191}', "StopSlideShow", []),
+    StopSlideShow => ('\u{E191}', "StopSlideShow", ["slideshow-stop"]),
     Permissions => ('\u{E192}', "Permissions", ["preferences-system-privacy"]),
     Highlight => ('\u{E193}', "Highlight", ["draw-highlight"]),
-    DisableUpdates => ('\u{E194}', "DisableUpdates", []),
+    DisableUpdates => ('\u{E194}', "DisableUpdates", ["system-software-update-disabled"]),
     UnFavorite => ('\u{E195}', "UnFavorite", ["non-starred"]),
-    UnPin => ('\u{E196}', "UnPin", []),
+    UnPin => ('\u{E196}', "UnPin", ["view-unpin"]),
     OpenLocal => ('\u{E197}', "OpenLocal", ["document-open"]),
     Mute => ('\u{E198}', "Mute", ["audio-volume-muted"]),
     Italic => ('\u{E199}', "Italic", ["format-text-italic"]),
     Underline => ('\u{E19A}', "Underline", ["format-text-underline"]),
     Bold => ('\u{E19B}', "Bold", ["format-text-bold"]),
     MoveToFolder => ('\u{E19C}', "MoveToFolder", ["edit-move"]),
-    LikeDislike => ('\u{E19D}', "LikeDislike", []),
-    Dislike => ('\u{E19E}', "Dislike", []),
-    Like => ('\u{E19F}', "Like", []),
+    LikeDislike => ('\u{E19D}', "LikeDislike", ["thumbs-up-down"]),
+    Dislike => ('\u{E19E}', "Dislike", ["thumb-down"]),
+    Like => ('\u{E19F}', "Like", ["thumb-up"]),
     AlignRight => ('\u{E1A0}', "AlignRight", ["format-justify-right"]),
     AlignCenter => ('\u{E1A1}', "AlignCenter", ["format-justify-center"]),
     AlignLeft => ('\u{E1A2}', "AlignLeft", ["format-justify-left"]),
@@ -232,8 +232,8 @@ define_symbols! {
     OutlineStar => ('\u{E1CE}', "OutlineStar", ["non-starred"]),
     SolidStar => ('\u{E1CF}', "SolidStar", ["starred"]),
     Calculator => ('\u{E1D0}', "Calculator", ["accessories-calculator"]),
-    Directions => ('\u{E1D1}', "Directions", []),
-    Target => ('\u{E1D2}', "Target", []),
+    Directions => ('\u{E1D1}', "Directions", ["navigation-directions"]),
+    Target => ('\u{E1D2}', "Target", ["crosshairs"]),
     Library => ('\u{E1D3}', "Library", ["folder-library"]),
     PhoneBook => ('\u{E1D4}', "PhoneBook", ["x-office-address-book"]),
     Memo => ('\u{E1D5}', "Memo", ["text-x-generic", "accessories-text-editor"]),
@@ -242,11 +242,11 @@ define_symbols! {
     BackToWindow => ('\u{E1D8}', "BackToWindow", ["view-restore"]),
     FullScreen => ('\u{E1D9}', "FullScreen", ["view-fullscreen"]),
     NewFolder => ('\u{E1DA}', "NewFolder", ["folder-new"]),
-    CalendarReply => ('\u{E1DB}', "CalendarReply", []),
-    UnSyncFolder => ('\u{E1DD}', "UnSyncFolder", []),
+    CalendarReply => ('\u{E1DB}', "CalendarReply", ["calendar-reply"]),
+    UnSyncFolder => ('\u{E1DD}', "UnSyncFolder", ["folder-sync-disabled"]),
     ReportHacked => ('\u{E1DE}', "ReportHacked", ["dialog-warning", "emblem-warning"]),
     SyncFolder => ('\u{E1DF}', "SyncFolder", ["folder-sync"]),
-    BlockContact => ('\u{E1E0}', "BlockContact", ["user-busy"]),
+    BlockContact => ('\u{E1E0}', "BlockContact", ["contact-block"]),
     SwitchApps => ('\u{E1E1}', "SwitchApps", ["view-task"]),
     AddFriend => ('\u{E1E2}', "AddFriend", ["contact-new"]),
     TouchPointer => ('\u{E1E3}', "TouchPointer", ["input-mouse"]),
@@ -261,7 +261,7 @@ define_symbols! {
     GlobalNavigationButton => ('\u{E700}', "GlobalNavigationButton", ["open-menu"]),
     Share => ('\u{E72D}', "Share", ["document-share", "emblem-shared"]),
     Print => ('\u{E749}', "Print", ["document-print"]),
-    XboxOneConsole => ('\u{E990}', "XboxOneConsole", []),
+    XboxOneConsole => ('\u{E990}', "XboxOneConsole", ["video-game-console"]),
 }
 
 /// `SymbolIcon` —— 装饰性图标（对应 WinUI 2 `SymbolIcon`）。
@@ -369,48 +369,97 @@ pub(crate) fn draw_symbol(
 /// 缓存键只含物理像素，不含逻辑 pt：同一张 32px 位图无论是 16pt@2× 还是 32pt@1× 都复用。
 /// 查找与光栅都在锁外完成（`IconLookup` 自己取锁，持锁递归会死锁）。
 pub(crate) fn icon_for(symbol: Symbol, size_pt: f32, scale: f32) -> Option<Icon> {
-    #[cfg(feature = "theme-icons")]
-    {
-        use std::collections::HashMap;
-        use std::sync::{Mutex, OnceLock};
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
 
-        /// （Symbol, 物理像素）→ 光栅位图。`None` 也缓存：查不到同样是稳定结果，
-        /// 不缓存会每帧重走一遍文件查找。
-        type Cache = HashMap<(Symbol, u32), Option<Icon>>;
+    /// （Symbol, 物理像素）→ 光栅位图。`None` 也缓存：查不到同样是稳定结果，
+    /// 不缓存会每帧重走一遍文件查找。
+    type Cache = HashMap<(Symbol, u32), Option<Icon>>;
 
-        static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 
-        let size_pt = size_pt.max(1.0);
-        let scale = scale.max(1.0);
-        let px = (size_pt * scale).round().max(1.0) as u32;
-        let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-        if let Some(hit) = cache.lock().expect("symbol icon cache").get(&(symbol, px)) {
-            return hit.clone();
-        }
-        let mut found = None;
-        for name in symbol.freedesktop_names() {
-            let Some(file) =
-                kanesumi_platform::icons::IconLookup::find_ex(name, size_pt, scale, true)
-            else {
-                continue;
-            };
-            let Some(icon) = kanesumi_canvas::rasterize_image(&file.path, Some((px, px))) else {
-                continue;
-            };
-            found = Some(icon);
-            break;
-        }
-        cache
-            .lock()
-            .expect("symbol icon cache")
-            .insert((symbol, px), found.clone());
-        found
+    #[cfg(test)]
+    if tests::forced_missing(symbol) {
+        return None;
     }
-    #[cfg(not(feature = "theme-icons"))]
-    {
-        let _ = (symbol, size_pt, scale);
-        None
+    let size_pt = size_pt.max(1.0);
+    let scale = scale.max(1.0);
+    let px = (size_pt * scale).round().max(1.0) as u32;
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(hit) = cache.lock().expect("symbol icon cache").get(&(symbol, px)) {
+        return hit.clone();
     }
+    let found = icon_from_theme(symbol, size_pt, scale, px).or_else(|| icon_from_bundle(symbol, px));
+    cache
+        .lock()
+        .expect("symbol icon cache")
+        .insert((symbol, px), found.clone());
+    found
+}
+
+/// 按候选名在当前 freedesktop 主题里查图。
+#[cfg(feature = "theme-icons")]
+fn icon_from_theme(symbol: Symbol, size_pt: f32, scale: f32, px: u32) -> Option<Icon> {
+    symbol.freedesktop_names().iter().find_map(|name| {
+        let file = kanesumi_platform::icons::IconLookup::find_ex(name, size_pt, scale, true)?;
+        kanesumi_canvas::rasterize_image(&file.path, Some((px, px)))
+    })
+}
+
+#[cfg(not(feature = "theme-icons"))]
+fn icon_from_theme(_symbol: Symbol, _size_pt: f32, _scale: f32, _px: u32) -> Option<Icon> {
+    None
+}
+
+/// 主题里没有时用自带兜底图（只覆盖 freedesktop 无对应名的 28 枚，参 [`BUNDLED`]）。
+fn icon_from_bundle(symbol: Symbol, px: u32) -> Option<Icon> {
+    symbol
+        .freedesktop_names()
+        .iter()
+        .find_map(|name| bundled_svg(name))
+        .and_then(|svg| kanesumi_canvas::icon::rasterize_svg_bytes(svg, px))
+}
+
+/// 自带兜底图：freedesktop 没有对应名（或近似名语义不符）的 WinUI Symbol，按 Ether 图标正典
+/// 另画的 28 枚（用户 2026-12-04 裁定「图标全部按 freedesktop，缺的另行设计」）。
+///
+/// 真源是 ether-theme `tools/icons/set_winui.py`，这里是其 `icons/ether/` 产物的逐字节副本
+/// （ether-theme 提交 36951f5）。改图在 ether-theme 改、跑 `build.py check`，再复制过来；
+/// 不在本仓直接改 SVG。主题里有同名图时主题优先（[`icon_for`]）。
+pub(crate) const BUNDLED: &[(&str, &[u8])] = &[
+    ("calendar-reply", include_bytes!("symbol_icons/calendar-reply.svg")),
+    ("camera-attach", include_bytes!("symbol_icons/camera-attach.svg")),
+    ("camera-rotate", include_bytes!("symbol_icons/camera-rotate.svg")),
+    ("chat-leave", include_bytes!("symbol_icons/chat-leave.svg")),
+    ("contact-block", include_bytes!("symbol_icons/contact-block.svg")),
+    ("crosshairs", include_bytes!("symbol_icons/crosshairs.svg")),
+    ("display-rotate", include_bytes!("symbol_icons/display-rotate.svg")),
+    ("document-open-with", include_bytes!("symbol_icons/document-open-with.svg")),
+    ("document-upload", include_bytes!("symbol_icons/document-upload.svg")),
+    ("drive-harddisk-disconnected", include_bytes!("symbol_icons/drive-harddisk-disconnected.svg")),
+    ("edit-swap", include_bytes!("symbol_icons/edit-swap.svg")),
+    ("folder-sync-disabled", include_bytes!("symbol_icons/folder-sync-disabled.svg")),
+    ("input-remote", include_bytes!("symbol_icons/input-remote.svg")),
+    ("mail-bcc-hide", include_bytes!("symbol_icons/mail-bcc-hide.svg")),
+    ("mail-bcc-show", include_bytes!("symbol_icons/mail-bcc-show.svg")),
+    ("navigation-directions", include_bytes!("symbol_icons/navigation-directions.svg")),
+    ("shopping-bag", include_bytes!("symbol_icons/shopping-bag.svg")),
+    ("slideshow-stop", include_bytes!("symbol_icons/slideshow-stop.svg")),
+    ("system-software-update-disabled", include_bytes!("symbol_icons/system-software-update-disabled.svg")),
+    ("thumb-down", include_bytes!("symbol_icons/thumb-down.svg")),
+    ("thumb-up", include_bytes!("symbol_icons/thumb-up.svg")),
+    ("thumbs-up-down", include_bytes!("symbol_icons/thumbs-up-down.svg")),
+    ("tool-wrench", include_bytes!("symbol_icons/tool-wrench.svg")),
+    ("video-game-console", include_bytes!("symbol_icons/video-game-console.svg")),
+    ("view-dock-bottom", include_bytes!("symbol_icons/view-dock-bottom.svg")),
+    ("view-placeholder", include_bytes!("symbol_icons/view-placeholder.svg")),
+    ("view-tile-set", include_bytes!("symbol_icons/view-tile-set.svg")),
+    ("view-unpin", include_bytes!("symbol_icons/view-unpin.svg")),
+];
+
+/// 按候选名取自带兜底图。
+pub(crate) fn bundled_svg(name: &str) -> Option<&'static [u8]> {
+    BUNDLED.iter().find(|(n, _)| *n == name).map(|(_, svg)| *svg)
 }
 
 /// 当前图标主题里有没有这个 Symbol 的图（量测用；不取像素）。
@@ -433,7 +482,7 @@ pub(crate) fn warn_missing_once(symbol: Symbol) {
     }
     #[cfg(feature = "theme-icons")]
     eprintln!(
-        "kanesumi-controls: Symbol::{} 在 freedesktop 图标主题中查不到，不绘制（尺寸照占）",
+        "kanesumi-controls: Symbol::{} 在 freedesktop 图标主题与自带兜底图中都查不到，不绘制（尺寸照占）",
         symbol.name()
     );
     #[cfg(not(feature = "theme-icons"))]
@@ -467,6 +516,33 @@ fn find_engine() -> Option<kanesumi_canvas::text::TextEngine> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        static FORCE_MISSING: std::cell::Cell<Option<Symbol>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// 测试钩子：让某个 Symbol 在当前线程里「主题与自带图都查不到」。
+    ///
+    /// 自带兜底图补齐后 197 枚都有图，退化路径（用户主题缺图且无自带图）只能模拟；
+    /// 退化测试原先依赖 XboxOneConsole 候选表为空，现改由本钩子提供同一前提。
+    pub(super) fn forced_missing(symbol: Symbol) -> bool {
+        FORCE_MISSING.with(|f| f.get()) == Some(symbol)
+    }
+
+    struct ForceMissing;
+
+    impl ForceMissing {
+        fn new(symbol: Symbol) -> Self {
+            FORCE_MISSING.with(|f| f.set(Some(symbol)));
+            ForceMissing
+        }
+    }
+
+    impl Drop for ForceMissing {
+        fn drop(&mut self) {
+            FORCE_MISSING.with(|f| f.set(None));
+        }
+    }
     use kanesumi_core::typography::TextStyle;
 
     /// TSV 逐行比对：名字、码位、数量。改表不改枚举（或反之）必红。
@@ -527,7 +603,8 @@ mod tests {
         let text = "全部播放";
         let plain = crate::button::MetroButton::new(text).measure(&engine, style);
 
-        // 查不到：候选表为空（不编造），退化成纯文字。
+        // 查不到（钩子模拟主题与自带图都没有），退化成纯文字。
+        let _missing = ForceMissing::new(Symbol::XboxOneConsole);
         let degraded = crate::button::MetroButton::with_symbol(Symbol::XboxOneConsole, text)
             .measure(&engine, style);
         assert_eq!(degraded, plain, "无图标时不得留空位");
@@ -593,12 +670,13 @@ mod tests {
             .filter(|(_, name)| {
                 !files.contains(&format!("{name}.svg"))
                     && !files.contains(&format!("{name}-symbolic.svg"))
+                    && bundled_svg(name).is_none()
             })
             .map(|(s, name)| format!("{} -> {name}", s.name()))
             .collect();
         assert!(
             missing.is_empty(),
-            "以下候选名在 Adwaita / breeze 里都不存在（{} 条）：\n{}",
+            "以下候选名在 Adwaita / breeze 与自带兜底图里都不存在（{} 条）：\n{}",
             missing.len(),
             missing.join("\n")
         );
@@ -678,6 +756,7 @@ mod tests {
                 .with_h_align(Align::Start)
                 .with_v_align(Align::Start),
         );
+        let _missing = ForceMissing::new(Symbol::XboxOneConsole);
         let missing = h.tree.insert_with(
             h.root(),
             SymbolIcon::new(Symbol::XboxOneConsole),
@@ -849,9 +928,46 @@ mod tests {
         assert!((group_center - 160.0).abs() < 0.01, "整组中心应在按钮中线：icon={icon:?}");
     }
 
+    /// 197 枚全部有图：候选名无空表；只靠自带图的 28 枚不依赖主题与 feature 也能光栅。
+    #[test]
+    fn every_symbol_has_a_design() {
+        let empty: Vec<&str> = Symbol::ALL
+            .iter()
+            .filter(|s| s.freedesktop_names().is_empty())
+            .map(|s| s.name())
+            .collect();
+        assert!(empty.is_empty(), "候选名为空：{empty:?}");
+        let mut bundled_only = 0;
+        for s in Symbol::ALL {
+            if s.freedesktop_names().iter().all(|n| bundled_svg(n).is_some()) {
+                bundled_only += 1;
+                assert!(icon_from_bundle(*s, 32).is_some(), "{} 的自带图光栅失败", s.name());
+            }
+        }
+        assert_eq!(bundled_only, 28, "自带兜底图覆盖的 Symbol 数");
+    }
+
+    /// 自带图每枚都有 Symbol 引用，且是 Ether 正典的 32 母版、2 单位描边单色图。
+    #[test]
+    fn bundled_icons_are_referenced_and_canonical() {
+        assert_eq!(BUNDLED.len(), 28);
+        for (name, svg) in BUNDLED {
+            assert!(
+                Symbol::ALL.iter().any(|s| s.freedesktop_names().contains(name)),
+                "{name} 无 Symbol 引用"
+            );
+            let text = std::str::from_utf8(svg).expect("SVG 应为 UTF-8");
+            assert!(
+                text.contains(r#"viewBox="0 0 32 32""#) && text.contains(r#"stroke-width="2""#),
+                "{name} 不是正典母版"
+            );
+        }
+    }
+
     /// 查不到时退回字体 glyph 路径（`icon` = MDL2 码位），位图为空。
     #[test]
     fn icon_button_symbol_falls_back_to_glyph() {
+        let _missing = ForceMissing::new(Symbol::XboxOneConsole);
         let btn = crate::icon_button::MetroIconButton::with_symbol(Symbol::XboxOneConsole, "主机");
         assert_eq!(btn.icon, Symbol::XboxOneConsole.mdl2().to_string());
         assert!(btn.icon_bitmap.is_none(), "无候选名时不得造位图");
