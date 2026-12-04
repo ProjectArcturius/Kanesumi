@@ -165,7 +165,12 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             if (abs(den) >= 1e-4) {
                 eq = clamp((srgb_decode(lerped) - srgb_decode(bg)) / den, 0.0, 1.0);
             }
-            cov = cov + in.p.x * (eq - cov);
+            // 方案 B：减薄方向只取 0.4 倍（COMP_THINNING_SCALE，DECISIONS_2026-12-04 §2）。
+            var dd = eq - cov;
+            if (dd < 0.0) {
+                dd = dd * 0.4;
+            }
+            cov = cov + in.p.x * dd;
         }
         // p.y = 有效 gamma，由 CPU 按字号与亮度预算（DECISIONS_2026-12-04 §1）。
         if (u.z != 0.0 || in.p.y != 1.0) {
