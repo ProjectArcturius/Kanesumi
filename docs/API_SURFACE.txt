@@ -13,6 +13,11 @@ Accent.light1: Color [NE]
 Accent.light2: Color [NE]
 Accent.light3: Color [NE]
 Accent.on_accent: Color [NE]
+AppearancePack.control_radius_px: u16 [NE]
+AppearancePack.density: Density [NE]
+AppearancePack.icon_source: IconSource [NE]
+AppearancePack.id: AppearanceId [NE]
+AppearancePack.window: WindowAppearance [NE]
 Color.a: f32
 Color.b: f32
 Color.g: f32
@@ -135,6 +140,14 @@ TrackerParams.tau_s: f64 [NE]
 TrackerParams.velocity_window_s: f64 [NE]
 TypeLevel.line_height: f32 [NE]
 TypeLevel.size: f32 [NE]
+WindowAppearance.backdrop: Backdrop [NE]
+WindowAppearance.border: f32 [NE]
+WindowAppearance.caption_h: f32 [NE]
+WindowAppearance.caption_w: f32 [NE]
+WindowAppearance.corner_radius: CornerRadius [NE]
+WindowAppearance.decoration: DecorationMode [NE]
+WindowAppearance.title_pad_left: f32 [NE]
+WindowAppearance.titlebar_h: f32 [NE]
 pub const BLACK: Color = Color::new(0.0, 0.0, 0.0, 1.0);
 pub const BODY: TypeLevel = TypeLevel {
 pub const BUTTON_PAD_BOTTOM: f32 = 6.0;
@@ -312,11 +325,15 @@ pub const WHEEL_STEP_X_PX: f32 = 48.0;
 pub const WHITE: Color = Color::new(1.0, 1.0, 1.0, 1.0);
 pub const WIDTH: f32 = 360.0;
 pub const ZERO: Size = Size::new(0.0, 0.0);
+pub const fn adwaita() -> Self {
+pub const fn as_str(self) -> &'static str {
 pub const fn base4() -> Self {
 pub const fn base_weight() -> FontWeight {
 pub const fn body_weight() -> FontWeight {
+pub const fn breeze() -> Self {
 pub const fn ether() -> Self {
 pub const fn focus_for(self, scheme: ColorScheme) -> Color {
+pub const fn for_id(id: AppearanceId) -> Self {
 pub const fn from_hex(hex: u32) -> Self {
 pub const fn from_radius_px(radius: u16) -> Self {
 pub const fn from_rgba(hex: u32) -> Self {
@@ -335,14 +352,21 @@ pub const fn pressed_for(self, scheme: ColorScheme) -> Color {
 pub const fn primary_for(self, scheme: ColorScheme) -> Color {
 pub const fn px(self, size: Size) -> f32 {
 pub const fn rgb(r: f32, g: f32, b: f32) -> Self {
+pub const fn win10() -> Self {
+pub const fn win11() -> Self {
 pub const fn with_alpha(mut self, a: f32) -> Self {
 pub const fn with_corner_radius(mut self, radius_px: u16) -> Self {
 pub const fn with_letter_spacing_em(mut self, em: f32) -> Self {
 pub const fn with_v_align(mut self, a: TextVAlign) -> Self {
+pub enum AppearanceId { [NE]
+pub enum Backdrop { [NE]
 pub enum Brush { [NE]
 pub enum ColorScheme {
 pub enum CornerRadius {
+pub enum DecorationMode { [NE]
+pub enum Density { [NE]
 pub enum FontWeight {
+pub enum IconSource { [NE]
 pub enum Origin { [NE]
 pub enum Phase { [NE]
 pub enum SnapEvent { [NE]
@@ -350,6 +374,7 @@ pub enum TextVAlign {
 pub enum ThemeColor { [NE]
 pub fn alpha(self, a: f32) -> Brush {
 pub fn animate_to(&mut self, t: f64, target: f64, origin: Origin) {
+pub fn apply(self, theme: MetroTheme) -> MetroTheme {
 pub fn as_str(self) -> &'static str {
 pub fn bottom(self) -> f32 {
 pub fn center(self) -> Point {
@@ -392,6 +417,7 @@ pub fn normalized(self) -> Self {
 pub fn on_primary_for(self, scheme: ColorScheme) -> Color {
 pub fn over(self, dst: Color) -> Color {
 pub fn parse(hex: &str) -> Self {
+pub fn parse(raw: &str) -> Option<Self> {
 pub fn parse(s: &str) -> Option<Self> {
 pub fn relative_luminance(self) -> f32 {
 pub fn resolve(self, theme: &MetroTheme) -> Color {
@@ -406,12 +432,14 @@ pub fn set_bounds(&mut self, min: [f64; 2], max: [f64; 2]) {
 pub fn set_position(&mut self, _t: f64, x: f64, y: f64) {
 pub fn settle(&mut self, t: f64) {
 pub fn take_events(&mut self) -> Vec<SnapEvent> {
+pub fn theme_for(self, scheme: ColorScheme, accent: Accent) -> MetroTheme {
 pub fn wheel_step_px(&self) -> f32 {
 pub fn with_corner_radius(mut self, radius_px: u16) -> Self {
 pub fn with_double_click_ms(mut self, ms: u32) -> Self {
 pub fn with_tooltip_delay_ms(mut self, ms: u64) -> Self {
 pub fn with_wheel_lines(mut self, lines: u32) -> Self {
 pub struct Accent { [NE]
+pub struct AppearancePack { [NE]
 pub struct Color {
 pub struct HighContrastPalette { [NE]
 pub struct InteractionSettings { [NE]
@@ -431,7 +459,9 @@ pub struct TextStyle { [NE]
 pub struct Tokens { [NE]
 pub struct TrackerParams { [NE]
 pub struct TypeLevel { [NE]
+pub struct WindowAppearance { [NE]
 pub use accent::{Accent, ColorScheme};
+pub use appearance::{
 pub use brush::{Brush, ThemeColor};
 pub use color::Color;
 pub use colors::MetroColors;
@@ -3179,6 +3209,7 @@ pub fn from_files(
 pub fn from_provider(
 pub fn from_result(result: Result<SpellChecker, SpellUnavailable>) -> Self {
 pub fn from_text(text: impl Into<String>) -> Self {
+pub fn from_window(window: &WindowAppearance) -> Self {
 pub fn gap(&self) -> f32 {
 pub fn gap(mut self) -> Self {
 pub fn geometry(&self, loc: Point, geo_offset_x: f64, content: Size) -> SsdGeometry {
@@ -4334,12 +4365,14 @@ TrayTooltip.icon_name: String [NE]
 TrayTooltip.icon_pixmap: Option<TrayPixmap> [NE]
 TrayTooltip.title: String [NE]
 pub const APPEARANCE_NAMESPACE: &str = "org.freedesktop.appearance";
+pub const ENV_APPEARANCE: &str = "KANESUMI_APPEARANCE";
 pub const KEY_ACCENT_COLOR: &str = "accent-color";
 pub const KEY_COLOR_SCHEME: &str = "color-scheme";
 pub const KEY_CONTRAST: &str = "contrast";
 pub const KEY_REDUCED_MOTION: &str = "reduced-motion";
 pub const NONE: Self = Self {
 pub const fn get(self) -> u64 {
+pub const fn pack(id: AppearanceId) -> AppearancePack {
 pub enum AcquireOutcome { [NE]
 pub enum ActionParam { [NE]
 pub enum CloseReason { [NE]
@@ -4374,10 +4407,13 @@ pub fn clear_reader() { [hidden]
 pub fn close_notification(&self, server_id: u32) -> RequestId {
 pub fn color_scheme(value: u32) -> Option<ColorSchemePreference> {
 pub fn contrast(value: u32) -> Option<ContrastPreference> {
+pub fn current() -> AppearancePack {
 pub fn decode_icon(&self, size_px: u32) -> Option<TrayPixmap> {
 pub fn decode_icon_name(name: &str, size_px: u32) -> Option<TrayPixmap> {
 pub fn default_parent_window() -> Option<String> { [hidden]
 pub fn defaults_path(&self) -> Option<PathBuf> {
+pub fn detect() -> AppearanceId {
+pub fn detect_from(
 pub fn escape_body(body: &str) -> String {
 pub fn find(name: &str, size_pt: f32, scale: f32) -> Option<IconFile> {
 pub fn find_ex(name: &str, size_pt: f32, scale: f32, prefer_symbolic: bool) -> Option<IconFile> {
@@ -4497,6 +4533,7 @@ pub struct TrayItem { [NE]
 pub struct TrayPixmap { [NE]
 pub struct TrayTooltip { [NE]
 pub type PlatformData = BTreeMap<String, String>;
+pub use kanesumi_core::appearance::{AppearanceId, AppearancePack};
 pub use selection::SelectionKind;
 
 ## kanesumi-harness
