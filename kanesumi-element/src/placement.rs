@@ -257,7 +257,9 @@ fn align_x(anchor: Rect, w: f32, align: Align) -> f32 {
     match align {
         Align::Center => anchor.origin.x + (anchor.size.width - w) / 2.0,
         Align::End => anchor.right() - w,
-        Align::Start | Align::Stretch => anchor.origin.x,
+        // 弹层放置读不到锚点 / 面板的 widget 默认样式：`Auto` 按旧行为 `Stretch`（贴起始边）处理，
+        // 不得当成 `Start` 之外的其它语义。
+        Align::Start | Align::Stretch | Align::Auto => anchor.origin.x,
     }
 }
 
@@ -265,7 +267,8 @@ fn align_y(anchor: Rect, h: f32, align: Align) -> f32 {
     match align {
         Align::Center => anchor.origin.y + (anchor.size.height - h) / 2.0,
         Align::End => anchor.bottom() - h,
-        Align::Start | Align::Stretch => anchor.origin.y,
+        // 同上：`Auto` 兜底按 `Stretch`（贴起始边），此处手头没有 widget 可问默认样式。
+        Align::Start | Align::Stretch | Align::Auto => anchor.origin.y,
     }
 }
 

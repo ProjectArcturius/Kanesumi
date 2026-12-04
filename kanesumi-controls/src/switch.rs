@@ -15,6 +15,7 @@ use kanesumi_anim::{EasingMode, MetroAnim, UwpEasing};
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_core::{Color, CornerRadius, MetroTheme, Point, Rect};
+use kanesumi_element::Align;
 
 use crate::state::ControlState;
 
@@ -464,6 +465,11 @@ impl MetroSwitch {
 pub struct SwitchToggled(pub bool);
 
 impl kanesumi_element::Widget for MetroSwitch {
+    /// 默认摆放按 WinUI 2 默认样式：Left / Center（参 DEFAULT_ELEGANCE_PLAN §二）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Start, Align::Center)
+    }
+
     /// 固有尺寸（CONTROL_SPEC §3）：宽 = max(MinWidth 154, 轨道 40 + 12 gap + 状态文本宽)；
     /// 高 = Header 行（可选）+ max(轨道 20, 行高)。状态文本取 On/Off 较宽者，避免切换跳动。
     fn measure(

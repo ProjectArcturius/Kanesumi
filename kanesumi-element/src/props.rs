@@ -88,8 +88,13 @@ impl Insets {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum Align {
-    /// 撑满槽位（XAML 默认）。
+    /// 未设置；由控件默认样式决定，对应 XAML 未设本地值时取 Style setter。
+    ///
+    /// 框架在 arrange 时用该节点 `Widget::default_align()` 解析；控件不覆写时
+    /// 解析为 `Stretch`（旧行为）。参 `docs/DEFAULT_ELEGANCE_PLAN.md` §三-1。
     #[default]
+    Auto,
+    /// 撑满槽位（XAML 未设时的 FrameworkElement 默认）。
     Stretch,
     Start,
     Center,
@@ -134,8 +139,8 @@ impl Default for LayoutProps {
             height: None,
             min: Size::ZERO,
             max: Size::new(f32::INFINITY, f32::INFINITY),
-            h_align: Align::Stretch,
-            v_align: Align::Stretch,
+            h_align: Align::Auto,
+            v_align: Align::Auto,
             grow: 0.0,
             shrink: 1.0,
             min_main: 0.0,

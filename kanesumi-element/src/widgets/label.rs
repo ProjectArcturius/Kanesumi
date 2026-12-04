@@ -5,8 +5,9 @@
 
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign, TextOverflow};
-use kanesumi_core::{Brush, Size, TextStyle};
+use kanesumi_core::{Brush, Rect, Size, TextStyle};
 
+use crate::props::Align;
 use crate::widget::{AccessInfo, AccessRole, MeasureCtx, PaintCtx, Widget};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -70,6 +71,13 @@ impl Label {
 }
 
 impl Widget for Label {
+    /// 默认摆放：横向不设（Stretch）/ 竖向 Center —— Kanesumi **有意偏离** WinUI `TextBlock`
+    /// 的 Stretch / Stretch。列向 Stack 里槽高 = 量得高度，无可见差异；行向容器 / 高于字的
+    /// 格子里字自动与邻居居中。参 DEFAULT_ELEGANCE_PLAN §二「Kanesumi 有意偏离一条」。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Stretch, Align::Center)
+    }
+
     fn measure(&mut self, ctx: &mut MeasureCtx, available: Size) -> Size {
         let style = self.style.unwrap_or(ctx.theme().typography.body);
         let engine = ctx.engine();
@@ -111,9 +119,21 @@ impl Widget for Label {
         } else {
             TextOverflow::Ellipsis
         };
+        // 竖向 Center 生效后槽比字高时把字画中间：单行取 measure 同源的块高（`text_block_height`
+        // 一行），竖向居中于 `ctx.rect()`；换行维持贴顶。arrange 已因 Center 把矩形缩成内容高，
+        // 通常此处无偏移 —— 这一步是双保险，且**不改 measure 的任何结果**。
+        // 槽比块矮时贴顶（取 max 0）：向上溢出会被祖先裁掉，且与省略号贴顶的方向一致。
+        let rect = if self.wrap {
+            ctx.rect()
+        } else {
+            let r = ctx.rect();
+            let block = ctx.engine().text_block_height(style, 1);
+            let offset = ((r.size.height - block) / 2.0).max(0.0);
+            Rect::new(r.origin.x, r.origin.y + offset, r.size.width, block)
+        };
         scene.text_with_options(
             self.text.clone(),
-            ctx.rect(),
+            rect,
             color,
             style,
             self.align,

@@ -14,7 +14,7 @@ use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_core::sizes::ICON_16;
 use kanesumi_core::{Color, CornerRadius, MetroTheme, Rect, Size, TextStyle, TextVAlign};
 use kanesumi_element::{
-    Event, Key, MeasureCtx, PaintCtx, PointerButton, PopupSpec, Widget, WidgetId,
+    Align, Event, Key, MeasureCtx, PaintCtx, PointerButton, PopupSpec, Widget, WidgetId,
 };
 
 use crate::calendar_view::{CalendarResponse, Date, MetroCalendarView};
@@ -272,6 +272,11 @@ impl Widget for CalendarPanel {
 // ── 元素树接入（弹层类，参 docs/ELEMENT_MIGRATION.md §8）──────────────────────────
 
 impl Widget for MetroCalendarDatePicker {
+    /// 默认摆放按 WinUI 2 默认样式：Left / Center（参 DEFAULT_ELEGANCE_PLAN §二）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Start, Align::Center)
+    }
+
     fn measure(&mut self, ctx: &mut MeasureCtx, _available: Size) -> Size {
         MetroCalendarDatePicker::measure(self, ctx.engine(), ctx.theme().typography.body)
     }

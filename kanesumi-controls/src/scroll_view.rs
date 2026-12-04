@@ -773,7 +773,11 @@ mod tree_tests {
                 h.tree.insert_with(
                     col,
                     MetroButton::new(format!("项 {i}")),
-                    LayoutProps::default().with_height(Some(40.0)),
+                    // 夹具显式拉满：本组测滚动裁剪与命中换算，不测按钮默认摆放
+                    // （de-a1 起 MetroButton 默认 Start，其默认摆放由 button.rs 的单测覆盖）。
+                    LayoutProps::default()
+                        .with_height(Some(40.0))
+                        .with_h_align(Align::Stretch),
                 )
             })
             .collect();

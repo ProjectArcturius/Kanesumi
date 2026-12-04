@@ -15,6 +15,7 @@ use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_core::sizes::ICON_12;
 use kanesumi_core::{Color, CornerRadius, MetroTheme, Point, Rect};
+use kanesumi_element::Align;
 
 use crate::state::ControlState;
 
@@ -295,6 +296,11 @@ impl MetroCheckBox {
 pub struct CheckToggled(pub CheckState);
 
 impl kanesumi_element::Widget for MetroCheckBox {
+    /// 默认摆放按 WinUI 2 默认样式：Left / Center（参 DEFAULT_ELEGANCE_PLAN §二）。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Start, Align::Center)
+    }
+
     /// 固有尺寸：勾选框 20 + 间距 8 + 标签；不小于 MinWidth 120 × MinHeight 32（CONTROL_SPEC §36）。
     ///
     /// 有子节点时按**内容槽**量测（子节点 = 标签位置的任意元素），标签不再计入尺寸。
