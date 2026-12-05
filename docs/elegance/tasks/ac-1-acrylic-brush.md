@@ -3,7 +3,7 @@
 > 上位：用户 2026-12-05「我需要真的亚克力效果，参考 win10 的做法，低成本合成」；同日复核：
 > 「看 Win10 设置的结构，左侧是亚克力，后面有窗口也会模糊化，不是仅壁纸预渲染；估计是瞬时切片采样」
 > 「KWin 按 KWin 自己的走法，我们按 Ether 自己的方案」。前一版交付 `reports/acrylic.md`（3b43b9c）。
-> **状态：待用户确认，未派。**
+> **状态：方向与取值已定（用户 2026-12-05），待派。**
 
 ## 一、对 3b43b9c 的复核
 
@@ -56,8 +56,8 @@
 | `SystemControlChromeMediumLowAcrylicElementMediumBrush`（NavView 浮层，行 1344） | Backdrop | ChromeAltHigh | 0.6 | ChromeMediumLow |
 
 暗：ChromeAltHigh `#1C1C1C`、ChromeMedium `#1F1F1F`、ChromeMediumLow `#2B2B2B`；亮：`#FFFFFF` / `#E6E6E6` / `#F2F2F2`。
-**未核实**：Win10 设置应用窗格具体用哪一个画刷（本机是 Win11，无法实测）；暂取第一行（与 NavigationView 缺省同为 0.6），
-待用户或 Win10 截图对照后定。
+**定值（Ether `docs/DECISIONS_2026-12-05.md` §2）**：窗格取第二行 `SystemControlAcrylicWindowBrush`
+（tint ChromeAltHigh @ **0.8**，fallback ChromeMedium）；弹层取第三行。理由：身后纯白时暗色白字约 9:1（0.6 只有约 4.5:1）。
 
 ## 五、验收
 
