@@ -20,7 +20,8 @@
 | de-a2b | `oc/de-a2b` | `fe88102` | 12 个控件单行居中文字改走 `scene.label` + 静态闸门 |
 | acrylic | `oc/acrylic` | `3b43b9c` | 真亚克力：饱和 / 亮度层 / 颗粒 + Gallery 背板两条路径 |
 | dg-2 | `oc/dg-2` | 915fbb3 | 控件页范式 PageBuilder/ExampleBuilder + Button 样板 |
-| dg-3a | `oc/dg-3a` | 1bf9e1e | 27 个迁移页、默认翻新外壳、4/5 钩子；行为测试待补 |
+| dg-3a | `oc/dg-3a` | 1bf9e1e | 27 个迁移页、默认翻新外壳、4/5 钩子 |
+| dg-3a2 | `oc/dg-3a2` | 6f89e0c | 报告 §四 34 条行为测试在新外壳重写；4 处改写见 `reports/dg-3a2.md` |
 
 细则与偏离见各卡报告（`docs/elegance/reports/`）与 `GALLERY_GAP_2026-12-04.md` §十。
 
@@ -29,21 +30,23 @@
 
 ## 二、边界与未收口
 
-- Gallery 仍是旧即时模式 `App`，dc-1/2/3 的效果可在「控件」页看到；dv-1 / dm-1 目前只有独立示例
-  （`width_states_demo` / `frame_demo`）。Gallery 重建是 dg-1~dg-5。
+- Gallery V2 已是默认外壳（`KANESUMI_GALLERY_LEGACY=1` 回旧 `App`）；dc-1/2/3 的效果可在控件页看到。
+  dv-1 / dm-1 的独立示例仍在（`width_states_demo` / `frame_demo`）。
 - dm-1 的转场只在支持 `ether_composition_v1` 的合成器（Ether）上可见；sway / weston 直接到终值。
 - dm-1 的简化：返回不播旧页离场；转场打在 frame 节点（不是页根），理由见报告。
 - dc-2 只覆盖 `MetroSelectorFlyout`；Gallery 手绘「菜单」触发器随 dg-3 退役。
 - Gallery V2 已翻缺省（dg-3a）；`KANESUMI_GALLERY_LEGACY=1` 回旧 App。
   V2 侧栏真亚克力：合成器背板可用时实时模糊，否则客户端烘焙壁纸；旧 `gallery_acrylic`
   假亚克力只在旧外壳里，随 dg-3 退役。配方见 `docs/ACRYLIC_RECIPE.md`。
+- 命令条在 Gallery 是页内条（T85）：浮层弹层会吞掉「点文本清选区」的那次点击。
+  编辑器（`MetroTextEditor`）没有 Ctrl+C/V，旧 App 层剪贴板行为未进控件，另立卡。
 - de-a3 / de-a3b 的 NavigationView 尚未进 Gallery 页（dg-1 建骨架后补）；截图由
   `kanesumi-gallery/examples/nav_pane_demo.rs` 与 `tests/nav_hierarchy_snapshot.rs` 生成。
   Top 模式的 Settings / 搜索槽 / 子项浮层未做；箭头旋转过渡与返回键原字形登记 T83 / T82。
 
 ## 三、下一批
 
-1. dg-3a 补行为测试（报告 §四）→ dg-3b 删旧代码；
+1. dg-3b 删旧 `App` / `gallery_shell` / `gallery_acrylic` / `LEGACY` 开关与旧测试（34 条已有新壳等价用例）；
 2. ac-1 亚克力（`tasks/ac-1-acrylic-brush.md`）；vi-1 截图三处小问题可并行；
 3. ic-1 Symbol 补画（4 批），de-ap2f、tb-1 与之并行；
 4. dg-5 分批补页（基准 `winui2_gallery.tsv`：78 页 / 211 个示例），缺的库控件（GAP §五 dn-*）穿插。

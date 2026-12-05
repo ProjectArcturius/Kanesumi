@@ -213,6 +213,7 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
 | acrylic 真亚克力 | `oc/acrylic` | `3b43b9c` | `reports/acrylic.md`、`ACRYLIC_RECIPE.md` |
 | dg-2 控件页范式 + Button | `oc/dg-2` | 915fbb3 | `reports/dg-2.md` |
 | dg-3a 旧页迁移 + 翻缺省 | `oc/dg-3a` | 1bf9e1e | `reports/dg-3a.md` |
+| dg-3a2 行为测试收口 | `oc/dg-3a2` | 6f89e0c | `reports/dg-3a2.md` |
 
 两处需知悉的偏离：
 
