@@ -844,6 +844,40 @@ impl MetroTextEditor {
                             ctx.set_handled();
                             return;
                         }
+                        // 与 MetroTextBox 同一份剪贴板契约（旧 App 层行为下沉到控件）。
+                        Key::Char('c' | 'C') => {
+                            let text = self.field.selected_text();
+                            if !text.is_empty() {
+                                ctx.emit(kanesumi_element::ClipboardWrite(text));
+                            }
+                            self.reset_blink();
+                            ctx.invalidate_paint();
+                            ctx.set_handled();
+                            return;
+                        }
+                        Key::Char('x' | 'X') => {
+                            if let Some(text) = self.field.cut_selection() {
+                                ctx.emit(kanesumi_element::ClipboardWrite(text));
+                                self.layout_dirty = true;
+                                ctx.emit(TextChanged(self.field.text()));
+                            }
+                            self.reset_blink();
+                            ctx.invalidate_paint();
+                            ctx.set_handled();
+                            return;
+                        }
+                        Key::Char('v' | 'V') => {
+                            if let Some(text) = ctx.clipboard_text()
+                                && self.field.insert_str(&text)
+                            {
+                                self.layout_dirty = true;
+                                ctx.emit(TextChanged(self.field.text()));
+                            }
+                            self.reset_blink();
+                            ctx.invalidate_paint();
+                            ctx.set_handled();
+                            return;
+                        }
                         _ => return,
                     }
                 }
@@ -1048,6 +1082,57 @@ mod tests {
             }
         }
         None
+    }
+
+    fn editor_harness(text: &str) -> (TestHarness, WidgetId) {
+        let mut h = TestHarness::new(400.0, 300.0);
+        let id = h.tree.insert_with(
+            h.root(),
+            MetroTextEditor::new().with_text(text),
+            LayoutProps::default()
+                .with_width(Some(320.0))
+                .with_height(Some(160.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
+        );
+        h.frame();
+        (h, id)
+    }
+
+    fn ctrl() -> kanesumi_element::Modifiers {
+        kanesumi_element::Modifiers {
+            ctrl: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn ctrl_c_copies_selection_and_ctrl_v_pastes() {
+        let (mut h, id) = editor_harness("ab
+cd");
+        h.tab();
+        h.key_with(Key::Char('a'), ctrl());
+        h.key_with(Key::Char('c'), ctrl());
+        assert_eq!(
+            h.take::<kanesumi_element::ClipboardWrite>(),
+            vec![(id, kanesumi_element::ClipboardWrite("ab\ncd".into()))]
+        );
+        h.tree.set_clipboard_text("XY");
+        h.key_with(Key::Char('v'), ctrl());
+        assert_eq!(h.tree.get::<MetroTextEditor>(id).unwrap().text(), "XY");
+    }
+
+    #[test]
+    fn ctrl_x_cuts_selection() {
+        let (mut h, id) = editor_harness("abcdef");
+        h.tab();
+        h.key_with(Key::Char('a'), ctrl());
+        h.key_with(Key::Char('x'), ctrl());
+        assert_eq!(
+            h.take::<kanesumi_element::ClipboardWrite>(),
+            vec![(id, kanesumi_element::ClipboardWrite("abcdef".into()))]
+        );
+        assert_eq!(h.tree.get::<MetroTextEditor>(id).unwrap().text(), "");
     }
 
     #[test]
