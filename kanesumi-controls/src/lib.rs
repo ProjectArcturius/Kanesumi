@@ -167,7 +167,8 @@ pub use navigation::{
     DockMetrics, DockRail, DockRailEntry, DockRailInput, DockSlotLayout, DockZone, DockZoneLayout,
 };
 pub use navigation_view::{
-    MetroNavigationView, NavigationAction, NavigationItemInvoked, NavigationPaneMode,
+    MetroNavigationView, NavPath, NavigationAction, NavigationBackRequested, NavigationItemInvoked,
+    NavigationItemKind, NavigationPaneMode, NavigationPathInvoked, NavigationSettingsInvoked,
     NavigationViewItem,
 };
 pub use notification_card::{

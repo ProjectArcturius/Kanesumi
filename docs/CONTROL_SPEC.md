@@ -1074,8 +1074,8 @@ else → SinglePane（PanePriority 指定单面板）
 > 数据源：`microsoft-ui-xaml/dev/NavigationView/`（NavigationView.xaml + NavigationView_themeresources.xaml）。
 > Settings 左侧导航 / Librarian 侧栏。Kanesumi 实现 Auto（三档自动）/ Left / LeftCompact /
 > LeftMinimal / Top 各模式核心：Pane toggle / 项列表（icon+label）/ 选中指示条 / Header+Content
-> 布局 / ItemHeader / Separator / PaneSearch 槽 / Settings 项 / 动画式展开收窄。
-> 子项级联、flyout 暂略（Phase 3 续）。
+> 布局 / ItemHeader / Separator / PaneSearch 槽 / Settings 项 / 动画式展开收窄 /
+> 两级子项（逐项展开）/ Compact 子项浮层 / 返回键 / Symbol 图标。任意深度级联暂略。
 >
 > **无障碍（2026-11-06）**：导航项报成合成项（ListItem + selected + 展开时的子项与 xpanded）；Header 为空时控件名退回类型名级「导航」（可聚焦元素不得无名）。
 >
@@ -1112,6 +1112,10 @@ else → SinglePane（PanePriority 指定单面板）
 | Separator | 展开态 1 px 横线、左右缩进 **16**、上下各 10（行高 21）；收起态 1×20 竖线居中（generic.xaml L20286–20296） |
 | PaneSearch 槽 | `LayoutRole::PaneSearch`；行高 **40**，水平边距 `10,0,16,0`（`NavigationViewAutoSuggestBoxMargin`）；收起时子节点零宽不可命中，改画放大镜按钮 |
 | Settings | `IsSettingsVisible` 默认 **true**，footer 末尾一项；label 取 i18n `nav-settings` |
+| 子项 | 只支持两级；每层缩进 **31**（`NavigationViewItemBase.h:61` `c_itemIndentation`）、行高 40；仅父项 `expanded` 且 pane 展开时占行 |
+| 展开箭头 | 字号 **12**、距右缘 **12**；收起 `ChevronDown`、展开 `ChevronUp`（rs1 L286–288；旋转动画未做，见 T83） |
+| 返回键 | **40×40**、图标 16；本实现排在汉堡键**上方**（WinUI 模板为同格叠放）；禁用取 `disabled_opacity` 且不命中 |
+| Symbol 图标 | `NavigationViewItem::with_symbol`：走 `symbol.rs` 取图链，16 px；取不到回退文本 `icon` |
 
 ### 行为
 - 点项 → 选中（返回索引路径）；点 toggle → 展开/收窄 Pane（320↔48）。
@@ -1121,6 +1125,12 @@ else → SinglePane（PanePriority 指定单面板）
   跨档只改 pane 展开目标并走既有动画，不重量测内容。
 - ItemHeader / Separator 不可选、不可聚焦；点击不发 `NavigationItemInvoked`，↑/↓ 直接跳过。
 - Footer 项独立（会话操作，非导航）；点设置项发 `NavigationSettingsInvoked`。
+- 两级子项：点有子项的父项只展开 / 收起（**不改选中**，本库取只展开）；点子项发
+  `NavigationPathInvoked(NavPath { top, child })`，顶层项仍发 `NavigationItemInvoked(i)`。
+- 子项选中而父项收起时，选中指示条画在父项行（`FindLowestLevelContainerToDisplaySelectionIndicator` 语义）。
+- LeftCompact 图标栏下点父项：在父项右侧弹子项浮层（复用菜单弹层，点外 / Esc 关闭）。
+- 返回键：`with_back_button(true)` 显示，`set_back_enabled` 控制可用；点击发 `NavigationBackRequested`。
+- 键盘：↑/↓ 跨层遍历可见项，→ 展开、← 回父项 / 收起，Enter / Space 激活。
 - `content_rect` = Header 之下；`header_rect` 依 Margin。
 
 ### 内容区几何（Left 四态，2026-10-01 修正）

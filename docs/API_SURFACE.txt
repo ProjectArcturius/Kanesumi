@@ -156,6 +156,7 @@ pub const CAPTION: TypeLevel = TypeLevel {
 pub const CARET_BLINK_PERIOD_MS: u32 = 530;
 pub const CARET_WIDTH_PX: f32 = 1.0;
 pub const CELL_H: f32 = 40.0;
+pub const CHILD_INDENT: f32 = 31.0;
 pub const CLOCK_TOP: f32 = 16.0;
 pub const COMPACT: f32 = 641.0;
 pub const CONTENT_READY_TIMEOUT_SECS: f64 = 1.0;
@@ -2260,6 +2261,8 @@ MetroList.type_ahead: TypeAhead [NE]
 MetroMenuBar.header_height: f32 [NE]
 MetroMenuBar.hovered_header: Option<usize> [NE]
 MetroMenuBar.items: Vec<MenuBarItem> [NE]
+MetroNavigationView.back_enabled: bool [NE]
+MetroNavigationView.back_visible: bool [NE]
 MetroNavigationView.compact_mode_threshold_width: f32 [NE]
 MetroNavigationView.compact_pane_length: f32 [NE]
 MetroNavigationView.expanded_mode_threshold_width: f32 [NE]
@@ -2481,11 +2484,15 @@ MetroTwoPaneView.pane1_ratio: f32 [NE]
 MetroTwoPaneView.pane_priority: TwoPanePriority [NE]
 MetroTwoPaneView.tall_config: TwoPaneTallConfig [NE]
 MetroTwoPaneView.wide_config: TwoPaneWideConfig [NE]
+NavPath.child: Option<usize>
+NavPath.top: usize
 NavigationViewItem.children: Vec<NavigationViewItem> [NE]
+NavigationViewItem.expanded: bool [NE]
 NavigationViewItem.icon: Option<String> [NE]
 NavigationViewItem.icon_image: Option<Icon> [NE]
 NavigationViewItem.kind: NavigationItemKind [NE]
 NavigationViewItem.label: String [NE]
+NavigationViewItem.symbol: Option<crate::symbol::Symbol> [NE]
 NoticeRowGeometry.body: Option<Rect> [NE]
 NoticeRowGeometry.close: Option<Rect> [NE]
 NoticeRowGeometry.row: Rect [NE]
@@ -3784,6 +3791,7 @@ pub fn separator_rect(&self, rect: Rect) -> Rect {
 pub fn session(&self) -> Option<&SpellSession> {
 pub fn set(&mut self, name: &str, properties: StateProperties) -> bool {
 pub fn set_anchor_if_none(&mut self, anchor: usize) {
+pub fn set_back_enabled(&mut self, enabled: bool) {
 pub fn set_checked(&mut self, checked: bool) {
 pub fn set_checker(&mut self, checker: SpellChecker) {
 pub fn set_close_hovered(&mut self, on: bool) {
@@ -3975,9 +3983,11 @@ pub fn windows(mut self, n: u32) -> Self {
 pub fn with_action(label: impl Into<String>, action: SwipeItemAction) -> Self {
 pub fn with_align(mut self, align: TextAlign) -> Self {
 pub fn with_app_tabs(mut self, indicator: TabIndicator) -> Self {
+pub fn with_back_button(mut self, enabled: bool) -> Self {
 pub fn with_checked(mut self, checked: bool) -> Self {
 pub fn with_checker(checker: SpellChecker) -> Self {
 pub fn with_children(label: impl Into<String>, children: Vec<TreeViewNode>) -> Self {
+pub fn with_children(mut self, children: Vec<NavigationViewItem>) -> Self {
 pub fn with_close(mut self, visible: bool) -> Self {
 pub fn with_color(mut self, color: impl Into<Brush>) -> Self {
 pub fn with_compact(mut self, compact: bool) -> Self {
@@ -4056,6 +4066,7 @@ pub fn with_submenu(mut self, items: Vec<MenuItem>) -> Self {
 pub fn with_suggestions(mut self, items: Vec<String>) -> Self {
 pub fn with_svg(
 pub fn with_svg(mut self, path: impl AsRef<std::path::Path>, target: u32) -> Self {
+pub fn with_symbol(label: impl Into<String>, symbol: crate::symbol::Symbol) -> Self {
 pub fn with_symbol(symbol: Symbol, label: impl Into<String>) -> Self {
 pub fn with_symbol(symbol: Symbol, text: impl Into<String>) -> Self {
 pub fn with_text(mut self, text: impl Into<String>) -> Self {
@@ -4212,7 +4223,10 @@ pub struct MetroTileWall { [NE]
 pub struct MetroTitleBar { [NE]
 pub struct MetroTreeView { [NE]
 pub struct MetroTwoPaneView { [NE]
+pub struct NavPath {
+pub struct NavigationBackRequested;
 pub struct NavigationItemInvoked(pub usize);
+pub struct NavigationPathInvoked(pub NavPath);
 pub struct NavigationSettingsInvoked;
 pub struct NavigationViewItem { [NE]
 pub struct NoticeRowGeometry { [NE]

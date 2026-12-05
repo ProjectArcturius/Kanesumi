@@ -5,7 +5,8 @@
 //   选中指示条 3×16 强调色；Header Margin 56,44,0,0；
 // - Top 模式：顶栏 48，项横排。
 // - de-a3：`Auto` 按自身宽度解析三档；ItemHeader / Separator / PaneSearch / Settings。
-// 子项级联 / flyout 暂略（Phase 3 续）。
+// - de-a3b：两级子项（逐项展开）、Compact 子项浮层、返回键、`Symbol` 图标。
+// 任意深度级联暂略。
 
 use kanesumi_anim::{EasingMode, MetroAnim, UwpEasing, bezier_y};
 use kanesumi_canvas::glyph;
@@ -127,8 +128,12 @@ pub struct NavigationViewItem {
     pub icon: Option<String>,
     /// 图像图标（SVG 光栅化，16×16 呈现）。None = 无图像图标，回退文本 `icon`。
     pub icon_image: Option<Icon>,
-    /// 子项（Left 模式缩进展示）。
+    /// 子项（Left 模式缩进展示；只支持两级）。
     pub children: Vec<NavigationViewItem>,
+    /// 子项是否展开（WinUI `NavigationViewItem.IsExpanded`，默认 false）。
+    pub expanded: bool,
+    /// WinUI `Symbol` 图标（`IconSource` 语义）；渲染优先于文本 `icon`。
+    pub symbol: Option<crate::symbol::Symbol>,
 }
 
 impl NavigationViewItem {
@@ -139,6 +144,8 @@ impl NavigationViewItem {
             icon: None,
             icon_image: None,
             children: Vec::new(),
+            expanded: false,
+            symbol: None,
         }
     }
 
@@ -149,6 +156,8 @@ impl NavigationViewItem {
             icon: Some(icon.into()),
             icon_image: None,
             children: Vec::new(),
+            expanded: false,
+            symbol: None,
         }
     }
 
@@ -159,6 +168,8 @@ impl NavigationViewItem {
             icon: None,
             icon_image: Some(icon),
             children: Vec::new(),
+            expanded: false,
+            symbol: None,
         }
     }
 
@@ -170,6 +181,8 @@ impl NavigationViewItem {
             icon: None,
             icon_image: None,
             children: Vec::new(),
+            expanded: false,
+            symbol: None,
         }
     }
 
@@ -181,7 +194,34 @@ impl NavigationViewItem {
             icon: None,
             icon_image: None,
             children: Vec::new(),
+            expanded: false,
+            symbol: None,
         }
+    }
+
+    /// WinUI `Symbol` 图标：出图链见 `crate::symbol`，取不到时退回文本 `icon`。
+    pub fn with_symbol(label: impl Into<String>, symbol: crate::symbol::Symbol) -> Self {
+        Self {
+            kind: NavigationItemKind::Item,
+            label: label.into(),
+            icon: None,
+            icon_image: None,
+            children: Vec::new(),
+            expanded: false,
+            symbol: Some(symbol),
+        }
+    }
+
+    /// 链式设置子项列表（只支持两级）。
+    pub fn with_children(mut self, children: Vec<NavigationViewItem>) -> Self {
+        self.children = children;
+        self
+    }
+
+    /// 链式设置子项展开态。
+    pub fn with_expanded(mut self, expanded: bool) -> Self {
+        self.expanded = expanded;
+        self
     }
 
     /// 是否可被点选 / 键盘选中（`Item` 才是）。
@@ -211,6 +251,20 @@ pub enum NavigationAction {
     Footer(usize),
     /// 设置项（`IsSettingsVisible`）。
     Settings,
+    /// 返回键（`NavigationBackRequested`）。
+    Back,
+    /// 有子项的父项被点：展开 / 收起（Compact 图标栏下由元素树换成弹出子项浮层）。
+    Expand(usize),
+}
+
+/// 两级导航路径（顶层 + 可选子项）。
+///
+/// 只支持两级：Gallery 侧栏「分类 → 控件」与 WinUI 2 的常规导航层级都不超过两级；
+/// 任意深度属另一张卡，不在这里预留 `Vec` 路径。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NavPath {
+    pub top: usize,
+    pub child: Option<usize>,
 }
 
 /// MetroNavigationView —— 侧边导航。参 CONTROL_SPEC §28。
@@ -304,6 +358,10 @@ pub struct MetroNavigationView {
     pub compact_pane_length: f32,
     /// `IsSettingsVisible`：footer 末尾画「设置」项（默认 true，同 WinUI）。
     pub settings_visible: bool,
+    /// 是否显示返回键（WinUI `IsBackButtonVisible`）。
+    pub back_visible: bool,
+    /// 返回键可用态（WinUI `IsBackEnabled`）；禁用 = GrayText、不命中。
+    pub back_enabled: bool,
     /// 是否有 `LayoutRole::PaneSearch` 子节点（arrange 时探测，决定是否预留搜索行）。
     has_pane_search: bool,
     /// `Auto` 是否已完成首次落位（首帧直接跳到目标档位，不从 320 动画到 48）。
@@ -342,6 +400,8 @@ impl Default for MetroNavigationView {
             open_pane_length: NAV_PANE_EXPANDED,
             compact_pane_length: NAV_PANE_COMPACT,
             settings_visible: true,
+            back_visible: false,
+            back_enabled: true,
             has_pane_search: false,
             auto_initialized: false,
             pane_expanded: true,
@@ -396,6 +456,18 @@ impl MetroNavigationView {
     pub fn with_settings_visible(mut self, visible: bool) -> Self {
         self.settings_visible = visible;
         self
+    }
+
+    /// 链式设置返回键（WinUI `IsBackButtonVisible` + `IsBackEnabled`）。
+    pub fn with_back_button(mut self, enabled: bool) -> Self {
+        self.back_visible = enabled;
+        self.back_enabled = enabled;
+        self
+    }
+
+    /// 设置返回键可用态（禁用 = GrayText 色、不命中）。
+    pub fn set_back_enabled(&mut self, enabled: bool) {
+        self.back_enabled = enabled;
     }
 
     /// 当前实际档位（`Auto` 为最近一次 arrange 的解析结果）。
@@ -520,8 +592,14 @@ impl MetroNavigationView {
         if let Some(a) = self.indicator {
             return a.current(&rects);
         }
-        let i = self.selected.as_ref()?.first().copied()?;
-        rects.get(i).copied().map(indicator_rect)
+        // 子项可见时指示条画在子项行；父项收起时回落到父项行（最近可见祖先）。
+        let path = self.selected.as_deref()?;
+        let rows = self.item_geometry(engine, rect);
+        let target = rows
+            .iter()
+            .find(|(p, _)| p.as_slice() == path)
+            .or_else(|| rows.iter().find(|(p, _)| p.first() == path.first()))?;
+        Some(indicator_rect(target.1))
     }
 
     /// 选中变化时启动指示条动画。`old` = 先前的顶层选中索引。
@@ -553,9 +631,30 @@ impl MetroNavigationView {
         self.pane_width().min(rect.size.width.max(0.0))
     }
 
-    /// Toggle 按钮 rect（Left / Top 均在原点起 40×40）。
+    /// 返回键在汉堡键**上方**占用的行高（WinUI 两者都是 40×40；本实现上下排，避免
+    /// 48 宽图标栏里左右并排溢出）。
+    fn back_row(&self) -> f32 {
+        if self.back_visible {
+            NAV_TOGGLE
+        } else {
+            0.0
+        }
+    }
+
+    /// 返回键 rect（汉堡键上方 40×40；未显示时 None）。
+    pub fn back_rect(&self, rect: Rect) -> Option<Rect> {
+        self.back_visible
+            .then(|| Rect::new(rect.origin.x, rect.origin.y, NAV_TOGGLE, NAV_TOGGLE))
+    }
+
+    /// Toggle 按钮 rect（Left / Top；返回键显示时下移一行，仍在原点起 40×40）。
     pub fn toggle_rect(&self, rect: Rect) -> Rect {
-        Rect::new(rect.origin.x, rect.origin.y, NAV_TOGGLE, NAV_TOGGLE)
+        Rect::new(
+            rect.origin.x,
+            rect.origin.y + self.back_row(),
+            NAV_TOGGLE,
+            NAV_TOGGLE,
+        )
     }
 
     /// 项区（Left：Pane 内 Toggle 下方；Top：Toggle 右侧横排）。
@@ -567,7 +666,9 @@ impl MetroNavigationView {
             | NavigationPaneMode::LeftCompact
             | NavigationPaneMode::LeftMinimal
             | NavigationPaneMode::Auto => {
-                let top = NAV_TOGGLE + if self.has_pane_search { NAV_SEARCH_H } else { 0.0 };
+                let top = self.back_row()
+                    + NAV_TOGGLE
+                    + if self.has_pane_search { NAV_SEARCH_H } else { 0.0 };
                 Rect::new(
                     rect.origin.x,
                     rect.origin.y + top,
@@ -588,7 +689,7 @@ impl MetroNavigationView {
     fn search_row(&self, rect: Rect) -> Rect {
         Rect::new(
             rect.origin.x,
-            rect.origin.y + NAV_TOGGLE,
+            rect.origin.y + self.back_row() + NAV_TOGGLE,
             self.effective_pane_width(rect),
             NAV_SEARCH_H,
         )
@@ -688,10 +789,7 @@ impl MetroNavigationView {
                         let h = self.laid_out_row_height(item);
                         let rect = Rect::new(area.origin.x, y, area.size.width, h);
                         y += h;
-                        if self.pane_expanded
-                            && item.is_selectable()
-                            && !item.children.is_empty()
-                        {
+                        if self.pane_expanded && item.expanded && !item.children.is_empty() {
                             y += item.children.len() as f32 * NAV_ITEM_H;
                         }
                         rect
@@ -735,13 +833,37 @@ impl MetroNavigationView {
                 Rect::new(area.origin.x, y, area.size.width, h),
             ));
             y += h;
-            if self.pane_expanded && item.is_selectable() {
+            if self.pane_expanded && item.expanded {
                 for j in 0..item.children.len() {
                     out.push((
                         vec![i, j],
-                        Rect::new(area.origin.x, y, area.size.width, NAV_ITEM_H),
+                        Rect::new(
+                            area.origin.x + nav_sizes::CHILD_INDENT,
+                            y,
+                            (area.size.width - nav_sizes::CHILD_INDENT).max(0.0),
+                            NAV_ITEM_H,
+                        ),
                     ));
                     y += NAV_ITEM_H;
+                }
+            }
+        }
+        out
+    }
+
+    /// 当前可见的可选路径（顶层 + 已展开父项的子项），键盘遍历用。
+    fn visible_paths(&self) -> Vec<Vec<usize>> {
+        let mut out = Vec::new();
+        for (i, item) in self.items.iter().enumerate() {
+            if !item.is_selectable() {
+                continue;
+            }
+            out.push(vec![i]);
+            if self.pane_expanded && item.expanded {
+                for (j, child) in item.children.iter().enumerate() {
+                    if child.is_selectable() {
+                        out.push(vec![i, j]);
+                    }
                 }
             }
         }
@@ -804,6 +926,16 @@ impl MetroNavigationView {
 
     /// 命中：Toggle / 顶层项。`engine` 仅 Top 模式用来量 label 宽；Left 模式忽略。
     pub fn hit(&self, engine: &TextEngine, rect: Rect, pos: Point) -> NavigationAction {
+        // 返回键在汉堡键上方；禁用态不命中（GrayText 只是视觉）。
+        if let Some(br) = self.back_rect(rect) {
+            if br.contains(pos) {
+                return if self.back_enabled {
+                    NavigationAction::Back
+                } else {
+                    NavigationAction::None
+                };
+            }
+        }
         if self.toggle_rect(rect).contains(pos) {
             return NavigationAction::Toggle;
         }
@@ -815,15 +947,22 @@ impl MetroNavigationView {
         {
             return NavigationAction::Toggle;
         }
-        for (i, r) in self.top_item_rects(engine, rect).iter().enumerate() {
-            if r.contains(pos) {
-                // Header / Separator 不可选：点在它们身上什么也不发。
-                return if self.items[i].is_selectable() {
-                    NavigationAction::Select(vec![i])
-                } else {
-                    NavigationAction::None
-                };
+        for (path, r) in self.item_geometry(engine, rect) {
+            if !r.contains(pos) {
+                continue;
             }
+            let Some(item) = self.try_item(&path) else {
+                continue;
+            };
+            // Header / Separator 不可选：点在它们身上什么也不发。
+            if !item.is_selectable() {
+                return NavigationAction::None;
+            }
+            // 有子项的父项被点 = 展开 / 收起（不改选中）。
+            if path.len() == 1 && !item.children.is_empty() {
+                return NavigationAction::Expand(path[0]);
+            }
+            return NavigationAction::Select(path);
         }
         for (i, r) in self.footer_rows(rect).iter().enumerate() {
             if r.contains(pos) {
@@ -849,7 +988,10 @@ impl MetroNavigationView {
                 let old = self.selected.as_ref().and_then(|p| p.first()).copied();
                 self.selected = Some(path.clone());
                 self.footer_selected = None;
-                if let Some(new) = path.first().copied() {
+                if path.len() > 1 {
+                    // 子项选中不做指示条跨父项动画（父项行可能没动）。
+                    self.indicator = None;
+                } else if let Some(new) = path.first().copied() {
                     self.begin_indicator(engine, rect, old, new);
                 }
                 NavigationAction::Select(path)
@@ -864,6 +1006,17 @@ impl MetroNavigationView {
                 self.footer_selected = Some(self.footer_items.len());
                 NavigationAction::Settings
             }
+            NavigationAction::Expand(i) => {
+                // Compact 图标栏下不在这里改状态：元素树会弹子项浮层（见 Widget::event）。
+                if self.display_mode() != NavigationPaneMode::LeftCompact || self.pane_expanded {
+                    if let Some(item) = self.items.get_mut(i) {
+                        item.expanded = !item.expanded;
+                    }
+                    self.indicator = None;
+                }
+                NavigationAction::Expand(i)
+            }
+            NavigationAction::Back => NavigationAction::Back,
             NavigationAction::Toggle if self.display_mode().is_left() => {
                 self.set_pane_expanded(!self.pane_expanded);
                 NavigationAction::Toggle
@@ -903,6 +1056,21 @@ impl MetroNavigationView {
         // docs/DECISIONS_2026-11-17.md §265 与 docs/CONTROL_SPEC.md §28）：
         // 可视 14×14/线宽 1.5 → 16×14/线宽 2 是明确的行为变更，不是等价门；
         // 控件侧不靠改 rect 或乘系数把包围盒凑回 14。命中区仍是 40×40，图形居中。
+        if let Some(br) = self.back_rect(rect) {
+            // 返回键图标：本库 L0 无 Back 箭头，用 ChevronLeft 代（40×40 命中、16 px 图形）。
+            let fg = if self.back_enabled {
+                colors.on_surface
+            } else {
+                colors.on_surface.with_alpha(theme.indication.disabled_opacity)
+            };
+            let icon = Rect::new(
+                br.origin.x + (br.size.width - 16.0) / 2.0,
+                br.origin.y + (br.size.height - 16.0) / 2.0,
+                16.0,
+                16.0,
+            );
+            icons::draw_scaled(scene, GlyphName::ChevronLeft, icon, fg, scale);
+        }
         let tr = self.toggle_rect(rect);
         if self.toggle_hovered {
             scene.fill_rounded_rect(theme.indication.hover_tint, tr, theme.tokens.corner_radius);
@@ -1015,12 +1183,25 @@ impl MetroNavigationView {
                 NavigationItemKind::Item => {}
             }
             let selected = self.selected.as_deref() == Some([i].as_slice());
+            // 子项选中而父项收起：指示条 / 底色落在父项（WinUI UpdateIsChildSelected）。
+            let child_selected_here = self
+                .selected
+                .as_deref()
+                .and_then(|p| {
+                    if p.len() == 2 && p[0] == i {
+                        Some(p[1])
+                    } else {
+                        None
+                    }
+                });
+            let row_selected = selected
+                || (child_selected_here.is_some() && !(self.pane_expanded && item.expanded));
             // 底
-            if selected {
+            if row_selected {
                 scene.fill_rect(theme.indication.subtle_tint, r);
             }
             // 选中指示条（3×16 强调色，左侧）；动画中由循环后的插值条替代。
-            if selected && animated_indicator.is_none() {
+            if row_selected && animated_indicator.is_none() {
                 scene.fill_rect(colors.primary, indicator_rect(r));
             }
             // icon（图像图标优先于文本 glyph；SVG 光栅化，缺失回退文本）
@@ -1029,6 +1210,12 @@ impl MetroNavigationView {
                 let icon_rect =
                     Rect::new(x, r.origin.y + (r.size.height - 16.0) / 2.0, 16.0, 16.0);
                 scene.image(img, icon_rect, None);
+                x += 16.0 + 12.0;
+            } else if item.symbol.is_some_and(|sym| {
+                let icon_rect =
+                    Rect::new(x, r.origin.y + (r.size.height - 16.0) / 2.0, 16.0, 16.0);
+                crate::symbol::draw_symbol(scene, sym, icon_rect, colors.on_surface_variant, 16.0)
+            }) {
                 x += 16.0 + 12.0;
             } else if let Some(icon) = &item.icon {
                 let icon_rect =
@@ -1049,7 +1236,7 @@ impl MetroNavigationView {
             if pane_p > 0.0 || top_mode {
                 let alpha = if top_mode { 1.0 } else { pane_p };
                 let label_w = (r.right() - x - 12.0).max(0.0);
-                let fg = if selected {
+                let fg = if row_selected {
                     colors.on_surface
                 } else {
                     colors.on_surface_variant
@@ -1062,31 +1249,38 @@ impl MetroNavigationView {
                     style.with_v_align(kanesumi_core::TextVAlign::Center),
                     TextAlign::Left,
                 );
-                // 子项 chevron
+                // 子项 chevron：字号 12、距右缘 12（rs1 L286/L288）；收起朝下、展开朝上。
+                // 角度动画（100 ms 0→180°）未做：Scene 无旋转变换，改为两端状态切换。
                 if !item.children.is_empty() {
                     let chev = Rect::new(
-                        r.right() - 28.0,
+                        r.right() - 12.0 - ICON_12,
                         r.origin.y + (r.size.height - ICON_12) / 2.0,
                         ICON_12,
                         ICON_12,
                     );
-                    glyph::chevron_right(scene, chev, colors.on_surface_variant.with_alpha(alpha));
+                    let tint = colors.on_surface_variant.with_alpha(alpha);
+                    if item.expanded {
+                        glyph::chevron_up(scene, chev, tint);
+                    } else {
+                        glyph::chevron_down(scene, chev, tint);
+                    }
                 }
             }
 
-            // 子项（展开时）
-            if self.pane_expanded && !item.children.is_empty() {
+            // 子项（pane 展开且该项 expanded 时）
+            if self.pane_expanded && item.expanded && !item.children.is_empty() {
                 let base_y = r.bottom();
                 for (j, child) in item.children.iter().enumerate() {
                     let cr = Rect::new(
-                        rect.origin.x + 16.0,
+                        rect.origin.x + nav_sizes::CHILD_INDENT,
                         base_y + j as f32 * NAV_ITEM_H,
-                        (self.effective_pane_width(rect) - 16.0).max(0.0),
+                        (self.effective_pane_width(rect) - nav_sizes::CHILD_INDENT).max(0.0),
                         NAV_ITEM_H,
                     );
                     let csel = self.selected.as_deref() == Some([i, j].as_slice());
                     if csel {
                         scene.fill_rect(theme.indication.subtle_tint, cr);
+                        scene.fill_rect(colors.primary, indicator_rect(cr));
                     }
                     scene.text(
                         child.label.clone(),
@@ -1191,6 +1385,14 @@ pub struct NavigationItemInvoked(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NavigationSettingsInvoked;
 
+/// 元素树动作：返回键被点击。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NavigationBackRequested;
+
+/// 元素树动作：子项被选中（两级路径）。顶层项被点仍发 `NavigationItemInvoked`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NavigationPathInvoked(pub NavPath);
+
 impl kanesumi_element::Widget for MetroNavigationView {
     /// 容器通常铺满窗口：可用尺寸全要（无界轴归 0 以防非有限矩形）。
     fn measure(
@@ -1278,7 +1480,7 @@ impl kanesumi_element::Widget for MetroNavigationView {
                 bounds,
             );
             ai.selected = Some(self.selected.as_deref() == Some(path.as_slice()));
-            ai.expanded = (!item.children.is_empty()).then_some(self.pane_expanded);
+            ai.expanded = (!item.children.is_empty()).then_some(item.expanded);
             out.push(ai);
         }
         out
@@ -1335,9 +1537,59 @@ impl kanesumi_element::Widget for MetroNavigationView {
                 match action {
                     NavigationAction::Select(path) => {
                         if let Some(&i) = path.first() {
-                            ctx.emit(NavigationItemInvoked(i));
+                            if path.len() > 1 {
+                                ctx.emit(NavigationPathInvoked(NavPath {
+                                    top: i,
+                                    child: path.get(1).copied(),
+                                }));
+                            } else {
+                                ctx.emit(NavigationItemInvoked(i));
+                            }
                         }
                         ctx.invalidate_paint();
+                        ctx.set_handled();
+                    }
+                    NavigationAction::Expand(i) => {
+                        let compact_rail = self.display_mode()
+                            == NavigationPaneMode::LeftCompact
+                            && !self.pane_expanded;
+                        if compact_rail {
+                            // 图标栏下：在父项右侧弹子项浮层（菜单弹层基建，点外 / Esc 关闭）。
+                            if let Some(engine) = ctx.engine() {
+                                let rows = self.top_item_rects(engine, rect);
+                                if let Some(row) = rows.get(i) {
+                                    let selected_child = self
+                                        .selected
+                                        .as_deref()
+                                        .filter(|p| p.len() == 2 && p[0] == i)
+                                        .map(|p| p[1]);
+                                    let flyout = NavChildFlyout::new(
+                                        i,
+                                        &self.items[i],
+                                        selected_child,
+                                    );
+                                    let at = Point::new(
+                                        rect.origin.x + self.compact_pane_length,
+                                        row.origin.y,
+                                    );
+                                    let id = ctx.open_popup(
+                                        flyout,
+                                        kanesumi_element::PopupSpec::default()
+                                            .with_anchor(Some(ctx.id()))
+                                            .with_at(Some(at))
+                                            .with_gap(0.0),
+                                    );
+                                    ctx.focus_widget(id, false);
+                                }
+                            }
+                        } else {
+                            ctx.invalidate_arrange();
+                            ctx.invalidate_paint();
+                        }
+                        ctx.set_handled();
+                    }
+                    NavigationAction::Back => {
+                        ctx.emit(NavigationBackRequested);
                         ctx.set_handled();
                     }
                     NavigationAction::Footer(_) => {
@@ -1362,50 +1614,110 @@ impl kanesumi_element::Widget for MetroNavigationView {
                 }
             }
             Event::KeyDown { key, .. } => {
-                // 上下键在**可选项**间移动，跳过 header / separator（Down 从上一项直达下一可选项）。
-                if !matches!(key, kanesumi_element::Key::Up | kanesumi_element::Key::Down) {
+                use kanesumi_element::Key;
+                let paths = self.visible_paths();
+                if paths.is_empty() {
                     return;
                 }
-                let selectable: Vec<usize> = self
-                    .items
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, item)| item.is_selectable())
-                    .map(|(i, _)| i)
-                    .collect();
-                if selectable.is_empty() {
-                    return;
-                }
-                let current = self.selected.as_ref().and_then(|p| p.first()).copied();
-                let next = match (key, current) {
-                    (kanesumi_element::Key::Down, Some(i)) => selectable
-                        .iter()
-                        .copied()
-                        .find(|&x| x > i)
-                        .or_else(|| selectable.last().copied()),
-                    (kanesumi_element::Key::Down, None) => selectable.first().copied(),
-                    (kanesumi_element::Key::Up, Some(i)) => selectable
-                        .iter()
-                        .rev()
-                        .copied()
-                        .find(|&x| x < i)
-                        .or_else(|| selectable.first().copied()),
-                    (kanesumi_element::Key::Up, None) => selectable.last().copied(),
-                    _ => None,
-                };
-                if let Some(next) = next {
-                    if self.selected.as_deref() != Some([next].as_slice()) {
-                        let old = current;
-                        self.selected = Some(vec![next]);
-                        self.footer_selected = None;
-                        if let Some(engine) = ctx.engine() {
-                            self.begin_indicator(engine, rect, old, next);
+                let current = self.selected.clone();
+                match key {
+                    Key::Down | Key::Up => {
+                        let pos = current
+                            .as_ref()
+                            .and_then(|c| paths.iter().position(|p| p == c));
+                        let next = match (key, pos) {
+                            (Key::Down, Some(i)) => (i + 1).min(paths.len() - 1),
+                            (Key::Down, None) => 0,
+                            (Key::Up, Some(i)) => i.saturating_sub(1),
+                            (Key::Up, None) => paths.len() - 1,
+                            _ => return,
+                        };
+                        if let Some(path) = paths.get(next).cloned() {
+                            if current.as_deref() != Some(path.as_slice()) {
+                                let old_top =
+                                    current.as_ref().and_then(|p| p.first()).copied();
+                                self.selected = Some(path.clone());
+                                self.footer_selected = None;
+                                if path.len() == 1 {
+                                    if let Some(engine) = ctx.engine() {
+                                        self.begin_indicator(engine, rect, old_top, path[0]);
+                                    }
+                                    ctx.emit(NavigationItemInvoked(path[0]));
+                                } else {
+                                    self.indicator = None;
+                                    ctx.emit(NavigationPathInvoked(NavPath {
+                                        top: path[0],
+                                        child: Some(path[1]),
+                                    }));
+                                }
+                                ctx.invalidate_paint();
+                            }
                         }
-                        ctx.emit(NavigationItemInvoked(next));
-                        ctx.invalidate_paint();
+                        ctx.set_handled();
                     }
+                    Key::Right => {
+                        if let Some(p) = current.as_ref() {
+                            if p.len() == 1
+                                && self
+                                    .items
+                                    .get(p[0])
+                                    .is_some_and(|it| !it.children.is_empty() && !it.expanded)
+                            {
+                                if let Some(item) = self.items.get_mut(p[0]) {
+                                    item.expanded = true;
+                                }
+                                self.indicator = None;
+                                ctx.invalidate_arrange();
+                                ctx.invalidate_paint();
+                            }
+                        }
+                        ctx.set_handled();
+                    }
+                    Key::Left => {
+                        if let Some(p) = current.as_ref() {
+                            if p.len() == 2 {
+                                // 子项 → 跳回父项（父项保持展开）。
+                                self.selected = Some(vec![p[0]]);
+                                self.indicator = None;
+                                ctx.emit(NavigationItemInvoked(p[0]));
+                                ctx.invalidate_paint();
+                            } else if self.items.get(p[0]).is_some_and(|it| it.expanded) {
+                                if let Some(item) = self.items.get_mut(p[0]) {
+                                    item.expanded = false;
+                                }
+                                self.indicator = None;
+                                ctx.invalidate_arrange();
+                                ctx.invalidate_paint();
+                            }
+                        }
+                        ctx.set_handled();
+                    }
+                    Key::Enter | Key::Space => {
+                        if let Some(p) = current.as_ref() {
+                            if p.len() == 2 {
+                                ctx.emit(NavigationPathInvoked(NavPath {
+                                    top: p[0],
+                                    child: Some(p[1]),
+                                }));
+                            } else if self
+                                .items
+                                .get(p[0])
+                                .is_some_and(|it| !it.children.is_empty())
+                            {
+                                if let Some(item) = self.items.get_mut(p[0]) {
+                                    item.expanded = !item.expanded;
+                                }
+                                self.indicator = None;
+                                ctx.invalidate_arrange();
+                                ctx.invalidate_paint();
+                            } else {
+                                ctx.emit(NavigationItemInvoked(p[0]));
+                            }
+                        }
+                        ctx.set_handled();
+                    }
+                    _ => {}
                 }
-                ctx.set_handled();
             }
             _ => {}
         }
@@ -1426,6 +1738,102 @@ impl kanesumi_element::Widget for MetroNavigationView {
                 .and_then(|p| p.first())
                 .and_then(|i| self.items.get(*i))
                 .map(|item| item.label.clone()), None))
+    }
+}
+
+/// Compact 图标栏下父项的子项浮层。
+///
+/// 复用 `MetroDropdownMenu` 的面板、悬停与键盘移动；选中子项时发 `NavigationPathInvoked`
+/// 并关闭自身。不走 `MenuInvoked`，因为导航不需要「菜单 owner 分派」那套语义。
+struct NavChildFlyout {
+    parent: usize,
+    menu: crate::dropdown_menu::MetroDropdownMenu,
+}
+
+impl NavChildFlyout {
+    fn new(parent: usize, item: &NavigationViewItem, selected_child: Option<usize>) -> Self {
+        let items = item
+            .children
+            .iter()
+            .enumerate()
+            .map(|(j, child)| {
+                let mut entry = crate::dropdown_menu::MenuItem::new(child.label.clone());
+                entry.checked = selected_child == Some(j);
+                entry
+            })
+            .collect();
+        Self {
+            parent,
+            menu: crate::dropdown_menu::MetroDropdownMenu::new(items),
+        }
+    }
+}
+
+impl kanesumi_element::Widget for NavChildFlyout {
+    fn measure(
+        &mut self,
+        ctx: &mut kanesumi_element::MeasureCtx,
+        available: kanesumi_core::Size,
+    ) -> kanesumi_core::Size {
+        kanesumi_element::Widget::measure(&mut self.menu, ctx, available)
+    }
+
+    fn arrange(&mut self, ctx: &mut kanesumi_element::ArrangeCtx, rect: Rect) {
+        kanesumi_element::Widget::arrange(&mut self.menu, ctx, rect)
+    }
+
+    fn paint(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut Scene) {
+        kanesumi_element::Widget::paint(&mut self.menu, ctx, scene)
+    }
+
+    fn update(&mut self, ctx: &mut kanesumi_element::UpdateCtx, dt: f64) {
+        kanesumi_element::Widget::update(&mut self.menu, ctx, dt)
+    }
+
+    fn focusable(&self) -> bool {
+        true
+    }
+
+    fn focus_visual(&self) -> bool {
+        true
+    }
+
+    fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {
+        kanesumi_element::Widget::accessibility(&self.menu)
+    }
+
+    fn event(&mut self, ctx: &mut kanesumi_element::EventCtx, event: &kanesumi_element::Event) {
+        use kanesumi_element::{Event, Key, PointerButton};
+        match event {
+            Event::PointerUp {
+                pos,
+                button: PointerButton::Left,
+                ..
+            } => {
+                if let Some(i) = self.menu.item_at(*pos) {
+                    ctx.emit(NavigationPathInvoked(NavPath {
+                        top: self.parent,
+                        child: Some(i),
+                    }));
+                    ctx.close_popup(ctx.id());
+                }
+                ctx.set_handled();
+            }
+            Event::KeyDown {
+                key: Key::Enter | Key::Space,
+                ..
+            } => {
+                if let Some(path) = self.menu.hovered_path() {
+                    ctx.emit(NavigationPathInvoked(NavPath {
+                        top: self.parent,
+                        child: Some(path.index),
+                    }));
+                    ctx.close_popup(ctx.id());
+                }
+                ctx.set_handled();
+            }
+            _ => kanesumi_element::Widget::event(&mut self.menu, ctx, event),
+        }
     }
 }
 
@@ -1670,6 +2078,8 @@ mod tree_tests {
                         NavigationViewItem::new("项目"),
                         NavigationViewItem::new("报告"),
                     ],
+                    expanded: true,
+                    symbol: None,
                 },
                 NavigationViewItem::new("图片"),
             ])
@@ -1857,6 +2267,273 @@ mod tree_tests {
         let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
         assert!(v.pane_expanded, "点放大镜应展开 pane");
         assert!(h.rect(search).size.width > 0.0, "展开后搜索框恢复");
+    }
+
+    // ── de-a3b：层级项 / 返回键 / Symbol ─────────────────────────────────────────
+
+    fn parent_children_nav() -> MetroNavigationView {
+        MetroNavigationView::new(vec![
+            NavigationViewItem::new("前"),
+            NavigationViewItem {
+                kind: NavigationItemKind::Item,
+                label: "父".into(),
+                icon: None,
+                icon_image: None,
+                children: vec![
+                    NavigationViewItem::new("子0"),
+                    NavigationViewItem::new("子1"),
+                ],
+                expanded: false,
+                symbol: None,
+            },
+            NavigationViewItem::new("后"),
+        ])
+        .with_mode(NavigationPaneMode::Left)
+    }
+
+    fn insert_nav(h: &mut TestHarness, nav: MetroNavigationView) -> WidgetId {
+        h.tree.insert_with(
+            h.root(),
+            nav,
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
+        )
+    }
+
+    /// 子项未展开时不占行；展开后 y 依次 +40、x 缩进 31。
+    #[test]
+    fn children_hidden_until_expanded() {
+        let mut h = TestHarness::new(800.0, 600.0);
+        let nav = insert_nav(&mut h, parent_children_nav());
+        h.frame();
+        let rects = h
+            .tree
+            .get::<MetroNavigationView>(nav)
+            .unwrap()
+            .top_item_rects(&h.engine, h.rect(nav));
+        assert_eq!(
+            rects[2].origin.y,
+            rects[1].origin.y + NAV_ITEM_H,
+            "未展开时子项不占行"
+        );
+
+        h.tree
+            .edit::<MetroNavigationView, _>(nav, |v, _| v.items[1].expanded = true);
+        h.frame();
+        let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+        let rows = v.item_geometry(&h.engine, h.rect(nav));
+        assert_eq!(rows.len(), 5, "父 + 2 子 + 前/后");
+        let parent = rows[1].1;
+        assert_eq!(rows[2].0, vec![1, 0]);
+        assert_eq!(rows[2].1.origin.x, parent.origin.x + 31.0, "子项缩进 31");
+        assert_eq!(rows[2].1.origin.y, parent.origin.y + NAV_ITEM_H);
+        assert_eq!(rows[3].1.origin.y, rows[2].1.origin.y + NAV_ITEM_H);
+        assert_eq!(rows[4].1.origin.y, rows[3].1.origin.y + NAV_ITEM_H);
+    }
+
+    /// 点父项只展开 / 收起，不改选中、不发 `NavigationItemInvoked`。
+    #[test]
+    fn click_parent_toggles_expand_not_selection() {
+        let mut h = TestHarness::new(800.0, 600.0);
+        let nav = insert_nav(&mut h, parent_children_nav());
+        h.frame();
+        let row = h
+            .tree
+            .get::<MetroNavigationView>(nav)
+            .unwrap()
+            .top_item_rects(&h.engine, h.rect(nav))[1];
+        h.take::<NavigationItemInvoked>();
+        h.click_at(row.center());
+        assert!(h.take::<NavigationItemInvoked>().is_empty());
+        {
+            let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+            assert!(v.items[1].expanded, "点父项应展开");
+            assert!(v.selected.is_none(), "展开不改选中");
+        }
+        h.click_at(row.center());
+        let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+        assert!(!v.items[1].expanded, "再点收起");
+    }
+
+    /// 点子项发 `NavigationPathInvoked`，不发 `NavigationItemInvoked`，并选中该路径。
+    #[test]
+    fn child_invoke_emits_path() {
+        let mut h = TestHarness::new(800.0, 600.0);
+        let nav = insert_nav(&mut h, parent_children_nav());
+        h.frame();
+        let parent_row = h
+            .tree
+            .get::<MetroNavigationView>(nav)
+            .unwrap()
+            .top_item_rects(&h.engine, h.rect(nav))[1];
+        h.click_at(parent_row.center());
+        h.take::<NavigationItemInvoked>();
+        let child_row = h
+            .tree
+            .get::<MetroNavigationView>(nav)
+            .unwrap()
+            .item_geometry(&h.engine, h.rect(nav))
+            .into_iter()
+            .find(|(p, _)| p == &vec![1, 0])
+            .map(|(_, r)| r)
+            .expect("子项行");
+        h.click_at(child_row.center());
+        assert_eq!(
+            h.take::<NavigationPathInvoked>(),
+            vec![(nav, NavigationPathInvoked(NavPath { top: 1, child: Some(0) }))]
+        );
+        assert!(h.take::<NavigationItemInvoked>().is_empty());
+        assert_eq!(
+            h.tree.get::<MetroNavigationView>(nav).unwrap().selected,
+            Some(vec![1, 0])
+        );
+    }
+
+    /// 子项选中后收起父项：指示条回落到父项行。
+    #[test]
+    fn indicator_moves_to_parent_when_collapsed() {
+        let mut h = TestHarness::new(800.0, 600.0);
+        let nav = insert_nav(&mut h, parent_children_nav());
+        h.frame();
+        let parent_row = h
+            .tree
+            .get::<MetroNavigationView>(nav)
+            .unwrap()
+            .top_item_rects(&h.engine, h.rect(nav))[1];
+        h.click_at(parent_row.center());
+        let child_row = h
+            .tree
+            .get::<MetroNavigationView>(nav)
+            .unwrap()
+            .item_geometry(&h.engine, h.rect(nav))
+            .into_iter()
+            .find(|(p, _)| p == &vec![1, 0])
+            .map(|(_, r)| r)
+            .unwrap();
+        h.click_at(child_row.center());
+        {
+            let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+            let ir = v.indicator_rect_for(&h.engine, h.rect(nav)).expect("子项指示条");
+            assert!(
+                (ir.center().y - child_row.center().y).abs() < 0.01,
+                "展开时指示条在子项行：{ir:?} vs {child_row:?}"
+            );
+        }
+        h.click_at(parent_row.center());
+        {
+            let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+            let ir = v.indicator_rect_for(&h.engine, h.rect(nav)).expect("父项指示条");
+            assert!(
+                ir.origin.y >= parent_row.origin.y && ir.bottom() <= parent_row.bottom(),
+                "收起后指示条落在父项行：{ir:?} ⊄ {parent_row:?}"
+            );
+        }
+    }
+
+    /// Compact 图标栏下点有子项的父项：弹子项浮层，点子项发路径动作。
+    #[test]
+    fn compact_parent_opens_flyout() {
+        let mut h = TestHarness::new(800.0, 600.0);
+        let mut nav_widget = parent_children_nav();
+        nav_widget.mode = NavigationPaneMode::Auto;
+        let nav = insert_nav(&mut h, nav_widget);
+        h.frame();
+        assert_eq!(
+            h.tree.get::<MetroNavigationView>(nav).unwrap().display_mode(),
+            NavigationPaneMode::LeftCompact
+        );
+        let row = h
+            .tree
+            .get::<MetroNavigationView>(nav)
+            .unwrap()
+            .top_item_rects(&h.engine, h.rect(nav))[1];
+        h.click_at(row.center());
+        h.frame();
+        let popup = h.tree.popups().next().expect("应弹出子项浮层");
+        let extent = h.tree.popup_extent(popup).expect("浮层范围");
+        h.click_at(Point::new(extent.origin.x + 16.0, extent.origin.y + 16.0));
+        assert_eq!(
+            h.take::<NavigationPathInvoked>(),
+            vec![(popup, NavigationPathInvoked(NavPath { top: 1, child: Some(0) }))]
+        );
+    }
+
+    /// 返回键可用：点击发 `NavigationBackRequested`；汉堡键下移一行。
+    #[test]
+    fn back_button_emits_request() {
+        let mut h = TestHarness::new(800.0, 600.0);
+        let nav = insert_nav(
+            &mut h,
+            MetroNavigationView::new(vec![NavigationViewItem::new("一")])
+                .with_mode(NavigationPaneMode::Left)
+                .with_back_button(true),
+        );
+        h.frame();
+        let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+        let nr = h.rect(nav);
+        let back = v.back_rect(nr).expect("返回键应显示");
+        assert_eq!(v.toggle_rect(nr).origin.y, NAV_TOGGLE, "汉堡键在返回键下方");
+        h.click_at(back.center());
+        assert_eq!(h.take::<NavigationBackRequested>().len(), 1);
+    }
+
+    /// 返回键禁用：GrayText 视觉、不命中。
+    #[test]
+    fn back_button_disabled_not_hit() {
+        let mut h = TestHarness::new(800.0, 600.0);
+        let nav = insert_nav(
+            &mut h,
+            MetroNavigationView::new(vec![NavigationViewItem::new("一")])
+                .with_mode(NavigationPaneMode::Left)
+                .with_back_button(true),
+        );
+        let back = h
+            .tree
+            .get::<MetroNavigationView>(nav)
+            .unwrap()
+            .back_rect(h.rect(nav))
+            .unwrap();
+        h.tree
+            .edit::<MetroNavigationView, _>(nav, |v, _| v.set_back_enabled(false));
+        h.frame();
+        h.click_at(back.center());
+        assert!(h.take::<NavigationBackRequested>().is_empty());
+    }
+
+    /// 键盘：Right 展开父项、Down 进子项、Left 回父项、再 Left 收起。
+    #[test]
+    fn keyboard_right_expands_left_collapses() {
+        let mut h = TestHarness::new(800.0, 600.0);
+        let nav = insert_nav(&mut h, parent_children_nav());
+        h.frame();
+        h.tab();
+        assert_eq!(h.tree.focused(), Some(nav));
+        h.take::<NavigationItemInvoked>();
+        h.key(kanesumi_element::Key::Down); // 选中「前」
+        h.key(kanesumi_element::Key::Down); // 选中「父」
+        h.key(kanesumi_element::Key::Right);
+        assert!(
+            h.tree.get::<MetroNavigationView>(nav).unwrap().items[1].expanded,
+            "Right 应展开父项"
+        );
+        h.key(kanesumi_element::Key::Down);
+        assert_eq!(
+            h.tree.get::<MetroNavigationView>(nav).unwrap().selected,
+            Some(vec![1, 0]),
+            "Down 应进入子项"
+        );
+        h.key(kanesumi_element::Key::Left);
+        assert_eq!(
+            h.tree.get::<MetroNavigationView>(nav).unwrap().selected,
+            Some(vec![1]),
+            "Left 应跳回父项"
+        );
+        h.key(kanesumi_element::Key::Left);
+        assert!(
+            !h.tree.get::<MetroNavigationView>(nav).unwrap().items[1].expanded,
+            "再 Left 应收起父项"
+        );
     }
 
     /// `IsSettingsVisible`：footer 末尾出现设置项，点它发 `NavigationSettingsInvoked`。
@@ -2329,6 +3006,36 @@ mod tests {
             }
         }
         any.then_some((x0, y0, x1, y1))
+    }
+
+    /// `with_symbol` 走 Symbol 取图链，画出 16 px 图像图标（不是文本字形）。
+    #[test]
+    fn symbol_icon_resolves() {
+        let Some(engine) = find_engine() else { return };
+        let theme = MetroTheme::ether_dark();
+        // Home 的 freedesktop 名 `go-home` 在测试机主题里没有、也不在自带兜底集；
+        // 用 `Repair`（`tool-wrench`，自带兜底图）验证取图链。
+        let n = MetroNavigationView::new(vec![NavigationViewItem::with_symbol(
+            "修复",
+            crate::symbol::Symbol::Repair,
+        )]);
+        let mut scene = Scene::default();
+        n.render(&theme, &engine, area(), &mut scene);
+        use kanesumi_canvas::SceneCommand;
+        let images: Vec<Rect> = scene
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                SceneCommand::Image { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            images
+                .iter()
+                .any(|r| (r.size.width - 16.0).abs() < 0.01 && (r.size.height - 16.0).abs() < 0.01),
+            "Symbol::Repair 应画出 16×16 图像：{images:?}"
+        );
     }
 
     /// 真实像素门：1×/2× 的汉堡墨迹包围盒。

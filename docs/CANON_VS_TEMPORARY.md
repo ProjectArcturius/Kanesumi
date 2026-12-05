@@ -89,6 +89,8 @@
 | T77 | ListView / GridView 未完全复用 ItemsRepeater（de-a5） | ListView 复用底层 `MetroRepeater` 与 `MetroScrollView`，但有自己的实现窗口与项生命周期；GridView 的实现窗口单独计算；项离开视口即销毁、滚回时重建模板；只支持定高项 | `kanesumi-controls/src/list_view_control.rs` | 与 `ItemsRepeater` 共用一套虚拟化窗口与项回收（WinUI 2 ListView 建在 ItemsStackPanel 上，Kanesumi 的对应物是 ItemsRepeater） | de-a5 任务书「复用 ItemsRepeater 的实现与滚动」；复核记录 `docs/elegance/reports/de-a5.md` §十二 | **按现状合入**（Ether `docs/DECISIONS_2026-12-04.md` §7）；收敛时机待定，项回收与变高项一并做 |
 | T80 | 导航 pane 收起态放大镜按钮尺寸 | 宽 = `CompactPaneLength`（48）、高 = 搜索行高 40 | `kanesumi-controls/src/navigation_view.rs` `search_button_rect` | 取 `NavigationView` 收起态搜索按钮模板的实际尺寸 | 一手源只给 `NavigationViewAutoSuggestBoxMargin = 10,0,16,0` 与 `TopPaneAutoSuggestBoxPresenter MinWidth=48`（themeresources L6045、generic.xaml L19982），未见收起态按钮模板尺寸 | 临时（de-a3 登记）：按图标栏列宽 × 行高放行，待真机 / 模板取数后转正式 |
 | T81 | 导航「设置」项图标 | 文本字形 `⚙`（16 px） | `kanesumi-controls/src/navigation_view.rs` render footer | WinUI `Settings` 项用 Segoe MDL2 `E713` 设置字形 | WinUI `NavigationView` SettingsItem 模板（`E713`）；本库 L0 字形集尚无该枚（`GlyphName` 只有 16 枚） | 临时（de-a3 登记）：字形集补 Settings 后替换；不得把 `⚙` 当成 Kanesumi 图标正典 |
+| T82 | 导航返回键图标 | L0 `ChevronLeft`（16 px） | WinUI `NavigationBackButton` 的 `E72B`（Back 箭头，FontSize 16） | `NavigationBackButton_rs1_themeresources_v1.xaml`：40×40、FontSize 16、Content `E72B`；本库 L0 字形集无返回箭头 | 临时（de-a3b 登记）：字形集补 Back 后替换 |
+| T83 | 导航展开箭头的旋转动画 | 收起 `ChevronDown` / 展开 `ChevronUp` 状态切换，无过渡 | rs1 L568–574：100 ms，角度 0→180° | `NavigationView_rs1_themeresources_v1.xaml`：`ExpandCollapseRotateExpandedStoryboard` Duration 0:0:0.1；`Scene` 无旋转变换，几何 glyph 只能整枚切换 | 临时（de-a3b 登记）：补 Scene 旋转或按角度自绘三角后照抄 100 ms |
 
 > **已消除的临时项**（保留在此作为历史，避免再次被误认）：
 > - 「省略号未启用、超长文本硬裁切」——2026-09-22 已改默认 `Ellipsis` 并补 `label/paragraph`。

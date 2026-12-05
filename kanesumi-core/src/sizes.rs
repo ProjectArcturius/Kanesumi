@@ -408,6 +408,8 @@ pub const SPLIT_DIVIDER_PX: f32 = 6.0;
 pub mod navigation_view {
     /// ItemHeader 行高（`InnerHeaderGrid Height=40`，generic.xaml L20254）。
     pub const HEADER_H: f32 = 40.0;
+    /// 子项相对父项的缩进（`NavigationViewItemBase.h:61` `c_itemIndentation = 31`）。
+    pub const CHILD_INDENT: f32 = 31.0;
     /// ItemHeader 在 pane 收起态的占位高（`InnerHeaderGrid.Height=20`，generic.xaml L20247）。
     pub const HEADER_COLLAPSED_H: f32 = 20.0;
     /// ItemHeader 文字左内边距（`NavigationViewItemInnerHeaderMargin = 10,0,0,0`，themeresources L6044）。
