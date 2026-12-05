@@ -3,7 +3,10 @@
 > 上位：用户 2026-12-05「我需要真的亚克力效果，参考 win10 的做法，低成本合成」；同日复核：
 > 「看 Win10 设置的结构，左侧是亚克力，后面有窗口也会模糊化，不是仅壁纸预渲染；估计是瞬时切片采样」
 > 「KWin 按 KWin 自己的走法，我们按 Ether 自己的方案」。前一版交付 `reports/acrylic.md`（3b43b9c）。
-> **状态：方向与取值已定（用户 2026-12-05），待派。**
+> **状态：已完成（2026-12-05；t14p 2× 性能 / 锁屏 / Settings 形态待真机）。**
+> 两条 HostBackdrop 路径：Ether `behind`（`oc/ac-1b`）与 KWin `ext_background_effect_v1`
+> （`oc/ac-1k`；`org_kde_kwin_blur` 已被 KWin 6.8 移除，任务书旧名仅作历史）。
+> in-app 亚克力（§三-4）按任务书允许拆出，未在本卡实施。报道见 `docs/elegance/reports/ac-1.md`。
 
 ## 一、对 3b43b9c 的复核
 
