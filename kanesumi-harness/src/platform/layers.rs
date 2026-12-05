@@ -49,6 +49,13 @@ pub(super) use proto::ether_composition_manager_v1::EtherCompositionManagerV1;
 use proto::ether_scroller_v1::EtherScrollerV1;
 use proto::ether_visual_v1::{self, EtherVisualV1};
 
+/// `ext_background_effect_v1` 客户端接口（wayland-protocols 0.32 staging 自带，不另收 XML）。
+/// 合成器自己模糊表面背后内容；客户端只画半透明 tint / 颗粒。参 ac-1 §二、§三-2。
+pub(super) use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::{
+    self as bg_manager, ExtBackgroundEffectManagerV1,
+};
+pub(super) use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
+
 /// 一个已创建的图层。
 pub(super) struct CompLayer {
     id: LayerId,
@@ -89,13 +96,36 @@ pub(super) struct Composition {
 }
 
 impl Composition {
-    pub(super) fn new(manager: Option<EtherCompositionManagerV1>, subcompositor: Option<SubcompositorState>) -> Self {
-        Self { manager, subcompositor, ..Self::default() }
+    pub(super) fn new(
+        manager: Option<EtherCompositionManagerV1>,
+        subcompositor: Option<SubcompositorState>,
+        bg_effect: Option<ExtBackgroundEffectManagerV1>,
+        compositor: wayland_client::protocol::wl_compositor::WlCompositor,
+    ) -> Self {
+        Self {
+            manager,
+            subcompositor,
+            backdrops: super::backdrop::Backdrops::new(bg_effect, compositor),
+            ..Self::default()
+        }
     }
 
     /// 认领 `wl_buffer.release`（图层输出缓冲）。
     pub(super) fn mark_released(&mut self, buffer: &wayland_client::protocol::wl_buffer::WlBuffer) -> bool {
         self.layers.iter_mut().any(|l| l.out.mark_released(buffer))
+    }
+
+    /// 图层目标的表面逻辑尺寸（背板整表面区域 resize 重算用）。
+    pub(super) fn layer_backdrop_sizes(&self) -> Vec<(BackdropTarget, (f32, f32))> {
+        self.layers
+            .iter()
+            .map(|l| {
+                (
+                    BackdropTarget::Layer(l.id),
+                    (l.rect.size.width, l.rect.size.height),
+                )
+            })
+            .collect()
     }
 }
 
@@ -176,13 +206,24 @@ impl Shell {
     fn apply_layer_command(&mut self, c: LayerCommand, qh: &QueueHandle<Shell>) {
         match c {
             LayerCommand::SetBackdrop { target, material } => {
-                let surface = match target {
-                    BackdropTarget::Main => Some(self.surface.clone()),
-                    BackdropTarget::Floating(i) => self.floating.get(i).map(|f| f.surface.clone()),
-                    BackdropTarget::Layer(id) => self.layer_index(id).map(|i| self.comp.layers[i].surface.clone()),
+                // 区域换算要表面逻辑尺寸（`ext_background_effect` 的 null 表示撤销效果，
+                // 整表面必须给一块覆盖表面的 wl_region）；顺便把表面句柄一起取出。
+                let (surface, size) = match target {
+                    BackdropTarget::Main => (Some(self.surface.clone()), Some((self.width, self.height))),
+                    BackdropTarget::Floating(i) => match self.floating.get(i) {
+                        Some(f) => (Some(f.surface.clone()), Some((f.width, f.height))),
+                        None => (None, None),
+                    },
+                    BackdropTarget::Layer(id) => match self.layer_index(id) {
+                        Some(i) => {
+                            let l = &self.comp.layers[i];
+                            (Some(l.surface.clone()), Some((l.rect.size.width, l.rect.size.height)))
+                        }
+                        None => (None, None),
+                    },
                 };
                 if let Some(e) = self.comp.backdrops.set(self.comp.manager.as_ref(), target, material,
-                    surface.into_iter().collect(), qh) {
+                    size, surface.into_iter().collect(), qh) {
                     self.app.on_layer_event(e);
                 }
             }
@@ -748,6 +789,42 @@ impl Dispatch<EtherCompositionManagerV1, ()> for Shell {
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
     ) {
+    }
+}
+
+impl Dispatch<ExtBackgroundEffectManagerV1, ()> for Shell {
+    fn event(
+        state: &mut Self,
+        _proxy: &ExtBackgroundEffectManagerV1,
+        event: bg_manager::Event,
+        _data: &(),
+        _conn: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        if let bg_manager::Event::Capabilities { flags } = event {
+            // bitfield：未来位不认识也不能把 blur 位一起丢掉，按原始 u32 取。
+            let raw = u32::from(flags);
+            log::debug!("ext_background_effect capabilities = {raw:#x}");
+            // 事件可能晚于绑定到达：未到时按不可用处理，到达后重新汇总并回报能力。
+            let events = state.comp.backdrops.set_bg_capabilities(raw, qh);
+            for e in events {
+                state.app.on_layer_event(e);
+                state.dirty = true;
+            }
+        }
+    }
+}
+
+impl Dispatch<ExtBackgroundEffectSurfaceV1, ()> for Shell {
+    fn event(
+        _state: &mut Self,
+        _proxy: &ExtBackgroundEffectSurfaceV1,
+        _event: wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+        // 该接口无事件（请求只有 set_blur_region / destroy）。
     }
 }
 

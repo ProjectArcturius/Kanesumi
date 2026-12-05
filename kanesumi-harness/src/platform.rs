@@ -692,7 +692,13 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
         }
         let until = Instant::now() + Duration::from_millis(100);
         conn.flush().map_err(|e| format!("背板能力探测 flush 失败：{e}"))?;
-        while shell.running && shell.comp.backdrops.pending(BackdropTarget::Main) && Instant::now() < until {
+        // 等 ether 的 availability 或 ext_background_effect 的 capabilities 回来：
+        // 两者都是事件，晚到会让应用先拿到 false 再被回调（能力事件会补发，见 backdrop.rs）。
+        while shell.running
+            && (shell.comp.backdrops.pending(BackdropTarget::Main)
+                || shell.comp.backdrops.bg_pending())
+            && Instant::now() < until
+        {
             event_loop.dispatch(until.saturating_duration_since(Instant::now()), &mut shell)
                 .map_err(|e| format!("背板能力探测派发失败：{e}"))?;
         }
@@ -1978,6 +1984,14 @@ impl Shell {
         dmabuf_device.set_recipe(dmabuf_recipe);
         // 合成图层（G3-b）：wl_subcompositor + ether_composition_v1（Ether 私有，别的合成器没有 → None 回落）。
         // 绑定至 v5 线性遮罩；各请求仍按实际代理版本门控，旧合成器照常回退。
+        // 合成器侧背后模糊（ac-1k）：KWin 6.7+ / labwc 等广播 `ext_background_effect_v1`；
+        // 其余合成器 None → 背板能力出口回 false。是否支持 blur 由 capabilities 事件再定。
+        let bg_effect = globals
+            .bind::<layers::ExtBackgroundEffectManagerV1, Self, ()>(qh, 1..=1, ())
+            .ok();
+        if bg_effect.is_some() {
+            log::info!("ext_background_effect_manager_v1 已绑定（等 capabilities 事件定 blur 位）");
+        }
         let comp = layers::Composition::new(
             globals.bind::<layers::EtherCompositionManagerV1, Self, ()>(qh, 1..=5, ()).ok(),
             smithay_client_toolkit::subcompositor::SubcompositorState::bind(
@@ -1986,6 +2000,8 @@ impl Shell {
                 qh,
             )
             .ok(),
+            bg_effect,
+            compositor_state.wl_compositor().clone(),
         );
         let floating_out = std::iter::repeat_with(|| {
             SurfaceOutput::new(dmabuf_allowed, dmabuf_device.clone())
@@ -2198,6 +2214,17 @@ impl Shell {
     /// 浮层表面索引（按 layer surface 比对；LayerShellHandler configure 分发用）。
     fn floating_idx_by_layer(&self, layer: &LayerSurface) -> Option<usize> {
         self.floating.iter().position(|f| f.layer_surface == *layer)
+    }
+
+    /// 各背板目标当前表面逻辑尺寸（背板整表面区域的 resize 重算用；每帧少量条目）。
+    fn backdrop_sizes(&self) -> Vec<(crate::layers::BackdropTarget, (f32, f32))> {
+        use crate::layers::BackdropTarget;
+        let mut sizes = vec![(BackdropTarget::Main, (self.width, self.height))];
+        for (i, f) in self.floating.iter().enumerate() {
+            sizes.push((BackdropTarget::Floating(i), (f.width, f.height)));
+        }
+        sizes.extend(self.comp.layer_backdrop_sizes());
+        sizes
     }
 
     /// 首个输出的逻辑尺寸（全屏浮层 fallback；Ether 合成器 configure 常给高度 0）。
@@ -3391,6 +3418,11 @@ impl Shell {
         // 窗口属性 / 剪贴板不依赖出帧：空闲时也要把上一次 update 里的请求下发。
         self.sync_window_props();
         self.poll_clipboard(qh);
+        // 背后模糊的「整个表面」区域随表面尺寸变化重算（显式区域不动；无材质时零成本）。
+        if !self.comp.backdrops.is_empty() {
+            let sizes = self.backdrop_sizes();
+            self.comp.backdrops.refresh_regions(&sizes, qh);
+        }
         if !can_render_main && !can_render_floating {
             return;
         }

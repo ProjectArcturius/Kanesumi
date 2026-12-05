@@ -23,6 +23,9 @@ pub struct Capabilities {
     pub composition_layers: bool,
     /// 有 `ether_backdrop_v1`（合成器侧背板模糊 / 着色）。
     pub backdrop: bool,
+    /// 有 `ext_background_effect_manager_v1`（合成器侧背后模糊，ac-1k）。
+    /// 是否真的支持 blur 由该全局的 capabilities 事件决定，这里只表示全局在。
+    pub background_effect: bool,
     /// 有 `wp_fractional_scale_manager_v1`。
     pub fractional_scale: bool,
     /// 有 `wp_viewporter`。
@@ -59,6 +62,7 @@ impl Capabilities {
             ether: has("ether_composition_manager_v1"),
             composition_layers: has("ether_composition_manager_v1"),
             backdrop: has("ether_backdrop_v1"),
+            background_effect: has("ext_background_effect_manager_v1"),
             fractional_scale: has("wp_fractional_scale_manager_v1"),
             viewporter: has("wp_viewporter"),
             cursor_shape: has("wp_cursor_shape_manager_v1"),
@@ -87,6 +91,7 @@ mod tests {
         assert!(caps.ether);
         assert!(caps.composition_layers);
         assert!(caps.backdrop);
+        assert!(!caps.background_effect);
         assert!(caps.layer_shell);
         assert!(caps.data_device);
         assert!(!caps.server_decorations);
@@ -96,6 +101,14 @@ mod tests {
         assert!(!caps.viewporter);
         assert!(!caps.primary_selection);
         assert!(!caps.text_input_v3);
+    }
+
+    #[test]
+    fn background_effect_global_is_its_own_capability() {
+        let caps =
+            Capabilities::from_interfaces(["wl_compositor", "ext_background_effect_manager_v1"]);
+        assert!(caps.background_effect, "全局在只表示可问 capabilities，不代表 blur 位已置");
+        assert!(!caps.backdrop, "合成器侧模糊不等于 Ether 背板");
     }
 
     #[test]
@@ -111,6 +124,7 @@ mod tests {
         assert!(!caps.ether);
         assert!(!caps.composition_layers);
         assert!(!caps.backdrop);
+        assert!(!caps.background_effect);
         assert!(!caps.layer_shell);
         assert!(caps.fractional_scale);
         assert!(caps.viewporter);

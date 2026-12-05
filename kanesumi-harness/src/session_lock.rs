@@ -351,7 +351,7 @@ impl LockShell {
                     BackdropTarget::Layer(id) => self.layers.iter().filter(|l| l.id == id).map(|l| l.surface.clone()).collect(),
                     BackdropTarget::Floating(_) => Vec::new(),
                 };
-                if let Some(e) = self.backdrops.set(self.comp_manager.as_ref(), target, material, surfaces, qh) {
+                if let Some(e) = self.backdrops.set(self.comp_manager.as_ref(), target, material, None, surfaces, qh) {
                     self.app.on_layer_event(e);
                     self.dirty = true;
                 }
@@ -1095,6 +1095,20 @@ impl wayland_client::Dispatch<EtherCompositionManagerV1, ()> for LockShell {
         _state: &mut Self,
         _proxy: &EtherCompositionManagerV1,
         _event: crate::platform::layers::proto::ether_composition_manager_v1::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+// 锁屏不绑 `ext_background_effect_v1`（`Backdrops::bg` 恒 None），此实现只为满足
+// `Backdrops::set` / `sync` 的泛型约束；锁屏材质一律 Wallpaper，背后模糊路径不会建对象。
+impl wayland_client::Dispatch<wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1, ()> for LockShell {
+    fn event(
+        _state: &mut Self,
+        _proxy: &wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1,
+        _event: wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::Event,
         _data: &(),
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
