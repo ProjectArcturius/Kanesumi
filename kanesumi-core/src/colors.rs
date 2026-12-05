@@ -143,10 +143,13 @@ impl MetroColors {
         // 亮色主强调色 = 基色（无派生档）。
         let primary = accent.primary_for(ColorScheme::Light);
         Self {
-            background: Color::from_hex(0xFA_FA_FA),
-            surface: Color::from_hex(0xFF_FF_FF),
+            // Win10 SDK `ApplicationPageBackgroundThemeBrush`（themeresources L4902）。
+            background: Color::from_hex(0xFF_FF_FF),
+            // Win10 SDK `SystemChromeLowColor`（themeresources L4139）。
+            surface: Color::from_hex(0xF2_F2_F2),
             surface_variant,
-            divider: Color::from_hex(0xD6_D6_D6),
+            // Win10 SDK 白底上的 `SystemBaseLowColor` `#33000000` → 0xCC（L4127）。
+            divider: Color::from_hex(0xCC_CC_CC),
             primary,
             primary_hover: accent.hover_for(ColorScheme::Light),
             primary_pressed: accent.pressed_for(ColorScheme::Light),
