@@ -6,25 +6,27 @@
 
 use kanesumi_controls::frame::{go_back, navigate};
 use kanesumi_controls::{
-    FrameNavigated, MetroFrame, MetroNavigationView, NavigationBackRequested, NavigationItemInvoked,
-    NavigationPaneMode, NavigationSettingsInvoked, NavigationTransition, NavigationViewItem,
+    DialogButton, DialogDefaultButton, FrameNavigated, MetroDialog, MetroDialogButton, MetroFrame,
+    MetroNavigationView, NavigationBackRequested, NavigationItemInvoked, NavigationPaneMode,
+    NavigationSettingsInvoked, NavigationTransition, NavigationViewItem,
 };
-use kanesumi_core::{Color, MetroTheme, ThemeColor};
+use kanesumi_core::{Color, MetroTheme, Point, Rect, ThemeColor};
 use kanesumi_harness::element::widgets::{Border, Grid};
 use kanesumi_harness::layers::{BackdropMaterial, BackdropTarget, LayerCommand, LayerEvent};
 use kanesumi_harness::element::layout::GridLength;
 use kanesumi_harness::element::{
-    Action, Align, Key, LayoutProps, Modifiers, Tree, WidgetId,
+    Action, Align, Key, LayoutProps, LayoutRole, Modifiers, PopupSide, PopupSpec, Tree, WidgetId,
 };
 use kanesumi_harness::element::widgets::Border as MarginBorder;
 use kanesumi_core::sizes::WidthClass;
 use kanesumi_harness::element::Insets;
-use kanesumi_harness::{AppConfig, EtherRole, TreeApp, WindowStateRequest};
+use kanesumi_harness::{AppConfig, CursorKind, EtherRole, TreeApp, WindowStateRequest};
 
 use crate::acrylic_pane::{AcrylicPane, PaneMaterial};
 use crate::catalog::{self, Category};
 use crate::env;
 use crate::page::{PAGE_PAD, PAGE_PAD_WIDE, PageShared, SharedPage};
+use crate::pages::migrated::{ShowDialogDemo, WindowDemoKind, WindowDemoRequest};
 use crate::GALLERY;
 use crate::frame::{GalleryPages, PageId};
 
@@ -55,6 +57,13 @@ pub struct GalleryV2 {
     editor_focus: bool,
     focus_applied: bool,
     pending_copy: Option<String>,
+    /// 本页文本输入控件的矩形（`after_layout` 同步；指针形状判定用）。
+    text_rects: Vec<Rect>,
+    /// 窗口页演示按钮的请求（`window_state_request` / `take_minimize_request`）。
+    window_request: Option<WindowStateRequest>,
+    window_minimize: bool,
+    /// 命令条最近一次动作的回显（与旧外壳的 `command_result` 同名语义）。
+    command_result: Option<String>,
     initial: PageId,
 }
 
@@ -97,10 +106,19 @@ impl GalleryV2 {
             editor_focus: env::editor_focus(),
             focus_applied: false,
             pending_copy: env::copy_at_start(),
+            text_rects: Vec::new(),
+            window_request: env::window_request(),
+            window_minimize: false,
+            command_result: None,
             nav: None,
             frame: None,
             initial,
         }
+    }
+
+    /// 命令条最近一次动作的 i18n 键（`None` = 尚未执行命令）。
+    pub fn command_result(&self) -> Option<&str> {
+        self.command_result.as_deref()
     }
 
     /// `KANESUMI_GALLERY_PAGE`（兼容旧值）解析出的初始页。
@@ -177,6 +195,57 @@ impl GalleryV2 {
         };
         go_back::<PageId>(tree, frame);
         self.sync_nav(tree);
+    }
+
+    /// 内容对话框演示：真弹层（模态 / 遮罩 / 焦点陷阱），按钮是真节点。
+    fn open_demo_dialog(&self, tree: &mut Tree) {
+        if tree.popups().next().is_some() {
+            return;
+        }
+        let mut dialog = MetroDialog::new(
+            kanesumi_i18n::tr("dialog-demo-title"),
+            kanesumi_i18n::tr("dialog-demo-body"),
+        );
+        dialog.buttons.primary = Some(kanesumi_i18n::tr("dialog-save"));
+        dialog.buttons.secondary = Some(kanesumi_i18n::tr("dialog-dont-save"));
+        dialog.buttons.close = Some(kanesumi_i18n::tr("dialog-cancel"));
+        dialog.buttons.default_button = DialogDefaultButton::Primary;
+        let popup = tree.open_popup(
+            dialog,
+            PopupSpec::default()
+                .with_side(PopupSide::Center)
+                .with_modal(true)
+                .with_light_dismiss(false)
+                .with_scrim(true),
+        );
+        let mut first = None;
+        for (slot, label, is_default) in [
+            (
+                DialogButton::Primary,
+                kanesumi_i18n::tr("dialog-save"),
+                true,
+            ),
+            (
+                DialogButton::Secondary,
+                kanesumi_i18n::tr("dialog-dont-save"),
+                false,
+            ),
+            (
+                DialogButton::Close,
+                kanesumi_i18n::tr("dialog-cancel"),
+                false,
+            ),
+        ] {
+            let id = tree.insert_with(
+                popup,
+                MetroDialogButton::new(slot, label).default_button(is_default),
+                LayoutProps::default().in_role(LayoutRole::Commands),
+            );
+            first.get_or_insert(id);
+        }
+        if let Some(first) = first {
+            tree.focus(first, true);
+        }
     }
 }
 
@@ -275,6 +344,24 @@ impl TreeApp for GalleryV2 {
             self.back(tree);
         } else if action.downcast_ref::<FrameNavigated>().is_some() {
             self.sync_nav(tree);
+        } else if action.downcast_ref::<ShowDialogDemo>().is_some() {
+            self.open_demo_dialog(tree);
+        } else if let Some(inv) = action.downcast_ref::<kanesumi_controls::CommandInvoked>() {
+            self.command_result = Some(
+                match inv.index {
+                    0 => "command-bar-copied",
+                    1 => "command-bar-cut",
+                    2 => "command-bar-pasted",
+                    _ => "command-bar-selected",
+                }
+                .to_string(),
+            );
+        } else if let Some(req) = action.downcast_ref::<WindowDemoRequest>() {
+            match req.0 {
+                WindowDemoKind::Minimize => self.window_minimize = true,
+                WindowDemoKind::Maximize => self.window_request = Some(WindowStateRequest::Maximized),
+                WindowDemoKind::Restore => self.window_request = Some(WindowStateRequest::Normal),
+            }
         }
     }
 
@@ -358,8 +445,31 @@ impl TreeApp for GalleryV2 {
         false
     }
 
+    /// 文本输入控件的矩形每次布局后同步；`cursor_kind` 没有树句柄，只能读这份缓存。
+    fn after_layout(&mut self, tree: &mut Tree) {
+        let ids = self.page.borrow().text_inputs.clone();
+        self.text_rects.clear();
+        for id in ids {
+            if let Some(r) = tree.rect(id) {
+                self.text_rects.push(r);
+            }
+        }
+    }
+
+    fn cursor_kind(&self, pos: Point) -> CursorKind {
+        if self.text_rects.iter().any(|r| r.contains(pos)) {
+            CursorKind::Text
+        } else {
+            CursorKind::Default
+        }
+    }
+
     fn window_state_request(&self) -> Option<WindowStateRequest> {
-        env::window_request()
+        self.window_request
+    }
+
+    fn take_minimize_request(&mut self) -> bool {
+        std::mem::take(&mut self.window_minimize)
     }
 
     /// 首帧前探测合成器背板能力（`ether_backdrop_v1`）。
