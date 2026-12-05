@@ -97,6 +97,7 @@ pub fn install(p: &mut PageBuilder<'_>, demo: SharedDemo) {
                 let mut args = kanesumi_i18n::FluentArgs::new();
                 args.set("count", i64::from(state.count));
                 let text = kanesumi_i18n::tr_args("button-output-clicks", &args);
+                tree.update_props(output, |p| p.visible = true);
                 tree.edit::<Label, _>(output, |label, ctx| {
                     label.text = text.clone();
                     ctx.invalidate_measure();

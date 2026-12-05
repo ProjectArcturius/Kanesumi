@@ -328,12 +328,16 @@ impl ExampleBuilder<'_> {
     }
 
     /// 输出行（Label），返回 id 供页面逻辑改写。
+    ///
+    /// 初值不可见：空输出行仍占一行高，会把同列的选项（复选框等）推下去，
+    /// 视觉上像「选项在面板里居中」。页面写第一段文字时再 `set_visible`。
     pub fn output(&mut self, _key: &str) -> WidgetId {
-        self.tree.insert(
+        self.tree.insert_with(
             self.options_col,
             Label::new(String::new())
                 .style(self.theme.typography.body)
                 .color(ThemeColor::OnSurfaceVariant),
+            LayoutProps::default().with_visible(false),
         )
     }
 
@@ -406,6 +410,20 @@ mod tests {
         assert!(
             o.origin.y < c.bottom() && o.bottom() > c.origin.y,
             "应在同一行：{o:?} vs {c:?}"
+        );
+    }
+
+    /// 选项栏内容顶端对齐（WinUI `ControlExample` 选项区带内边距、从顶排起）。
+    #[test]
+    fn option_controls_start_at_panel_top() {
+        let (h, _content, option) = build_example(900.0);
+        let parent = h.tree.parent(option).expect("选项列");
+        let panel = h.tree.parent(parent).expect("选项框");
+        let o = h.rect(option);
+        let p = h.rect(panel);
+        assert!(
+            (o.origin.y - p.origin.y - 16.0).abs() <= 1.0,
+            "选项内容应从面板顶 + padding 起排：option={o:?} panel={p:?}"
         );
     }
 
