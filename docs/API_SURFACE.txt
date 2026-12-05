@@ -30,6 +30,9 @@ HighContrastPalette.highlight_text: Color [NE]
 HighContrastPalette.hotlight: Color [NE]
 HighContrastPalette.window: Color [NE]
 HighContrastPalette.window_text: Color [NE]
+HostBackdropBrush.fallback: Color [NE]
+HostBackdropBrush.tint: Color [NE]
+HostBackdropBrush.tint_opacity: f32 [NE]
 InteractionSettings.double_click_ms: u32 [NE]
 InteractionSettings.tooltip_delay_ms: u64 [NE]
 InteractionSettings.wheel_lines: u32 [NE]
@@ -421,6 +424,7 @@ pub fn from_width(width: f32) -> Self {
 pub fn grab(&mut self, t: f64) {
 pub fn high_contrast(palette: HighContrastPalette) -> Self {
 pub fn high_contrast_palette(&self) -> Option<HighContrastPalette> {
+pub fn host_backdrop_brush(&self) -> HostBackdropBrush {
 pub fn hsv(h: f32, s: f32, v: f32) -> Color {
 pub fn inset(self, left: f32, top: f32, right: f32, bottom: f32) -> Self {
 pub fn intersect(self, other: Rect) -> Option<Rect> {
@@ -463,6 +467,7 @@ pub struct Accent { [NE]
 pub struct AppearancePack { [NE]
 pub struct Color {
 pub struct HighContrastPalette { [NE]
+pub struct HostBackdropBrush { [NE]
 pub struct InteractionSettings { [NE]
 pub struct MetroColors { [NE]
 pub struct MetroIndication { [NE]
@@ -493,7 +498,7 @@ pub use high_contrast::HighContrastPalette;
 pub use indicator::MetroIndication;
 pub use interaction::InteractionSettings;
 pub use status::StatusColors;
-pub use theme::MetroTheme;
+pub use theme::{HostBackdropBrush, MetroTheme};
 pub use tokens::{Spacing, Tokens};
 pub use typography::{FontWeight, MetroTypography, TextVAlign, TextStyle};
 

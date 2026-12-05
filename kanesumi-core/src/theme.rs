@@ -41,7 +41,38 @@ pub struct MetroTheme {
     pub overlay_color: Color,
 }
 
+/// HostBackdrop 窗口画刷（Win10 `SystemControlAcrylicWindowBrush`，SDK 10.0.26100）。
+///
+/// tint 是合成器材质的着色，fallback 是能力不可用 / 关闭透明效果时的纯色。
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct HostBackdropBrush {
+    pub tint: Color,
+    pub tint_opacity: f32,
+    pub fallback: Color,
+}
+
 impl MetroTheme {
+    /// 窗口背后实时模糊（HostBackdrop）的取值。参 `docs/ACRYLIC_RECIPE.md`。
+    ///
+    /// SDK `Generic/themeresources.xaml` `SystemControlAcrylicWindowBrush`：tint ChromeAltHigh、
+    /// TintOpacity 0.6；用户 2026-12-05 裁定取 0.8（身后纯白时暗色白字约 9:1），
+    /// fallback 取 ChromeMedium。
+    pub fn host_backdrop_brush(&self) -> HostBackdropBrush {
+        match self.scheme {
+            ColorScheme::Dark => HostBackdropBrush {
+                tint: Color::from_hex(0x1C1C1C),
+                tint_opacity: 0.8,
+                fallback: Color::from_hex(0x1F1F1F),
+            },
+            ColorScheme::Light => HostBackdropBrush {
+                tint: Color::from_hex(0xFFFFFF),
+                tint_opacity: 0.8,
+                fallback: Color::from_hex(0xE6E6E6),
+            },
+        }
+    }
+
     /// 暗色方案。
     pub fn dark(accent: Accent) -> Self {
         let indication = MetroIndication::for_scheme(ColorScheme::Dark, accent);
@@ -228,4 +259,17 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn host_backdrop_brush_matches_sdk_values() {
+        let dark = MetroTheme::ether_dark().host_backdrop_brush();
+        assert_eq!(dark.tint, Color::from_hex(0x1C1C1C));
+        assert_eq!(dark.fallback, Color::from_hex(0x1F1F1F));
+        assert!((dark.tint_opacity - 0.8).abs() < 1e-6);
+
+        let light = MetroTheme::ether_light().host_backdrop_brush();
+        assert_eq!(light.tint, Color::WHITE);
+        assert_eq!(light.fallback, Color::from_hex(0xE6E6E6));
+        assert!((light.tint_opacity - 0.8).abs() < 1e-6);
+    }
 }
