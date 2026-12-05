@@ -1,18 +1,12 @@
 // env.rs —— Gallery 环境钩子（dg-1）。参 docs/elegance/tasks/dg-1-gallery-tree-skeleton.md §5。
 //
-// V2 外壳只实现 THEME / PAGE / WINDOW；其余五个语义保留但未接线，启动时各打一行 warn。
-// `PAGE` 兼容旧值（旧 `GalleryPage` 的 9 个 id），映射到新 `PageId`。
+// THEME / PAGE / WINDOW / DRIVE / EDITOR_FOCUS / COPY_AT_START 均已接线；
+// `PAGE` 兼容旧 9 个 id，映射到新 `PageId`。
 
 use kanesumi_harness::WindowStateRequest;
 
 use crate::catalog::{self, Category};
 use crate::frame::PageId;
-
-/// 是否启用新外壳。dg-3 起缺省启用；旧 `App` 用 `KANESUMI_GALLERY_LEGACY=1` 过渡。
-/// `KANESUMI_GALLERY_V2` 已废弃，仍接受（任意值都等于启用）。
-pub fn v2_enabled() -> bool {
-    !std::env::var("KANESUMI_GALLERY_LEGACY").is_ok_and(|v| v == "1")
-}
 
 /// `KANESUMI_GALLERY_THEME`：`light` = 亮色，其它 = 暗色（与旧 App 同口径）。
 pub fn theme_name() -> String {
@@ -54,18 +48,11 @@ pub fn window_request() -> Option<WindowStateRequest> {
     }
 }
 
-/// 未接线的五个钩子：设了就打一行 warn（dg-3 实现）。
+/// 仍未接线的钩子：设了就打一行 warn。
+/// `SCROLL_SNAPSHOT` 原本只存在于旧测试内部，新外壳没有等价落点。
 pub fn warn_unimplemented() {
-    for (key, semantics) in [
-        ("KANESUMI_GALLERY_DRIVE", "自动滚轮驱动"),
-        ("KANESUMI_GALLERY_DRIVE_SECS", "自动滚轮时长"),
-        ("KANESUMI_GALLERY_EDITOR_FOCUS", "启动聚焦多行编辑器"),
-        ("KANESUMI_GALLERY_COPY_AT_START", "启动写入剪贴板"),
-        ("KANESUMI_GALLERY_SCROLL_SNAPSHOT", "滚动位置快照"),
-    ] {
-        if std::env::var_os(key).is_some() {
-            log::warn!("{key}（{semantics}）在 Gallery V2 尚未实现，dg-3 实现");
-        }
+    if std::env::var_os("KANESUMI_GALLERY_SCROLL_SNAPSHOT").is_some() {
+        log::warn!("KANESUMI_GALLERY_SCROLL_SNAPSHOT（滚动位置快照）尚未实现");
     }
 }
 

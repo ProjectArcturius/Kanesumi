@@ -92,18 +92,15 @@ fn textbox_ctrl_shortcuts_work() {
 
 #[test]
 fn clipboard_paste_and_copy_requests() {
-    // 新路径的剪贴板快捷键由 `MetroTextBox` 自己实现（TextBox 契约）；
-    // 旧测试把编辑器当通用文本框用，这里按同一行为在 TextBox 上重跑。
-    let (_app, mut h) = support::gallery(PageId::Control("text-box"));
-    let id = support::find::<MetroTextBox>(&h);
+    let (_app, mut h) = support::gallery(PageId::Control("text-editor"));
+    let id = support::find::<MetroTextEditor>(&h);
     h.click(id);
-    h.key_with(Key::Char('a'), ctrl());
     h.tree.set_clipboard_text("系统文本");
     h.key_with(Key::Char('v'), ctrl());
     assert_eq!(
-        h.tree.get::<MetroTextBox>(id).unwrap().field.text(),
+        h.tree.get::<MetroTextEditor>(id).unwrap().text(),
         "系统文本",
-        "Ctrl+V 应替换选区"
+        "Ctrl+V 应粘贴系统剪贴板"
     );
     h.key_with(Key::Char('a'), ctrl());
     h.key_with(Key::Char('c'), ctrl());

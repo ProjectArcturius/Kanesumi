@@ -1,8 +1,7 @@
-// shell.rs —— Gallery V2 外壳（dg-1）：NavigationView + MetroFrame，整页由元素树写。
+// shell.rs —— Gallery 外壳：NavigationView + MetroFrame，整页由元素树写。
 //
-// 默认仍走旧 `GalleryApp`；`KANESUMI_GALLERY_V2=1` 才用本外壳（dg-3 翻缺省）。
-// 侧栏底色用 `SurfaceVariant` 纯色：仓内裁定 `LIBRARIAN_REBUILD.md` §80–82 明确
-// 「侧栏不用亚克力」——假底纹拿不到窗口背后的壁纸，只会留下不均匀色带。
+// dg-3b 起是唯一外壳（旧即时模式 `GalleryApp` 已删）。
+// 侧栏底色由 `AcrylicPane` 承担：合成器背板可用时实时模糊，否则客户端壁纸烘焙。
 
 use kanesumi_controls::frame::{go_back, navigate};
 use kanesumi_controls::{
