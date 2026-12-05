@@ -169,6 +169,10 @@ pub struct ListView {
     columns: usize,
     /// 本轮 realize 要重建全部项（数据变化 / 换模板）。
     dirty: bool,
+    /// 首次出现 / 整体换数据后的下一次 realize：给可见项播 Entrance（dm-2）。
+    entrance_pending: bool,
+    /// 是否允许入场动画（`with_entrance(false)` 关闭）。
+    entrance: bool,
     /// 模板累计调用次数（验收：只对首次进入实现区的项调用）。
     template_calls: usize,
     /// 内容区右侧让给滚动条的宽度（0 = 无滚动条）。
@@ -208,6 +212,8 @@ impl ListView {
             viewport: Size::ZERO,
             columns: 1,
             dirty: true,
+            entrance_pending: true,
+            entrance: true,
             template_calls: 0,
             gutter: 0.0,
             last_modifiers: Modifiers::NONE,
@@ -229,6 +235,12 @@ impl ListView {
         self
     }
 
+    /// 首次入场动画开关（默认开；WinUI `ItemContainerTransitions` 的 Entrance）。
+    pub fn with_entrance(mut self, on: bool) -> Self {
+        self.entrance = on;
+        self
+    }
+
     /// 初始滚动偏移（夹到 [0, max]；用于快照 / 恢复位置）。
     pub fn with_initial_scroll(mut self, offset: f32) -> Self {
         self.scroll.offset = offset.max(0.0);
@@ -243,6 +255,10 @@ impl ListView {
         if self.count == count {
             return;
         }
+        // 0 → N：首次有项，补一次入场（初始的空 realize 已把首次标志消费掉）。
+        if self.count == 0 && count > 0 {
+            self.entrance_pending = true;
+        }
         self.count = count;
         self.selection.retain_within(count);
         self.lead = match self.lead {
@@ -255,6 +271,7 @@ impl ListView {
     /// 数据内容 / 顺序变化：下一帧对实现区重跑模板（节点按索引重建）。
     pub fn items_changed(&mut self) {
         self.dirty = true;
+        self.entrance_pending = true;
     }
 
     pub fn item_count(&self) -> usize {
@@ -950,6 +967,8 @@ impl Widget for ListView {
                 ctx.remove_child(shell);
             }
         }
+        let anim = self.entrance && self.entrance_pending && !kanesumi_anim::motion::reduced_motion();
+        let mut new_ord = 0usize;
         for index in needed {
             if self.realized.contains_key(&index) {
                 continue;
@@ -965,7 +984,19 @@ impl Widget for ListView {
             }
             self.template_calls += 1;
             self.realized.insert(index, shell);
+            if anim {
+                // 逐项错位 30 ms，上限第 10 项（WinUI `IsStaggeringEnabled` 缺省）。
+                let p = kanesumi_element::TransitionParams::ENTRANCE
+                    .with_delay(new_ord.min(9) as u32 * 30);
+                ctx.play_transition(
+                    shell,
+                    kanesumi_element::Transition::Entrance { stagger: false },
+                    p,
+                );
+                new_ord += 1;
+            }
         }
+        self.entrance_pending = false;
         // 新壳 / 新偏移 → 下一帧重排并绘制（框架会在 realize 后清除 needs_realize）。
         ctx.invalidate_measure();
     }
@@ -1241,6 +1272,12 @@ impl GridView {
 
     pub fn with_selection_mode(mut self, mode: SelectionMode) -> Self {
         self.inner = self.inner.with_selection_mode(mode);
+        self
+    }
+
+    /// 首次入场动画开关（默认开，转发给内部 `ListView`）。
+    pub fn with_entrance(mut self, on: bool) -> Self {
+        self.inner = self.inner.with_entrance(on);
         self
     }
 
@@ -1578,11 +1615,18 @@ mod paint_tests {
     use kanesumi_element::testing::TestHarness;
     use kanesumi_element::widgets::Label;
 
+    /// 静态绘制夹具：关掉入场动画，断言主场景里的行底色 / 焦点框。
+    /// 入场动画会把项壳移到独立图层表面，由 `entrance_*` 三条测试单独覆盖。
     fn harness() -> (TestHarness, WidgetId) {
+        harness_with_entrance(false)
+    }
+
+    fn harness_with_entrance(on: bool) -> (TestHarness, WidgetId) {
         let mut h = TestHarness::new(400.0, 400.0);
         let list = ListView::new(20, |b, i| {
             b.push(Label::new(format!("行 {i}")));
-        });
+        })
+        .with_entrance(on);
         let id = h.tree.insert_with(
             h.root(),
             list,
@@ -1626,6 +1670,63 @@ mod paint_tests {
             "选中行应画 4px 左侧强调条"
         );
         assert_eq!(h.tree.get::<ListView>(id).unwrap().selected_indices(), &[3]);
+    }
+
+    /// dm-2：首次有项时给可见项播 Entrance，逐项错位 30 ms、上限第 10 项。
+    #[test]
+    fn first_appearance_plays_staggered_entrance() {
+        let (mut h, id) = harness_with_entrance(true);
+        let realized = h.tree.get::<ListView>(id).unwrap().realized_count();
+        let mut delays: Vec<u32> = h
+            .tree
+            .take_layer_ops()
+            .iter()
+            .filter_map(|op| match op {
+                kanesumi_element::LayerOp::Animate { spec, .. } => Some(spec.delay_ms),
+                _ => None,
+            })
+            .collect();
+        delays.sort_unstable();
+        assert_eq!(delays.len(), realized, "每个可见项各一条入场");
+        let expect: Vec<u32> = (0..realized.min(10) as u32).map(|i| i * 30).collect();
+        assert_eq!(&delays[..expect.len()], expect.as_slice(), "前 10 项依次错位");
+        assert!(
+            delays[expect.len()..].iter().all(|&d| d == 270),
+            "第 10 项之后同拍，实际 {:?}",
+            &delays[expect.len()..]
+        );
+    }
+
+    /// dm-2：滚动带出的新项不重播入场。
+    #[test]
+    fn scrolling_does_not_replay_entrance() {
+        let (mut h, id) = harness_with_entrance(true);
+        let _ = h.tree.take_layer_ops();
+        h.tree.edit::<ListView, _>(id, |l, _| l.scroll_to(400.0));
+        h.frame();
+        assert!(
+            !h.tree
+                .take_layer_ops()
+                .iter()
+                .any(|op| matches!(op, kanesumi_element::LayerOp::Animate { .. })),
+            "滚动新增项不得播入场"
+        );
+    }
+
+    /// dm-2：整体替换数据源后再播一次入场。
+    #[test]
+    fn items_changed_replays_entrance() {
+        let (mut h, id) = harness_with_entrance(true);
+        let _ = h.tree.take_layer_ops();
+        h.tree.edit::<ListView, _>(id, |l, _| l.items_changed());
+        h.frame();
+        assert!(
+            h.tree
+                .take_layer_ops()
+                .iter()
+                .any(|op| matches!(op, kanesumi_element::LayerOp::Animate { .. })),
+            "替换数据源后应重新入场"
+        );
     }
 
     #[test]

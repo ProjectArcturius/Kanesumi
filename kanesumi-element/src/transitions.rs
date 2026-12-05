@@ -254,6 +254,12 @@ impl TransitionParams {
         keep_layer: false,
     };
 
+    /// 改起始延迟（毫秒）。容器逐项入场用它叠加错位，避免逐个手写整份参数。
+    pub const fn with_delay(mut self, delay_ms: u32) -> Self {
+        self.delay_ms = delay_ms;
+        self
+    }
+
     /// 按转场词汇取缺省参数。
     pub const fn for_transition(t: Transition) -> Self {
         match t {

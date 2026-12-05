@@ -6,7 +6,7 @@
 // - Top 模式：顶栏 48，项横排。
 // 子项级联 / flyout / 动画式收窄暂略（Phase 3 续）。
 
-use kanesumi_anim::{EasingMode, MetroAnim, UwpEasing};
+use kanesumi_anim::{EasingMode, MetroAnim, UwpEasing, bezier_y};
 use kanesumi_canvas::glyph;
 use kanesumi_canvas::icon::Icon;
 use kanesumi_canvas::icons::{self, GlyphName};
@@ -30,6 +30,14 @@ pub const NAV_ITEM_H: f32 = 40.0;
 pub const NAV_HEADER_MARGIN: (f32, f32) = (56.0, 44.0);
 /// 选中指示条 3×16。
 pub const NAV_INDICATOR: (f32, f32) = (3.0, 16.0);
+/// 指示条动画总时长。一手源：WinUI `NavigationView.cpp` `PlayIndicatorAnimations` 600 ms。
+const INDICATOR_TOTAL_MS: u32 = 600;
+/// 前段「拉伸覆盖新旧两处」的时长（0–200 ms，其余 400 ms 收缩）。
+const INDICATOR_STRETCH_MS: u32 = 200;
+/// 拉伸段曲线（`PlayIndicatorAnimations` L2003–2006）。
+const INDICATOR_STRETCH_CURVE: [f32; 4] = [0.9, 0.1, 1.0, 0.2];
+/// 收缩段曲线（同上）。
+const INDICATOR_SETTLE_CURVE: [f32; 4] = [0.1, 0.9, 0.2, 1.0];
 /// Top 模式 item 起始 padding —— 与 render 内 `x = r.origin.x + 16.0` 一致。
 pub const NAV_TOP_ITEM_PAD_LEFT: f32 = 16.0;
 /// Top 模式 item 右 padding —— 与 render 内 label `right - 12` 一致。
@@ -122,6 +130,73 @@ pub enum NavigationAction {
 }
 
 /// MetroNavigationView —— 侧边导航。参 CONTROL_SPEC §28。
+/// 选中指示条的进行中动画。
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct IndicatorAnim {
+    /// 起点矩形（中断时取当时的呈现矩形，保证从当前视觉续上）。
+    from: Option<Rect>,
+    /// 目标顶层项索引。
+    to: usize,
+    /// 已过毫秒。
+    elapsed_ms: f32,
+}
+
+/// 某项的静态指示条矩形（3×16，行内垂直居中）。
+fn indicator_rect(r: Rect) -> Rect {
+    Rect::new(
+        r.origin.x,
+        r.origin.y + (r.size.height - NAV_INDICATOR.1) / 2.0,
+        NAV_INDICATOR.0,
+        NAV_INDICATOR.1,
+    )
+}
+
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+impl IndicatorAnim {
+    /// 当前呈现矩形：前 200 ms 从起点拉伸到新旧两处的并集，后 400 ms 收缩到目标。
+    fn current(&self, rects: &[Rect]) -> Option<Rect> {
+        let to = indicator_rect(*rects.get(self.to)?);
+        let from = self.from.unwrap_or(to);
+        if self.elapsed_ms >= INDICATOR_TOTAL_MS as f32 {
+            return Some(to);
+        }
+        let union_top = from.origin.y.min(to.origin.y);
+        let union_bottom = from.bottom().max(to.bottom());
+        if self.elapsed_ms <= INDICATOR_STRETCH_MS as f32 {
+            let k = bezier_y(
+                INDICATOR_STRETCH_CURVE,
+                (self.elapsed_ms / INDICATOR_STRETCH_MS as f32).clamp(0.0, 1.0),
+            );
+            let top = lerp(from.origin.y, union_top, k);
+            let bottom = lerp(from.bottom(), union_bottom, k);
+            Some(Rect::new(
+                to.origin.x,
+                top,
+                NAV_INDICATOR.0,
+                (bottom - top).max(0.0),
+            ))
+        } else {
+            let k = bezier_y(
+                INDICATOR_SETTLE_CURVE,
+                ((self.elapsed_ms - INDICATOR_STRETCH_MS as f32)
+                    / (INDICATOR_TOTAL_MS - INDICATOR_STRETCH_MS) as f32)
+                    .clamp(0.0, 1.0),
+            );
+            let top = lerp(union_top, to.origin.y, k);
+            let bottom = lerp(union_bottom, to.bottom(), k);
+            Some(Rect::new(
+                to.origin.x,
+                top,
+                NAV_INDICATOR.0,
+                (bottom - top).max(0.0),
+            ))
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct MetroNavigationView {
@@ -129,6 +204,8 @@ pub struct MetroNavigationView {
     pub footer_items: Vec<NavigationViewItem>,
     /// 选中路径（索引）。
     pub selected: Option<Vec<usize>>,
+    /// 选中指示条动画（0–200 ms 拉伸覆盖新旧两项，200–600 ms 收缩到新项）。
+    indicator: Option<IndicatorAnim>,
     pub mode: NavigationPaneMode,
     /// Left 模式 Pane 展开态（320）vs 收窄（48）—— 逻辑目标。
     pub pane_expanded: bool,
@@ -156,6 +233,7 @@ impl Default for MetroNavigationView {
             items: Vec::new(),
             footer_items: Vec::new(),
             selected: None,
+            indicator: None,
             mode: NavigationPaneMode::Left,
             pane_expanded: true,
             pane,
@@ -219,14 +297,54 @@ impl MetroNavigationView {
         self.pane.jump_to(progress.clamp(0.0, 1.0) as f64);
     }
 
-    /// Pane 展开/收窄动画是否进行中。
+    /// Pane 展开/收窄或指示条动画是否进行中。
     pub fn is_animating(&self) -> bool {
-        !self.pane.is_steady()
+        !self.pane.is_steady() || self.indicator.is_some()
     }
 
-    /// 每帧推进 Pane 展开/收窄动画。宿主（App::update）调用。
+    /// 每帧推进 Pane 展开/收窄与指示条动画。宿主（App::update）调用。
     pub fn update(&mut self, dt: f64) {
         self.pane.update(dt);
+        if let Some(a) = &mut self.indicator {
+            a.elapsed_ms += (dt * 1000.0) as f32;
+            if a.elapsed_ms >= INDICATOR_TOTAL_MS as f32 {
+                self.indicator = None;
+            }
+        }
+    }
+
+    /// 当前指示条矩形（动画中为插值矩形）。诊断 / 测试用。
+    pub fn indicator_rect_for(&self, engine: &TextEngine, rect: Rect) -> Option<Rect> {
+        let rects = self.top_item_rects(engine, rect);
+        if let Some(a) = self.indicator {
+            return a.current(&rects);
+        }
+        let i = self.selected.as_ref()?.first().copied()?;
+        rects.get(i).copied().map(indicator_rect)
+    }
+
+    /// 选中变化时启动指示条动画。`old` = 先前的顶层选中索引。
+    fn begin_indicator(
+        &mut self,
+        engine: &TextEngine,
+        rect: Rect,
+        old: Option<usize>,
+        new: usize,
+    ) {
+        if old == Some(new) || kanesumi_anim::motion::reduced_motion() {
+            self.indicator = None;
+            return;
+        }
+        let rects = self.top_item_rects(engine, rect);
+        let from = self
+            .indicator
+            .and_then(|a| a.current(&rects))
+            .or_else(|| old.and_then(|i| rects.get(i).copied()).map(indicator_rect));
+        self.indicator = Some(IndicatorAnim {
+            from,
+            to: new,
+            elapsed_ms: 0.0,
+        });
     }
 
     /// 给定宿主内实际可用 Pane 宽。窄窗口绝不把 320px 内在宽画出宿主边界。
@@ -431,7 +549,11 @@ impl MetroNavigationView {
     ) -> NavigationAction {
         match self.hit(engine, rect, pos) {
             NavigationAction::Select(path) => {
+                let old = self.selected.as_ref().and_then(|p| p.first()).copied();
                 self.selected = Some(path.clone());
+                if let Some(new) = path.first().copied() {
+                    self.begin_indicator(engine, rect, old, new);
+                }
                 NavigationAction::Select(path)
             }
             NavigationAction::Toggle if self.mode.is_left() => {
@@ -510,6 +632,8 @@ impl MetroNavigationView {
         scene.push_clip(pane_clip);
 
         let rects = self.top_item_rects(engine, rect);
+        // 指示条动画中的插值矩形；存在时不再画静态条，避免两条叠加。
+        let animated_indicator = self.indicator.and_then(|a| a.current(&rects));
         // Pane 展开进度：label / chevron / 子项按进度淡入（Top 模式恒全显）。
         let pane_p = self.pane_progress();
         // 子项可见性（Left 展开 + 选中展开）——简化为展开态展示 children。
@@ -520,17 +644,9 @@ impl MetroNavigationView {
             if selected {
                 scene.fill_rect(theme.indication.subtle_tint, r);
             }
-            // 选中指示条（3×16 强调色，左侧）
-            if selected {
-                scene.fill_rect(
-                    colors.primary,
-                    Rect::new(
-                        r.origin.x,
-                        r.origin.y + (r.size.height - NAV_INDICATOR.1) / 2.0,
-                        NAV_INDICATOR.0,
-                        NAV_INDICATOR.1,
-                    ),
-                );
+            // 选中指示条（3×16 强调色，左侧）；动画中由循环后的插值条替代。
+            if selected && animated_indicator.is_none() {
+                scene.fill_rect(colors.primary, indicator_rect(r));
             }
             // icon（图像图标优先于文本 glyph；SVG 光栅化，缺失回退文本）
             let mut x = r.origin.x + 16.0;
@@ -616,6 +732,9 @@ impl MetroNavigationView {
                     );
                 }
             }
+        }
+        if let Some(ir) = animated_indicator {
+            scene.fill_rect(colors.primary, ir);
         }
         scene.pop_clip(); // pane 裁剪
         scene.pop_clip(); // 整体矩形裁剪
@@ -703,13 +822,24 @@ impl kanesumi_element::Widget for MetroNavigationView {
         !self.pane.is_steady()
     }
 
-    fn update(&mut self, ctx: &mut kanesumi_element::UpdateCtx, _dt: f64) {
+    fn update(&mut self, ctx: &mut kanesumi_element::UpdateCtx, dt: f64) {
         if !self.pane.is_steady() {
             // 统一动画入口：真实时钟推进 + 未稳态自动续帧（参 ELEMENT_TREE §帧调度）。
             ctx.animate(&mut self.pane);
             // 动画期内容区平移 → 重排；导航栏外观随 Pane 宽度变化 → 重画。
             ctx.invalidate_arrange();
             ctx.invalidate_paint();
+        }
+        if let Some(a) = &mut self.indicator {
+            a.elapsed_ms += (dt * 1000.0) as f32;
+            if a.elapsed_ms >= INDICATOR_TOTAL_MS as f32 {
+                self.indicator = None;
+            }
+            // 指示条只动视觉：重画即可，不重量测 / 重排。
+            ctx.invalidate_paint();
+            if self.indicator.is_some() {
+                ctx.request_anim_frame();
+            }
         }
     }
 
@@ -1260,6 +1390,96 @@ mod tests {
             "超长应夹到 MAX，实际 {}",
             rects[0].size.width
         );
+    }
+
+    /// dm-2：指示条先拉伸覆盖新旧两项，再收缩到新项（600 ms）。
+    #[test]
+    fn indicator_stretches_then_settles() {
+        let Some(engine) = find_engine() else { return };
+        let mut n = nav();
+        let a = area();
+        let rects = n.top_item_rects(&engine, a);
+        n.selected = Some(vec![0]);
+        assert!(!n.is_animating(), "直接设选中不启动动画（与旧行为一致）");
+
+        let p1 = Point::new(rects[1].origin.x + 10.0, rects[1].origin.y + 10.0);
+        assert!(matches!(
+            n.handle_click(&engine, a, p1),
+            NavigationAction::Select(_)
+        ));
+        let from = indicator_rect(rects[0]);
+        let to = indicator_rect(rects[1]);
+        let union_h = to.bottom() - from.origin.y;
+        assert_eq!(n.indicator_rect_for(&engine, a), Some(from), "t=0 在旧项");
+
+        n.update(0.1);
+        let r100 = n.indicator_rect_for(&engine, a).unwrap();
+        assert!(
+            r100.size.height > from.size.height && r100.size.height < union_h,
+            "t=100 拉伸中，实际 {}",
+            r100.size.height
+        );
+
+        n.update(0.1);
+        let r200 = n.indicator_rect_for(&engine, a).unwrap();
+        assert!(
+            (r200.size.height - union_h).abs() < 0.01,
+            "t=200 应覆盖新旧并集 {}，实际 {}",
+            union_h,
+            r200.size.height
+        );
+
+        n.update(0.2);
+        let r400 = n.indicator_rect_for(&engine, a).unwrap();
+        assert!(
+            r400.size.height > to.size.height && r400.size.height < union_h,
+            "t=400 收缩中，实际 {}",
+            r400.size.height
+        );
+
+        n.update(0.2);
+        let r600 = n.indicator_rect_for(&engine, a).unwrap();
+        assert_eq!(r600, to, "t=600 回到新项");
+        assert!(!n.is_animating(), "动画结束");
+    }
+
+    /// dm-2：动画中再切选中，从当前呈现位置重新起算，不跳回旧项。
+    #[test]
+    fn indicator_interrupt_restarts_from_current() {
+        let Some(engine) = find_engine() else { return };
+        let mut n = nav();
+        let a = area();
+        let rects = n.top_item_rects(&engine, a);
+        n.selected = Some(vec![0]);
+        n.handle_click(
+            &engine,
+            a,
+            Point::new(rects[1].origin.x + 10.0, rects[1].origin.y + 10.0),
+        );
+        n.update(0.1);
+        let current = n.indicator_rect_for(&engine, a).unwrap();
+        assert!(current.size.height > NAV_INDICATOR.1, "已进入拉伸段");
+
+        n.handle_click(
+            &engine,
+            a,
+            Point::new(rects[2].origin.x + 10.0, rects[2].origin.y + 10.0),
+        );
+        assert_eq!(
+            n.indicator_rect_for(&engine, a),
+            Some(current),
+            "中断起点 = 当时的呈现矩形"
+        );
+    }
+
+    /// dm-2：没有选中变化时不跑动画（外壳据此不请求帧）。
+    #[test]
+    fn indicator_idle_requests_no_frames() {
+        let mut n = nav();
+        n.selected = Some(vec![1]);
+        assert!(!n.is_animating());
+        n.update(0.016);
+        assert!(!n.is_animating());
     }
 
     #[test]

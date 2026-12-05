@@ -16,6 +16,7 @@ use crate::event::Event;
 use crate::id::WidgetId;
 use crate::ime::ImeContext;
 use crate::props::{Align, Insets, LayoutProps};
+use crate::transitions::{Transition, TransitionHandle, TransitionParams};
 use crate::tree::{PopupSpec, Tree};
 
 /// 框架维护的交互状态（对应 XAML 的 PointerOver / Pressed / Focused / Disabled 视觉状态）。
@@ -876,5 +877,16 @@ impl RealizeCtx<'_> {
     /// 要求本节点下一个 realize 周期再实现一次（数据变化时用）。
     pub fn invalidate_realize(&mut self) {
         self.tree.invalidate_realize(self.id);
+    }
+
+    /// 给任意节点起一次转场（图层动画）。虚拟化容器在 realize 期给新项壳播入场时用。
+    /// 语义同 [`Tree::play_transition`]；门控 / 中断由转场库负责。
+    pub fn play_transition(
+        &mut self,
+        id: WidgetId,
+        t: Transition,
+        p: TransitionParams,
+    ) -> TransitionHandle {
+        self.tree.play_transition(id, t, p)
     }
 }

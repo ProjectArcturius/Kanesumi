@@ -1362,6 +1362,7 @@ pub const fn star() -> Self {
 pub const fn symmetric(h: f32, v: f32) -> Self {
 pub const fn with_alt(mut self, on: bool) -> Self {
 pub const fn with_ctrl(mut self, on: bool) -> Self {
+pub const fn with_delay(mut self, delay_ms: u32) -> Self {
 pub const fn with_shift(mut self, on: bool) -> Self {
 pub const fn with_span(mut self, row_span: usize, col_span: usize) -> Self {
 pub const fn with_super(mut self, on: bool) -> Self {
@@ -3348,6 +3349,7 @@ pub fn ime_context(&self, theme: &MetroTheme, engine: &TextEngine, body: Rect) -
 pub fn indeterminate() -> Self {
 pub fn index(&self) -> usize {
 pub fn indicator_rect(slot: &DockSlotLayout) -> Rect {
+pub fn indicator_rect_for(&self, engine: &TextEngine, rect: Rect) -> Option<Rect> {
 pub fn info_item(
 pub fn initials_from_display_name(name: &str) -> String {
 pub fn initials_style(side: f32) -> TextStyle {
@@ -3953,6 +3955,7 @@ pub fn with_delete_icon(mut self, icon: Option<Icon>) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<kanesumi_canvas::Icon>) -> Self {
 pub fn with_disabled(mut self, index: usize, disabled: bool) -> Self {
 pub fn with_enabled(enabled: bool) -> Self {
+pub fn with_entrance(mut self, on: bool) -> Self {
 pub fn with_expandable(mut self, expanded: bool) -> Self {
 pub fn with_expanded(mut self, expanded: bool) -> Self {
 pub fn with_gap(mut self, gap: f32) -> Self {
