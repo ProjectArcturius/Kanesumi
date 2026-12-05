@@ -429,7 +429,7 @@ impl MetroList {
                 text_x += icon + 8.0;
                 text_w -= icon + 8.0;
             }
-            let single_line = self.two_line && meta.is_none_or(|m| m.subtitle.is_empty());
+            let single_line = !self.two_line || meta.is_none_or(|m| m.subtitle.is_empty());
             let label_rect = if single_line {
                 Rect::new(text_x, y, text_w.max(0.0), row_height)
             } else {
