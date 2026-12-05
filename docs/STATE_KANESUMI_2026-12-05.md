@@ -15,6 +15,7 @@
 | dm-2 | `oc/dm-2` | `41598b4` | 导航指示条两段动画、ListView 首次入场；弹层机制核实 |
 | de-a2 | `oc/de-a2` | `3b51e98` | 单行文字光学中线；单行控件统一高 32 |
 | de-a3 | `oc/de-a3` | `5c7172d` | NavigationView：Auto 三档、ItemHeader/Separator、PaneSearch、Settings |
+| de-a3b | `oc/de-a3b` | `3bf993e` | 两级子项、Compact 浮层、返回键、Symbol 图标 |
 
 细则与偏离见各卡报告（`docs/elegance/reports/`）与 `GALLERY_GAP_2026-12-04.md` §十。
 
@@ -28,11 +29,11 @@
 - dm-1 的转场只在支持 `ether_composition_v1` 的合成器（Ether）上可见；sway / weston 直接到终值。
 - dm-1 的简化：返回不播旧页离场；转场打在 frame 节点（不是页根），理由见报告。
 - dc-2 只覆盖 `MetroSelectorFlyout`；Gallery 手绘「菜单」触发器随 dg-3 退役。
-- de-a3 的 NavigationView 尚未进 Gallery 页（dg-1 建骨架后补）；三档截图由
-  `kanesumi-gallery/examples/nav_pane_demo.rs` 生成。Top 模式的 Settings / 搜索槽未做。
+- de-a3 / de-a3b 的 NavigationView 尚未进 Gallery 页（dg-1 建骨架后补）；截图由
+  `kanesumi-gallery/examples/nav_pane_demo.rs` 与 `tests/nav_hierarchy_snapshot.rs` 生成。
+  Top 模式的 Settings / 搜索槽 / 子项浮层未做；箭头旋转过渡与返回键原字形登记 T83 / T82。
 
 ## 三、下一批
 
-1. `de-a3b` NavigationView 层级项与返回键。
-2. `dg-1` Gallery 骨架，直接用 `MetroFrame`；随后 dg-2 / dg-3 / dg-4 / dg-5。
-3. `de-ap2f`、`ic-1`、`tb-1` 按 `GALLERY_GAP` §七顺序。
+1. `dg-1` Gallery 骨架，直接用 `MetroFrame`；随后 dg-2 / dg-3 / dg-4 / dg-5。
+2. `de-ap2f`、`ic-1`、`tb-1` 按 `GALLERY_GAP` §七顺序。
