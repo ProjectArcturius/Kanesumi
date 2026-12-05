@@ -171,7 +171,7 @@ pub static CONTROLS: &[ControlInfo] = &[
         page: Some(crate::pages::button::page),
         ..control!("button", BasicInput, Edit, None)
     },
-    control!("icon-button", BasicInput, More, None),
+    control!("app-bar-button", BasicInput, More, None),
     control!("check-box", BasicInput, Accept, None),
     control!("radio-buttons", BasicInput, Target, None),
     control!("toggle-switch", BasicInput, Switch, None),
@@ -181,15 +181,17 @@ pub static CONTROLS: &[ControlInfo] = &[
     control!("split-button", BasicInput, TwoPage, None),
     control!("color-picker", BasicInput, FontColor, None),
     control!("person-picture", BasicInput, Contact, None),
+    control!("combo-box", BasicInput, Download, None),
     // ── 集合 ──
     control!("list", Collections, List, None),
     control!("tree-view", Collections, Bullets, None),
     control!("swipe-control", Collections, TouchPointer, None),
+    control!("items-repeater", Collections, List, None),
     // ── 日期和时间 ──
     control!("calendar-view", DateTime, CalendarDay, None),
     control!("calendar-date-picker", DateTime, Calendar, None),
     // ── 对话框和浮出控件 ──
-    control!("dialog", DialogsFlyouts, Message, None),
+    control!("content-dialog", DialogsFlyouts, Message, None),
     control!("teaching-tip", DialogsFlyouts, Help, None),
     // ── 布局 ──
     control!("expander", Layout, OpenPane, None),
@@ -203,11 +205,12 @@ pub static CONTROLS: &[ControlInfo] = &[
     control!("menu-flyout", MenusToolbars, More, None),
     // ── 动效 ──
     control!("animated-icon", Motion, Play, None),
+    control!("easing", Motion, Sync, None),
     control!("parallax-view", Motion, View, None),
     // ── 导航 ──
     control!("navigation-view", Navigation, GlobalNavigationButton, None),
     control!("tab-view", Navigation, TwoPage, None),
-    control!("tab-row", Navigation, TwoPage, None),
+    control!("pivot", Navigation, TwoPage, None),
     control!("breadcrumb-bar", Navigation, Forward, None),
     control!("pager-control", Navigation, Next, None),
     control!("frame", Navigation, Page, None),
@@ -238,7 +241,44 @@ pub static CONTROLS: &[ControlInfo] = &[
     control!("status-bar", Kanesumi, ThreeBars, None),
     control!("surface", Kanesumi, Page, None),
     control!("candidate-window", Kanesumi, Keyboard, None),
+    control!("window", Kanesumi, NewWindow, None),
 ];
+
+/// 控件 id → 建页函数（dg-2 起按控件页，未列的用占位页）。
+pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
+    use crate::pages::{button, migrated};
+    Some(match id {
+        "button" => button::page,
+        "color" => migrated::color,
+        "typography" => migrated::typography,
+        "progress-bar" => migrated::progress_bar,
+        "progress-ring" => migrated::progress_ring,
+        "easing" => migrated::easing,
+        "rich-text-block" => migrated::rich_text_block,
+        "toggle-switch" => migrated::toggle_switch,
+        "app-bar-button" => migrated::app_bar_button,
+        "pivot" => migrated::pivot,
+        "list" => migrated::list,
+        "drop-down-button" => migrated::drop_down_button,
+        "combo-box" => migrated::combo_box,
+        "context-menu" => migrated::context_menu,
+        "content-dialog" => migrated::content_dialog,
+        "text-box" => migrated::text_box,
+        "password-box" => migrated::password_box,
+        "number-box" => migrated::number_box,
+        "auto-suggest-box" => migrated::auto_suggest_box,
+        "items-repeater" => migrated::items_repeater,
+        "check-box" => migrated::check_box,
+        "slider" => migrated::slider,
+        "split-view" => migrated::split_view,
+        "status-bar" => migrated::status_bar,
+        "tile" => migrated::tile,
+        "window" => migrated::window,
+        "text-editor" => migrated::text_editor,
+        "selectable-text" => migrated::selectable_text,
+        _ => return None,
+    })
+}
 
 /// 状态徽标文案（`None` = 空串）。
 pub fn status_text(status: Status) -> String {

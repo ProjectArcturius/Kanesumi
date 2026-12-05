@@ -77,7 +77,7 @@ impl PageFactory<PageId> for GalleryPages {
             PageId::Home => page.home(),
             PageId::Settings => page.settings(),
             PageId::Category(cat) => page.category(*cat),
-            PageId::Control(id) => match catalog::control(id).and_then(|c| c.page) {
+            PageId::Control(id) => match catalog::page_fn(id) {
                 Some(build) => build(&mut page),
                 None => page.control_placeholder(id),
             },

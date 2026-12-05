@@ -237,3 +237,11 @@ Switch 胶囊在 Plasma 2× 下边缘 staircase 明显。根因：`kanesumi-harn
 | V22 · A2 核心 | 🟡 | `5be836b` | `kanesumi-structure/src/ui.rs` —— `Ui { max_rect, cursor, min_rect, direction, spacing }` + `allocate(size) -> Rect` + `horizontal`/`vertical` 子域；8 个单元测试。控件迁移待下 session |
 | tab_at 签名 | ✅ | `7bb0e89` | `tab_at(engine, rect, pos)` —— 坐标系与 Switch/List 对齐；Gallery Target::Tabs 直传绝对点 |
 | V26 · Gallery UWP 化 | ✅ | 本 commit | 接线 `GalleryPage` + `MetroTabRow` 顶部 nav（4 页）；按页分发 render；DesignTokens 用 `Ui` 原语列调色板；Animation 承接 Bar/Ring；Structure 画 `MetroShell` 微缩；Dialog 独立于页栈 —— 消除"一屏塞满"混乱 |
+
+## dg-3a 新发现（未修，登记备查）
+
+| 编号 | 状态 | 现象 | 位置 / 截图 |
+|---|---|---|---|
+| V27 | 🟡 | `StatusItem` 只有 label / active，没有图标字段；V5 要求的状态栏 `Symbol` 项无法实现 | `kanesumi-controls/src/status_bar.rs`；`~/.local/state/kanesumi/dg-3/status-bar-*-2x.png` |
+| V28 | 🟡 | `MetroExpander` 展开箭头偏大（12 px 几何三角在卡片标题行里视觉过重） | `kanesumi-controls/src/expander.rs`；所有源代码块截图 |
+| V29 | 🟡 | `MetroDialog` 作为独立 Widget 只画标题 / 正文，按钮只在 `DialogButtons` + `show_modal` 路径生成 | `kanesumi-controls/src/dialog.rs`；`content-dialog-*-2x.png` |

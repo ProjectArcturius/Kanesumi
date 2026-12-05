@@ -25,6 +25,8 @@ pub struct PageShared {
     pub action: Option<PageAction>,
     /// 页边距节点（首个示例之前的 `Border`），`on_width_class` 改它。
     pub margin: Option<WidgetId>,
+    /// 启动时要聚焦的控件（`EDITOR_FOCUS` 钩子）。
+    pub focus: Option<WidgetId>,
 }
 
 /// 工厂持有的共享句柄；外壳在 `new` 时留一份克隆。
@@ -58,6 +60,7 @@ impl<'a> PageBuilder<'a> {
             let mut s = shared.borrow_mut();
             s.action = None;
             s.margin = None;
+            s.focus = None;
         }
         let scroll = tree.insert(host, MetroScrollView::new(Size::new(0.0, 0.0), Size::ZERO));
         let margin = tree.insert(
@@ -164,9 +167,19 @@ impl<'a> PageBuilder<'a> {
             theme: self.theme.clone(),
             content_col,
             options_col,
+            options_box,
             card_col,
         };
         f(&mut ex);
+        // 没有选项 / 输出时去掉空白右栏（否则每张卡右侧都留 200 px 空块）。
+        if ex.tree.children(ex.options_col).is_empty() {
+            ex.tree.remove(ex.options_box);
+        }
+    }
+
+    /// 标记启动时要聚焦的控件（`KANESUMI_GALLERY_EDITOR_FOCUS`）。
+    pub fn set_focus(&mut self, id: WidgetId) {
+        self.shared.borrow_mut().focus = Some(id);
     }
 
     /// 注册当前页的动作回调（换页自动清空）。
@@ -269,13 +282,28 @@ pub struct ExampleBuilder<'a> {
     theme: MetroTheme,
     content_col: WidgetId,
     options_col: WidgetId,
+    options_box: WidgetId,
     card_col: WidgetId,
 }
 
 impl ExampleBuilder<'_> {
+    pub fn theme(&self) -> &MetroTheme {
+        &self.theme
+    }
+
     /// 往示例区放控件，返回 id。
     pub fn content<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
         self.tree.insert(self.content_col, widget)
+    }
+
+    /// 多控件示例区：创建一个纵向 Stack，调用方往里插子节点。
+    pub fn content_stack(
+        &mut self,
+        f: impl FnOnce(&mut Tree, WidgetId),
+    ) -> WidgetId {
+        let col = self.tree.insert(self.content_col, Stack::column().with_spacing(8.0));
+        f(self.tree, col);
+        col
     }
 
     /// 往选项栏放控件（可与 `output` 交错调用）。

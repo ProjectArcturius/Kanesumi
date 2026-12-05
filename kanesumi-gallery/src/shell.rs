@@ -47,6 +47,14 @@ pub struct GalleryV2 {
     wallpaper: Option<kanesumi_canvas::Icon>,
     /// 当前页的共享状态（动作回调 / 页边距节点）。
     page: SharedPage,
+    /// `DRIVE=scroll`：总时长与已过秒数。
+    drive: Option<f64>,
+    drive_t: f64,
+    drive_entered: bool,
+    /// `EDITOR_FOCUS` / `COPY_AT_START`。
+    editor_focus: bool,
+    focus_applied: bool,
+    pending_copy: Option<String>,
     initial: PageId,
 }
 
@@ -75,7 +83,7 @@ impl GalleryV2 {
             tint_opacity: backdrop.tint,
             wallpaper,
             config: AppConfig::new(
-                "org.ether.kanesumi.gallery",
+                "org.ether.gallery",
                 "Kanesumi Gallery",
                 EtherRole::Browser,
                 960.0,
@@ -83,6 +91,12 @@ impl GalleryV2 {
             ),
             theme,
             page: SharedPage::default(),
+            drive: env::scroll_drive(),
+            drive_t: 0.0,
+            drive_entered: false,
+            editor_focus: env::editor_focus(),
+            focus_applied: false,
+            pending_copy: env::copy_at_start(),
             nav: None,
             frame: None,
             initial,
@@ -91,6 +105,10 @@ impl GalleryV2 {
 
     /// `KANESUMI_GALLERY_PAGE`（兼容旧值）解析出的初始页。
     pub fn initial_from_env() -> PageId {
+        // 滚动驱动固定在 items-repeater 页（旧驱动固定 Input 页）。
+        if env::scroll_drive().is_some() {
+            return PageId::Control("items-repeater");
+        }
         std::env::var("KANESUMI_GALLERY_PAGE")
             .ok()
             .and_then(|v| env::parse_page(&v))
@@ -261,7 +279,47 @@ impl TreeApp for GalleryV2 {
     }
 
     /// 侧栏背板宽度跟随 NavigationView 的 pane 实际宽（Auto 三档 + 展开/收窄动画）。
-    fn tick(&mut self, tree: &mut Tree, _dt: f64) {
+    fn tick(&mut self, tree: &mut Tree, dt: f64) {
+        // 旧 tp-a7 驱动语义：0.3 s 后把指针放到 (22%, 82%)，每帧滚 48 px，时长到点退出。
+        if let Some(secs) = self.drive {
+            self.drive_t += dt.min(0.05);
+            let (w, h) = tree
+                .rect(tree.root())
+                .map_or((960.0, 720.0), |r| (r.size.width, r.size.height));
+            let pos = kanesumi_core::Point::new(w * 0.22, h * 0.82);
+            if self.drive_t > 0.3 {
+                if !self.drive_entered {
+                    tree.scroll(pos, 0.0, 0.0, kanesumi_harness::element::Modifiers::NONE);
+                    self.drive_entered = true;
+                }
+                if self.drive_t <= secs {
+                    tree.scroll(pos, 0.0, 48.0, kanesumi_harness::element::Modifiers::NONE);
+                }
+            }
+            if self.drive_t > secs + 1.5 {
+                std::process::exit(0);
+            }
+        }
+        // EDITOR_FOCUS：进入 text-editor 页后聚焦编辑器一次。
+        if self.editor_focus
+            && !self.focus_applied
+            && self
+                .page
+                .borrow()
+                .focus
+                .is_some()
+            && tree
+                .get::<MetroFrame<PageId>>(self.frame.unwrap_or_else(|| {
+                    // 无 frame（构造早期）时什么也不做。
+                    tree.root()
+                }))
+                .and_then(|f| f.current().cloned())
+                == Some(PageId::Control("text-editor"))
+        {
+            let id = self.page.borrow().focus.unwrap();
+            tree.focus(id, true);
+            self.focus_applied = true;
+        }
         let (Some(nav), Some(pane)) = (self.nav, self.pane) else {
             return;
         };
@@ -340,6 +398,10 @@ impl TreeApp for GalleryV2 {
                 ctx.invalidate_paint();
             });
         }
+    }
+
+    fn take_clipboard_copy(&mut self) -> Option<String> {
+        self.pending_copy.take()
     }
 
     fn take_layer_commands(&mut self) -> Vec<LayerCommand> {

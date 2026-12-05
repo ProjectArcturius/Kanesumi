@@ -1,6 +1,7 @@
 // pages —— 旧即时模式页面（app.rs）+ dg-2 起的控件页示例。
 
 pub mod button;
+pub mod migrated;
 
 use kanesumi_core::{Color, MetroTheme};
 

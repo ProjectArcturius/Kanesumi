@@ -8,14 +8,38 @@ use kanesumi_harness::WindowStateRequest;
 use crate::catalog::{self, Category};
 use crate::frame::PageId;
 
-/// 是否启用新外壳（`KANESUMI_GALLERY_V2=1`）。dg-3 才翻缺省。
+/// 是否启用新外壳。dg-3 起缺省启用；旧 `App` 用 `KANESUMI_GALLERY_LEGACY=1` 过渡。
+/// `KANESUMI_GALLERY_V2` 已废弃，仍接受（任意值都等于启用）。
 pub fn v2_enabled() -> bool {
-    std::env::var("KANESUMI_GALLERY_V2").is_ok_and(|v| v == "1")
+    !std::env::var("KANESUMI_GALLERY_LEGACY").is_ok_and(|v| v == "1")
 }
 
 /// `KANESUMI_GALLERY_THEME`：`light` = 亮色，其它 = 暗色（与旧 App 同口径）。
 pub fn theme_name() -> String {
     std::env::var("KANESUMI_GALLERY_THEME").unwrap_or_else(|_| "dark".into())
+}
+
+/// `KANESUMI_GALLERY_DRIVE == "scroll"` → 自动滚轮驱动（时长 `DRIVE_SECS`，缺省 10s）。
+pub fn scroll_drive() -> Option<f64> {
+    (std::env::var("KANESUMI_GALLERY_DRIVE").as_deref() == Ok("scroll")).then(|| {
+        std::env::var("KANESUMI_GALLERY_DRIVE_SECS")
+            .ok()
+            .and_then(|v| v.trim().parse::<f64>().ok())
+            .filter(|v| *v > 0.0)
+            .unwrap_or(10.0)
+    })
+}
+
+/// `KANESUMI_GALLERY_EDITOR_FOCUS` 是否设置（启动聚焦多行编辑器）。
+pub fn editor_focus() -> bool {
+    std::env::var_os("KANESUMI_GALLERY_EDITOR_FOCUS").is_some()
+}
+
+/// `KANESUMI_GALLERY_COPY_AT_START` 的文本。
+pub fn copy_at_start() -> Option<String> {
+    std::env::var("KANESUMI_GALLERY_COPY_AT_START")
+        .ok()
+        .filter(|s| !s.is_empty())
 }
 
 /// `KANESUMI_GALLERY_WINDOW`：`maximized` / `fullscreen`，其余不请求。
@@ -63,7 +87,7 @@ pub fn parse_page(value: &str) -> Option<PageId> {
         "input" => Some(PageId::Category(Category::Text)),
         "structure" => Some(PageId::Category(Category::Layout)),
         "tiles" => Some(PageId::Control("tile")),
-        "window" => Some(PageId::Control("title-bar")),
+        "window" => Some(PageId::Control("window")),
         "editor" => Some(PageId::Control("text-editor")),
         _ => None,
     };
@@ -84,7 +108,7 @@ mod tests {
             ("input", PageId::Category(Category::Text)),
             ("structure", PageId::Category(Category::Layout)),
             ("tiles", PageId::Control("tile")),
-            ("window", PageId::Control("title-bar")),
+            ("window", PageId::Control("window")),
             ("editor", PageId::Control("text-editor")),
         ];
         for (old, new) in cases {
