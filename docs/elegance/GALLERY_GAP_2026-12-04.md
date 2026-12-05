@@ -216,6 +216,7 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
 | dg-3a2 行为测试收口 | `oc/dg-3a2` | 6f89e0c | `reports/dg-3a2.md` |
 | dg-3b 删旧外壳 | `oc/dg-3b` | 5c2c2e9 | `reports/dg-3b.md` |
 | vi-1 截图小问题 | `oc/vi-1` | 1fd6377 | `reports/vi-1.md` |
+| ac-1 亚克力（进行中） | `oc/ac-1` | 4343907 | `reports/ac-1.md` |
 
 两处需知悉的偏离：
 
