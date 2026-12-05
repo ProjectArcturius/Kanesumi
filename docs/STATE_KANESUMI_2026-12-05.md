@@ -17,6 +17,8 @@
 | de-a3 | `oc/de-a3` | `5c7172d` | NavigationView：Auto 三档、ItemHeader/Separator、PaneSearch、Settings |
 | de-a3b | `oc/de-a3b` | `3bf993e` | 两级子项、Compact 浮层、返回键、Symbol 图标 |
 | dg-1 | `oc/dg-1` | `b5d8706` | Gallery V2 骨架：目录表 + NavigationView + MetroFrame |
+| de-a2b | `oc/de-a2b` | `fe88102` | 12 个控件单行居中文字改走 `scene.label` + 静态闸门 |
+| acrylic | `oc/acrylic` | `3b43b9c` | 真亚克力：饱和 / 亮度层 / 颗粒 + Gallery 背板两条路径 |
 
 细则与偏离见各卡报告（`docs/elegance/reports/`）与 `GALLERY_GAP_2026-12-04.md` §十。
 
@@ -31,7 +33,8 @@
 - dm-1 的简化：返回不播旧页离场；转场打在 frame 节点（不是页根），理由见报告。
 - dc-2 只覆盖 `MetroSelectorFlyout`；Gallery 手绘「菜单」触发器随 dg-3 退役。
 - Gallery V2 由 `KANESUMI_GALLERY_V2=1` 启用，旧默认路径未动（dg-3 翻缺省）。
-  侧栏底色 V2 用 `SurfaceVariant` 纯色；旧 `gallery_acrylic` 假亚克力只在旧外壳里，随 dg-3 退役。
+  V2 侧栏真亚克力：合成器背板可用时实时模糊，否则客户端烘焙壁纸；旧 `gallery_acrylic`
+  假亚克力只在旧外壳里，随 dg-3 退役。配方见 `docs/ACRYLIC_RECIPE.md`。
 - de-a3 / de-a3b 的 NavigationView 尚未进 Gallery 页（dg-1 建骨架后补）；截图由
   `kanesumi-gallery/examples/nav_pane_demo.rs` 与 `tests/nav_hierarchy_snapshot.rs` 生成。
   Top 模式的 Settings / 搜索槽 / 子项浮层未做；箭头旋转过渡与返回键原字形登记 T83 / T82。
@@ -39,5 +42,5 @@
 ## 三、下一批
 
 1. `dg-2` 分类 / 控件页真实示例（Basic input 起），随后 dg-3（翻缺省）→ dg-4 / dg-5。
-2. `de-a2b`：12 个控件仍用 `scene.text + TextVAlign::Center`，光学中线未落地，需全量审计。
+2. Ether 合成器上实测 `ether_backdrop_v1` 背板路径（本机 Plasma 未测）。
 3. `de-ap2f`、`ic-1`、`tb-1` 按 `GALLERY_GAP` §七顺序。
