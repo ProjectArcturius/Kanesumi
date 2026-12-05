@@ -1653,6 +1653,12 @@ impl Tree {
         self.actions.push((from, action));
     }
 
+    /// 由框架 / 控件库代码在事件之外发动作（如 `MetroFrame::navigate` 的导航完成）。
+    /// App 侧与控件动作同一队列、同一处理路径。
+    pub fn emit_action(&mut self, from: WidgetId, action: Action) {
+        self.push_action(from, action);
+    }
+
     /// 取走本批控件动作（App 在输入处理后调用）。
     pub fn take_actions(&mut self) -> Vec<(WidgetId, Action)> {
         std::mem::take(&mut self.actions)

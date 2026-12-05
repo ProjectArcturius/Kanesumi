@@ -1471,6 +1471,7 @@ pub fn drive(&mut self, on: bool, ctx: &mut PaintCtx) -> f32 {
 pub fn edit<T: Widget, R>(
 pub fn edit_child_paint<T: Widget>(&mut self, child: WidgetId, edit: impl FnOnce(&mut T) -> bool) {
 pub fn emit<A: Any>(&mut self, action: A) {
+pub fn emit_action(&mut self, from: WidgetId, action: Action) {
 pub fn end(source: ScrollSource, modifiers: Modifiers) -> Self {
 pub fn engine(&self) -> &TextEngine {
 pub fn engine(&self) -> Option<&TextEngine> {
@@ -2100,6 +2101,8 @@ FileListRowSlot.triangle: Option<Rect> [NE]
 FormExpander.body: WidgetId [NE]
 FormExpander.expander: WidgetId [NE]
 FormLinkClicked.target: Arc<str> [NE]
+FrameNavigated.back: bool
+FrameNavigated.key_index: usize
 KeyOutcome.changed: bool [NE]
 KeyOutcome.handled: bool [NE]
 ListRowMeta.cells: Vec<String> [NE]
@@ -2986,6 +2989,7 @@ pub enum InfoBarSeverity { [NE]
 pub enum ItemLayout { [NE]
 pub enum NavigationAction { [NE]
 pub enum NavigationPaneMode { [NE]
+pub enum NavigationTransition { [NE]
 pub enum NoticeHit { [NE]
 pub enum NotificationEvent { [NE]
 pub enum NotificationState { [NE]
@@ -3060,6 +3064,7 @@ pub fn anchor(&self) -> Option<usize> {
 pub fn apply_move(&mut self, m: &WallRelease, viewport: Rect) -> bool {
 pub fn at(&self, point: Point) -> Option<StripSlot> {
 pub fn back_rect(&self, rect: Rect) -> Option<Rect> {
+pub fn back_stack(&self) -> &[(K, NavigationTransition, f32)] {
 pub fn background(&self, theme: &MetroTheme) -> kanesumi_core::Color {
 pub fn backspace(&mut self) -> bool {
 pub fn badge_rect(rect: Rect) -> Option<Rect> {
@@ -3082,6 +3087,7 @@ pub fn buffer(&self) -> &str {
 pub fn build(engine: &TextEngine, text: &str, size: f32, width: f32, line_height: f32) -> Self {
 pub fn button(
 pub fn button(label: impl Into<String>, action: DeclAction) -> Self {
+pub fn can_go_back(&self) -> bool {
 pub fn can_undo(&self) -> bool {
 pub fn cancel(&mut self) {
 pub fn cancel_press(&mut self) {
@@ -3145,6 +3151,7 @@ pub fn content_rect(rect: Rect) -> Rect {
 pub fn content_size(&self, viewport: Size) -> Size {
 pub fn control_state(s: kanesumi_element::ControlStates) -> ControlState {
 pub fn count(&self) -> usize {
+pub fn current(&self) -> Option<&K> {
 pub fn current_mode(&self) -> TwoPaneMode {
 pub fn cursor(&self) -> usize {
 pub fn cursor_byte(&self) -> usize {
@@ -3245,6 +3252,7 @@ pub fn get(&self, index: usize) -> Option<&Column> {
 pub fn get(&self, name: &str) -> Option<&VisualStateDecl> {
 pub fn glyph(&self) -> &'static str {
 pub fn glyph_name(self) -> GlyphName {
+pub fn go_back<K: Clone + PartialEq + 'static>(tree: &mut Tree, frame: WidgetId) {
 pub fn grid(cell: Size, spacing: f32) -> Self {
 pub fn grid(cell: Size, spacing: f32, factory: impl ItemFactory) -> Self {
 pub fn grid(count: usize, cell: f32, columns: usize, spacing: f32) -> Self {
@@ -3458,6 +3466,7 @@ pub fn move_vertical(&self, cursor: usize, delta: isize, chars: &[char]) -> usiz
 pub fn name(self) -> &'static str {
 pub fn nav_rects(&self, rect: Rect) -> (Rect, Rect, Rect) {
 pub fn nav_rects(self) -> (Rect, Rect) {
+pub fn navigate<K: Clone + PartialEq + 'static>(
 pub fn needs_check(&self, text: &str) -> bool {
 pub fn nested(&self, parent: WidgetId) -> Self {
 pub fn new(
@@ -3476,6 +3485,7 @@ pub fn new(content: Size, viewport: Size) -> Self {
 pub fn new(content: impl Into<String>, style: TextStyle, color: Color) -> Self {
 pub fn new(displayed: Date) -> Self {
 pub fn new(entries: Vec<DockRailEntry>, available: Rect) -> Self {
+pub fn new(factory: impl PageFactory<K> + 'static) -> Self {
 pub fn new(glyph: impl Into<String>, name: impl Into<String>, action: CommandBarAction) -> Self {
 pub fn new(groups: Vec<TileWallGroup>, viewport: Rect) -> Self {
 pub fn new(header: &str, width: ColumnWidth) -> Self {
@@ -4070,6 +4080,7 @@ pub struct FocusRing { [NE]
 pub struct Form { [NE]
 pub struct FormExpander { [NE]
 pub struct FormLinkClicked { [NE]
+pub struct FrameNavigated {
 pub struct GridView {
 pub struct IconButtonClicked;
 pub struct InfoBarClosed;
@@ -4108,6 +4119,7 @@ pub struct MetroDropDownButton { [NE]
 pub struct MetroDropdownMenu { [NE]
 pub struct MetroExpander { [NE]
 pub struct MetroFormLink { [NE]
+pub struct MetroFrame<K> {
 pub struct MetroIconButton { [NE]
 pub struct MetroIconSlot { [NE]
 pub struct MetroInfoBadge { [NE]
@@ -4259,6 +4271,7 @@ pub struct VisualStates { [NE]
 pub struct WallGroup { [NE]
 pub struct WallTile { [NE]
 pub trait ItemFactory: 'static {
+pub trait PageFactory<K> {
 pub type ButtonState = ControlState;
 pub type MenuInteractionSignature = Option<(Option<usize>, Option<(usize, Option<usize>)>)>;
 pub use animated_icon::{IconDirection, MetroAnimatedIcon};
@@ -4283,6 +4296,7 @@ pub use dropdown_menu::{MenuItem, MenuPath, MenuInteractionSignature, MetroDropd
 pub use expander::{ExpandDirection, ExpanderToggled, MetroExpander};
 pub use file_views::{
 pub use form::{Form, FormLinkClicked, MetroFormLink, MetroRowButton, RowButtonClicked};
+pub use frame::{
 pub use icon_button::{IconButtonClicked, MetroIconButton};
 pub use ime::{ImeContentHint, ImeContext};
 pub use info_badge::{InfoBadgeKind, MetroInfoBadge};

@@ -248,6 +248,7 @@ fn role_of(role: Option<AccessRole>) -> Role {
         Some(AccessRole::Menu) => Role::Menu,
         Some(AccessRole::MenuItem) => Role::MenuItem,
         Some(AccessRole::Group) => Role::Group,
+        Some(AccessRole::Page) => Role::Region,
         Some(AccessRole::Other) => Role::GenericContainer,
         None => Role::GenericContainer,
         _ => Role::GenericContainer,

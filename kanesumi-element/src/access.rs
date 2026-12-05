@@ -150,6 +150,7 @@ fn role_label(role: Option<AccessRole>) -> &'static str {
         Some(AccessRole::Menu) => "Menu",
         Some(AccessRole::MenuItem) => "MenuItem",
         Some(AccessRole::Group) => "Group",
+        Some(AccessRole::Page) => "Page",
         Some(AccessRole::Other) => "Other",
         None => "-",
     }
