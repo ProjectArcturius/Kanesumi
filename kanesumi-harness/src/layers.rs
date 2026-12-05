@@ -55,7 +55,18 @@ pub enum BackdropTarget {
     Layer(LayerId),
 }
 
-/// 壁纸源材质。独立锁屏壁纸仍由应用回退绘制，参 Ether backdrop_m3/PROTOCOL.md。
+/// 背板取样源（协议 `ether_backdrop_v1.set_source`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum BackdropSource {
+    /// 会话壁纸（缺省；锁屏与 Dock 这类静态背板用）。
+    #[default]
+    Wallpaper,
+    /// 合成器里本表面之下**此刻已合成的一切**（壁纸 + 桌面 + 窗口 + 下层图层）。
+    Behind,
+}
+
+/// 背板材质。独立锁屏壁纸仍由应用回退绘制，参 Ether backdrop_m3/PROTOCOL.md。
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct BackdropMaterial {
@@ -63,6 +74,8 @@ pub struct BackdropMaterial {
     pub tint_rgb: u32,
     pub tint_opacity: f32,
     pub region: Option<Rect>,
+    /// 取样源；缺省壁纸，保持 Dock / 锁屏现状。
+    pub source: BackdropSource,
 }
 
 impl BackdropMaterial {
@@ -73,7 +86,14 @@ impl BackdropMaterial {
             tint_rgb,
             tint_opacity,
             region,
+            source: BackdropSource::Wallpaper,
         }
+    }
+
+    /// 换取样源（`Behind` = 窗口背后实时合成内容）。
+    pub fn with_source(mut self, source: BackdropSource) -> Self {
+        self.source = source;
+        self
     }
 }
 
@@ -328,5 +348,14 @@ mod tests {
         assert!(!supports_v3(2), "v2 只保证内缩裁剪，矩形裁剪与滚动器须 >= 3");
         assert!(supports_v3(3));
         assert!(supports_v3(4));
+    }
+
+    #[test]
+    fn backdrop_material_defaults_to_wallpaper_and_allows_behind() {
+        let m = BackdropMaterial::new(24.0, 0x1C1C1C, 0.8, None);
+        assert_eq!(m.source, BackdropSource::Wallpaper, "缺省保持 Dock / 锁屏现状");
+        let m = m.with_source(BackdropSource::Behind);
+        assert_eq!(m.source, BackdropSource::Behind);
+        assert_eq!((m.blur, m.tint_rgb, m.tint_opacity), (24.0, 0x1C1C1C, 0.8));
     }
 }

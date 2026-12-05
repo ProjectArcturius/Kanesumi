@@ -528,7 +528,9 @@ impl TreeApp for GalleryV2 {
         let rgb = ((c.r * 255.0).round() as u32) << 16
             | ((c.g * 255.0).round() as u32) << 8
             | (c.b * 255.0).round() as u32;
-        let material = BackdropMaterial::new(self.blur, rgb, self.tint_opacity, None);
+        // HostBackdrop：侧栏看的是窗口背后此刻已合成的内容（ac-1）。
+        let material = BackdropMaterial::new(self.blur, rgb, self.tint_opacity, None)
+            .with_source(kanesumi_harness::layers::BackdropSource::Behind);
         if self.last_backdrop == Some(material) {
             return Vec::new();
         }

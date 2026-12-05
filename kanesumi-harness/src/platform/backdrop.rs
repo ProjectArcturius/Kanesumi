@@ -4,7 +4,7 @@ use wayland_client::{Dispatch, Proxy, QueueHandle};
 
 use super::layers::EtherCompositionManagerV1;
 use super::layers::proto::ether_backdrop_v1::{self, EtherBackdropV1};
-use crate::layers::{BackdropMaterial, BackdropTarget, LayerEvent};
+use crate::layers::{BackdropMaterial, BackdropSource, BackdropTarget, LayerEvent};
 
 struct SurfaceBackdrop {
     surface: WlSurface,
@@ -45,8 +45,13 @@ impl Backdrops {
             return aggregate(entry).map(|a| event(target, a));
         }
         // 零区域只查询能力，不显示材质；真正的底板几何随后复用本对象设置。
-        self.set(manager, target, Some(BackdropMaterial { blur: 0.0, tint_rgb: 0, tint_opacity: 0.0,
-            region: Some(kanesumi_core::Rect::new(0.0, 0.0, 0.0, 0.0)) }), vec![surface], qh)
+        self.set(manager, target, Some(BackdropMaterial {
+            blur: 0.0,
+            tint_rgb: 0,
+            tint_opacity: 0.0,
+            region: Some(kanesumi_core::Rect::new(0.0, 0.0, 0.0, 0.0)),
+            source: BackdropSource::Wallpaper,
+        }), vec![surface], qh)
     }
 
     pub(crate) fn contains(&self, target: BackdropTarget) -> bool {
@@ -115,6 +120,10 @@ impl Backdrops {
             }
         }
         for s in &entry.surfaces {
+            s.proxy.set_source(match material.source {
+                BackdropSource::Wallpaper => ether_backdrop_v1::Source::Wallpaper,
+                BackdropSource::Behind => ether_backdrop_v1::Source::Behind,
+            });
             s.proxy.set_material(
                 material.blur as f64,
                 material.tint_rgb,

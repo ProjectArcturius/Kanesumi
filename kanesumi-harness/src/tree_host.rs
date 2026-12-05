@@ -3163,7 +3163,7 @@ mod tests {
         TreeHost::new(BackdropDemo {
             config: AppConfig::new("org.ether.test", "backdrop", EtherRole::Browser, 400.0, 300.0),
             id: None,
-            material: Some(crate::layers::BackdropMaterial { blur: 24.0, tint_rgb: 0, tint_opacity: 0.5, region: None }),
+            material: Some(crate::layers::BackdropMaterial::new(24.0, 0, 0.5, None)),
         })
     }
 
@@ -3209,7 +3209,7 @@ mod tests {
         h.drain_tree_layers(&mut commands);
         assert!(matches!(commands.as_slice(), [LayerCommand::Destroy { id }] if *id == old));
         assert!(h.layer_backdrops.is_empty());
-        h.app.material = Some(crate::layers::BackdropMaterial { blur: 24.0, tint_rgb: 0, tint_opacity: 0.5, region: None });
+        h.app.material = Some(crate::layers::BackdropMaterial::new(24.0, 0, 0.5, None));
         h.tree.set_layer(node, true);
         frame(&mut h, &e);
         commands.clear();
