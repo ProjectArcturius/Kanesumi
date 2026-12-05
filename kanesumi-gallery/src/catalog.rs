@@ -262,6 +262,7 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "drop-down-button" => migrated::drop_down_button,
         "combo-box" => migrated::combo_box,
         "context-menu" => migrated::context_menu,
+        "command-bar-flyout" => migrated::command_bar,
         "content-dialog" => migrated::content_dialog,
         "text-box" => migrated::text_box,
         "password-box" => migrated::password_box,

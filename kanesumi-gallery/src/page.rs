@@ -27,6 +27,8 @@ pub struct PageShared {
     pub margin: Option<WidgetId>,
     /// 启动时要聚焦的控件（`EDITOR_FOCUS` 钩子）。
     pub focus: Option<WidgetId>,
+    /// 本页的文本输入类控件（光标形状按它们判定，dg-3a 行为测试用）。
+    pub text_inputs: Vec<WidgetId>,
 }
 
 /// 工厂持有的共享句柄；外壳在 `new` 时留一份克隆。
@@ -61,6 +63,7 @@ impl<'a> PageBuilder<'a> {
             s.action = None;
             s.margin = None;
             s.focus = None;
+            s.text_inputs.clear();
         }
         let scroll = tree.insert(host, MetroScrollView::new(Size::new(0.0, 0.0), Size::ZERO));
         let margin = tree.insert(
@@ -165,6 +168,7 @@ impl<'a> PageBuilder<'a> {
         let mut ex = ExampleBuilder {
             tree: self.tree,
             theme: self.theme.clone(),
+            shared: self.shared.clone(),
             content_col,
             options_col,
             options_box,
@@ -280,6 +284,7 @@ impl<'a> PageBuilder<'a> {
 pub struct ExampleBuilder<'a> {
     tree: &'a mut Tree,
     theme: MetroTheme,
+    shared: SharedPage,
     content_col: WidgetId,
     options_col: WidgetId,
     options_box: WidgetId,
@@ -294,6 +299,13 @@ impl ExampleBuilder<'_> {
     /// 往示例区放控件，返回 id。
     pub fn content<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
         self.tree.insert(self.content_col, widget)
+    }
+
+    /// 文本输入类控件：插入并登记，外壳据此给出 I 形光标。
+    pub fn text_input<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
+        let id = self.content(widget);
+        self.shared.borrow_mut().text_inputs.push(id);
+        id
     }
 
     /// 多控件示例区：创建一个纵向 Stack，调用方往里插子节点。

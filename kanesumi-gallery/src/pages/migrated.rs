@@ -4,15 +4,33 @@
 
 use kanesumi_canvas::TextRun;
 use kanesumi_controls::{
-    ItemFactory, ItemLayout, ItemsRepeater, MenuItem, MetroAutoSuggestBox, MetroCheckBox,
-    MetroContextMenu, MetroDialog, MetroDropDownButton, MetroIconButton, MetroList, MetroNumberBox,
-    MetroPasswordBox, MetroProgressBar, MetroProgressRing, MetroRichTextBlock, MetroSelectorFlyout,
-    MetroSlider, MetroSplitView, MetroStatusBar, MetroSwitch, MetroTab, MetroTabRow, MetroTextBox,
-    MetroTextEditor, MetroTile, MetroTitleBar, SplitOrientation, StatusItem, TileSize,
+    CommandInvoked, ItemFactory, ItemLayout, ItemsRepeater, MenuItem, MetroAutoSuggestBox,
+    MetroButton, MetroCheckBox, MetroCommandBarFlyout, MetroContextMenu,
+    MetroDropDownButton, MetroIconButton, MetroList, MetroNumberBox, MetroPasswordBox,
+    MetroProgressBar, MetroProgressRing, MetroRichTextBlock, MetroSelectableText,
+    MetroSelectorFlyout, MetroSlider, MetroSplitView, MetroStatusBar, MetroSwitch, MetroTab,
+    MetroTabRow, MetroTextBox, MetroTextEditor, MetroTile, MetroTitleBar, SelectionChanged,
+    SplitOrientation, StatusItem, TileSize,
 };
-use kanesumi_core::{Accent, ColorScheme, MetroTheme, ThemeColor};
+use kanesumi_core::ThemeColor;
 use kanesumi_harness::element::widgets::{Label, Stack};
-use kanesumi_harness::element::WidgetId;
+use kanesumi_harness::element::{LayoutProps, WidgetId};
+
+/// 页内动作：打开内容对话框演示（外壳负责建弹层）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShowDialogDemo;
+
+/// 窗口页按钮演示的请求种类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowDemoKind {
+    Minimize,
+    Maximize,
+    Restore,
+}
+
+/// 页内动作：窗口页按钮按下（外壳转成 `WindowStateRequest` / 最小化）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowDemoRequest(pub WindowDemoKind);
 
 use crate::page::{ExampleBuilder, PageBuilder};
 use crate::source::snippet;
@@ -108,8 +126,23 @@ fn progress_ring_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
     ex.content(ring)
 }
 // [/example]
+// [example:progress-ring-indeterminate]
+fn progress_ring_indeterminate_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
+    ex.content(MetroProgressRing::indeterminate())
+}
+// [/example]
 pub fn progress_ring(p: &mut PageBuilder<'_>) {
-    simple(p, "progress-ring", "control-progress-ring", "control-progress-ring-summary", progress_ring_example);
+    p.header("control-progress-ring", "control-progress-ring-summary");
+    let src = snippet(include_str!("migrated.rs"), "progress-ring");
+    p.example("progress-ring", "example-heading", |ex| {
+        progress_ring_example(ex);
+        ex.source(src);
+    });
+    let src = snippet(include_str!("migrated.rs"), "progress-ring-indeterminate");
+    p.example("progress-ring-indeterminate", "progress-ring-indeterminate", |ex| {
+        progress_ring_indeterminate_example(ex);
+        ex.source(src);
+    });
 }
 
 // [example:easing]
@@ -176,11 +209,16 @@ pub fn pivot(p: &mut PageBuilder<'_>) {
 
 // [example:list]
 fn list_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(MetroList::new(vec![
-        format!("{} 1", kanesumi_i18n::tr("control-list")),
-        format!("{} 2", kanesumi_i18n::tr("control-list")),
-        format!("{} 3", kanesumi_i18n::tr("control-list")),
-    ]))
+    let rows = (1..=10)
+        .map(|i| format!("{} {i}", kanesumi_i18n::tr("control-list")))
+        .collect();
+    ex.content_stack(|tree, col| {
+        tree.insert_with(
+            col,
+            MetroList::new(rows),
+            LayoutProps::default().with_height(Some(200.0)),
+        );
+    })
 }
 // [/example]
 pub fn list(p: &mut PageBuilder<'_>) {
@@ -191,7 +229,15 @@ pub fn list(p: &mut PageBuilder<'_>) {
 fn drop_down_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
     ex.content(MetroDropDownButton::new(
         kanesumi_i18n::tr("control-drop-down-button"),
-        vec![MenuItem::new("Item 1"), MenuItem::new("Item 2")],
+        vec![
+            MenuItem::new("Item 1"),
+            MenuItem::new("Item 2"),
+            MenuItem::new("缩放").with_submenu(vec![
+                MenuItem::new("放大"),
+                MenuItem::new("缩小"),
+                MenuItem::new("重置"),
+            ]),
+        ],
     ))
 }
 // [/example]
@@ -224,20 +270,31 @@ pub fn context_menu(p: &mut PageBuilder<'_>) {
 }
 
 // [example:content-dialog]
-fn content_dialog_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(MetroDialog::new(
-        kanesumi_i18n::tr("control-content-dialog"),
-        kanesumi_i18n::tr("control-content-dialog-summary"),
-    ))
+fn content_dialog_demo(tree: &mut kanesumi_harness::element::Tree, col: WidgetId) {
+    tree.insert(col, MetroButton::new(kanesumi_i18n::tr("dialog-open")));
 }
 // [/example]
 pub fn content_dialog(p: &mut PageBuilder<'_>) {
-    simple(p, "content-dialog", "control-content-dialog", "control-content-dialog-summary", content_dialog_example);
+    p.header("control-content-dialog", "control-content-dialog-summary");
+    let src = snippet(include_str!("migrated.rs"), "content-dialog");
+    p.example("content-dialog", "example-heading", |ex| {
+        ex.content_stack(content_dialog_demo);
+        ex.source(src);
+    });
+    // 打开/关闭由外壳建真弹层（页动作没有 EventCtx，`Tree::open_popup` 足够）。
+    p.on_action(|tree, _from, action| {
+        if action.downcast_ref::<kanesumi_controls::ButtonClicked>().is_some() {
+            tree.emit_action(tree.root(), Box::new(ShowDialogDemo));
+        }
+    });
 }
 
 // [example:text-box]
 fn text_box_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(MetroTextBox::with_placeholder(kanesumi_i18n::tr("control-text-box")))
+    ex.text_input(
+        MetroTextBox::with_placeholder(kanesumi_i18n::tr("control-text-box"))
+            .with_text("Kanesumi"),
+    )
 }
 // [/example]
 pub fn text_box(p: &mut PageBuilder<'_>) {
@@ -246,7 +303,7 @@ pub fn text_box(p: &mut PageBuilder<'_>) {
 
 // [example:password-box]
 fn password_box_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(MetroPasswordBox::with_placeholder(kanesumi_i18n::tr("control-password-box")))
+    ex.text_input(MetroPasswordBox::with_placeholder(kanesumi_i18n::tr("control-password-box")))
 }
 // [/example]
 pub fn password_box(p: &mut PageBuilder<'_>) {
@@ -255,9 +312,12 @@ pub fn password_box(p: &mut PageBuilder<'_>) {
 
 // [example:number-box]
 fn number_box_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    let mut n = MetroNumberBox::new();
-    n.set_value(1024.0);
-    ex.content(n)
+    let mut n = MetroNumberBox::new()
+        .with_min(0.0)
+        .with_max(100.0)
+        .with_step(5.0);
+    n.set_value(50.0);
+    ex.text_input(n)
 }
 // [/example]
 pub fn number_box(p: &mut PageBuilder<'_>) {
@@ -266,7 +326,15 @@ pub fn number_box(p: &mut PageBuilder<'_>) {
 
 // [example:auto-suggest-box]
 fn auto_suggest_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(MetroAutoSuggestBox::with_placeholder(kanesumi_i18n::tr("control-auto-suggest-box")))
+    ex.text_input(
+        MetroAutoSuggestBox::with_placeholder(kanesumi_i18n::tr("control-auto-suggest-box"))
+            .with_suggestions(
+                ["苹果", "香蕉", "菠萝", "橙子", "西瓜", "火龙果", "百香果", "芒果"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            ),
+    )
 }
 // [/example]
 pub fn auto_suggest_box(p: &mut PageBuilder<'_>) {
@@ -289,10 +357,13 @@ impl ItemFactory for Rows {
 
 // [example:items-repeater]
 fn items_repeater_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(ItemsRepeater::new(
-        ItemLayout::stack(40.0),
-        Rows,
-    ))
+    ex.content_stack(|tree, col| {
+        tree.insert_with(
+            col,
+            ItemsRepeater::new(ItemLayout::stack(40.0), Rows),
+            LayoutProps::default().with_height(Some(240.0)),
+        );
+    })
 }
 // [/example]
 pub fn items_repeater(p: &mut PageBuilder<'_>) {
@@ -310,7 +381,12 @@ pub fn check_box(p: &mut PageBuilder<'_>) {
 
 // [example:slider]
 fn slider_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(MetroSlider::new())
+    let mut slider = MetroSlider::new()
+        .with_header(kanesumi_i18n::tr("control-slider"))
+        .with_range(0.0, 100.0)
+        .with_step(5.0);
+    slider.set_value(50.0);
+    ex.content(slider)
 }
 // [/example]
 pub fn slider(p: &mut PageBuilder<'_>) {
@@ -353,17 +429,48 @@ pub fn tile(p: &mut PageBuilder<'_>) {
 }
 
 // [example:window]
-fn window_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(MetroTitleBar::new())
+fn window_demo(
+    tree: &mut kanesumi_harness::element::Tree,
+    col: WidgetId,
+    buttons: &mut Vec<(WidgetId, WindowDemoKind)>,
+) {
+    let mut title_bar = MetroTitleBar::new();
+    title_bar.title = kanesumi_i18n::tr("control-window");
+    tree.insert(col, title_bar);
+    let row = tree.insert(
+        col,
+        kanesumi_harness::element::widgets::Stack::row().with_spacing(8.0),
+    );
+    for (label, kind) in [
+        ("window-restore", WindowDemoKind::Restore),
+        ("window-maximize", WindowDemoKind::Maximize),
+        ("window-minimize", WindowDemoKind::Minimize),
+    ] {
+        let b = tree.insert(row, MetroButton::new(kanesumi_i18n::tr(label)));
+        buttons.push((b, kind));
+    }
 }
 // [/example]
 pub fn window(p: &mut PageBuilder<'_>) {
-    simple(p, "window", "control-window", "control-window-summary", window_example);
+    p.header("control-window", "control-window-summary");
+    let src = snippet(include_str!("migrated.rs"), "window");
+    let mut buttons: Vec<(WidgetId, WindowDemoKind)> = Vec::new();
+    p.example("window", "example-heading", |ex| {
+        ex.content_stack(|tree, col| window_demo(tree, col, &mut buttons));
+        ex.source(src);
+    });
+    p.on_action(move |tree, from, action| {
+        if action.downcast_ref::<kanesumi_controls::ButtonClicked>().is_some()
+            && let Some((_, kind)) = buttons.iter().find(|(id, _)| *id == from)
+        {
+            tree.emit_action(from, Box::new(WindowDemoRequest(*kind)));
+        }
+    });
 }
 
 // [example:text-editor]
-fn text_editor_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(MetroTextEditor::new().with_placeholder(kanesumi_i18n::tr("control-text-editor")))
+fn text_editor_widget() -> MetroTextEditor {
+    MetroTextEditor::new().with_placeholder(kanesumi_i18n::tr("control-text-editor"))
 }
 // [/example]
 pub fn text_editor(p: &mut PageBuilder<'_>) {
@@ -371,9 +478,7 @@ pub fn text_editor(p: &mut PageBuilder<'_>) {
     let src = snippet(include_str!("migrated.rs"), "text-editor");
     let mut id = None;
     p.example("text-editor", "example-heading", |ex| {
-        id = Some(ex.content(
-            MetroTextEditor::new().with_placeholder(kanesumi_i18n::tr("control-text-editor")),
-        ));
+        id = Some(ex.text_input(text_editor_widget()));
         ex.source(src);
     });
     if let Some(id) = id {
@@ -383,11 +488,65 @@ pub fn text_editor(p: &mut PageBuilder<'_>) {
 
 // [example:selectable-text]
 fn selectable_text_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(kanesumi_controls::MetroSelectableText::new(
+    ex.text_input(kanesumi_controls::MetroSelectableText::new(
         "只读文本：可拖动选中、Ctrl+A 全选、Ctrl+C 复制。",
     ))
 }
 // [/example]
+// [example:command-bar-flyout]
+fn command_bar_text(tree: &mut kanesumi_harness::element::Tree, col: WidgetId) -> WidgetId {
+    tree.insert(col, MetroSelectableText::new(kanesumi_i18n::tr("command-bar-text")))
+}
+// [/example]
+pub fn command_bar(p: &mut PageBuilder<'_>) {
+    p.header("control-command-bar-flyout", "control-command-bar-flyout-summary");
+    let src = snippet(include_str!("migrated.rs"), "command-bar-flyout");
+    let mut text = None;
+    let mut slot = None;
+    p.example("command-bar-flyout", "example-heading", |ex| {
+        ex.content_stack(|tree, col| {
+            text = Some(command_bar_text(tree, col));
+            tree.insert(
+                col,
+                Label::new(kanesumi_i18n::tr("command-bar-hint"))
+                    .color(ThemeColor::OnSurfaceVariant),
+            );
+            slot = Some(tree.insert(col, Stack::column()));
+        });
+        ex.source(src);
+    });
+    let text = text.expect("命令条示例的只读文本");
+    let slot = slot.expect("命令条槽位");
+    let mut bar: Option<WidgetId> = None;
+    p.on_action(move |tree, from, action| {
+        // 只响应示例文本自己的选区（源代码块也是可选文字，不能触发）。
+        if from == text
+            && let Some(ev) = action.downcast_ref::<SelectionChanged>()
+        {
+            match (ev.0.is_some(), bar) {
+                (true, None) => {
+                    let mut b = MetroCommandBarFlyout::text_commands();
+                    b.anim.open();
+                    bar = Some(tree.insert(slot, b));
+                }
+                (false, Some(id)) => {
+                    if tree.contains(id) {
+                        tree.remove(id);
+                    }
+                    bar = None;
+                }
+                _ => {}
+            }
+        }
+        if action.downcast_ref::<CommandInvoked>().is_some()
+            && let Some(id) = bar.take()
+            && tree.contains(id)
+        {
+            tree.remove(id);
+        }
+    });
+}
+
 pub fn selectable_text(p: &mut PageBuilder<'_>) {
     simple(p, "selectable-text", "control-selectable-text", "control-selectable-text-summary", selectable_text_example);
 }
