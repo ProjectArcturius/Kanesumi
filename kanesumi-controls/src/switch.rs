@@ -412,7 +412,17 @@ impl MetroSwitch {
             && self.drag.map(|d| d.moved).unwrap_or(false);
         let is_hovered = matches!(self.state, ControlState::Hovered);
 
-        let knob = Color::WHITE.with_alpha(alpha);
+        // 滑块色按 UWP `ToggleSwitchKnobFill*`：关态常态取 BaseMediumHigh（与关态描边同色，
+        // 参 themeresources.xaml L521），关态悬停取 BaseHigh（L522，本库取 `on_surface`），
+        // 关态按下与开态取 ChromeWhite（L523 / L525–527）。
+        // 旧实现四态恒白，亮色下白点落在近白页底上直接看不见（GALLERY_GAP V1）。
+        let knob_base = match (self.checked, is_pressed, is_hovered) {
+            (true, _, _) => Color::WHITE,
+            (false, true, _) => Color::WHITE,
+            (false, false, true) => colors.on_surface,
+            (false, false, false) => colors.control_stroke_strong,
+        };
+        let knob = knob_base.with_alpha(knob_base.a * alpha);
 
         let (fill, stroke) = match (self.checked, is_pressed) {
             (true, false) => {
@@ -1122,5 +1132,38 @@ mod tests {
 
         let (fill, stroke, knob) = case(true, ControlState::Disabled);
         assert_eq!((fill, stroke, knob), (p.gray_text, p.gray_text, p.window), "禁用：GrayText，开态钮 Window");
+    }
+
+    /// dc-1：关态常态滑块取 BaseMediumHigh（参 themeresources.xaml L521）。
+    /// 旧实现四态恒白，亮色下白点落在白底上不可见（GALLERY_GAP V1）。
+    #[test]
+    fn knob_off_uses_base_medium_high() {
+        for theme in [MetroTheme::ether_light(), MetroTheme::ether_dark()] {
+            let sw = MetroSwitch::new();
+            let (_, _, knob) = sw.compute_colors(&theme, 1.0);
+            assert_eq!(knob, theme.colors.control_stroke_strong);
+        }
+    }
+
+    /// dc-1：开态常态与悬停的滑块恒为 ChromeWhite（参 themeresources.xaml L525–527）。
+    #[test]
+    fn knob_on_is_white() {
+        for state in [ControlState::Normal, ControlState::Hovered] {
+            let mut sw = MetroSwitch::new();
+            sw.checked = true;
+            sw.state = state;
+            let (_, _, knob) = sw.compute_colors(&MetroTheme::ether_light(), 1.0);
+            assert_eq!(knob, Color::WHITE);
+        }
+    }
+
+    /// dc-1：亮色页底上关态滑块必须可辨 —— 与 `surface` 的相对亮度差 ≥ 0.4。
+    #[test]
+    fn knob_off_visible_on_light_surface() {
+        let theme = MetroTheme::ether_light();
+        let (_, _, knob) = MetroSwitch::new().compute_colors(&theme, 1.0);
+        let diff =
+            (knob.relative_luminance() - theme.colors.surface.relative_luminance()).abs();
+        assert!(diff >= 0.4, "关态滑块与页面底亮度差 {diff} < 0.4");
     }
 }
