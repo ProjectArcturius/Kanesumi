@@ -70,3 +70,9 @@ cargo clippy -q -p kanesumi-element -p kanesumi-controls --all-targets
 ## 交件
 
 `docs/elegance/reports/de-a3.md`：改动文件、数值出处表、缺值 / 临时值清单、新测试名、验收汇总、截图路径、四态。
+
+## 附注（dv-1，2026-12-05）
+
+`breakpoints::COMPACT` = 641 / `breakpoints::EXPANDED` = 1008 已由 dv-1 收进
+`kanesumi_core::sizes::breakpoints`。Auto 三档断点直接引用这两个常量，不要再写字面量。
+`TreeApp::on_width_class` / `WidthStates<T>` 同批提供，导航壳自己的档位切换仍按本卡实现。

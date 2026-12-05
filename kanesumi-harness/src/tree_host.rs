@@ -20,6 +20,7 @@ use kanesumi_canvas::Scene;
 use kanesumi_canvas::scene::SceneCommand;
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_controls::{MenuItem, MetroContextMenu};
+use kanesumi_core::sizes::WidthClass;
 use kanesumi_core::{MetroTheme, Point, Rect, Size};
 use kanesumi_element::{
     Action, ActionId, Key, Modifiers, PopupSpec, Tree, WidgetId,
@@ -44,6 +45,12 @@ pub trait TreeApp {
 
     /// 启动时建树（把页面挂到 `tree.root()` 下）。
     fn build(&mut self, tree: &mut Tree);
+
+    /// 内容区逻辑宽跨过 WinUI 2 断点（641 / 1008）时调用；首帧也调用一次。
+    ///
+    /// 同一档内改窗口大小不调用。应用在这里按 `WidthStates` 一次性 `tree.edit` 应用
+    /// 每档的边距 / 列数 / 面板模式。参 dv-1 / `kanesumi_core::sizes::WidthClass`。
+    fn on_width_class(&mut self, _tree: &mut Tree, _class: WidthClass) {}
 
     /// 控件动作回调（按钮点击、勾选切换、文本变化……）。`action` 按具体类型 downcast。
     fn on_action(&mut self, tree: &mut Tree, from: WidgetId, action: Action);
@@ -546,6 +553,8 @@ pub struct TreeHost<A: TreeApp> {
     damage_full: bool,
     /// 最近指针位置（滚轮事件不带坐标，命中要用）。
     pointer: Point,
+    /// 最近一次上报给 App 的窗口宽度档（`None` = 尚未出过帧）。参 dv-1。
+    width_class: Option<WidthClass>,
     /// 最近一次系统剪贴板文本（宿主缓存；控件经 `EventCtx::clipboard_text` 读）。
     clipboard_text: Option<String>,
     /// 控件发出的待写入剪贴板文本；外壳 `take_clipboard_copy` 取走。
@@ -655,6 +664,7 @@ impl<A: TreeApp> TreeHost<A> {
             damage: None,
             damage_full: true,
             pointer: Point::new(0.0, 0.0),
+            width_class: None,
             clipboard_text: None,
             pending_clipboard: None,
             primary_text: None,
@@ -2131,6 +2141,12 @@ impl<A: TreeApp> App for TreeHost<A> {
         if let Some(c) = clock.as_mut() {
             c.mark(HostStage::Prep);
         }
+        // dv-1：内容区逻辑宽跨档时通知 App（首帧也通知一次）；同一档内改大小不调用。
+        let class = WidthClass::from_width(size.width);
+        if self.width_class != Some(class) {
+            self.width_class = Some(class);
+            self.app.on_width_class(&mut self.tree, class);
+        }
         // 出帧进调用方缓冲：稳态帧（内容没变）不重组、不分配（参 BEHAVIOR_CORPUS §一-3）。
         // 缓冲若被外壳叠过命令（右键菜单），树内的指纹会对不上并自动退化为重组。
         let frame = self.frame_main_into(engine, size, dt, out);
@@ -2575,6 +2591,49 @@ mod tests {
             self.id = Some(tree.insert(tree.root(), TreeAnim { anim, kicked: false }));
         }
         fn on_action(&mut self, _: &mut Tree, _: WidgetId, _: Action) {}
+    }
+
+    /// dv-1：记录宽度档回调的应用。
+    struct WidthApp {
+        config: AppConfig,
+        seen: Vec<WidthClass>,
+    }
+
+    impl TreeApp for WidthApp {
+        fn config(&self) -> &AppConfig {
+            &self.config
+        }
+        fn build(&mut self, _tree: &mut Tree) {}
+        fn on_action(&mut self, _: &mut Tree, _: WidgetId, _: Action) {}
+        fn on_width_class(&mut self, _tree: &mut Tree, class: WidthClass) {
+            self.seen.push(class);
+        }
+    }
+
+    /// dv-1：首帧回调一次，之后只在跨 641 / 1008 时回调。
+    #[test]
+    fn tree_host_reports_width_class_only_on_crossing() {
+        let mut host = TreeHost::new(WidthApp {
+            config: AppConfig::new("org.ether.test", "width", EtherRole::Browser, 400.0, 300.0),
+            seen: Vec::new(),
+        });
+        let e = test_engine();
+        for w in [500.0, 600.0, 700.0, 900.0, 1100.0, 1000.0] {
+            host.advance_clock(1.0 / 60.0);
+            host.update(1.0 / 60.0);
+            let mut s = Scene::default();
+            host.render_into(&e, Size::new(w, 300.0), &mut s);
+        }
+        assert_eq!(
+            host.app().seen,
+            vec![
+                WidthClass::Minimal,
+                WidthClass::Compact,
+                WidthClass::Expanded,
+                WidthClass::Compact
+            ],
+            "首帧 + 三次跨档，共四次"
+        );
     }
 
     /// 控件剪贴板动作被宿主拦截，不投给 App；`take_clipboard_copy` 取走。

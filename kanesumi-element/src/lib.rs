@@ -31,6 +31,7 @@ pub mod testing;
 pub mod transitions;
 pub mod tree;
 pub mod visual_state;
+pub mod width_states;
 pub mod widget;
 pub mod widgets;
 
@@ -65,6 +66,7 @@ pub use tree::{
     PopupSpec, Tree,
 };
 pub use visual_state::VisualState;
+pub use width_states::WidthStates;
 pub use widget::{
     AccessInfo, AccessItem, AccessRole, ArrangeCtx, ControlStates, EventCtx, MeasureCtx, PaintCtx, RealizeCtx,
     UpdateCtx, Widget,
