@@ -200,6 +200,7 @@ pub const FILE_MIN_NAME_W: f32 = 120.0;
 pub const FINGER_VELOCITY_WINDOW_MS: u32 = 100;
 pub const FOCUS_INNER_PX: f32 = 1.0;
 pub const FOCUS_OUTER_PX: f32 = 2.0;
+pub const FOOTER_PAD_BOTTOM: f32 = 8.0;
 pub const FORM_BUTTON_MIN_W: f32 = 120.0;
 pub const FORM_COL_WIDTH: f32 = 600.0;
 pub const FORM_CONTENT_GAP: f32 = 48.0;
@@ -228,6 +229,9 @@ pub const HC_1: Self = Self {
 pub const HC_2: Self = Self {
 pub const HC_BLACK: Self = Self {
 pub const HC_WHITE: Self = Self {
+pub const HEADER_COLLAPSED_H: f32 = 20.0;
+pub const HEADER_H: f32 = 40.0;
+pub const HEADER_PAD_L: f32 = 10.0;
 pub const HOVER_TOLERANCE_PX: f32 = 2.0;
 pub const HOVER_TRIGGER_MS: u32 = 400;
 pub const ICON_12: f32 = 12.0;
@@ -279,6 +283,9 @@ pub const SCROLL_OVERSCROLL_MAX_PX: f64 = 135.59;
 pub const SCROLL_OVERSCROLL_TAU_S: f64 = 0.0449;
 pub const SCROLL_RETURN_BEZIER: [f64; 4] = [0.1913, 0.5439, 0.5005, 1.0];
 pub const SCROLL_RETURN_DURATION_S: f64 = 0.2804;
+pub const SEARCH_H: f32 = 40.0;
+pub const SEPARATOR_H: f32 = 21.0;
+pub const SEPARATOR_INSET: f32 = 16.0;
 pub const SIDEBAR_EJECT_PAD_R: f32 = 8.0;
 pub const SIDEBAR_EJECT_W: f32 = 24.0;
 pub const SIDEBAR_GAP: f32 = 12.0;
@@ -2253,13 +2260,18 @@ MetroList.type_ahead: TypeAhead [NE]
 MetroMenuBar.header_height: f32 [NE]
 MetroMenuBar.hovered_header: Option<usize> [NE]
 MetroMenuBar.items: Vec<MenuBarItem> [NE]
+MetroNavigationView.compact_mode_threshold_width: f32 [NE]
+MetroNavigationView.compact_pane_length: f32 [NE]
+MetroNavigationView.expanded_mode_threshold_width: f32 [NE]
 MetroNavigationView.footer_items: Vec<NavigationViewItem> [NE]
 MetroNavigationView.footer_selected: Option<usize> [NE]
 MetroNavigationView.header: String [NE]
 MetroNavigationView.items: Vec<NavigationViewItem> [NE]
 MetroNavigationView.mode: NavigationPaneMode [NE]
+MetroNavigationView.open_pane_length: f32 [NE]
 MetroNavigationView.pane_expanded: bool [NE]
 MetroNavigationView.selected: Option<Vec<usize>> [NE]
+MetroNavigationView.settings_visible: bool [NE]
 MetroNavigationView.toggle_hovered: bool [NE]
 MetroNumberBox.down_hovered: bool [NE]
 MetroNumberBox.field: TextField [NE]
@@ -2472,6 +2484,7 @@ MetroTwoPaneView.wide_config: TwoPaneWideConfig [NE]
 NavigationViewItem.children: Vec<NavigationViewItem> [NE]
 NavigationViewItem.icon: Option<String> [NE]
 NavigationViewItem.icon_image: Option<Icon> [NE]
+NavigationViewItem.kind: NavigationItemKind [NE]
 NavigationViewItem.label: String [NE]
 NoticeRowGeometry.body: Option<Rect> [NE]
 NoticeRowGeometry.close: Option<Rect> [NE]
@@ -2816,11 +2829,18 @@ pub const LIST_OVERSCAN_ROWS: usize = 2;
 pub const LIST_ROW_H: f32 = sizes::FORM_LIST_ROW_H;
 pub const MENU_CHECK_GUTTER: f32 = kanesumi_core::sizes::MENU_CHECK_GUTTER;
 pub const MENU_GROUP_GAP: f32 = 8.0;
+pub const NAV_FOOTER_PAD_BOTTOM: f32 = nav_sizes::FOOTER_PAD_BOTTOM;
+pub const NAV_HEADER_ITEM_H: f32 = nav_sizes::HEADER_H;
+pub const NAV_HEADER_ITEM_PAD: f32 = nav_sizes::HEADER_PAD_L;
 pub const NAV_HEADER_MARGIN: (f32, f32) = (56.0, 44.0);
 pub const NAV_INDICATOR: (f32, f32) = (3.0, 16.0);
 pub const NAV_ITEM_H: f32 = 40.0;
 pub const NAV_PANE_COMPACT: f32 = 48.0;
 pub const NAV_PANE_EXPANDED: f32 = 320.0;
+pub const NAV_SEARCH_H: f32 = nav_sizes::SEARCH_H;
+pub const NAV_SEARCH_MARGIN: (f32, f32) = (10.0, 16.0);
+pub const NAV_SEPARATOR_H: f32 = nav_sizes::SEPARATOR_H;
+pub const NAV_SEPARATOR_INSET: f32 = nav_sizes::SEPARATOR_INSET;
 pub const NAV_TOGGLE: f32 = 40.0;
 pub const NAV_TOP_HEIGHT: f32 = 48.0;
 pub const NAV_TOP_ITEM_MAX_W: f32 = 240.0;
@@ -2991,6 +3011,7 @@ pub enum InfoBarClick { [NE]
 pub enum InfoBarSeverity { [NE]
 pub enum ItemLayout { [NE]
 pub enum NavigationAction { [NE]
+pub enum NavigationItemKind { [NE]
 pub enum NavigationPaneMode { [NE]
 pub enum NavigationTransition { [NE]
 pub enum NoticeHit { [NE]
@@ -3177,6 +3198,7 @@ pub fn disabled(mut self) -> Self {
 pub fn disabled(mut self, on: bool) -> Self {
 pub fn dismiss(&mut self, id: u64) -> bool {
 pub fn display_chars(&self) -> Vec<char> {
+pub fn display_mode(&self) -> NavigationPaneMode {
 pub fn display_text(&self) -> Option<String> {
 pub fn display_text(&self) -> String {
 pub fn display_value(&self) -> f32 {
@@ -3281,6 +3303,7 @@ pub fn has_content(children: usize) -> bool {
 pub fn has_level(&self) -> bool {
 pub fn has_overflow(&self, engine: &TextEngine, rect: Rect) -> bool {
 pub fn has_preedit(&self) -> bool {
+pub fn header(label: impl Into<String>) -> Self {
 pub fn header_at(&self, engine: &TextEngine, rect: Rect, p: Point) -> Option<usize> {
 pub fn header_rect(&self, rect: Rect) -> Rect {
 pub fn header_rects(&self, engine: &TextEngine, rect: Rect) -> Vec<Rect> {
@@ -3365,6 +3388,7 @@ pub fn is_disabled(&self, index: usize) -> bool {
 pub fn is_dot(&self) -> bool {
 pub fn is_dragging(&self) -> bool {
 pub fn is_empty(&self) -> bool {
+pub fn is_explicit(self) -> bool {
 pub fn is_flyout_open(&self) -> bool {
 pub fn is_flyout_visible(&self) -> bool {
 pub fn is_focused(&self, id: FocusId) -> bool {
@@ -3374,6 +3398,7 @@ pub fn is_open(&self) -> bool {
 pub fn is_realized(&self, index: usize) -> bool {
 pub fn is_registered(&self, id: FocusId) -> bool {
 pub fn is_scrollable(&self) -> bool {
+pub fn is_selectable(&self) -> bool {
 pub fn is_selected(&self, index: usize) -> bool {
 pub fn is_submenu(&self) -> bool {
 pub fn is_submenu_parent(&self, path: &[usize]) -> bool {
@@ -3693,6 +3718,7 @@ pub fn row(children: Vec<Decl>) -> Self {
 pub fn row_at(&self, pos: Point) -> Option<usize> {
 pub fn row_block(&mut self, tree: &mut Tree, mb: f32) -> WidgetId {
 pub fn row_button(
+pub fn row_height(&self) -> f32 {
 pub fn row_height(&self, theme: &MetroTheme) -> f32 {
 pub fn row_meta(&self, index: usize) -> Option<&ListRowMeta> {
 pub fn row_rect(&self, index: usize) -> Option<Rect> {
@@ -3752,6 +3778,7 @@ pub fn selected_text(&self) -> String {
 pub fn selection(&self) -> Option<(usize, usize)> {
 pub fn selection_mode(&self) -> SelectionMode {
 pub fn selection_progress(&self) -> f32 {
+pub fn separator() -> Self {
 pub fn separator(mut self) -> Self {
 pub fn separator_rect(&self, rect: Rect) -> Rect {
 pub fn session(&self) -> Option<&SpellSession> {
@@ -3815,6 +3842,7 @@ pub fn set_text(&mut self, text: impl Into<String>) {
 pub fn set_value(&mut self, v: f64) {
 pub fn set_value(&mut self, value: f32) {
 pub fn set_viewport_height(&mut self, h: f32) {
+pub fn settings_rect(&self, rect: Rect) -> Option<Rect> {
 pub fn shift(&self, scroll_offset: f32) -> f32 {
 pub fn show(&mut self) {
 pub fn show(&mut self, kind: OsdKind) {
@@ -3953,6 +3981,8 @@ pub fn with_children(label: impl Into<String>, children: Vec<TreeViewNode>) -> S
 pub fn with_close(mut self, visible: bool) -> Self {
 pub fn with_color(mut self, color: impl Into<Brush>) -> Self {
 pub fn with_compact(mut self, compact: bool) -> Self {
+pub fn with_compact_mode_threshold_width(mut self, width: f32) -> Self {
+pub fn with_compact_pane_length(mut self, width: f32) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<Icon>) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<kanesumi_canvas::Icon>) -> Self {
 pub fn with_disabled(mut self, index: usize, disabled: bool) -> Self {
@@ -3960,6 +3990,7 @@ pub fn with_enabled(enabled: bool) -> Self {
 pub fn with_entrance(mut self, on: bool) -> Self {
 pub fn with_expandable(mut self, expanded: bool) -> Self {
 pub fn with_expanded(mut self, expanded: bool) -> Self {
+pub fn with_expanded_mode_threshold_width(mut self, width: f32) -> Self {
 pub fn with_gap(mut self, gap: f32) -> Self {
 pub fn with_header(header: impl Into<String>) -> Self {
 pub fn with_header(mut self, header: impl Into<String>) -> Self {
@@ -3985,8 +4016,10 @@ pub fn with_metrics(m: SsdChromeMetrics) -> Self {
 pub fn with_min(mut self, min: f64) -> Self {
 pub fn with_min_sizes(mut self, first: f32, second: f32) -> Self {
 pub fn with_mnemonic(mut self, mnemonic: char) -> Self {
+pub fn with_mode(mut self, mode: NavigationPaneMode) -> Self {
 pub fn with_name(name: impl Into<String>) -> Self {
 pub fn with_on(mut self, index: usize, on: bool) -> Self {
+pub fn with_open_pane_length(mut self, width: f32) -> Self {
 pub fn with_overflow(mut self, overflow: TextOverflow) -> Self {
 pub fn with_overscan(mut self, ratio: f32) -> Self {
 pub fn with_padding(mut self, top: f32, bottom: f32) -> Self {
@@ -4002,6 +4035,7 @@ pub fn with_selected(mut self, date: Date) -> Self {
 pub fn with_selected(mut self, selected: bool) -> Self {
 pub fn with_selection(mut self, lo: usize, hi: usize) -> Self {
 pub fn with_selection_mode(mut self, mode: SelectionMode) -> Self {
+pub fn with_settings_visible(mut self, visible: bool) -> Self {
 pub fn with_shape(mut self, shape: SwitchShape) -> Self {
 pub fn with_shortcut(mut self, text: impl Into<String>) -> Self {
 pub fn with_size(mut self, pt: f32) -> Self {
@@ -4179,6 +4213,7 @@ pub struct MetroTitleBar { [NE]
 pub struct MetroTreeView { [NE]
 pub struct MetroTwoPaneView { [NE]
 pub struct NavigationItemInvoked(pub usize);
+pub struct NavigationSettingsInvoked;
 pub struct NavigationViewItem { [NE]
 pub struct NoticeRowGeometry { [NE]
 pub struct Notification { [NE]

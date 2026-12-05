@@ -2,3 +2,4 @@
 
 common-on = 开
 common-off = 关
+nav-settings = 设置

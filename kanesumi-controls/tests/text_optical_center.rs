@@ -58,7 +58,15 @@ fn representative_controls_use_optical_center() {
     let row_h = list_widget.row_height(&kanesumi_core::MetroTheme::ether_dark());
     let list = insert_fixed(&mut h, list_widget, 400.0, 200.0);
     let tabs = insert_fixed(&mut h, MetroTabRow::new(vec![MetroTab::new("TAB")]).with_app_tabs(TabIndicator::None), 400.0, 48.0);
-    let nav = insert_fixed(&mut h, MetroNavigationView::new(vec![NavigationViewItem::new("NAV")]), 320.0, 400.0);
+    // 本测试只验纵向光学中线；默认 Auto 在 320 宽解析为 LeftMinimal（收起、无 label），
+    // 故夹具显式钉 Left。断言未改。
+    let nav = insert_fixed(
+        &mut h,
+        MetroNavigationView::new(vec![NavigationViewItem::new("NAV")])
+            .with_mode(kanesumi_controls::NavigationPaneMode::Left),
+        320.0,
+        400.0,
+    );
     let bar = insert_fixed(&mut h, MetroStatusBar::new("ST").with_items(vec![StatusItem::new("IT")]), 400.0, 32.0);
     h.frame();
     assert_center(&h, "BTN", h.rect(b).size.height);

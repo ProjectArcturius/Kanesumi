@@ -4,7 +4,8 @@
 // - Left 模式：Expanded Pane 320 / Compact 48；Toggle 40×40；Item 高 40、icon 16、字 14；
 //   选中指示条 3×16 强调色；Header Margin 56,44,0,0；
 // - Top 模式：顶栏 48，项横排。
-// 子项级联 / flyout / 动画式收窄暂略（Phase 3 续）。
+// - de-a3：`Auto` 按自身宽度解析三档；ItemHeader / Separator / PaneSearch / Settings。
+// 子项级联 / flyout 暂略（Phase 3 续）。
 
 use kanesumi_anim::{EasingMode, MetroAnim, UwpEasing, bezier_y};
 use kanesumi_canvas::glyph;
@@ -12,7 +13,7 @@ use kanesumi_canvas::icon::Icon;
 use kanesumi_canvas::icons::{self, GlyphName};
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign};
-use kanesumi_core::sizes::{ICON_12, ICON_32};
+use kanesumi_core::sizes::{breakpoints, navigation_view as nav_sizes, ICON_12, ICON_32};
 use kanesumi_core::typography::{MetroTypography, TextStyle};
 use kanesumi_core::{FontWeight, MetroTheme, Point, Rect};
 
@@ -22,6 +23,20 @@ pub const NAV_PANE_EXPANDED: f32 = 320.0;
 pub const NAV_PANE_COMPACT: f32 = 48.0;
 /// Top Pane 高（48）。
 pub const NAV_TOP_HEIGHT: f32 = 48.0;
+/// ItemHeader 行高（40；generic.xaml L20254 `InnerHeaderGrid Height=40`）。
+pub const NAV_HEADER_ITEM_H: f32 = nav_sizes::HEADER_H;
+/// ItemHeader 文字左内边距（`NavigationViewItemInnerHeaderMargin = 10,0,0,0`，themresources L6044）。
+pub const NAV_HEADER_ITEM_PAD: f32 = nav_sizes::HEADER_PAD_L;
+/// Separator 行高（1 px 线 + 上下各 10 边距；generic.xaml L20296 `Height=1 Margin=16,10`）。
+pub const NAV_SEPARATOR_H: f32 = nav_sizes::SEPARATOR_H;
+/// Separator 线左右缩进（同上 `Margin=16,10`）。
+pub const NAV_SEPARATOR_INSET: f32 = nav_sizes::SEPARATOR_INSET;
+/// PaneSearch 行高（同项高 40；`NavigationViewAutoSuggestBoxMargin` 只给水平边距）。
+pub const NAV_SEARCH_H: f32 = nav_sizes::SEARCH_H;
+/// `NavigationViewAutoSuggestBoxMargin = 10,0,16,0`（themeresources L6045）。
+pub const NAV_SEARCH_MARGIN: (f32, f32) = (10.0, 16.0);
+/// Footer / 设置区底部留白（NavigationView 模板级 `Padding=0,8`，generic.xaml L19956）。
+pub const NAV_FOOTER_PAD_BOTTOM: f32 = nav_sizes::FOOTER_PAD_BOTTOM;
 /// Toggle 按钮 40×40。
 pub const NAV_TOGGLE: f32 = 40.0;
 /// Item 高（40）。
@@ -55,6 +70,12 @@ const NAV_TOP_NO_ICON_PAD: f32 = 16.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NavigationPaneMode {
+    /// 自动三档（WinUI `Auto`，默认）：按自身宽度解析成下面三档之一。
+    ///
+    /// `≥ expanded_mode_threshold_width` → [`Left`](Self::Left)；
+    /// `≥ compact_mode_threshold_width` → [`LeftCompact`](Self::LeftCompact)；
+    /// 否则 [`LeftMinimal`](Self::LeftMinimal)。断点取 `sizes::breakpoints`。
+    Auto,
     /// 左侧展开 / 收起（WinUI `Left`）：pane 常驻并**推挤**内容，宽 320↔48 随动画插值。
     Left,
     /// 左侧图标栏（WinUI `LeftCompact`）：收起时 48 图标栏推挤内容；打开时 pane 以 320
@@ -71,15 +92,36 @@ impl NavigationPaneMode {
         !matches!(self, NavigationPaneMode::Top)
     }
 
+    /// 是否是不依赖宽度的显式模式（非 `Auto`）。
+    pub fn is_explicit(self) -> bool {
+        !matches!(self, NavigationPaneMode::Auto)
+    }
+
     pub fn is_top(self) -> bool {
         matches!(self, NavigationPaneMode::Top)
     }
+}
+
+/// 导航项种类（对应 WinUI `NavigationViewItem` / `NavigationViewItemHeader` /
+/// `NavigationViewItemSeparator`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum NavigationItemKind {
+    /// 可选中的导航项。
+    #[default]
+    Item,
+    /// 分组标题：不可选、不可聚焦、无 icon；pane 收起成图标栏时整项隐藏。
+    Header,
+    /// 分隔线：不可选、不可聚焦。
+    Separator,
 }
 
 /// 导航项。
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct NavigationViewItem {
+    /// 项种类。
+    pub kind: NavigationItemKind,
     pub label: String,
     /// 图标文本（16px；None = 无图标）。图像图标 `icon_image` 优先。
     pub icon: Option<String>,
@@ -92,6 +134,7 @@ pub struct NavigationViewItem {
 impl NavigationViewItem {
     pub fn new(label: impl Into<String>) -> Self {
         Self {
+            kind: NavigationItemKind::Item,
             label: label.into(),
             icon: None,
             icon_image: None,
@@ -101,6 +144,7 @@ impl NavigationViewItem {
 
     pub fn with_icon(label: impl Into<String>, icon: impl Into<String>) -> Self {
         Self {
+            kind: NavigationItemKind::Item,
             label: label.into(),
             icon: Some(icon.into()),
             icon_image: None,
@@ -110,10 +154,46 @@ impl NavigationViewItem {
 
     pub fn with_image_icon(label: impl Into<String>, icon: Icon) -> Self {
         Self {
+            kind: NavigationItemKind::Item,
             label: label.into(),
             icon: None,
             icon_image: Some(icon),
             children: Vec::new(),
+        }
+    }
+
+    /// 分组标题（`NavigationViewItemHeader`）：不可选、不可聚焦、无 icon。
+    pub fn header(label: impl Into<String>) -> Self {
+        Self {
+            kind: NavigationItemKind::Header,
+            label: label.into(),
+            icon: None,
+            icon_image: None,
+            children: Vec::new(),
+        }
+    }
+
+    /// 分隔线（`NavigationViewItemSeparator`）：不可选、不可聚焦。
+    pub fn separator() -> Self {
+        Self {
+            kind: NavigationItemKind::Separator,
+            label: String::new(),
+            icon: None,
+            icon_image: None,
+            children: Vec::new(),
+        }
+    }
+
+    /// 是否可被点选 / 键盘选中（`Item` 才是）。
+    pub fn is_selectable(&self) -> bool {
+        self.kind == NavigationItemKind::Item
+    }
+
+    /// 行高：Item / Header 40、Separator 21（不受 pane 状态影响）。
+    pub fn row_height(&self) -> f32 {
+        match self.kind {
+            NavigationItemKind::Separator => NAV_SEPARATOR_H,
+            _ => NAV_ITEM_H,
         }
     }
 }
@@ -127,6 +207,10 @@ pub enum NavigationAction {
     Select(Vec<usize>),
     /// Pane toggle（Left 模式展开/收窄）。
     Toggle,
+    /// Footer 项（索引语义同 `footer_items`）。
+    Footer(usize),
+    /// 设置项（`IsSettingsVisible`）。
+    Settings,
 }
 
 /// MetroNavigationView —— 侧边导航。参 CONTROL_SPEC §28。
@@ -206,7 +290,24 @@ pub struct MetroNavigationView {
     pub selected: Option<Vec<usize>>,
     /// 选中指示条动画（0–200 ms 拉伸覆盖新旧两项，200–600 ms 收缩到新项）。
     indicator: Option<IndicatorAnim>,
+    /// 显式模式；`Auto` 时实际档位见 [`display_mode`](Self::display_mode)。
     pub mode: NavigationPaneMode,
+    /// `Auto` 最近一次 arrange 解析出的档位（几何一律读它，不读 `mode`）。
+    resolved_mode: NavigationPaneMode,
+    /// `Auto` 的 Compact 起算宽（WinUI `CompactModeThresholdWidth = 641`）。
+    pub compact_mode_threshold_width: f32,
+    /// `Auto` 的 Expanded 起算宽（WinUI `ExpandedModeThresholdWidth = 1008`）。
+    pub expanded_mode_threshold_width: f32,
+    /// 展开 pane 宽（WinUI `OpenPaneLength = 320`）。
+    pub open_pane_length: f32,
+    /// 收起图标栏宽（WinUI `CompactPaneLength = 48`）。
+    pub compact_pane_length: f32,
+    /// `IsSettingsVisible`：footer 末尾画「设置」项（默认 true，同 WinUI）。
+    pub settings_visible: bool,
+    /// 是否有 `LayoutRole::PaneSearch` 子节点（arrange 时探测，决定是否预留搜索行）。
+    has_pane_search: bool,
+    /// `Auto` 是否已完成首次落位（首帧直接跳到目标档位，不从 320 动画到 48）。
+    auto_initialized: bool,
     /// Left 模式 Pane 展开态（320）vs 收窄（48）—— 逻辑目标。
     pub pane_expanded: bool,
     /// Pane 展开/收窄进度 [0,1]（0 = 收窄，1 = 展开），`pane_width()` 据此插值。
@@ -234,7 +335,15 @@ impl Default for MetroNavigationView {
             footer_items: Vec::new(),
             selected: None,
             indicator: None,
-            mode: NavigationPaneMode::Left,
+            mode: NavigationPaneMode::Auto,
+            resolved_mode: NavigationPaneMode::Left,
+            compact_mode_threshold_width: breakpoints::COMPACT,
+            expanded_mode_threshold_width: breakpoints::EXPANDED,
+            open_pane_length: NAV_PANE_EXPANDED,
+            compact_pane_length: NAV_PANE_COMPACT,
+            settings_visible: true,
+            has_pane_search: false,
+            auto_initialized: false,
             pane_expanded: true,
             pane,
             header: String::new(),
@@ -253,15 +362,103 @@ impl MetroNavigationView {
         }
     }
 
+    /// 链式设置显示模式（`Auto` 为缺省）。
+    pub fn with_mode(mut self, mode: NavigationPaneMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    /// 链式设置 `Auto` 的 Compact 起算宽。
+    pub fn with_compact_mode_threshold_width(mut self, width: f32) -> Self {
+        self.compact_mode_threshold_width = width;
+        self
+    }
+
+    /// 链式设置 `Auto` 的 Expanded 起算宽。
+    pub fn with_expanded_mode_threshold_width(mut self, width: f32) -> Self {
+        self.expanded_mode_threshold_width = width;
+        self
+    }
+
+    /// 链式设置展开 pane 宽（WinUI `OpenPaneLength`）。
+    pub fn with_open_pane_length(mut self, width: f32) -> Self {
+        self.open_pane_length = width;
+        self
+    }
+
+    /// 链式设置收起图标栏宽（WinUI `CompactPaneLength`）。
+    pub fn with_compact_pane_length(mut self, width: f32) -> Self {
+        self.compact_pane_length = width;
+        self
+    }
+
+    /// 链式设置 `IsSettingsVisible`。
+    pub fn with_settings_visible(mut self, visible: bool) -> Self {
+        self.settings_visible = visible;
+        self
+    }
+
+    /// 当前实际档位（`Auto` 为最近一次 arrange 的解析结果）。
+    pub fn display_mode(&self) -> NavigationPaneMode {
+        if self.mode == NavigationPaneMode::Auto {
+            self.resolved_mode
+        } else {
+            self.mode
+        }
+    }
+
+    /// 按自身宽度解析 `Auto` 三档，并在跨档时复用 pane 展开/收窄动画。
+    ///
+    /// 断点复用 `sizes::breakpoints`，不写字面量（参 dv-1 / de-a3 任务书 §数值真源 3）。
+    fn resolve_auto(&mut self, width: f32) {
+        if self.mode != NavigationPaneMode::Auto {
+            return;
+        }
+        let next = if width >= self.expanded_mode_threshold_width {
+            NavigationPaneMode::Left
+        } else if width >= self.compact_mode_threshold_width {
+            NavigationPaneMode::LeftCompact
+        } else {
+            NavigationPaneMode::LeftMinimal
+        };
+        if next == self.resolved_mode && self.auto_initialized {
+            return;
+        }
+        let expanded = next == NavigationPaneMode::Left;
+        self.resolved_mode = next;
+        if !self.auto_initialized {
+            // 首帧按当前宽度直接落位：挂载在 800 宽时不该先画 320 宽的展开 pane 再收起。
+            self.auto_initialized = true;
+            self.pane_expanded = expanded;
+            self.pane.jump_to(if expanded { 1.0 } else { 0.0 });
+            return;
+        }
+        // 只有 Expanded 常驻展开；Compact / Minimal 收起（WinUI DisplayMode 语义）。
+        self.set_pane_expanded(expanded);
+    }
+
+    /// 布局行高：Header 在收起态按 WinUI `HeaderTextCollapsed` 缩到 20（文字隐藏，留占位）。
+    fn laid_out_row_height(&self, item: &NavigationViewItem) -> f32 {
+        if item.kind == NavigationItemKind::Header
+            && self.display_mode().is_left()
+            && !self.pane_expanded
+        {
+            nav_sizes::HEADER_COLLAPSED_H
+        } else {
+            item.row_height()
+        }
+    }
+
     /// 当前 Pane 宽（Left 模式）—— 展开/收窄进度插值。
     ///
     /// `Left` / `LeftCompact`：48↔320（有一根常驻图标栏，展开沿其加宽）。
     /// `LeftMinimal`：0↔320（无图标栏，展开即整块浮出）。
     pub fn pane_width(&self) -> f32 {
         let p = self.pane.value() as f32;
-        match self.mode {
-            NavigationPaneMode::LeftMinimal => NAV_PANE_EXPANDED * p,
-            _ => NAV_PANE_COMPACT + (NAV_PANE_EXPANDED - NAV_PANE_COMPACT) * p,
+        match self.display_mode() {
+            NavigationPaneMode::LeftMinimal => self.open_pane_length * p,
+            _ => self.compact_pane_length
+                + (self.open_pane_length - self.compact_pane_length) * p,
         }
     }
 
@@ -271,10 +468,14 @@ impl MetroNavigationView {
     /// - `LeftCompact`：恒为图标栏宽 48；展开的 pane 覆盖其上，内容不移动。
     /// - `LeftMinimal`：恒为 0；展开的 pane 覆盖内容。
     fn content_push(&self, rect: Rect) -> f32 {
-        match self.mode {
+        match self.display_mode() {
             NavigationPaneMode::Left => self.effective_pane_width(rect),
-            NavigationPaneMode::LeftCompact => NAV_PANE_COMPACT.min(rect.size.width.max(0.0)),
-            NavigationPaneMode::LeftMinimal | NavigationPaneMode::Top => 0.0,
+            NavigationPaneMode::LeftCompact => {
+                self.compact_pane_length.min(rect.size.width.max(0.0))
+            }
+            NavigationPaneMode::LeftMinimal | NavigationPaneMode::Top | NavigationPaneMode::Auto => {
+                0.0
+            }
         }
     }
 
@@ -358,16 +559,22 @@ impl MetroNavigationView {
     }
 
     /// 项区（Left：Pane 内 Toggle 下方；Top：Toggle 右侧横排）。
+    ///
+    /// 有 `PaneSearch` 子节点时，Left 族在 Toggle 行之下再让出一行搜索区。
     fn item_area(&self, rect: Rect) -> Rect {
-        match self.mode {
+        match self.display_mode() {
             NavigationPaneMode::Left
             | NavigationPaneMode::LeftCompact
-            | NavigationPaneMode::LeftMinimal => Rect::new(
-                rect.origin.x,
-                rect.origin.y + NAV_TOGGLE,
-                self.effective_pane_width(rect),
-                (rect.size.height - NAV_TOGGLE).max(0.0),
-            ),
+            | NavigationPaneMode::LeftMinimal
+            | NavigationPaneMode::Auto => {
+                let top = NAV_TOGGLE + if self.has_pane_search { NAV_SEARCH_H } else { 0.0 };
+                Rect::new(
+                    rect.origin.x,
+                    rect.origin.y + top,
+                    self.effective_pane_width(rect),
+                    (rect.size.height - top).max(0.0),
+                )
+            }
             NavigationPaneMode::Top => Rect::new(
                 rect.origin.x + NAV_TOGGLE,
                 rect.origin.y,
@@ -375,6 +582,67 @@ impl MetroNavigationView {
                 NAV_TOP_HEIGHT,
             ),
         }
+    }
+
+    /// 搜索区整行（`NavigationView.AutoSuggestBox` 槽所在行）。
+    fn search_row(&self, rect: Rect) -> Rect {
+        Rect::new(
+            rect.origin.x,
+            rect.origin.y + NAV_TOGGLE,
+            self.effective_pane_width(rect),
+            NAV_SEARCH_H,
+        )
+    }
+
+    /// 展开态搜索框 rect：行内扣 `10,0,16,0` 边距。
+    fn search_child_rect(&self, rect: Rect) -> Rect {
+        let row = self.search_row(rect);
+        Rect::new(
+            row.origin.x + NAV_SEARCH_MARGIN.0,
+            row.origin.y,
+            (row.size.width - NAV_SEARCH_MARGIN.0 - NAV_SEARCH_MARGIN.1).max(0.0),
+            row.size.height,
+        )
+    }
+
+    /// 收起态放大镜按钮 rect（替代搜索框，点它展开 pane）。
+    ///
+    /// 临时值：一手源只给 AutoSuggestBox 的边距 / 最小宽，未给收起态按钮模板尺寸；
+    /// 这里按图标栏列宽 × 搜索行高放行（登记 `CANON_VS_TEMPORARY.md` T80）。
+    fn search_button_rect(&self, rect: Rect) -> Rect {
+        let row = self.search_row(rect);
+        Rect::new(
+            row.origin.x,
+            row.origin.y,
+            self.compact_pane_length.min(row.size.width.max(0.0)),
+            row.size.height,
+        )
+    }
+
+    /// footer 行（底部对齐；末尾按 `settings_visible` 追加设置项）。
+    ///
+    /// 顺序：`footer_items` 自上而下，设置项在最后（WinUI `FooterMenuItems` + Settings）。
+    fn footer_rows(&self, rect: Rect) -> Vec<Rect> {
+        let n = self.footer_items.len() + usize::from(self.settings_visible);
+        if n == 0 || !self.display_mode().is_left() {
+            return Vec::new();
+        }
+        let w = self.effective_pane_width(rect);
+        let bottom = rect.bottom() - NAV_FOOTER_PAD_BOTTOM;
+        (0..n)
+            .map(|i| {
+                let y = bottom - (n - i) as f32 * NAV_ITEM_H;
+                Rect::new(rect.origin.x, y, w, NAV_ITEM_H)
+            })
+            .collect()
+    }
+
+    /// 设置项 rect（`IsSettingsVisible` 为 false 时 None）。
+    pub fn settings_rect(&self, rect: Rect) -> Option<Rect> {
+        if !self.settings_visible {
+            return None;
+        }
+        self.footer_rows(rect).last().copied()
     }
 
     /// Top 模式单项宽度：`pad_left + icon_slot + label_measure + pad_right`，夹紧 [MIN, MAX]。
@@ -408,17 +676,22 @@ impl MetroNavigationView {
     /// Top 模式按 label 测量算宽（[MIN, MAX] 夹紧）；Left 模式无需测量，`engine` 忽略。
     pub fn top_item_rects(&self, engine: &TextEngine, rect: Rect) -> Vec<Rect> {
         let area = self.item_area(rect);
-        match self.mode {
+        match self.display_mode() {
             NavigationPaneMode::Left
             | NavigationPaneMode::LeftCompact
-            | NavigationPaneMode::LeftMinimal => {
+            | NavigationPaneMode::LeftMinimal
+            | NavigationPaneMode::Auto => {
                 let mut y = area.origin.y;
                 self.items
                     .iter()
                     .map(|item| {
-                        let rect = Rect::new(area.origin.x, y, area.size.width, NAV_ITEM_H);
-                        y += NAV_ITEM_H;
-                        if self.pane_expanded && !item.children.is_empty() {
+                        let h = self.laid_out_row_height(item);
+                        let rect = Rect::new(area.origin.x, y, area.size.width, h);
+                        y += h;
+                        if self.pane_expanded
+                            && item.is_selectable()
+                            && !item.children.is_empty()
+                        {
                             y += item.children.len() as f32 * NAV_ITEM_H;
                         }
                         rect
@@ -445,7 +718,7 @@ impl MetroNavigationView {
     /// 与 `render` 的排布同源：Left 族逐行往下推；Top 模式按量测宽横排，子项不在本模式展示。
     fn item_geometry(&self, engine: &TextEngine, rect: Rect) -> Vec<(Vec<usize>, Rect)> {
         let area = self.item_area(rect);
-        if matches!(self.mode, NavigationPaneMode::Top) {
+        if matches!(self.display_mode(), NavigationPaneMode::Top) {
             return self
                 .top_item_rects(engine, rect)
                 .into_iter()
@@ -456,12 +729,13 @@ impl MetroNavigationView {
         let mut out = Vec::new();
         let mut y = area.origin.y;
         for (i, item) in self.items.iter().enumerate() {
+            let h = self.laid_out_row_height(item);
             out.push((
                 vec![i],
-                Rect::new(area.origin.x, y, area.size.width, NAV_ITEM_H),
+                Rect::new(area.origin.x, y, area.size.width, h),
             ));
-            y += NAV_ITEM_H;
-            if self.pane_expanded {
+            y += h;
+            if self.pane_expanded && item.is_selectable() {
                 for j in 0..item.children.len() {
                     out.push((
                         vec![i, j],
@@ -489,10 +763,11 @@ impl MetroNavigationView {
     /// —— `Left` 随展开/收窄动画平移（只动 arrange，不重量测），`LeftCompact` / `LeftMinimal`
     /// 打开时 pane 覆盖、内容不移动。
     pub fn header_rect(&self, rect: Rect) -> Rect {
-        match self.mode {
+        match self.display_mode() {
             NavigationPaneMode::Left
             | NavigationPaneMode::LeftCompact
-            | NavigationPaneMode::LeftMinimal => {
+            | NavigationPaneMode::LeftMinimal
+            | NavigationPaneMode::Auto => {
                 let push = self.content_push(rect);
                 // 夹到父右缘：极端窄窗口下 pane 已占满，内容退化为零宽，绝不越出父矩形。
                 let x = (rect.origin.x + push + NAV_HEADER_MARGIN.0).min(rect.right());
@@ -532,9 +807,31 @@ impl MetroNavigationView {
         if self.toggle_rect(rect).contains(pos) {
             return NavigationAction::Toggle;
         }
+        // 收起态放大镜：点它展开 pane（复用 Toggle 语义）。
+        if self.has_pane_search
+            && self.display_mode() == NavigationPaneMode::LeftCompact
+            && !self.pane_expanded
+            && self.search_button_rect(rect).contains(pos)
+        {
+            return NavigationAction::Toggle;
+        }
         for (i, r) in self.top_item_rects(engine, rect).iter().enumerate() {
             if r.contains(pos) {
-                return NavigationAction::Select(vec![i]);
+                // Header / Separator 不可选：点在它们身上什么也不发。
+                return if self.items[i].is_selectable() {
+                    NavigationAction::Select(vec![i])
+                } else {
+                    NavigationAction::None
+                };
+            }
+        }
+        for (i, r) in self.footer_rows(rect).iter().enumerate() {
+            if r.contains(pos) {
+                return if i < self.footer_items.len() {
+                    NavigationAction::Footer(i)
+                } else {
+                    NavigationAction::Settings
+                };
             }
         }
         NavigationAction::None
@@ -551,12 +848,23 @@ impl MetroNavigationView {
             NavigationAction::Select(path) => {
                 let old = self.selected.as_ref().and_then(|p| p.first()).copied();
                 self.selected = Some(path.clone());
+                self.footer_selected = None;
                 if let Some(new) = path.first().copied() {
                     self.begin_indicator(engine, rect, old, new);
                 }
                 NavigationAction::Select(path)
             }
-            NavigationAction::Toggle if self.mode.is_left() => {
+            NavigationAction::Footer(i) => {
+                self.selected = None;
+                self.footer_selected = Some(i);
+                NavigationAction::Footer(i)
+            }
+            NavigationAction::Settings => {
+                self.selected = None;
+                self.footer_selected = Some(self.footer_items.len());
+                NavigationAction::Settings
+            }
+            NavigationAction::Toggle if self.display_mode().is_left() => {
                 self.set_pane_expanded(!self.pane_expanded);
                 NavigationAction::Toggle
             }
@@ -615,7 +923,8 @@ impl MetroNavigationView {
 
         // 项列表裁到 pane 区：LeftMinimal 收起（pane 宽 0）时不得让图标漏到内容上；
         // Top 模式裁到顶栏高。Toggle 已在此之外画好，始终可见。
-        let pane_clip = match self.mode {
+        let mode = self.display_mode();
+        let pane_clip = match mode {
             NavigationPaneMode::Top => Rect::new(
                 rect.origin.x,
                 rect.origin.y,
@@ -631,14 +940,80 @@ impl MetroNavigationView {
         };
         scene.push_clip(pane_clip);
 
+        // 收起态搜索按钮：搜索框子节点此时排成零宽，改画放大镜；点它展开 pane。
+        if self.has_pane_search
+            && mode == NavigationPaneMode::LeftCompact
+            && !self.pane_expanded
+        {
+            let br = self.search_button_rect(rect);
+            let icon = Rect::new(
+                br.origin.x + (br.size.width - 16.0) / 2.0,
+                br.origin.y + (br.size.height - 16.0) / 2.0,
+                16.0,
+                16.0,
+            );
+            icons::draw_scaled(
+                scene,
+                GlyphName::Search,
+                icon,
+                colors.on_surface_variant,
+                scale,
+            );
+        }
+
         let rects = self.top_item_rects(engine, rect);
         // 指示条动画中的插值矩形；存在时不再画静态条，避免两条叠加。
         let animated_indicator = self.indicator.and_then(|a| a.current(&rects));
         // Pane 展开进度：label / chevron / 子项按进度淡入（Top 模式恒全显）。
         let pane_p = self.pane_progress();
+        let top_mode = mode.is_top();
         // 子项可见性（Left 展开 + 选中展开）——简化为展开态展示 children。
         for (i, item) in self.items.iter().enumerate() {
             let r = rects[i];
+            match item.kind {
+                NavigationItemKind::Header => {
+                    // WinUI `HeaderTextCollapsed`：pane 收起时整项隐藏（不占视觉行）。
+                    if self.pane_expanded && pane_p > 0.0 {
+                        scene.text(
+                            item.label.clone(),
+                            Rect::new(
+                                r.origin.x + NAV_HEADER_ITEM_PAD,
+                                r.origin.y,
+                                (r.right() - r.origin.x - NAV_HEADER_ITEM_PAD).max(0.0),
+                                r.size.height,
+                            ),
+                            colors.on_surface_variant.with_alpha(pane_p),
+                            theme
+                                .typography
+                                .caption
+                                .with_v_align(kanesumi_core::TextVAlign::Center),
+                            TextAlign::Left,
+                        );
+                    }
+                    continue;
+                }
+                NavigationItemKind::Separator => {
+                    // 展开 = HorizontalLine（1 px，Margin 16,10）；收起 = VerticalLine（1×20，Margin 10,0）。
+                    let line = if self.pane_expanded {
+                        Rect::new(
+                            r.origin.x + NAV_SEPARATOR_INSET,
+                            r.origin.y + 10.0,
+                            (r.size.width - 2.0 * NAV_SEPARATOR_INSET).max(0.0),
+                            1.0,
+                        )
+                    } else {
+                        Rect::new(
+                            r.origin.x + (r.size.width - 1.0) / 2.0,
+                            r.origin.y + (r.size.height - 20.0) / 2.0,
+                            1.0,
+                            20.0,
+                        )
+                    };
+                    scene.fill_rect(colors.divider, line);
+                    continue;
+                }
+                NavigationItemKind::Item => {}
+            }
             let selected = self.selected.as_deref() == Some([i].as_slice());
             // 底
             if selected {
@@ -671,8 +1046,8 @@ impl MetroNavigationView {
                 x += 16.0; // 无 icon 时 label 顶到 padding 16
             }
             // label（收窄态隐藏；展开/收窄动画期间按进度淡入淡出）
-            if pane_p > 0.0 || self.mode.is_top() {
-                let alpha = if self.mode.is_top() { 1.0 } else { pane_p };
+            if pane_p > 0.0 || top_mode {
+                let alpha = if top_mode { 1.0 } else { pane_p };
                 let label_w = (r.right() - x - 12.0).max(0.0);
                 let fg = if selected {
                     colors.on_surface
@@ -723,6 +1098,75 @@ impl MetroNavigationView {
                 }
             }
         }
+
+        // Footer 项 + 设置项：底部对齐；收起态只显示图标。
+        let footer = self.footer_rows(rect);
+        let n_footer = self.footer_items.len();
+        for (k, fr) in footer.iter().enumerate() {
+            let settings = k >= n_footer;
+            let selected = self.footer_selected == Some(k);
+            if selected {
+                scene.fill_rect(theme.indication.subtle_tint, *fr);
+                scene.fill_rect(colors.primary, indicator_rect(*fr));
+            }
+            let mut x = fr.origin.x + 16.0;
+            let icon_rect = Rect::new(
+                x,
+                fr.origin.y + (fr.size.height - 16.0) / 2.0,
+                16.0,
+                16.0,
+            );
+            if settings {
+                // 临时值：WinUI 用 E713 设置字形；本库 L0 字形集尚无该枚，暂用 ⚙ 文本字形
+                //（登记 `CANON_VS_TEMPORARY.md` T81）。
+                scene.text(
+                    "⚙".to_string(),
+                    icon_rect,
+                    colors.on_surface_variant,
+                    TextStyle::new(16.0, 16.0, FontWeight::Normal),
+                    TextAlign::Center,
+                );
+                x += 16.0 + 12.0;
+                if pane_p > 0.0 {
+                    scene.text(
+                        kanesumi_i18n::tr("nav-settings"),
+                        Rect::new(x, fr.origin.y, (fr.right() - x - 12.0).max(0.0), fr.size.height),
+                        colors.on_surface_variant.with_alpha(pane_p),
+                        style.with_v_align(kanesumi_core::TextVAlign::Center),
+                        TextAlign::Left,
+                    );
+                }
+            } else {
+                let item = &self.footer_items[k];
+                if let Some(icon) = &item.icon {
+                    scene.text(
+                        icon.clone(),
+                        icon_rect,
+                        colors.on_surface_variant,
+                        TextStyle::new(16.0, 16.0, FontWeight::Normal),
+                        TextAlign::Center,
+                    );
+                    x += 16.0 + 12.0;
+                } else {
+                    x += 16.0;
+                }
+                if pane_p > 0.0 {
+                    let fg = if selected {
+                        colors.on_surface
+                    } else {
+                        colors.on_surface_variant
+                    };
+                    scene.text(
+                        item.label.clone(),
+                        Rect::new(x, fr.origin.y, (fr.right() - x - 12.0).max(0.0), fr.size.height),
+                        fg.with_alpha(pane_p),
+                        style.with_v_align(kanesumi_core::TextVAlign::Center),
+                        TextAlign::Left,
+                    );
+                }
+            }
+        }
+
         if let Some(ir) = animated_indicator {
             scene.fill_rect(colors.primary, ir);
         }
@@ -739,9 +1183,13 @@ impl MetroNavigationView {
 // 只 `invalidate_arrange`（内容区平移）与 `invalidate_paint`（导航栏随宽度重画），**不**重新
 // 量测子树（参 ELEMENT_TREE §Ⅴ.1「动画只动视觉」）。
 
-/// 元素树动作：导航项被选中（点击）。携带顶层项索引。
+/// 元素树动作：导航项被选中（点击 / 键盘）。携带顶层项索引（含 header / separator 占位）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NavigationItemInvoked(pub usize);
+
+/// 元素树动作：设置项被点击（`IsSettingsVisible`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NavigationSettingsInvoked;
 
 impl kanesumi_element::Widget for MetroNavigationView {
     /// 容器通常铺满窗口：可用尺寸全要（无界轴归 0 以防非有限矩形）。
@@ -764,9 +1212,34 @@ impl kanesumi_element::Widget for MetroNavigationView {
     }
 
     fn arrange(&mut self, ctx: &mut kanesumi_element::ArrangeCtx, rect: Rect) {
-        // 内容区随 Pane 宽度变化；子节点全部排进 content_rect。
+        // `Auto` 每帧按自身宽度解析档位；跨档复用 pane 展开/收窄动画，不重量测内容。
+        self.resolve_auto(rect.size.width);
+        if !self.pane.is_steady() {
+            // 跨档收窄 / 展开由 arrange 启动，必须登记下一帧，否则自动档位动画永不推进。
+            ctx.request_anim_frame();
+        }
+        self.has_pane_search = self.display_mode().is_left()
+            && ctx
+                .children()
+                .iter()
+                .any(|c| ctx.child_props(*c).role == kanesumi_element::LayoutRole::PaneSearch);
+
+        // 内容区随 Pane 宽度变化；PaneSearch 子节点排进 pane 顶部搜索行，其余排进 content_rect。
         let content = self.content_rect(rect);
+        let search = self.search_child_rect(rect);
         for c in ctx.children() {
+            let role = ctx.child_props(c).role;
+            if role == kanesumi_element::LayoutRole::PaneSearch && self.display_mode().is_left() {
+                if self.pane_expanded {
+                    ctx.measure_child(c, search.size);
+                    ctx.arrange_child(c, search);
+                } else {
+                    // 收起态：子节点不可见、不命中；pane 顶部改画放大镜按钮（见 render）。
+                    ctx.measure_child(c, kanesumi_core::Size::new(0.0, 0.0));
+                    ctx.arrange_child(c, Rect::new(search.origin.x, search.origin.y, 0.0, 0.0));
+                }
+                continue;
+            }
             // 先按内容区量测：非拉伸对齐的页面要靠期望尺寸定位（未量测 → 期望为 0）。
             ctx.measure_child(c, content.size);
             ctx.arrange_child(c, content);
@@ -792,6 +1265,10 @@ impl kanesumi_element::Widget for MetroNavigationView {
             let Some(item) = self.try_item(path) else {
                 continue;
             };
+            // Header / Separator 不是可选项，不上报成 ListItem。
+            if !item.is_selectable() {
+                continue;
+            }
             let Some(bounds) = r.intersect(rect) else {
                 continue;
             };
@@ -863,6 +1340,15 @@ impl kanesumi_element::Widget for MetroNavigationView {
                         ctx.invalidate_paint();
                         ctx.set_handled();
                     }
+                    NavigationAction::Footer(_) => {
+                        ctx.invalidate_paint();
+                        ctx.set_handled();
+                    }
+                    NavigationAction::Settings => {
+                        ctx.emit(NavigationSettingsInvoked);
+                        ctx.invalidate_paint();
+                        ctx.set_handled();
+                    }
                     NavigationAction::Toggle => {
                         // 仅左侧模式真正翻转（Top 模式 handle_click 返回 Toggle 但不改状态）。
                         if self.mode.is_left() {
@@ -874,6 +1360,52 @@ impl kanesumi_element::Widget for MetroNavigationView {
                     }
                     NavigationAction::None => {}
                 }
+            }
+            Event::KeyDown { key, .. } => {
+                // 上下键在**可选项**间移动，跳过 header / separator（Down 从上一项直达下一可选项）。
+                if !matches!(key, kanesumi_element::Key::Up | kanesumi_element::Key::Down) {
+                    return;
+                }
+                let selectable: Vec<usize> = self
+                    .items
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, item)| item.is_selectable())
+                    .map(|(i, _)| i)
+                    .collect();
+                if selectable.is_empty() {
+                    return;
+                }
+                let current = self.selected.as_ref().and_then(|p| p.first()).copied();
+                let next = match (key, current) {
+                    (kanesumi_element::Key::Down, Some(i)) => selectable
+                        .iter()
+                        .copied()
+                        .find(|&x| x > i)
+                        .or_else(|| selectable.last().copied()),
+                    (kanesumi_element::Key::Down, None) => selectable.first().copied(),
+                    (kanesumi_element::Key::Up, Some(i)) => selectable
+                        .iter()
+                        .rev()
+                        .copied()
+                        .find(|&x| x < i)
+                        .or_else(|| selectable.first().copied()),
+                    (kanesumi_element::Key::Up, None) => selectable.last().copied(),
+                    _ => None,
+                };
+                if let Some(next) = next {
+                    if self.selected.as_deref() != Some([next].as_slice()) {
+                        let old = current;
+                        self.selected = Some(vec![next]);
+                        self.footer_selected = None;
+                        if let Some(engine) = ctx.engine() {
+                            self.begin_indicator(engine, rect, old, next);
+                        }
+                        ctx.emit(NavigationItemInvoked(next));
+                        ctx.invalidate_paint();
+                    }
+                }
+                ctx.set_handled();
             }
             _ => {}
         }
@@ -936,11 +1468,16 @@ mod tree_tests {
 
     fn harness(width: f32, height: f32) -> (TestHarness, WidgetId) {
         let mut h = TestHarness::new(width, height);
-        let nav = MetroNavigationView::new(vec![
-            NavigationViewItem::with_icon("设置", "⚙"),
-            NavigationViewItem::with_icon("外观", "◐"),
-            NavigationViewItem::new("关于"),
-        ]);
+        // 这些用例验的是 Left 模式的既有语义；默认模式改 Auto 后 800 宽会解析成
+        // LeftCompact（内容不随展开移动），故夹具显式钉住 Left。断言未改。
+        let nav = MetroNavigationView {
+            mode: NavigationPaneMode::Left,
+            ..MetroNavigationView::new(vec![
+                NavigationViewItem::with_icon("设置", "⚙"),
+                NavigationViewItem::with_icon("外观", "◐"),
+                NavigationViewItem::new("关于"),
+            ])
+        };
         let id = h.tree.insert_with(
             h.root(),
             nav,
@@ -1117,10 +1654,15 @@ mod tree_tests {
     #[test]
     fn access_items_include_children_when_pane_expanded() {
         let mut h = TestHarness::new(800.0, 600.0);
+        // 本测试验的是展开态子项上报；默认 Auto 在 800 宽解析为 LeftCompact（收起），
+        // 故夹具显式钉 Left。断言未改。
         let nav = h.tree.insert(
             h.root(),
-            MetroNavigationView::new(vec![
+            MetroNavigationView {
+                mode: NavigationPaneMode::Left,
+                ..MetroNavigationView::new(vec![
                 NavigationViewItem {
+                    kind: NavigationItemKind::Item,
                     label: "文档".into(),
                     icon: None,
                     icon_image: None,
@@ -1130,7 +1672,8 @@ mod tree_tests {
                     ],
                 },
                 NavigationViewItem::new("图片"),
-            ]),
+            ])
+            },
         );
         h.frame();
         let snap = h.access_snapshot();
@@ -1149,6 +1692,201 @@ mod tree_tests {
         let names: Vec<&str> = node.items.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(names, vec!["文档", "图片"], "收窄后子项不再上报");
         h.assert_access_contract();
+    }
+
+    // ── de-a3：Auto 三档 / ItemHeader / Separator / PaneSearch / Settings ──────────
+
+    /// `Auto` 在 1200 / 800 / 500 宽分别解析为 Left 展开 / LeftCompact 收起 / LeftMinimal 收起，
+    /// 内容区左缘 = 推挤宽 + Header Margin（de-a3 任务书·测试 1）。
+    #[test]
+    fn auto_resolves_three_tiers_by_width() {
+        let cases = [
+            (1200.0, NavigationPaneMode::Left, 320.0, true),
+            (800.0, NavigationPaneMode::LeftCompact, 48.0, false),
+            (500.0, NavigationPaneMode::LeftMinimal, 0.0, false),
+        ];
+        for (width, mode, push, expanded) in cases {
+            let mut h = TestHarness::new(width, 600.0);
+            let nav = h.tree.insert(
+                h.root(),
+                MetroNavigationView::new(vec![NavigationViewItem::new("一")]),
+            );
+            h.frame();
+            let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+            assert_eq!(v.display_mode(), mode, "宽 {width} 应解析为 {mode:?}");
+            assert_eq!(v.pane_expanded, expanded, "宽 {width} 展开态");
+            let cr = v.content_rect(h.rect(nav));
+            assert_eq!(
+                cr.origin.x,
+                push + NAV_HEADER_MARGIN.0,
+                "宽 {width} 内容区左缘 = 推挤宽 + Header Margin"
+            );
+        }
+    }
+
+    /// 跨档（1200→800）要真的跑 pane 动画并收口到 48：回归 arrange 内启动的动画
+    /// 必须登记下一帧（`ArrangeCtx::request_anim_frame`），否则目标设了却永不推进。
+    #[test]
+    fn auto_crossing_tier_animates_then_settles() {
+        let mut h = TestHarness::new(1200.0, 600.0);
+        let nav = h.tree.insert(
+            h.root(),
+            MetroNavigationView::new(vec![NavigationViewItem::new("一")]),
+        );
+        h.frame();
+        h.resize(800.0, 600.0);
+        h.frame();
+        {
+            let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+            assert_eq!(v.display_mode(), NavigationPaneMode::LeftCompact);
+            assert!(v.is_animating(), "跨档应启动 pane 展开/收窄动画");
+        }
+        h.settle();
+        let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+        assert!(!v.is_animating(), "动画应收口");
+        assert_eq!(v.pane_progress(), 0.0, "LeftCompact 收起到图标栏");
+        assert_eq!(
+            v.content_rect(h.rect(nav)).origin.x,
+            NAV_PANE_COMPACT + NAV_HEADER_MARGIN.0
+        );
+    }
+
+    /// Header / Separator 不可选：点击不发 `NavigationItemInvoked`，Down 键直接跳过它们。
+    #[test]
+    fn header_and_separator_are_not_selectable() {
+        let mut h = TestHarness::new(800.0, 600.0);
+        let nav = h.tree.insert(
+            h.root(),
+            MetroNavigationView {
+                mode: NavigationPaneMode::Left,
+                ..MetroNavigationView::new(vec![
+                    NavigationViewItem::new("甲"),
+                    NavigationViewItem::header("分组"),
+                    NavigationViewItem::new("乙"),
+                    NavigationViewItem::separator(),
+                    NavigationViewItem::new("丙"),
+                ])
+            },
+        );
+        h.frame();
+        let rects = h
+            .tree
+            .get::<MetroNavigationView>(nav)
+            .unwrap()
+            .top_item_rects(&h.engine, h.rect(nav));
+        h.take::<NavigationItemInvoked>();
+        h.click_at(rects[1].center());
+        assert!(h.take::<NavigationItemInvoked>().is_empty(), "点 header 不选中");
+        h.click_at(rects[3].center());
+        assert!(
+            h.take::<NavigationItemInvoked>().is_empty(),
+            "点 separator 不选中"
+        );
+
+        h.tab();
+        assert_eq!(h.tree.focused(), Some(nav));
+        h.click_at(rects[0].center());
+        assert_eq!(
+            h.take::<NavigationItemInvoked>(),
+            vec![(nav, NavigationItemInvoked(0))]
+        );
+        h.key(kanesumi_element::Key::Down);
+        assert_eq!(
+            h.take::<NavigationItemInvoked>(),
+            vec![(nav, NavigationItemInvoked(2))],
+            "Down 从甲直达乙（跳过 header）"
+        );
+        h.key(kanesumi_element::Key::Down);
+        assert_eq!(
+            h.take::<NavigationItemInvoked>(),
+            vec![(nav, NavigationItemInvoked(4))],
+            "再 Down 直达丙（跳过 separator）"
+        );
+    }
+
+    /// PaneSearch 槽：展开时排进 pane 顶部、宽不超过 OpenPaneLength；收起时零宽不命中，
+    /// pane 顶部改画放大镜，点它展开。
+    #[test]
+    fn pane_search_sits_in_pane_and_hides_when_collapsed() {
+        use kanesumi_element::LayoutRole;
+
+        let mut h = TestHarness::new(1200.0, 600.0);
+        let nav = h.tree.insert(
+            h.root(),
+            MetroNavigationView::new(vec![NavigationViewItem::new("一")]),
+        );
+        let search = h.tree.insert_with(
+            nav,
+            crate::MetroAutoSuggestBox::new(),
+            LayoutProps::default().in_role(LayoutRole::PaneSearch),
+        );
+        h.frame();
+        let sr = h.rect(search);
+        let nr = h.rect(nav);
+        assert!(sr.size.width > 0.0, "展开时应占宽：{sr:?}");
+        assert!(
+            sr.size.width <= NAV_PANE_EXPANDED,
+            "搜索框宽 {} 不应超过 open_pane_length",
+            sr.size.width
+        );
+        assert!(
+            sr.origin.x >= nr.origin.x && sr.right() <= nr.origin.x + NAV_PANE_EXPANDED,
+            "搜索框应落在 pane 内：{sr:?}"
+        );
+        assert_eq!(sr.origin.y, nr.origin.y + NAV_TOGGLE, "搜索行在汉堡键下");
+
+        // 800 宽 → LeftCompact 收起：搜索框零宽，点同一位置命中放大镜并展开 pane。
+        let mut h = TestHarness::new(800.0, 600.0);
+        let nav = h.tree.insert(
+            h.root(),
+            MetroNavigationView::new(vec![NavigationViewItem::new("一")]),
+        );
+        let search = h.tree.insert_with(
+            nav,
+            crate::MetroAutoSuggestBox::new(),
+            LayoutProps::default().in_role(LayoutRole::PaneSearch),
+        );
+        h.frame();
+        assert_eq!(h.rect(search).size.width, 0.0, "收起态搜索框不可见");
+        let nr = h.rect(nav);
+        h.click_at(kanesumi_core::Point::new(
+            nr.origin.x + 24.0,
+            nr.origin.y + NAV_TOGGLE + 20.0,
+        ));
+        h.settle();
+        let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+        assert!(v.pane_expanded, "点放大镜应展开 pane");
+        assert!(h.rect(search).size.width > 0.0, "展开后搜索框恢复");
+    }
+
+    /// `IsSettingsVisible`：footer 末尾出现设置项，点它发 `NavigationSettingsInvoked`。
+    #[test]
+    fn settings_item_at_footer_emits_action() {
+        let (mut h, id) = harness(800.0, 600.0);
+        h.frame();
+        let nr = h.rect(id);
+        let sr = h
+            .tree
+            .get::<MetroNavigationView>(id)
+            .unwrap()
+            .settings_rect(nr)
+            .expect("默认 settings_visible = true");
+        assert_eq!(
+            sr.bottom(),
+            nr.bottom() - NAV_FOOTER_PAD_BOTTOM,
+            "设置项贴 footer 底"
+        );
+        h.click_at(sr.center());
+        assert_eq!(
+            h.take::<NavigationSettingsInvoked>().len(),
+            1,
+            "点设置项应发 NavigationSettingsInvoked"
+        );
+        assert_eq!(
+            h.tree.get::<MetroNavigationView>(id).unwrap().footer_selected,
+            Some(0),
+            "设置项记为 footer 选中"
+        );
     }
 }
 
@@ -1502,8 +2240,9 @@ mod tests {
             .iter()
             .filter(|c| matches!(c, SceneCommand::Text { .. }))
             .count();
-        // Compact：只留 icon 文本（2 个带图标项），无 label（"关于" 无图标 → 无文本）
-        assert_eq!(texts, 2, "Compact 只显示图标，实际 {texts}");
+        // de-a3 起 `settings_visible` 默认 true（同 WinUI）：收起态还有设置图标（⚙），
+        // 共 3 条图标文本；label 仍全部隐藏（"关于" 无图标 → 无文本）。
+        assert_eq!(texts, 3, "Compact 只显示图标，实际 {texts}");
     }
 
     /// 状态转录：汉堡键画的是 L0 位图（32 pt 落格、居中于 40×40 命中区、取 on_surface），
@@ -1603,7 +2342,8 @@ mod tests {
         let Some(engine) = find_engine() else { return };
         let theme = MetroTheme::ether_dark();
         for (scale, expected) in [(1.0, (12, 13, 27, 26)), (2.0, (24, 26, 55, 53))] {
-            let n = MetroNavigationView::new(Vec::new());
+            // 本测试只量汉堡图形；关掉设置项，避免 footer 图标混进墨迹包围盒。
+            let n = MetroNavigationView::new(Vec::new()).with_settings_visible(false);
             let mut scene = Scene::default();
             n.render_scaled(
                 &theme,

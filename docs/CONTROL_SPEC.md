@@ -1072,9 +1072,10 @@ else → SinglePane（PanePriority 指定单面板）
 ## 28 · NavigationView（NavigationView 参考）
 
 > 数据源：`microsoft-ui-xaml/dev/NavigationView/`（NavigationView.xaml + NavigationView_themeresources.xaml）。
-> Settings 左侧导航 / Librarian 侧栏。Kanesumi 实现 Left（Pane）与 Top 两模式核心：
-> Pane toggle / 项列表（icon+label）/ 选中指示条 / Header+Content 布局。子项级联、flyout、
-> 动画式展开收窄暂略（Phase 3 续）。
+> Settings 左侧导航 / Librarian 侧栏。Kanesumi 实现 Auto（三档自动）/ Left / LeftCompact /
+> LeftMinimal / Top 各模式核心：Pane toggle / 项列表（icon+label）/ 选中指示条 / Header+Content
+> 布局 / ItemHeader / Separator / PaneSearch 槽 / Settings 项 / 动画式展开收窄。
+> 子项级联、flyout 暂略（Phase 3 续）。
 >
 > **无障碍（2026-11-06）**：导航项报成合成项（ListItem + selected + 展开时的子项与 xpanded）；Header 为空时控件名退回类型名级「导航」（可聚焦元素不得无名）。
 >
@@ -1099,18 +1100,27 @@ else → SinglePane（PanePriority 指定单面板）
 
 | 项 | 值 |
 |---|---|
-| Expanded Pane 宽 | **320**（NavigationViewExpandedPaneWidth） |
-| Compact Pane 宽 | **48**（icon 模式） |
+| Expanded Pane 宽 | **320**（`OpenPaneLength` 默认；可由 `open_pane_length` 覆盖） |
+| Compact Pane 宽 | **48**（`CompactPaneLength` 默认；可由 `compact_pane_length` 覆盖） |
 | Top Pane 高 | **48**（NavigationViewTopPaneHeight） |
 | PaneToggle 按钮 | **40×40** 命中区（左侧最上）；汉堡图形取 32 pt L0 母版，墨迹 **16×14**、线宽 **2**（C2 前为内联三根 14×1.5） |
 | Item | 高 **40**、icon 16、字 14、Padding 左 16 |
 | 选中指示条 | **3×16** 强调色（NavigationViewSelectionIndicator 3/16），项左侧 |
 | Header Margin | `56,44,0,0`（左缘 = **pane 当前推挤宽 + 56**，上 44、Header 高 40） |
 | 选中/悬停底 | 白 8% / 15%（SubtleFill） |
+| ItemHeader | 行高 **40**（`InnerHeaderGrid Height=40`）、文字左内边距 **10**（`NavigationViewItemInnerHeaderMargin`）、不可选；pane 收起时整项隐藏 |
+| Separator | 展开态 1 px 横线、左右缩进 **16**、上下各 10（行高 21）；收起态 1×20 竖线居中（generic.xaml L20286–20296） |
+| PaneSearch 槽 | `LayoutRole::PaneSearch`；行高 **40**，水平边距 `10,0,16,0`（`NavigationViewAutoSuggestBoxMargin`）；收起时子节点零宽不可命中，改画放大镜按钮 |
+| Settings | `IsSettingsVisible` 默认 **true**，footer 末尾一项；label 取 i18n `nav-settings` |
 
 ### 行为
 - 点项 → 选中（返回索引路径）；点 toggle → 展开/收窄 Pane（320↔48）。
-- Footer 项独立（会话操作，非导航）。
+- `NavigationPaneMode::Auto`（**默认**）：每次 arrange 按自身宽度解析 ——
+  `≥ ExpandedModeThresholdWidth` → `Left` 展开；`≥ CompactModeThresholdWidth` → `LeftCompact` 收起；
+  否则 `LeftMinimal` 收起。断点取 `kanesumi_core::sizes::breakpoints::{COMPACT, EXPANDED}`（641 / 1008）。
+  跨档只改 pane 展开目标并走既有动画，不重量测内容。
+- ItemHeader / Separator 不可选、不可聚焦；点击不发 `NavigationItemInvoked`，↑/↓ 直接跳过。
+- Footer 项独立（会话操作，非导航）；点设置项发 `NavigationSettingsInvoked`。
 - `content_rect` = Header 之下；`header_rect` 依 Margin。
 
 ### 内容区几何（Left 四态，2026-10-01 修正）
