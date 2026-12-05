@@ -191,3 +191,6 @@ command-bar-pasted = 已粘贴
 command-bar-selected = 已全选
 switch-state-on = 开
 switch-state-off = 关
+acrylic-fallback = fallback（无模糊）
+acrylic-tint = HostBackdrop tint 80%
+acrylic-note = 窗口背后实时模糊由合成器负责；后端不支持时退回 fallback 纯色。

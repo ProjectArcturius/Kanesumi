@@ -1,7 +1,8 @@
 // shell.rs —— Gallery 外壳：NavigationView + MetroFrame，整页由元素树写。
 //
 // dg-3b 起是唯一外壳（旧即时模式 `GalleryApp` 已删）。
-// 侧栏底色由 `AcrylicPane` 承担：合成器背板可用时实时模糊，否则客户端壁纸烘焙。
+// 侧栏底色：合成器背板可用时由它实时模糊窗口背后内容，客户端只叠 tint；
+// 不可用（KWin 无 blur / sway / 离屏）时用主题 fallback 纯色。参 docs/ACRYLIC_RECIPE.md。
 
 use kanesumi_controls::frame::{go_back, navigate};
 use kanesumi_controls::{
@@ -21,7 +22,6 @@ use kanesumi_core::sizes::WidthClass;
 use kanesumi_harness::element::Insets;
 use kanesumi_harness::{AppConfig, CursorKind, EtherRole, TreeApp, WindowStateRequest};
 
-use crate::acrylic_pane::{AcrylicPane, PaneMaterial};
 use crate::catalog::{self, Category};
 use crate::env;
 use crate::page::{PAGE_PAD, PAGE_PAD_WIDE, PageShared, SharedPage};
@@ -41,11 +41,8 @@ pub struct GalleryV2 {
     backdrop_available: Option<bool>,
     /// 最近一次下发的背板材质（只在变化时发）。
     last_backdrop: Option<BackdropMaterial>,
-    /// 侧栏亚克力参数（来自 `theme.toml`）。
+    /// 侧栏模糊半径（来自 `theme.toml`）。
     blur: f32,
-    tint_opacity: f32,
-    /// Baked 兜底用的壁纸。
-    wallpaper: Option<kanesumi_canvas::Icon>,
     /// 当前页的共享状态（动作回调 / 页边距节点）。
     page: SharedPage,
     /// `DRIVE=scroll`：总时长与已过秒数。
@@ -77,19 +74,12 @@ impl GalleryV2 {
             MetroTheme::ether_dark()
         };
         let backdrop = kanesumi_harness::system_theme::load_backdrop();
-        // 壁纸只用于侧栏，解码上限压到 1280×720：反正要模糊，没必要解原图。
-        let wallpaper = backdrop
-            .wallpaper
-            .as_ref()
-            .and_then(|p| kanesumi_canvas::rasterize_image(p, Some((1280, 720))));
         Self {
             root: None,
             pane: None,
             backdrop_available: None,
             last_backdrop: None,
             blur: backdrop.blur,
-            tint_opacity: backdrop.tint,
-            wallpaper,
             config: AppConfig::new(
                 "org.ether.gallery",
                 "Kanesumi Gallery",
@@ -269,14 +259,11 @@ impl TreeApp for GalleryV2 {
             root,
             Grid::new(vec![GridLength::star()], vec![GridLength::star()]),
         );
+        // 窗口背后模糊可用时由合成器画；客户端只在上面叠 tint。
+        let brush = self.theme.host_backdrop_brush();
         let pane = tree.insert_with(
             grid,
-            AcrylicPane::new(
-                PaneMaterial::Baked,
-                self.wallpaper.clone(),
-                self.blur,
-                self.tint_opacity,
-            ),
+            Border::new().background(brush.fallback),
             LayoutProps::default()
                 .with_width(Some(320.0))
                 .with_h_align(Align::Start)
@@ -484,15 +471,16 @@ impl TreeApp for GalleryV2 {
             return;
         }
         self.backdrop_available = Some(available);
-        // Compositor：侧栏只画颗粒，模糊 / 着色交给合成器；Baked：客户端壁纸亚克力。
-        let material = if available {
-            PaneMaterial::Compositor
-        } else {
-            PaneMaterial::Baked
-        };
+        // 模糊交给合成器 / KWin；客户端画与 Win10 同值的半透明 tint（0.8），
+        // 这样 Ether 与 KWin 两条路观感一致。不可用时退回 fallback 纯色。
+        let brush = self.theme.host_backdrop_brush();
         if let Some(pane) = self.pane {
-            tree.edit::<AcrylicPane, _>(pane, |p, ctx| {
-                p.material = material;
+            tree.edit::<Border, _>(pane, |b, ctx| {
+                b.background = Some(if available {
+                    brush.tint.with_alpha(brush.tint_opacity).into()
+                } else {
+                    brush.fallback.into()
+                });
                 ctx.invalidate_paint();
             });
         }
@@ -524,12 +512,9 @@ impl TreeApp for GalleryV2 {
             }
             return Vec::new();
         }
-        let c = self.theme.colors.background;
-        let rgb = ((c.r * 255.0).round() as u32) << 16
-            | ((c.g * 255.0).round() as u32) << 8
-            | (c.b * 255.0).round() as u32;
+        // tint 由客户端画（Ether / KWin 两条路一致），合成器只负责模糊。
         // HostBackdrop：侧栏看的是窗口背后此刻已合成的内容（ac-1）。
-        let material = BackdropMaterial::new(self.blur, rgb, self.tint_opacity, None)
+        let material = BackdropMaterial::new(self.blur, 0, 0.0, None)
             .with_source(kanesumi_harness::layers::BackdropSource::Behind);
         if self.last_backdrop == Some(material) {
             return Vec::new();

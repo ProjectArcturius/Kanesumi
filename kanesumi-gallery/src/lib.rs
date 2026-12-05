@@ -4,7 +4,6 @@
 // 对照 WinUI-Gallery：每页 = 控件展示 + 交互示例。
 // 三层阶梯：日常开发（Plasma）→ 集成（Ether 嵌套 winit）→ 验证（TTY/DRM）。
 
-pub mod acrylic_pane;
 pub mod catalog;
 pub mod demo;
 pub mod env;
