@@ -25,6 +25,7 @@ pub mod dialog_button;
 pub mod drop_down_button;
 pub mod dropdown_menu;
 pub mod expander;
+pub mod frame;
 pub mod focus;
 pub mod form;
 mod hc;
@@ -144,6 +145,9 @@ pub use drop_down_button::MetroDropDownButton;
 pub use form::{Form, FormLinkClicked, MetroFormLink, MetroRowButton, RowButtonClicked};
 pub use dropdown_menu::{MenuItem, MenuPath, MenuInteractionSignature, MetroDropdownMenu, SubmenuState};
 pub use expander::{ExpandDirection, ExpanderToggled, MetroExpander};
+pub use frame::{
+    FrameNavigated, MetroFrame, NavigationTransition, PageFactory, go_back, navigate,
+};
 pub use icon_button::{IconButtonClicked, MetroIconButton};
 pub use ime::{ImeContentHint, ImeContext};
 pub use info_badge::{InfoBadgeKind, MetroInfoBadge};
