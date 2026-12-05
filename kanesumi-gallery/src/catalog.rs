@@ -1,0 +1,313 @@
+// catalog.rs —— Gallery 控件目录表（dg-1）。参 docs/elegance/tasks/dg-1-gallery-tree-skeleton.md。
+//
+// 侧栏、首页卡片、搜索与离屏快照都从这一张表生成；新增控件只改这里 + i18n，不在页面里手抄。
+// 分类顺序与名称照 WinUI 2 Gallery，另加「Kanesumi」放本仓专有件。
+
+use kanesumi_controls::symbol::Symbol;
+use kanesumi_harness::element::{Tree, WidgetId};
+
+/// 目录分类。顺序即侧栏顺序（`Category::ALL`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Category {
+    BasicInput,
+    Collections,
+    DateTime,
+    DialogsFlyouts,
+    Layout,
+    MenusToolbars,
+    Motion,
+    Navigation,
+    Scrolling,
+    StatusInfo,
+    Styles,
+    Text,
+    Kanesumi,
+}
+
+impl Category {
+    /// 全部分类，顺序即侧栏顺序。
+    pub const ALL: [Category; 13] = [
+        Category::BasicInput,
+        Category::Collections,
+        Category::DateTime,
+        Category::DialogsFlyouts,
+        Category::Layout,
+        Category::MenusToolbars,
+        Category::Motion,
+        Category::Navigation,
+        Category::Scrolling,
+        Category::StatusInfo,
+        Category::Styles,
+        Category::Text,
+        Category::Kanesumi,
+    ];
+
+    /// 稳定 slug（`PAGE` 环境变量与离屏页 id 用）。
+    pub fn id(self) -> &'static str {
+        match self {
+            Category::BasicInput => "basic-input",
+            Category::Collections => "collections",
+            Category::DateTime => "date-time",
+            Category::DialogsFlyouts => "dialogs-flyouts",
+            Category::Layout => "layout",
+            Category::MenusToolbars => "menus-toolbars",
+            Category::Motion => "motion",
+            Category::Navigation => "navigation",
+            Category::Scrolling => "scrolling",
+            Category::StatusInfo => "status-info",
+            Category::Styles => "styles",
+            Category::Text => "text",
+            Category::Kanesumi => "kanesumi",
+        }
+    }
+
+    /// i18n 键（分类名 / 一句话说明）。
+    pub fn title_key(self) -> &'static str {
+        match self {
+            Category::BasicInput => "cat-basic-input",
+            Category::Collections => "cat-collections",
+            Category::DateTime => "cat-date-time",
+            Category::DialogsFlyouts => "cat-dialogs-flyouts",
+            Category::Layout => "cat-layout",
+            Category::MenusToolbars => "cat-menus-toolbars",
+            Category::Motion => "cat-motion",
+            Category::Navigation => "cat-navigation",
+            Category::Scrolling => "cat-scrolling",
+            Category::StatusInfo => "cat-status-info",
+            Category::Styles => "cat-styles",
+            Category::Text => "cat-text",
+            Category::Kanesumi => "cat-kanesumi",
+        }
+    }
+
+    pub fn summary_key(self) -> &'static str {
+        match self {
+            Category::BasicInput => "cat-basic-input-summary",
+            Category::Collections => "cat-collections-summary",
+            Category::DateTime => "cat-date-time-summary",
+            Category::DialogsFlyouts => "cat-dialogs-flyouts-summary",
+            Category::Layout => "cat-layout-summary",
+            Category::MenusToolbars => "cat-menus-toolbars-summary",
+            Category::Motion => "cat-motion-summary",
+            Category::Navigation => "cat-navigation-summary",
+            Category::Scrolling => "cat-scrolling-summary",
+            Category::StatusInfo => "cat-status-info-summary",
+            Category::Styles => "cat-styles-summary",
+            Category::Text => "cat-text-summary",
+            Category::Kanesumi => "cat-kanesumi-summary",
+        }
+    }
+
+    /// 分类图标。每类一枚，互不共用（dg-1 任务书 §1）。
+    pub fn symbol(self) -> Symbol {
+        match self {
+            Category::BasicInput => Symbol::Keyboard,
+            Category::Collections => Symbol::List,
+            Category::DateTime => Symbol::CalendarDay,
+            Category::DialogsFlyouts => Symbol::Message,
+            Category::Layout => Symbol::View,
+            Category::MenusToolbars => Symbol::Bullets,
+            Category::Motion => Symbol::Play,
+            Category::Navigation => Symbol::GlobalNavigationButton,
+            Category::Scrolling => Symbol::Sync,
+            Category::StatusInfo => Symbol::Important,
+            Category::Styles => Symbol::FontColor,
+            Category::Text => Symbol::Character,
+            Category::Kanesumi => Symbol::Library,
+        }
+    }
+}
+
+/// 控件状态徽标（WinUI Gallery 的 New / Updated / Preview）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Status {
+    #[default]
+    None,
+    New,
+    Updated,
+    Preview,
+}
+
+/// 建页回调的宿主（dg-2 起填真实示例；本书全部 `None`）。
+pub struct PageBuilder<'a> {
+    pub tree: &'a mut Tree,
+    pub host: WidgetId,
+}
+
+/// 目录项。`id` 是稳定 slug（离屏页 id / `PAGE` 环境变量）。
+pub struct ControlInfo {
+    pub id: &'static str,
+    pub category: Category,
+    pub symbol: Symbol,
+    pub title_key: &'static str,
+    pub summary_key: &'static str,
+    pub status: Status,
+    /// 真实示例建页函数；本书全部 `None`（占位页）。
+    pub page: Option<fn(&mut PageBuilder)>,
+}
+
+impl ControlInfo {
+    /// 该控件的占位 / 示例页 id（与 `id` 相同）。
+    pub fn page_id(&self) -> &'static str {
+        self.id
+    }
+}
+
+macro_rules! control {
+    ($id:literal, $cat:ident, $sym:ident, $status:ident) => {
+        ControlInfo {
+            id: $id,
+            category: Category::$cat,
+            symbol: Symbol::$sym,
+            title_key: concat!("control-", $id),
+            summary_key: concat!("control-", $id, "-summary"),
+            status: Status::$status,
+            page: None,
+        }
+    };
+}
+
+/// 全部目录项。清单来自 `rg "impl.*Widget for Metro" kanesumi-controls/src`；
+/// 内部辅助件（行按钮 / 对话框按钮 / SelectorFlyout / TableRow / TableHeader）不列。
+pub static CONTROLS: &[ControlInfo] = &[
+    // ── 基本输入 ──
+    control!("button", BasicInput, Edit, None),
+    control!("icon-button", BasicInput, More, None),
+    control!("check-box", BasicInput, Accept, None),
+    control!("radio-buttons", BasicInput, Target, None),
+    control!("toggle-switch", BasicInput, Switch, None),
+    control!("slider", BasicInput, TwoPage, None),
+    control!("rating-control", BasicInput, Favorite, None),
+    control!("drop-down-button", BasicInput, Download, None),
+    control!("split-button", BasicInput, TwoPage, None),
+    control!("color-picker", BasicInput, FontColor, None),
+    control!("person-picture", BasicInput, Contact, None),
+    // ── 集合 ──
+    control!("list", Collections, List, None),
+    control!("tree-view", Collections, Bullets, None),
+    control!("swipe-control", Collections, TouchPointer, None),
+    // ── 日期和时间 ──
+    control!("calendar-view", DateTime, CalendarDay, None),
+    control!("calendar-date-picker", DateTime, Calendar, None),
+    // ── 对话框和浮出控件 ──
+    control!("dialog", DialogsFlyouts, Message, None),
+    control!("teaching-tip", DialogsFlyouts, Help, None),
+    // ── 布局 ──
+    control!("expander", Layout, OpenPane, None),
+    control!("split-view", Layout, DockLeft, None),
+    control!("two-pane-view", Layout, DockRight, None),
+    // ── 菜单和工具栏 ──
+    control!("menu-bar", MenusToolbars, Bullets, None),
+    control!("command-bar-flyout", MenusToolbars, More, None),
+    control!("context-menu", MenusToolbars, More, None),
+    control!("dropdown-menu", MenusToolbars, Bullets, None),
+    control!("menu-flyout", MenusToolbars, More, None),
+    // ── 动效 ──
+    control!("animated-icon", Motion, Play, None),
+    control!("parallax-view", Motion, View, None),
+    // ── 导航 ──
+    control!("navigation-view", Navigation, GlobalNavigationButton, None),
+    control!("tab-view", Navigation, TwoPage, None),
+    control!("tab-row", Navigation, TwoPage, None),
+    control!("breadcrumb-bar", Navigation, Forward, None),
+    control!("pager-control", Navigation, Next, None),
+    control!("frame", Navigation, Page, None),
+    // ── 滚动 ──
+    control!("scroll-view", Scrolling, Sync, None),
+    control!("pips-pager", Scrolling, More, None),
+    // ── 状态和信息 ──
+    control!("info-bar", StatusInfo, Help, None),
+    control!("info-badge", StatusInfo, Important, None),
+    control!("progress-bar", StatusInfo, ThreeBars, None),
+    control!("progress-ring", StatusInfo, Sync, None),
+    // ── 样式 ──
+    control!("typography", Styles, Font, None),
+    control!("color", Styles, FontColor, None),
+    control!("acrylic", Styles, View, None),
+    // ── 文本 ──
+    control!("text-box", Text, Edit, None),
+    control!("password-box", Text, SetLockScreen, None),
+    control!("number-box", Text, Calculator, None),
+    control!("auto-suggest-box", Text, Find, None),
+    control!("text-editor", Text, Edit, None),
+    control!("rich-text-block", Text, Document, None),
+    control!("text-block", Text, Font, None),
+    control!("selectable-text", Text, SelectAll, None),
+    // ── Kanesumi ──
+    control!("tile", Kanesumi, ViewAll, None),
+    control!("title-bar", Kanesumi, NewWindow, None),
+    control!("status-bar", Kanesumi, ThreeBars, None),
+    control!("surface", Kanesumi, Page, None),
+    control!("candidate-window", Kanesumi, Keyboard, None),
+];
+
+/// 按 id 找目录项。
+pub fn control(id: &str) -> Option<&'static ControlInfo> {
+    CONTROLS.iter().find(|c| c.id == id)
+}
+
+/// 某分类下的控件（保持目录顺序）。
+pub fn in_category(cat: Category) -> impl Iterator<Item = &'static ControlInfo> {
+    CONTROLS.iter().filter(move |c| c.category == cat)
+}
+
+/// 按 id 找分类。
+pub fn category(id: &str) -> Option<Category> {
+    Category::ALL.into_iter().find(|c| c.id() == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn ids_are_unique() {
+        let mut seen = HashSet::new();
+        for c in CONTROLS {
+            assert!(seen.insert(c.id), "目录 id 重复：{}", c.id);
+        }
+    }
+
+    #[test]
+    fn every_category_has_controls() {
+        for cat in Category::ALL {
+            assert!(
+                in_category(cat).next().is_some(),
+                "分类 {:?} 没有控件",
+                cat
+            );
+        }
+    }
+
+    #[test]
+    fn category_symbols_are_distinct() {
+        let mut seen = HashSet::new();
+        for cat in Category::ALL {
+            assert!(seen.insert(cat.symbol()), "分类图标共用：{:?}", cat);
+        }
+    }
+
+    #[test]
+    fn title_and_summary_keys_exist_in_source_locale() {
+        let manifest = env!("CARGO_MANIFEST_DIR");
+        let src = std::fs::read_to_string(format!("{manifest}/i18n/zh-CN/gallery.ftl"))
+            .expect("读不到 zh-CN/gallery.ftl");
+        let has = |key: &str| {
+            src.lines().any(|line| {
+                line.split_once('=')
+                    .is_some_and(|(k, _)| k.trim() == key)
+            })
+        };
+        for cat in Category::ALL {
+            assert!(has(cat.title_key()), "缺分类标题键 {}", cat.title_key());
+            assert!(has(cat.summary_key()), "缺分类说明键 {}", cat.summary_key());
+        }
+        for c in CONTROLS {
+            assert!(has(c.title_key), "缺标题键 {}", c.title_key);
+            assert!(has(c.summary_key), "缺说明键 {}", c.summary_key);
+        }
+    }
+}

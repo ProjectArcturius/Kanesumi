@@ -5,10 +5,18 @@
 // 三层阶梯：日常开发（Plasma）→ 集成（Ether 嵌套 winit）→ 验证（TTY/DRM）。
 
 pub mod app;
+pub mod catalog;
 pub mod demo;
+pub mod env;
+pub mod frame;
 mod gallery_acrylic;
 pub mod pages;
+pub mod shell;
+
+/// Gallery 目录文案域（源语言 zh-CN；其余语言 dg-1 未翻译）。
+pub const GALLERY: kanesumi_i18n::Domain = kanesumi_i18n::domain!("gallery", "i18n");
 
 pub use app::GalleryApp;
+pub use shell::GalleryV2;
 pub use demo::{command_summary, render_demo_scene};
 pub use pages::{GalleryPage, PaletteEntry, page_tree, palette};

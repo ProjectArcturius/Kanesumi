@@ -53,8 +53,12 @@ fn main() {
         ("window", Some(GalleryPage::Window)),
         ("editor", Some(GalleryPage::Editor)),
     ];
+    let v2 = kanesumi_gallery::env::v2_enabled();
     let selection = std::env::var("KANESUMI_SNAPSHOT_PAGES").ok();
-    let pages = if let Some(selection) = &selection {
+    let pages = if v2 {
+        // 新外壳按目录表出图，不使用旧 9 页清单。
+        Vec::new()
+    } else if let Some(selection) = &selection {
         selection
             .split(',')
             .map(|name| {
@@ -77,6 +81,59 @@ fn main() {
     let w: std::num::NonZeroU16 = w.parse().expect("无效的截图宽度");
     let h: std::num::NonZeroU16 = h.parse().expect("无效的截图高度");
     let size = Size::new(f32::from(w.get()), f32::from(h.get()));
+
+    // Gallery V2：按目录表出图（不再写死 9 页）。`KANESUMI_SNAPSHOT_PAGES` 接受新 id
+    // （home / 分类 slug / 控件 id / settings）与旧 `PAGE` 值。
+    if v2 {
+        let mut ids: Vec<&str> = vec!["home"];
+        ids.extend(kanesumi_gallery::catalog::Category::ALL.iter().map(|c| c.id()));
+        ids.extend(kanesumi_gallery::catalog::CONTROLS.iter().map(|c| c.id));
+        ids.push("settings");
+        let selection = std::env::var("KANESUMI_SNAPSHOT_PAGES").ok();
+        let ids: Vec<&str> = if let Some(selection) = &selection {
+            selection
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect()
+        } else {
+            ids
+        };
+        let mut failed = 0;
+        for theme in &themes {
+            for id in &ids {
+                let Some(page) = kanesumi_gallery::env::parse_page(id) else {
+                    eprintln!("未知 Gallery V2 页：{id}");
+                    failed += 1;
+                    continue;
+                };
+                for &scale in &scales {
+                    let mut host = kanesumi_harness::TreeHost::new(kanesumi_gallery::GalleryV2::new(
+                        page.clone(),
+                        theme,
+                    ));
+                    let slug = page.slug();
+                    let out = std::path::Path::new(&dir)
+                        .join(format!("{slug}-{theme}-{scale}x.png"));
+                    match kanesumi_harness::snapshot::render_png(
+                        &mut host, &engine, size, scale, 20, &out,
+                    ) {
+                        Ok((w, h)) => {
+                            println!("{slug}/{theme} @{scale}x → {} ({w}x{h})", out.display())
+                        }
+                        Err(e) => {
+                            eprintln!("{slug}/{theme} @{scale}x 失败：{e}");
+                            failed += 1;
+                        }
+                    }
+                }
+            }
+        }
+        if failed > 0 {
+            std::process::exit(1);
+        }
+        return;
+    }
 
     let mut failed = 0;
     for theme in &themes {

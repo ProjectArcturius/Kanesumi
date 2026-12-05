@@ -36,6 +36,15 @@ fn main() {
     // 结果 "打开对话框" 溢出 box。此处直接委派 harness 的查找顺序。
     let font_path = kanesumi_harness::platform::find_font()
         .expect("未找到字体：设 KANESUMI_TEST_FONT");
+    // 新外壳缺省关闭（dg-3 才翻缺省）：`KANESUMI_GALLERY_V2=1` 走 TreeApp 版。
+    if kanesumi_gallery::env::v2_enabled() {
+        let app = kanesumi_gallery::GalleryV2::new(
+            kanesumi_gallery::GalleryV2::initial_from_env(),
+            &kanesumi_gallery::env::theme_name(),
+        );
+        kanesumi_harness::platform::run(Box::leak(Box::new(kanesumi_harness::TreeHost::new(app))));
+        return;
+    }
     let app = kanesumi_gallery::GalleryApp::new(font_path);
     // tp-a7 帧负载驱动：`KANESUMI_GALLERY_DRIVE=scroll` 时，由应用自己向**同一条
     // `App::handle_input` 通路**发串行滚轮事件（参 testing::AppDriver 的注入方式）。
