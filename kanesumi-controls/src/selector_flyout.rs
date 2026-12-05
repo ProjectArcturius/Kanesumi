@@ -136,7 +136,7 @@ impl MetroSelectorFlyout {
         // 按下底 ButtonFace、边 Highlight；键盘焦点（打开）= 底 Highlight + 字 HighlightText；
         // 禁用底 ButtonFace、字与边 GrayText。
         let hc = theme.high_contrast_palette();
-        let (bg, hc_fg, hc_border) = match hc {
+        let (bg, hc_fg, border) = match hc {
             Some(p) => {
                 use crate::state::ControlState;
                 if self.state == ControlState::Disabled {
@@ -152,18 +152,32 @@ impl MetroSelectorFlyout {
                 }
             }
             None => {
-                let bg = if self.focused {
-                    colors.selection_tint
+                use crate::state::ControlState;
+                if self.focused {
+                    // 键盘焦点沿用既有的强调色低透衬底；UWP 聚焦边框为全透明（L667）。
+                    (colors.selection_tint, colors.on_surface, kanesumi_core::Color::TRANSPARENT)
                 } else {
-                    colors.surface
-                };
-                (bg, colors.on_surface, kanesumi_core::Color::TRANSPARENT)
+                    // dc-2：ComboBox 触发器按 UWP 四态画底与 2 px 边框（themeresources
+                    // L662–678 / L4578–4594）。BaseMediumLow = `control_stroke`，
+                    // ListMedium / BaseLow = `control_fill`；AltMedium(Low) 无令牌，走 `style`。
+                    let border = match self.state {
+                        ControlState::Disabled => colors.control_fill,
+                        ControlState::Hovered => crate::style::alt_overlay(theme, 0.6),
+                        _ => colors.control_stroke,
+                    };
+                    let bg = match self.state {
+                        ControlState::Disabled | ControlState::Pressed => colors.control_fill,
+                        ControlState::Hovered => crate::style::alt_overlay(theme, 0.6),
+                        _ => crate::style::alt_overlay(theme, 0.4),
+                    };
+                    (bg, colors.on_surface, border)
+                }
             }
         };
         scene.fill_rounded_rect(bg, trigger, theme.tokens.corner_radius);
-        // 高对比：透明边框改 ButtonText（取证 §4-3，ComboBox 边框厚度 2）。
-        if hc.is_some() {
-            scene.stroke_rounded_rect(hc_border, trigger, 2.0, theme.tokens.corner_radius);
+        // 高对比：透明边框改 ButtonText；普通方案按 UWP 画 2 px 边框（dc-2）。
+        if hc.is_some() || border.a > 0.0 {
+            scene.stroke_rounded_rect(border, trigger, 2.0, theme.tokens.corner_radius);
         }
 
         let style = MetroTypography::metro().body_medium;
@@ -752,6 +766,139 @@ mod tests {
             sel.anim.panel_progress() >= 0.9,
             "稳态关闭第一帧面板进度 {}，不得跳 0",
             sel.anim.panel_progress()
+        );
+    }
+
+    /// dc-2：触发器按 UWP 四态画底与 2 px 边框（themeresources L662–678 / L4578–4594）。
+    fn render_trigger(
+        theme: &MetroTheme,
+        state: crate::state::ControlState,
+    ) -> Option<Scene> {
+        let engine = find_engine()?;
+        let mut sel = MetroSelectorFlyout::new(vec!["A".into()]);
+        sel.selected = Some(0);
+        sel.state = state;
+        let mut scene = Scene::default();
+        sel.render(
+            theme,
+            &engine,
+            Rect::new(0.0, 0.0, 180.0, 32.0),
+            Rect::new(0.0, 0.0, 400.0, 400.0),
+            &mut scene,
+        );
+        Some(scene)
+    }
+
+    fn stroke_cmds(scene: &Scene) -> Vec<(kanesumi_core::Color, f32, Rect)> {
+        scene
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                SceneCommand::StrokeRect {
+                    color,
+                    rect,
+                    thickness,
+                    ..
+                } => Some((*color, *thickness, *rect)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn fill_cmds(scene: &Scene) -> Vec<(kanesumi_core::Color, Rect)> {
+        scene
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                SceneCommand::FillRect { color, rect, .. } => Some((*color, *rect)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn trigger_draws_two_px_border_normal() {
+        use crate::state::ControlState;
+        for theme in [MetroTheme::ether_light(), MetroTheme::ether_dark()] {
+            let Some(scene) = render_trigger(&theme, ControlState::Normal) else {
+                return;
+            };
+            let strokes = stroke_cmds(&scene);
+            assert!(
+                strokes.iter().any(|(c, t, _)| {
+                    *c == theme.colors.control_stroke && (*t - 2.0).abs() < 1e-6
+                }),
+                "常态边框应为 control_stroke / 2 px，实际 {strokes:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn trigger_hover_uses_base_medium_border() {
+        use crate::state::ControlState;
+        let theme = MetroTheme::ether_light();
+        let Some(scene) = render_trigger(&theme, ControlState::Hovered) else {
+            return;
+        };
+        let expected = crate::style::alt_overlay(&theme, 0.6);
+        assert!(
+            stroke_cmds(&scene).iter().any(|(c, _, _)| *c == expected),
+            "悬停边框应为 BaseMedium（60%）"
+        );
+    }
+
+    #[test]
+    fn trigger_pressed_uses_list_medium_fill() {
+        use crate::state::ControlState;
+        let theme = MetroTheme::ether_light();
+        let Some(scene) = render_trigger(&theme, ControlState::Pressed) else {
+            return;
+        };
+        assert!(
+            fill_cmds(&scene)
+                .iter()
+                .any(|(c, _)| *c == theme.colors.control_fill),
+            "按下底应为 control_fill（ListMedium）"
+        );
+    }
+
+    #[test]
+    fn trigger_disabled_uses_base_low() {
+        use crate::state::ControlState;
+        let theme = MetroTheme::ether_light();
+        let Some(scene) = render_trigger(&theme, ControlState::Disabled) else {
+            return;
+        };
+        assert!(
+            fill_cmds(&scene)
+                .iter()
+                .any(|(c, _)| *c == theme.colors.control_fill),
+            "禁用底应为 control_fill（BaseLow）"
+        );
+        assert!(
+            stroke_cmds(&scene)
+                .iter()
+                .any(|(c, _, _)| *c == theme.colors.control_fill),
+            "禁用边应为 control_fill（BaseLow）"
+        );
+    }
+
+    /// 边框画在 32 之内：触发器几何高保持 32，不因描边长大。
+    #[test]
+    fn trigger_height_stays_32() {
+        use crate::state::ControlState;
+        let theme = MetroTheme::ether_light();
+        let Some(scene) = render_trigger(&theme, ControlState::Normal) else {
+            return;
+        };
+        let trig = Rect::new(0.0, 0.0, 180.0, 32.0);
+        assert!(
+            fill_cmds(&scene).iter().any(|(_, r)| r.size == trig.size),
+            "触发器底仍为 32 高"
+        );
+        assert!(
+            stroke_cmds(&scene).iter().any(|(_, _, r)| r.size == trig.size),
+            "边框也画在 32 高的触发器矩形上"
         );
     }
 
