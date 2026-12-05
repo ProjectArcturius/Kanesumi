@@ -206,6 +206,7 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
 | dm-1 MetroFrame | `oc/dm-1` | `fdb5ed4` | `reports/dm-1.md` |
 | dm-2 动效接线 | `oc/dm-2` | `41598b4` | `reports/dm-2.md` |
 | de-a2 文字光学中线 + 统一 32 | `oc/de-a2` | `3b51e98` | `reports/de-a2.md` |
+| de-a3 NavigationView 补齐 | `oc/de-a3` | `5c7172d` | `reports/de-a3.md` |
 
 两处需知悉的偏离：
 
@@ -215,5 +216,4 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
   接续，快速连点会跳变）；`MetroFrame::paint` 画透明矩形以满足内容就绪门控；新增
   `AccessRole::Page` 与 `Tree::emit_action`。详见 `reports/dm-1.md`。
 
-下一批：`de-a2`（文字墨迹居中 + 单行控件统一高 32）、
-`de-a3` → `de-a3b`、`dg-1`（用 dm-1 的 Frame，不再自写 frame.rs）。
+下一批：`de-a3b`（层级项 + 返回键）、`dg-1`（用 dm-1 的 Frame，不再自写 frame.rs）。
