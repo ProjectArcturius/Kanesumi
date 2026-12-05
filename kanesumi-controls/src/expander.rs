@@ -34,6 +34,8 @@ pub const EXPANDER_HEADER_PAD_X: f32 = 16.0;
 pub const EXPANDER_CHEVRON_SIZE: f32 = kanesumi_core::sizes::ICON_32;
 /// Chevron 右侧边距（ExpanderChevronMargin = 20,0,8,0 的 right）。
 pub const EXPANDER_CHEVRON_MARGIN_RIGHT: f32 = 8.0;
+/// Chevron 字形框边长（CONTROL_SPEC §13「glyph 12」）。
+pub const EXPANDER_CHEVRON_GLYPH: f32 = kanesumi_core::sizes::ICON_12;
 
 /// MetroExpander —— 折叠组。参 CONTROL_SPEC §13。
 #[derive(Debug, Clone)]
@@ -249,9 +251,20 @@ impl MetroExpander {
             TextAlign::Left,
         );
 
-        // Chevron —— 朝下 / 朝上两个稳态之间翻转（0.1s）。
-        let (left, right, tip) = self.chevron_triangle(rect);
-        scene.triangle(left, right, tip, colors.on_surface);
+        // Chevron —— 12 px 线形字形，朝下 / 朝上两个稳态之间翻转（0.1s）。
+        let chevron = self.chevron_rect(rect);
+        let glyph_rect = Rect::new(
+            chevron.center().x - EXPANDER_CHEVRON_GLYPH / 2.0,
+            chevron.center().y - EXPANDER_CHEVRON_GLYPH / 2.0,
+            EXPANDER_CHEVRON_GLYPH,
+            EXPANDER_CHEVRON_GLYPH,
+        );
+        kanesumi_canvas::glyph::expander_chevron(
+            scene,
+            glyph_rect,
+            colors.on_surface,
+            self.chevron_progress() >= 0.5,
+        );
         let _ = engine;
     }
 
@@ -768,7 +781,8 @@ mod tests {
             .count();
         assert_eq!(strokes, 1, "Header 边框");
         assert_eq!(texts, 1, "Header 标签");
-        assert_eq!(tris, 1, "Chevron 三角形");
+        // 线形 chevron = 两段折线，每段两个三角（CONTROL_SPEC §13「glyph 12」）。
+        assert_eq!(tris, 4, "Chevron 线段三角");
     }
 
     #[test]

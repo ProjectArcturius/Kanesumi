@@ -63,6 +63,24 @@ pub fn chevron_left(scene: &mut Scene, rect: Rect, color: Color) {
     scene.triangle(top, bottom, tip, color);
 }
 
+/// Expander 的线形 chevron —— 12 px 字形框（参 `docs/CONTROL_SPEC.md` §13「glyph 12」）。
+///
+/// 旧实现是 32 px 按钮内 26×16 的实心三角，视觉上比 WinUI 的 MDL2 `E70D` 重得多；
+/// 这里按同一字形框画两段有宽度的折线。
+pub fn expander_chevron(scene: &mut Scene, rect: Rect, color: Color, up: bool) {
+    let p = |x: f32, y: f32| {
+        Point::new(
+            rect.origin.x + x * rect.size.width,
+            rect.origin.y + y * rect.size.height,
+        )
+    };
+    let thickness = (rect.size.height * 0.12).max(1.0);
+    // 朝下：两端高、中点低；朝上镜像。
+    let (end_y, mid_y) = if up { (0.68, 0.32) } else { (0.32, 0.68) };
+    stroke_segment(scene, p(0.1, end_y), p(0.5, mid_y), thickness, color);
+    stroke_segment(scene, p(0.5, mid_y), p(0.9, end_y), thickness, color);
+}
+
 /// Check —— 菜单勾选标记（两段折线，短笔画在下、长笔画向上）。
 ///
 /// 为什么自绘而不写字形：菜单勾选列要随行高缩放、要与文字基线无关地居中，

@@ -909,6 +909,7 @@ pub fn entries(&self) -> impl Iterator<Item = FontEntry<'a>> + '_ { [hidden]
 pub fn entry(&self, i: usize) -> Option<FontEntry<'_>> { [hidden]
 pub fn entry(&self, i: usize) -> Option<FontEntry<'a>> { [hidden]
 pub fn entry_index_by_hash(&self, hash: u64, collection_index: u32) -> Option<usize> { [hidden]
+pub fn expander_chevron(scene: &mut Scene, rect: Rect, color: Color, up: bool) {
 pub fn extra_bold_is_variable(&self) -> bool {
 pub fn face_build(bytes: &[u8], collection_index: u32) -> Option<FaceBuild> { [hidden]
 pub fn face_build_tagged(bytes: &[u8], collection_tag: Option<&str>) -> Option<(u32, FaceBuild)> { [hidden]
@@ -2814,6 +2815,7 @@ pub const DOCK_SIDE_MARGIN: f32 = sizes::DOCK_SIDE_MARGIN;
 pub const DOCK_SLOT_WIDTH: f32 = sizes::DOCK_SLOT;
 pub const DOCK_SURFACE_HEIGHT: f32 = DOCK_PLATE_HEIGHT + DOCK_FLOAT_GAP;
 pub const DRAG_THRESHOLD: f32 = kanesumi_core::interaction::DRAG_THRESHOLD_PX;
+pub const EXPANDER_CHEVRON_GLYPH: f32 = kanesumi_core::sizes::ICON_12;
 pub const EXPANDER_CHEVRON_MARGIN_RIGHT: f32 = 8.0;
 pub const EXPANDER_CHEVRON_SIZE: f32 = kanesumi_core::sizes::ICON_32;
 pub const EXPANDER_HEADER_HEIGHT: f32 = 48.0;
