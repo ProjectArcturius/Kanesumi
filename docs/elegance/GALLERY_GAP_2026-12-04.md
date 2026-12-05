@@ -212,6 +212,7 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
 | de-a2b 单行 label 审计 | `oc/de-a2b` | `fe88102` | `reports/de-a2b.md` |
 | acrylic 真亚克力 | `oc/acrylic` | `3b43b9c` | `reports/acrylic.md`、`ACRYLIC_RECIPE.md` |
 | dg-2 控件页范式 + Button | `oc/dg-2` | 915fbb3 | `reports/dg-2.md` |
+| dg-3a 旧页迁移 + 翻缺省 | `oc/dg-3a` | 1bf9e1e | `reports/dg-3a.md` |
 
 两处需知悉的偏离：
 
@@ -221,4 +222,4 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
   接续，快速连点会跳变）；`MetroFrame::paint` 画透明矩形以满足内容就绪门控；新增
   `AccessRole::Page` 与 `Tree::emit_action`。详见 `reports/dm-1.md`。
 
-下一批：`dg-3`（旧页面迁移 + 翻缺省）；Ether 合成器上实测背板路径。
+下一批：补 dg-3a 的行为测试（阻塞项）；Ether 合成器上实测背板路径；之后 dg-3b 删旧代码。

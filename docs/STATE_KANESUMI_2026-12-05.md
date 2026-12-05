@@ -20,6 +20,7 @@
 | de-a2b | `oc/de-a2b` | `fe88102` | 12 个控件单行居中文字改走 `scene.label` + 静态闸门 |
 | acrylic | `oc/acrylic` | `3b43b9c` | 真亚克力：饱和 / 亮度层 / 颗粒 + Gallery 背板两条路径 |
 | dg-2 | `oc/dg-2` | 915fbb3 | 控件页范式 PageBuilder/ExampleBuilder + Button 样板 |
+| dg-3a | `oc/dg-3a` | 1bf9e1e | 27 个迁移页、默认翻新外壳、4/5 钩子；行为测试待补 |
 
 细则与偏离见各卡报告（`docs/elegance/reports/`）与 `GALLERY_GAP_2026-12-04.md` §十。
 
@@ -33,7 +34,7 @@
 - dm-1 的转场只在支持 `ether_composition_v1` 的合成器（Ether）上可见；sway / weston 直接到终值。
 - dm-1 的简化：返回不播旧页离场；转场打在 frame 节点（不是页根），理由见报告。
 - dc-2 只覆盖 `MetroSelectorFlyout`；Gallery 手绘「菜单」触发器随 dg-3 退役。
-- Gallery V2 由 `KANESUMI_GALLERY_V2=1` 启用，旧默认路径未动（dg-3 翻缺省）。
+- Gallery V2 已翻缺省（dg-3a）；`KANESUMI_GALLERY_LEGACY=1` 回旧 App。
   V2 侧栏真亚克力：合成器背板可用时实时模糊，否则客户端烘焙壁纸；旧 `gallery_acrylic`
   假亚克力只在旧外壳里，随 dg-3 退役。配方见 `docs/ACRYLIC_RECIPE.md`。
 - de-a3 / de-a3b 的 NavigationView 尚未进 Gallery 页（dg-1 建骨架后补）；截图由
@@ -42,6 +43,6 @@
 
 ## 三、下一批
 
-1. `dg-3`：其余控件页示例 + 旧外壳页面迁移，翻 V2 缺省。
+1. 补 dg-3a 行为测试（报告 §四 的阻塞项），再派 dg-3b 删旧代码。
 2. Ether 合成器上实测 `ether_backdrop_v1` 背板路径（本机 Plasma 未测）。
 3. `de-ap2f`、`ic-1`、`tb-1` 按 `GALLERY_GAP` §七顺序。
