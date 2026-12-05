@@ -4,7 +4,8 @@
 // 分类顺序与名称照 WinUI 2 Gallery，另加「Kanesumi」放本仓专有件。
 
 use kanesumi_controls::symbol::Symbol;
-use kanesumi_harness::element::{Tree, WidgetId};
+
+use crate::page::PageBuilder;
 
 /// 目录分类。顺序即侧栏顺序（`Category::ALL`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -129,12 +130,6 @@ pub enum Status {
     Preview,
 }
 
-/// 建页回调的宿主（dg-2 起填真实示例；本书全部 `None`）。
-pub struct PageBuilder<'a> {
-    pub tree: &'a mut Tree,
-    pub host: WidgetId,
-}
-
 /// 目录项。`id` 是稳定 slug（离屏页 id / `PAGE` 环境变量）。
 pub struct ControlInfo {
     pub id: &'static str,
@@ -143,8 +138,8 @@ pub struct ControlInfo {
     pub title_key: &'static str,
     pub summary_key: &'static str,
     pub status: Status,
-    /// 真实示例建页函数；本书全部 `None`（占位页）。
-    pub page: Option<fn(&mut PageBuilder)>,
+    /// 真实示例建页函数；未填则用占位页。
+    pub page: Option<fn(&mut PageBuilder<'_>)>,
 }
 
 impl ControlInfo {
@@ -172,7 +167,10 @@ macro_rules! control {
 /// 内部辅助件（行按钮 / 对话框按钮 / SelectorFlyout / TableRow / TableHeader）不列。
 pub static CONTROLS: &[ControlInfo] = &[
     // ── 基本输入 ──
-    control!("button", BasicInput, Edit, None),
+    ControlInfo {
+        page: Some(crate::pages::button::page),
+        ..control!("button", BasicInput, Edit, None)
+    },
     control!("icon-button", BasicInput, More, None),
     control!("check-box", BasicInput, Accept, None),
     control!("radio-buttons", BasicInput, Target, None),
@@ -241,6 +239,16 @@ pub static CONTROLS: &[ControlInfo] = &[
     control!("surface", Kanesumi, Page, None),
     control!("candidate-window", Kanesumi, Keyboard, None),
 ];
+
+/// 状态徽标文案（`None` = 空串）。
+pub fn status_text(status: Status) -> String {
+    kanesumi_i18n::tr(match status {
+        Status::None => "gallery-status-none",
+        Status::New => "gallery-status-new",
+        Status::Updated => "gallery-status-updated",
+        Status::Preview => "gallery-status-preview",
+    })
+}
 
 /// 按 id 找目录项。
 pub fn control(id: &str) -> Option<&'static ControlInfo> {

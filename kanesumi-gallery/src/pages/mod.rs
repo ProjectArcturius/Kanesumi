@@ -1,3 +1,7 @@
+// pages —— 旧即时模式页面（app.rs）+ dg-2 起的控件页示例。
+
+pub mod button;
+
 use kanesumi_core::{Color, MetroTheme};
 
 /// Gallery 页。每个页面展示一组控件 / 主题示例。

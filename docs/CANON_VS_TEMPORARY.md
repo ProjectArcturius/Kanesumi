@@ -91,6 +91,7 @@
 | T81 | 导航「设置」项图标 | 文本字形 `⚙`（16 px） | `kanesumi-controls/src/navigation_view.rs` render footer | WinUI `Settings` 项用 Segoe MDL2 `E713` 设置字形 | WinUI `NavigationView` SettingsItem 模板（`E713`）；本库 L0 字形集尚无该枚（`GlyphName` 只有 16 枚） | 临时（de-a3 登记）：字形集补 Settings 后替换；不得把 `⚙` 当成 Kanesumi 图标正典 |
 | T82 | 导航返回键图标 | L0 `ChevronLeft`（16 px） | WinUI `NavigationBackButton` 的 `E72B`（Back 箭头，FontSize 16） | `NavigationBackButton_rs1_themeresources_v1.xaml`：40×40、FontSize 16、Content `E72B`；本库 L0 字形集无返回箭头 | 临时（de-a3b 登记）：字形集补 Back 后替换 |
 | T83 | 导航展开箭头的旋转动画 | 收起 `ChevronDown` / 展开 `ChevronUp` 状态切换，无过渡 | rs1 L568–574：100 ms，角度 0→180° | `NavigationView_rs1_themeresources_v1.xaml`：`ExpandCollapseRotateExpandedStoryboard` Duration 0:0:0.1；`Scene` 无旋转变换，几何 glyph 只能整枚切换 | 临时（de-a3b 登记）：补 Scene 旋转或按角度自绘三角后照抄 100 ms |
+| T84 | Gallery 页边距 | 内容区左右 24；宽档（≥1008）56 | `kanesumi-gallery/src/page.rs` `PAGE_PAD` / `PAGE_PAD_WIDE` | 取 WinUI 2 Gallery 实测（约 54）并按 8 的倍数取整 | 参考图 `docs/research/gallery_gap_2026-12-04/winui-Button.png`（125%，换算约 36 / 未量宽档） | 临时（dg-2 登记）：宽档只在逻辑上按 1008 断点切换，真机未逐像素对拍 |
 
 > **已消除的临时项**（保留在此作为历史，避免再次被误认）：
 > - 「省略号未启用、超长文本硬裁切」——2026-09-22 已改默认 `Ellipsis` 并补 `label/paragraph`。

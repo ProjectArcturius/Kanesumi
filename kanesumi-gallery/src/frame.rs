@@ -4,11 +4,11 @@
 // 本书每页都是占位页（标题 + 一句说明 + 「示例待补」），真实示例归 dg-2 / dg-3。
 
 use kanesumi_controls::{MetroScrollView, PageFactory};
-use kanesumi_core::{MetroTheme, Size, ThemeColor};
-use kanesumi_harness::element::widgets::{Border, Label, Stack};
-use kanesumi_harness::element::{Insets, Tree, WidgetId};
+use kanesumi_core::MetroTheme;
+use kanesumi_harness::element::Tree;
+use kanesumi_harness::element::WidgetId;
 
-use crate::catalog::{self, Category, Status};
+use crate::catalog::{self, Category};
 
 /// Gallery 的页键。只支持「首页 / 分类页 / 控件页 / 设置页」。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,162 +61,33 @@ impl PageId {
 /// 页工厂。`theme` 在启动时快照（应用随系统主题切换时由外壳重建）。
 pub struct GalleryPages {
     pub theme: MetroTheme,
-}
-
-impl GalleryPages {
-    fn label<'a>(
-        &self,
-        tree: &'a mut Tree,
-        parent: WidgetId,
-        text: impl Into<String>,
-        style: kanesumi_core::TextStyle,
-        color: ThemeColor,
-    ) -> WidgetId {
-        tree.insert(parent, Label::new(text).style(style).color(color))
-    }
-
-    fn page_root(&self, tree: &mut Tree, host: WidgetId) -> (WidgetId, WidgetId) {
-        // 页根 = ScrollView：`MetroFrame::page_scroll` 才能在返回时恢复滚动位置。
-        let scroll = tree.insert(host, MetroScrollView::new(Size::new(0.0, 0.0), Size::ZERO));
-        let page = tree.insert(
-            scroll,
-            Border::new()
-                .background(ThemeColor::Background)
-                .padding(Insets::all(24.0)),
-        );
-        let col = tree.insert(page, Stack::column().with_spacing(8.0));
-        (scroll, col)
-    }
+    pub shared: crate::page::SharedPage,
 }
 
 impl PageFactory<PageId> for GalleryPages {
     fn build(&mut self, key: &PageId, tree: &mut Tree, host: WidgetId) -> WidgetId {
-        let (scroll, col) = self.page_root(tree, host);
-        let typography = self.theme.typography;
-        self.label(
+        let mut page = crate::page::PageBuilder::new(
             tree,
-            col,
-            key.title(),
-            typography.title,
-            ThemeColor::OnSurface,
+            host,
+            self.theme.clone(),
+            self.shared.clone(),
         );
-
+        let root = page.root();
         match key {
-            PageId::Home => {
-                self.label(
-                    tree,
-                    col,
-                    kanesumi_i18n::tr("gallery-home-summary"),
-                    typography.body,
-                    ThemeColor::OnSurfaceVariant,
-                );
-                for cat in Category::ALL {
-                    let count = catalog::in_category(cat).count();
-                    self.label(
-                        tree,
-                        col,
-                        format!(
-                            "· {}（{count}）",
-                            kanesumi_i18n::tr(cat.title_key())
-                        ),
-                        typography.body,
-                        ThemeColor::OnSurface,
-                    );
-                    self.label(
-                        tree,
-                        col,
-                        kanesumi_i18n::tr(cat.summary_key()),
-                        typography.caption,
-                        ThemeColor::OnSurfaceVariant,
-                    );
-                }
-            }
-            PageId::Category(cat) => {
-                self.label(
-                    tree,
-                    col,
-                    kanesumi_i18n::tr(cat.summary_key()),
-                    typography.body,
-                    ThemeColor::OnSurfaceVariant,
-                );
-                for info in catalog::in_category(*cat) {
-                    let mut line = format!("· {}", kanesumi_i18n::tr(info.title_key));
-                    if info.status != Status::None {
-                        line.push_str(&format!(" [{}]", status_text(info.status)));
-                    }
-                    self.label(tree, col, line, typography.body, ThemeColor::OnSurface);
-                    self.label(
-                        tree,
-                        col,
-                        kanesumi_i18n::tr(info.summary_key),
-                        typography.caption,
-                        ThemeColor::OnSurfaceVariant,
-                    );
-                }
-            }
-            PageId::Control(id) => {
-                if let Some(info) = catalog::control(id) {
-                    self.label(
-                        tree,
-                        col,
-                        kanesumi_i18n::tr(info.summary_key),
-                        typography.body,
-                        ThemeColor::OnSurfaceVariant,
-                    );
-                    self.label(
-                        tree,
-                        col,
-                        format!(
-                            "{} · {}",
-                            kanesumi_i18n::tr(info.category.title_key()),
-                            status_text(info.status)
-                        ),
-                        typography.caption,
-                        ThemeColor::OnSurfaceVariant,
-                    );
-                }
-                self.label(
-                    tree,
-                    col,
-                    kanesumi_i18n::tr("gallery-placeholder"),
-                    typography.subtitle,
-                    ThemeColor::OnSurfaceVariant,
-                );
-            }
-            PageId::Settings => {
-                self.label(
-                    tree,
-                    col,
-                    kanesumi_i18n::tr("gallery-settings-summary"),
-                    typography.body,
-                    ThemeColor::OnSurfaceVariant,
-                );
-                self.label(
-                    tree,
-                    col,
-                    kanesumi_i18n::tr("gallery-placeholder"),
-                    typography.subtitle,
-                    ThemeColor::OnSurfaceVariant,
-                );
-            }
+            PageId::Home => page.home(),
+            PageId::Settings => page.settings(),
+            PageId::Category(cat) => page.category(*cat),
+            PageId::Control(id) => match catalog::control(id).and_then(|c| c.page) {
+                Some(build) => build(&mut page),
+                None => page.control_placeholder(id),
+            },
         }
-
-        scroll
+        root
     }
 
     fn title(&self, key: &PageId) -> String {
         key.title()
     }
-}
-
-
-fn status_text(status: Status) -> String {
-    kanesumi_i18n::tr(match status {
-        Status::None => "gallery-status-none",
-        Status::New => "gallery-status-new",
-        Status::Updated => "gallery-status-updated",
-        Status::Preview => "gallery-status-preview",
-    })
 }
 
 #[cfg(test)]
@@ -240,7 +111,8 @@ mod tests {
         let theme = MetroTheme::ether_dark();
         let mut tree = Tree::new(theme.clone());
         let host = tree.insert(tree.root(), Border::new());
-        let mut pages = GalleryPages { theme };
+        let shared = crate::page::SharedPage::default();
+        let mut pages = GalleryPages { theme, shared };
         for page in all_pages() {
             let id = pages.build(&page, &mut tree, host);
             assert!(

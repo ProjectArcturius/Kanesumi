@@ -11,8 +11,10 @@ pub mod demo;
 pub mod env;
 pub mod frame;
 mod gallery_acrylic;
+pub mod page;
 pub mod pages;
 pub mod shell;
+pub mod source;
 
 /// Gallery 目录文案域（源语言 zh-CN；其余语言 dg-1 未翻译）。
 pub const GALLERY: kanesumi_i18n::Domain = kanesumi_i18n::domain!("gallery", "i18n");

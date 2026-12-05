@@ -149,3 +149,11 @@ control-surface = 表面
 control-surface-summary = Mica / 亚克力背板。
 control-candidate-window = 候选窗
 control-candidate-window-summary = 输入法候选窗。
+
+example-source = 源代码
+button-example-text = 纯文字按钮
+button-example-accent = 强调色按钮
+button-example-icon = 带图标的按钮
+button-demo-label = 点击我
+button-option-disable = 禁用按钮
+button-output-clicks = 已点击 { $count } 次

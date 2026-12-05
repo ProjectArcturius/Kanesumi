@@ -16,11 +16,15 @@ use kanesumi_harness::element::layout::GridLength;
 use kanesumi_harness::element::{
     Action, Align, Key, LayoutProps, Modifiers, Tree, WidgetId,
 };
+use kanesumi_harness::element::widgets::Border as MarginBorder;
+use kanesumi_core::sizes::WidthClass;
+use kanesumi_harness::element::Insets;
 use kanesumi_harness::{AppConfig, EtherRole, TreeApp, WindowStateRequest};
 
 use crate::acrylic_pane::{AcrylicPane, PaneMaterial};
 use crate::catalog::{self, Category};
 use crate::env;
+use crate::page::{PAGE_PAD, PAGE_PAD_WIDE, PageShared, SharedPage};
 use crate::GALLERY;
 use crate::frame::{GalleryPages, PageId};
 
@@ -41,6 +45,8 @@ pub struct GalleryV2 {
     tint_opacity: f32,
     /// Baked 兜底用的壁纸。
     wallpaper: Option<kanesumi_canvas::Icon>,
+    /// 当前页的共享状态（动作回调 / 页边距节点）。
+    page: SharedPage,
     initial: PageId,
 }
 
@@ -76,6 +82,7 @@ impl GalleryV2 {
                 720.0,
             ),
             theme,
+            page: SharedPage::default(),
             nav: None,
             frame: None,
             initial,
@@ -199,8 +206,11 @@ impl TreeApp for GalleryV2 {
                 cat.symbol(),
             ));
         }
+        // Auto（de-a3）：宽档展开、常规档 48 图标栏、窄档只留汉堡键。
+        // dg-1 曾钉 Left；dg-2 的 960 / 540 截图需要真实的三档，否则 540 下 320 的
+        // pane 会把内容压到 164 px（报告「偏离」节记录）。
         let nav = MetroNavigationView::new(items)
-            .with_mode(NavigationPaneMode::Left)
+            .with_mode(NavigationPaneMode::Auto)
             .with_back_button(false);
         let nav_id = tree.insert_with(
             grid,
@@ -213,6 +223,7 @@ impl TreeApp for GalleryV2 {
             nav_id,
             MetroFrame::new(GalleryPages {
                 theme: self.theme.clone(),
+                shared: self.page.clone(),
             }),
             LayoutProps::default()
                 .with_h_align(Align::Stretch)
@@ -229,7 +240,14 @@ impl TreeApp for GalleryV2 {
         self.sync_nav(tree);
     }
 
-    fn on_action(&mut self, tree: &mut Tree, _from: WidgetId, action: Action) {
+    fn on_action(&mut self, tree: &mut Tree, from: WidgetId, action: Action) {
+        // 先给当前页：页面自己的示例（按钮 / 勾选）在换页时由 PageBuilder 清空。
+        {
+            let mut shared = self.page.borrow_mut();
+            if let Some(handler) = shared.action.as_mut() {
+                handler(tree, from, &action);
+            }
+        }
         if let Some(NavigationItemInvoked(i)) = action.downcast_ref::<NavigationItemInvoked>() {
             let page = Self::page_for_item(*i);
             self.go(tree, page);
@@ -239,6 +257,37 @@ impl TreeApp for GalleryV2 {
             self.back(tree);
         } else if action.downcast_ref::<FrameNavigated>().is_some() {
             self.sync_nav(tree);
+        }
+    }
+
+    /// 侧栏背板宽度跟随 NavigationView 的 pane 实际宽（Auto 三档 + 展开/收窄动画）。
+    fn tick(&mut self, tree: &mut Tree, _dt: f64) {
+        let (Some(nav), Some(pane)) = (self.nav, self.pane) else {
+            return;
+        };
+        let Some(view) = tree.get::<MetroNavigationView>(nav) else {
+            return;
+        };
+        let target = view.pane_width();
+        let current = tree.rect(pane).map_or(0.0, |r| r.size.width);
+        if (target - current).abs() > 0.5 {
+            tree.update_props(pane, |p| p.width = Some(target));
+            tree.invalidate_measure(pane);
+        }
+    }
+
+    fn on_width_class(&mut self, tree: &mut Tree, class: WidthClass) {
+        let pad = if class == WidthClass::Expanded {
+            PAGE_PAD_WIDE
+        } else {
+            PAGE_PAD
+        };
+        let margin = self.page.borrow().margin;
+        if let Some(margin) = margin {
+            tree.edit::<MarginBorder, _>(margin, |b, ctx| {
+                b.padding = Insets::all(pad);
+                ctx.invalidate_measure();
+            });
         }
     }
 

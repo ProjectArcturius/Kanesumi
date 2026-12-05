@@ -1,0 +1,383 @@
+// page.rs —— 控件页范式（dg-2）：PageBuilder / ExampleBuilder / 页动作转发。
+//
+// WinUI 2 Gallery 的每页都是同一结构：标题 → 说明 → 若干「小标题 + 示例卡」。
+// 示例卡 = 自适应两栏（示例区 / 选项栏）+ 可展开的源代码。全部用现有元素树容器拼装，
+// 不在 Gallery 里写 Rect 或阈值判断。
+//
+// 动作转发：元素树动作统一进 App，`MetroFrame` 不持有页逻辑；页把 handler 放进
+// [`PageShared`]，由外壳在 `on_action` 里转发给当前页（换页时 PageBuilder 清空）。
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use kanesumi_controls::{MetroExpander, MetroScrollView, MetroSelectableText};
+use kanesumi_core::{MetroTheme, Size, ThemeColor};
+use kanesumi_harness::element::widgets::{AdaptiveStack, Border, Label, Stack};
+use kanesumi_harness::element::{Action, Insets, LayoutProps, Tree, Widget, WidgetId};
+
+/// 页动作回调。
+pub type PageAction = Box<dyn FnMut(&mut Tree, WidgetId, &Action)>;
+
+/// 工厂与外壳共享的当前页状态。
+#[derive(Default)]
+pub struct PageShared {
+    /// 当前页的动作回调；换页时清空。
+    pub action: Option<PageAction>,
+    /// 页边距节点（首个示例之前的 `Border`），`on_width_class` 改它。
+    pub margin: Option<WidgetId>,
+}
+
+/// 工厂持有的共享句柄；外壳在 `new` 时留一份克隆。
+pub type SharedPage = Rc<RefCell<PageShared>>;
+
+/// 内容区左右内边距（临时值）：常规 24，宽档（≥1008）56。见 `CANON_VS_TEMPORARY` T84。
+pub const PAGE_PAD: f32 = 24.0;
+/// 宽档页边距（WinUI Gallery 实测约 54，取 8 的倍数）。
+pub const PAGE_PAD_WIDE: f32 = 56.0;
+/// 示例区最小宽（触发选项栏换行的阈值来源，~640 总宽）。
+const EXAMPLE_CONTENT_MIN_W: f32 = 420.0;
+/// 选项栏最小宽。
+const EXAMPLE_OPTIONS_MIN_W: f32 = 200.0;
+
+/// 页构造器（目录表 `page` 字段的参数）。
+pub struct PageBuilder<'a> {
+    tree: &'a mut Tree,
+    theme: MetroTheme,
+    shared: SharedPage,
+    /// 页内容列（标题 / 示例依次插入）。
+    column: WidgetId,
+    /// 页根（ScrollView）。
+    scroll: WidgetId,
+    first_example: bool,
+}
+
+impl<'a> PageBuilder<'a> {
+    /// 建页根：ScrollView（Frame 的滚动恢复依赖它）→ 页边距 Border → 内容列。
+    pub fn new(tree: &'a mut Tree, host: WidgetId, theme: MetroTheme, shared: SharedPage) -> Self {
+        {
+            let mut s = shared.borrow_mut();
+            s.action = None;
+            s.margin = None;
+        }
+        let scroll = tree.insert(host, MetroScrollView::new(Size::new(0.0, 0.0), Size::ZERO));
+        let margin = tree.insert(
+            scroll,
+            Border::new()
+                .background(ThemeColor::Background)
+                .padding(Insets::all(PAGE_PAD)),
+        );
+        shared.borrow_mut().margin = Some(margin);
+        let column = tree.insert(margin, Stack::column().with_spacing(0.0));
+        Self {
+            tree,
+            theme,
+            shared,
+            column,
+            scroll,
+            first_example: true,
+        }
+    }
+
+    /// 页根 id（Frame 的页键 / 滚动恢复用）。
+    pub fn root(&self) -> WidgetId {
+        self.scroll
+    }
+
+    pub fn tree(&mut self) -> &mut Tree {
+        self.tree
+    }
+
+    pub fn theme(&self) -> &MetroTheme {
+        &self.theme
+    }
+
+    /// 标题 + 说明（键走 gallery i18n）。
+    pub fn header(&mut self, title_key: &str, summary_key: &str) {
+        self.label(
+            kanesumi_i18n::tr(title_key),
+            self.theme.typography.subheader,
+            ThemeColor::OnSurface,
+        );
+        self.gap(8.0);
+        self.label(
+            kanesumi_i18n::tr(summary_key),
+            self.theme.typography.body,
+            ThemeColor::OnSurfaceVariant,
+        );
+        self.gap(24.0);
+    }
+
+    /// 小标题 + 示例卡。`f` 往卡片里放示例区 / 选项 / 输出 / 源码。
+    pub fn example(
+        &mut self,
+        _id: &'static str,
+        heading_key: &str,
+        f: impl FnOnce(&mut ExampleBuilder<'_>),
+    ) {
+        if self.first_example {
+            self.first_example = false;
+        } else {
+            self.gap(32.0);
+        }
+        self.label(
+            kanesumi_i18n::tr(heading_key),
+            self.theme.typography.subtitle,
+            ThemeColor::OnSurface,
+        );
+        self.gap(12.0);
+        let card = self.tree.insert(
+            self.column,
+            Border::new()
+                .background(self.theme.colors.surface)
+                .stroke(self.theme.colors.control_stroke, 1.0),
+        );
+        let card_col = self
+            .tree
+            .insert(card, Stack::column().with_spacing(0.0));
+        let row = self
+            .tree
+            .insert(card_col, AdaptiveStack::with_spacing(0.0));
+        let content_box = self.tree.insert_with(
+            row,
+            Border::new().padding(Insets::all(12.0)),
+            LayoutProps::default()
+                .with_min(Size::new(EXAMPLE_CONTENT_MIN_W, 0.0))
+                .with_grow(1.0),
+        );
+        let content_col = self
+            .tree
+            .insert(content_box, Stack::column().with_spacing(8.0));
+        // 选项栏：1 px divider 描边（元素树没有单边分隔线，整圈描边是最近的现有能力）。
+        let options_box = self.tree.insert_with(
+            row,
+            Border::new()
+                .padding(Insets::all(16.0))
+                .stroke(self.theme.colors.divider, 1.0),
+            LayoutProps::default().with_min(Size::new(EXAMPLE_OPTIONS_MIN_W, 0.0)),
+        );
+        let options_col = self
+            .tree
+            .insert(options_box, Stack::column().with_spacing(8.0));
+
+        let mut ex = ExampleBuilder {
+            tree: self.tree,
+            theme: self.theme.clone(),
+            content_col,
+            options_col,
+            card_col,
+        };
+        f(&mut ex);
+    }
+
+    /// 注册当前页的动作回调（换页自动清空）。
+    pub fn on_action(
+        &mut self,
+        f: impl FnMut(&mut Tree, WidgetId, &Action) + 'static,
+    ) {
+        self.shared.borrow_mut().action = Some(Box::new(f));
+    }
+
+    /// 首页 / 分类页 / 控件占位页 / 设置页的公共文案骨架。
+    pub fn home(&mut self) {
+        self.header("gallery-home", "gallery-home-summary");
+        for cat in crate::catalog::Category::ALL {
+            let count = crate::catalog::in_category(cat).count();
+            self.label(
+                format!("· {}（{count}）", kanesumi_i18n::tr(cat.title_key())),
+                self.theme.typography.body,
+                ThemeColor::OnSurface,
+            );
+            self.label(
+                kanesumi_i18n::tr(cat.summary_key()),
+                self.theme.typography.caption,
+                ThemeColor::OnSurfaceVariant,
+            );
+            self.gap(8.0);
+        }
+    }
+
+    pub fn category(&mut self, cat: crate::catalog::Category) {
+        self.header(cat.title_key(), cat.summary_key());
+        for info in crate::catalog::in_category(cat) {
+            self.label(
+                format!(
+                    "· {}{}",
+                    kanesumi_i18n::tr(info.title_key),
+                    status_suffix(info.status)
+                ),
+                self.theme.typography.body,
+                ThemeColor::OnSurface,
+            );
+            self.label(
+                kanesumi_i18n::tr(info.summary_key),
+                self.theme.typography.caption,
+                ThemeColor::OnSurfaceVariant,
+            );
+            self.gap(8.0);
+        }
+    }
+
+    pub fn control_placeholder(&mut self, id: &'static str) {
+        let Some(info) = crate::catalog::control(id) else {
+            self.header("gallery-placeholder", "gallery-placeholder");
+            return;
+        };
+        self.header(info.title_key, info.summary_key);
+        self.label(
+            format!(
+                "{} · {}",
+                kanesumi_i18n::tr(info.category.title_key()),
+                crate::catalog::status_text(info.status)
+            ),
+            self.theme.typography.caption,
+            ThemeColor::OnSurfaceVariant,
+        );
+        self.gap(24.0);
+        self.label(
+            kanesumi_i18n::tr("gallery-placeholder"),
+            self.theme.typography.subtitle,
+            ThemeColor::OnSurfaceVariant,
+        );
+    }
+
+    pub fn settings(&mut self) {
+        self.header("gallery-settings", "gallery-settings-summary");
+        self.label(
+            kanesumi_i18n::tr("gallery-placeholder"),
+            self.theme.typography.subtitle,
+            ThemeColor::OnSurfaceVariant,
+        );
+    }
+
+    fn label(&mut self, text: String, style: kanesumi_core::TextStyle, color: ThemeColor) -> WidgetId {
+        self.tree
+            .insert(self.column, Label::new(text).style(style).color(color))
+    }
+
+    fn gap(&mut self, height: f32) {
+        self.tree.insert_with(
+            self.column,
+            Border::new(),
+            LayoutProps::default().with_height(Some(height)),
+        );
+    }
+}
+
+/// 单个示例卡的构造句柄。
+pub struct ExampleBuilder<'a> {
+    tree: &'a mut Tree,
+    theme: MetroTheme,
+    content_col: WidgetId,
+    options_col: WidgetId,
+    card_col: WidgetId,
+}
+
+impl ExampleBuilder<'_> {
+    /// 往示例区放控件，返回 id。
+    pub fn content<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
+        self.tree.insert(self.content_col, widget)
+    }
+
+    /// 往选项栏放控件（可与 `output` 交错调用）。
+    pub fn options(&mut self, f: impl FnOnce(&mut OptionsBuilder<'_>)) {
+        let mut o = OptionsBuilder {
+            tree: self.tree,
+            column: self.options_col,
+        };
+        f(&mut o);
+    }
+
+    /// 输出行（Label），返回 id 供页面逻辑改写。
+    pub fn output(&mut self, _key: &str) -> WidgetId {
+        self.tree.insert(
+            self.options_col,
+            Label::new(String::new())
+                .style(self.theme.typography.body)
+                .color(ThemeColor::OnSurfaceVariant),
+        )
+    }
+
+    /// 源代码块（默认收起的 Expander）；返回 Expander id（测试用，调用方可忽略）。
+    pub fn source(&mut self, source: impl Into<String>) -> WidgetId {
+        let expander = self.tree.insert(
+            self.card_col,
+            MetroExpander::new(kanesumi_i18n::tr("example-source")),
+        );
+        self.tree.insert(
+            expander,
+            MetroSelectableText::new(source.into()).with_style(self.theme.typography.body_small),
+        );
+        expander
+    }
+}
+
+/// 选项栏构造句柄。
+pub struct OptionsBuilder<'a> {
+    tree: &'a mut Tree,
+    column: WidgetId,
+}
+
+impl OptionsBuilder<'_> {
+    pub fn add<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
+        self.tree.insert(self.column, widget)
+    }
+}
+
+fn status_suffix(status: crate::catalog::Status) -> String {
+    match status {
+        crate::catalog::Status::None => String::new(),
+        other => format!(" [{}]", crate::catalog::status_text(other)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kanesumi_controls::{MetroButton, MetroCheckBox};
+    use kanesumi_harness::element::testing::TestHarness;
+    use kanesumi_harness::element::widgets::Border;
+
+    use super::*;
+
+    fn build_example(width: f32) -> (TestHarness, WidgetId, WidgetId) {
+        kanesumi_i18n::register(crate::GALLERY);
+        let mut h = TestHarness::new(width, 1400.0);
+        let host = h.tree.insert(h.root(), Border::new());
+        let theme = MetroTheme::ether_dark();
+        let mut page = PageBuilder::new(&mut h.tree, host, theme, SharedPage::default());
+        let mut content = None;
+        let mut option = None;
+        page.example("demo", "button-example-text", |ex| {
+            content = Some(ex.content(MetroButton::new("B")));
+            ex.options(|o| {
+                option = Some(o.add(MetroCheckBox::new("C")));
+            });
+        });
+        h.frame();
+        (h, content.unwrap(), option.unwrap())
+    }
+
+    /// 宽内容区：选项栏在示例区右侧（同一行、x 更大）。
+    #[test]
+    fn example_options_beside_when_wide() {
+        let (h, content, option) = build_example(900.0);
+        let c = h.rect(content);
+        let o = h.rect(option);
+        assert!(o.origin.x > c.right(), "选项栏应在右侧：{o:?} vs {c:?}");
+        assert!(
+            o.origin.y < c.bottom() && o.bottom() > c.origin.y,
+            "应在同一行：{o:?} vs {c:?}"
+        );
+    }
+
+    /// 窄内容区：选项栏换到示例区下方（横排容器换成纵向）。
+    #[test]
+    fn example_options_below_when_narrow() {
+        let (h, content, option) = build_example(500.0);
+        let c = h.rect(content);
+        let o = h.rect(option);
+        assert!(
+            o.origin.y >= c.bottom(),
+            "选项栏应在下方：{o:?} vs {c:?}"
+        );
+    }
+}
