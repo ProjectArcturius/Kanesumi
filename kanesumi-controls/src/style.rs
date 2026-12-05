@@ -14,7 +14,7 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use kanesumi_core::{Color, MetroTheme, ThemeColor};
+use kanesumi_core::{Color, ColorScheme, MetroTheme, ThemeColor};
 
 use crate::state::{ControlState, control_state};
 
@@ -28,6 +28,19 @@ pub const STATE_FOCUSED: &str = "Focused";
 /// 禁用态整笔不透明度 —— 一手源 C# `Buttons.xaml` 的 `Disabled` 状态把
 /// `ContentPresenter.Opacity` 设成 0.4；本库 §1 通用规律也是「禁用靠整体降透明度」。
 pub const DISABLED_OPACITY: f32 = 0.4;
+
+/// UWP `SystemControlBackgroundAltMedium(Low)Brush` 的近似：亮色叠黑、暗色叠白，再乘透明度。
+///
+/// 一手源 `themeresources.xaml`：`AltMediumLow` = 40%（`#66`）、`AltMedium` = 60%（`#99`），
+/// 亮色取 `#000000`、暗色取 `#FFFFFF`（L207–229 / L4121–4145）。这两个档没有独立令牌，
+/// 目前只有下拉框触发器使用（dc-2），故留在 crate 内，不加进 `kanesumi-core`。
+pub(crate) fn alt_overlay(theme: &MetroTheme, alpha: f32) -> Color {
+    let base = match theme.scheme {
+        ColorScheme::Dark => Color::WHITE,
+        ColorScheme::Light => Color::BLACK,
+    };
+    base.with_alpha(alpha)
+}
 
 /// 一条命名画刷：主题令牌 + 该画刷自带的不透明度。
 ///

@@ -1456,7 +1456,8 @@ mod tests {
             Rect::new(0.0, 0.0, 800.0, 600.0),
             &mut scene,
         );
-        // 遮罩 + 面板底 + 项文本（Kanesumi 铁律：无边框，故无 border 命令）。
+        // 遮罩 + 面板底 + 项文本（面板不画边框 —— Kanesumi 正典「无边框」指版式贴边，
+        // 不是控件描边；下拉框**触发器**另按 UWP 画 2 px 边框，参 DECISIONS_2026-12-04 §5 / dc-2）。
         assert!(scene.commands.len() >= 3);
     }
 
