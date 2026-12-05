@@ -9,14 +9,16 @@ use kanesumi_controls::{
     FrameNavigated, MetroFrame, MetroNavigationView, NavigationBackRequested, NavigationItemInvoked,
     NavigationPaneMode, NavigationSettingsInvoked, NavigationTransition, NavigationViewItem,
 };
-use kanesumi_core::{MetroTheme, ThemeColor};
+use kanesumi_core::{Color, MetroTheme, ThemeColor};
 use kanesumi_harness::element::widgets::{Border, Grid};
+use kanesumi_harness::layers::{BackdropMaterial, BackdropTarget, LayerCommand, LayerEvent};
 use kanesumi_harness::element::layout::GridLength;
 use kanesumi_harness::element::{
     Action, Align, Key, LayoutProps, Modifiers, Tree, WidgetId,
 };
 use kanesumi_harness::{AppConfig, EtherRole, TreeApp, WindowStateRequest};
 
+use crate::acrylic_pane::{AcrylicPane, PaneMaterial};
 use crate::catalog::{self, Category};
 use crate::env;
 use crate::GALLERY;
@@ -28,6 +30,17 @@ pub struct GalleryV2 {
     theme: MetroTheme,
     nav: Option<WidgetId>,
     frame: Option<WidgetId>,
+    root: Option<WidgetId>,
+    pane: Option<WidgetId>,
+    /// 合成器 `ether_backdrop_v1` 是否可用（None = 尚未探测）。
+    backdrop_available: Option<bool>,
+    /// 最近一次下发的背板材质（只在变化时发）。
+    last_backdrop: Option<BackdropMaterial>,
+    /// 侧栏亚克力参数（来自 `theme.toml`）。
+    blur: f32,
+    tint_opacity: f32,
+    /// Baked 兜底用的壁纸。
+    wallpaper: Option<kanesumi_canvas::Icon>,
     initial: PageId,
 }
 
@@ -41,7 +54,20 @@ impl GalleryV2 {
         } else {
             MetroTheme::ether_dark()
         };
+        let backdrop = kanesumi_harness::system_theme::load_backdrop();
+        // 壁纸只用于侧栏，解码上限压到 1280×720：反正要模糊，没必要解原图。
+        let wallpaper = backdrop
+            .wallpaper
+            .as_ref()
+            .and_then(|p| kanesumi_canvas::rasterize_image(p, Some((1280, 720))));
         Self {
+            root: None,
+            pane: None,
+            backdrop_available: None,
+            last_backdrop: None,
+            blur: backdrop.blur,
+            tint_opacity: backdrop.tint,
+            wallpaper,
             config: AppConfig::new(
                 "org.ether.kanesumi.gallery",
                 "Kanesumi Gallery",
@@ -139,9 +165,9 @@ impl TreeApp for GalleryV2 {
     }
 
     fn build(&mut self, tree: &mut Tree) {
-        // 根背景 + 1×1 Grid：左栏 320 纯色 SurfaceVariant 垫在 NavigationView 之下。
-        // NavigationView 自身不画面板底色；内容页的 Background 会盖住右半边，于是侧栏
-        // 只剩纯色 SurfaceVariant（不用假亚克力，参 `LIBRARIAN_REBUILD.md` §80–82）。
+        // 根背景 + 1×1 Grid：左栏 320 亚克力垫在 NavigationView 之下。
+        // 合成器背板可用时根部改透明（材质由 `ether_backdrop_v1` 画），否则由控件烘焙壁纸；
+        // 内容页的 Background 始终盖住右半边。
         let root = tree.insert(
             tree.root(),
             Border::new().background(ThemeColor::Background),
@@ -150,14 +176,21 @@ impl TreeApp for GalleryV2 {
             root,
             Grid::new(vec![GridLength::star()], vec![GridLength::star()]),
         );
-        tree.insert_with(
+        let pane = tree.insert_with(
             grid,
-            Border::new().background(PANE_BACKGROUND),
+            AcrylicPane::new(
+                PaneMaterial::Baked,
+                self.wallpaper.clone(),
+                self.blur,
+                self.tint_opacity,
+            ),
             LayoutProps::default()
                 .with_width(Some(320.0))
                 .with_h_align(Align::Start)
                 .with_v_align(Align::Stretch),
         );
+        self.root = Some(root);
+        self.pane = Some(pane);
 
         let mut items = Vec::with_capacity(Category::ALL.len());
         for cat in Category::ALL {
@@ -221,7 +254,68 @@ impl TreeApp for GalleryV2 {
     fn window_state_request(&self) -> Option<WindowStateRequest> {
         env::window_request()
     }
-}
 
-/// 侧栏底色令牌：`SurfaceVariant` 纯色（不用假亚克力）。
-pub const PANE_BACKGROUND: ThemeColor = ThemeColor::SurfaceVariant;
+    /// 首帧前探测合成器背板能力（`ether_backdrop_v1`）。
+    fn initial_backdrop_probe(&self) -> bool {
+        true
+    }
+
+    fn on_layer_event(&mut self, tree: &mut Tree, _widget: Option<WidgetId>, event: LayerEvent) {
+        let LayerEvent::BackdropAvailability { target, available } = event else {
+            return;
+        };
+        if target != BackdropTarget::Main {
+            return;
+        }
+        self.backdrop_available = Some(available);
+        // Compositor：侧栏只画颗粒，模糊 / 着色交给合成器；Baked：客户端壁纸亚克力。
+        let material = if available {
+            PaneMaterial::Compositor
+        } else {
+            PaneMaterial::Baked
+        };
+        if let Some(pane) = self.pane {
+            tree.edit::<AcrylicPane, _>(pane, |p, ctx| {
+                p.material = material;
+                ctx.invalidate_paint();
+            });
+        }
+        // 合成器材质要透出来：主表面在这块区域必须是透明的。
+        if let Some(root) = self.root {
+            tree.edit::<Border, _>(root, |b, ctx| {
+                b.background = Some(if available {
+                    Color::TRANSPARENT.into()
+                } else {
+                    ThemeColor::Background.into()
+                });
+                ctx.invalidate_paint();
+            });
+        }
+    }
+
+    fn take_layer_commands(&mut self) -> Vec<LayerCommand> {
+        if self.backdrop_available != Some(true) {
+            // 能力撤销 / 未探测：撤掉旧材质一次。
+            if self.last_backdrop.take().is_some() {
+                return vec![LayerCommand::SetBackdrop {
+                    target: BackdropTarget::Main,
+                    material: None,
+                }];
+            }
+            return Vec::new();
+        }
+        let c = self.theme.colors.background;
+        let rgb = ((c.r * 255.0).round() as u32) << 16
+            | ((c.g * 255.0).round() as u32) << 8
+            | (c.b * 255.0).round() as u32;
+        let material = BackdropMaterial::new(self.blur, rgb, self.tint_opacity, None);
+        if self.last_backdrop == Some(material) {
+            return Vec::new();
+        }
+        self.last_backdrop = Some(material);
+        vec![LayerCommand::SetBackdrop {
+            target: BackdropTarget::Main,
+            material: Some(material),
+        }]
+    }
+}

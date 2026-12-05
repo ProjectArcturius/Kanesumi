@@ -24,6 +24,16 @@ pub struct Acrylic {
     pub tint: Color,
     /// 着色强度 0..1（0 = 原图，1 = 纯色）。
     pub tint_opacity: f32,
+    /// 饱和度倍数（1 = 原图）。Win10 亚克力在着色前把底图略微提饱和，避免灰蒙。
+    pub saturation: f32,
+    /// 颗粒幅度（0..1；推荐 0.04–0.08）。在最终分辨率上用排除混合叠一层确定性噪声，
+    /// 对应 Win10 亚克力的 noise 层；0 = 关闭（旧行为）。
+    pub grain: f32,
+    /// 亮度层目标（0..1，HSL 亮度语义的近似：保持色相/饱和，把亮度拉向该值）。
+    /// 与 `luminosity_opacity = 0` 一起表示关闭。
+    pub luminosity: f32,
+    /// 亮度层强度 0..1。Win10 暗色亚克力主要靠这一层压暗亮壁纸、保住白字可读性。
+    pub luminosity_opacity: f32,
 }
 
 impl Acrylic {
@@ -33,13 +43,36 @@ impl Acrylic {
             blur,
             tint,
             tint_opacity,
+            saturation: 1.0,
+            grain: 0.0,
+            luminosity: 0.0,
+            luminosity_opacity: 0.0,
         }
+    }
+
+    /// 链式设置饱和度倍数（1 = 原图）。
+    pub fn with_saturation(mut self, saturation: f32) -> Self {
+        self.saturation = saturation.max(0.0);
+        self
+    }
+
+    /// 链式设置颗粒幅度（0 = 关闭，推荐 0.04–0.08）。
+    pub fn with_grain(mut self, grain: f32) -> Self {
+        self.grain = grain.clamp(0.0, 1.0);
+        self
+    }
+
+    /// 链式设置亮度层（目标亮度 0..1，强度 0..1）；强度 0 = 关闭。
+    pub fn with_luminosity(mut self, target: f32, opacity: f32) -> Self {
+        self.luminosity = target.clamp(0.0, 1.0);
+        self.luminosity_opacity = opacity.clamp(0.0, 1.0);
+        self
     }
 
     /// 主题背板：着色取主题背景色；`blur` / `tint_opacity` 来自用户设置（Chorus theme.toml
     /// `acrylic_blur` / `acrylic_tint`），`tint_opacity = 0` 且 `blur = 0` 即原壁纸。
     pub fn for_theme(theme: &MetroTheme, blur: f32, tint_opacity: f32) -> Self {
-        Self { blur: blur.max(0.0), tint: theme.colors.background, tint_opacity: tint_opacity.clamp(0.0, 1.0) }
+        Self::new(blur.max(0.0), theme.colors.background, tint_opacity.clamp(0.0, 1.0))
     }
 
     /// 无用户设置时的主题默认着色强度（深色压得更重，保证白字可读）。
@@ -119,7 +152,35 @@ pub fn backdrop_at(
             tmp.len() * 4,
         );
     }
-    // 4. 着色（在模糊域做，线性混合与升采样可交换）→ 一次升采样到目标像素 + 打包。
+    // 4. 饱和度 + 着色（在模糊域做，线性混合与升采样可交换）→ 一次升采样到目标像素 + 打包。
+    if (spec.saturation - 1.0).abs() > 1e-3 {
+        let sat = spec.saturation;
+        for p in px.chunks_exact_mut(3) {
+            let luma = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+            for c in 0..3 {
+                p[c] = (luma + (p[c] - luma) * sat).clamp(0.0, 1.0);
+            }
+        }
+    }
+    // Win10 的亮度层：先把每条像素的亮度拉向主题目标（保色相），再用低不透明度 tint 调色。
+    if spec.luminosity_opacity > 0.0 {
+        let o = spec.luminosity_opacity.clamp(0.0, 1.0);
+        let target = spec.luminosity.clamp(0.0, 1.0);
+        for p in px.chunks_exact_mut(3) {
+            let luma = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+            let want = luma * (1.0 - o) + target * o;
+            if luma > 1e-4 {
+                let k = want / luma;
+                for c in 0..3 {
+                    p[c] = (p[c] * k).clamp(0.0, 1.0);
+                }
+            } else {
+                p[0] = want;
+                p[1] = want;
+                p[2] = want;
+            }
+        }
+    }
     let t = [spec.tint.r, spec.tint.g, spec.tint.b];
     let k = spec.tint_opacity.clamp(0.0, 1.0);
     if k > 0.0 {
@@ -129,7 +190,10 @@ pub fn backdrop_at(
             }
         }
     }
-    let rgba = upsample_rgba(&px, bw, bh, ow_t, oh_t);
+    let mut rgba = upsample_rgba(&px, bw, bh, ow_t, oh_t);
+    if spec.grain > 0.0 {
+        apply_grain(&mut rgba, ow_t, oh_t, spec.grain);
+    }
     crate::census::record(
         crate::census::Event::Release,
         "acrylic-resample",
@@ -149,6 +213,33 @@ pub fn backdrop_at(
         icon.rgba.len(),
     );
     icon
+}
+
+/// Win10 式颗粒层：在最终分辨率上做排除混合（exclusion），噪声由像素坐标确定性生成。
+///
+/// 噪声基色取 `[−grain/2, +grain/2]`（0 = 不做任何事）；排除混合 `v + b - 2vb` 让亮暗
+/// 两侧反向抖动，比统一加法更像胶片颗粒。像素坐标哈希保证同输入同产物（截图可复现）。
+fn apply_grain(rgba: &mut [u8], w: u32, h: u32, grain: f32) {
+    let amp = grain.clamp(0.0, 1.0);
+    for y in 0..h {
+        for x in 0..w {
+            // 整数哈希（wang hash 变体）→ [0,1)
+            let mut hsh = x
+                .wrapping_mul(0x9E37_79B9)
+                .wrapping_add(y.wrapping_mul(0x85EB_CA6B));
+            hsh ^= hsh >> 16;
+            hsh = hsh.wrapping_mul(0x7FEB_352D);
+            hsh ^= hsh >> 15;
+            let n = (hsh & 0xffff) as f32 / 65535.0;
+            let b = (n - 0.5) * amp;
+            let o = ((y * w + x) * 4) as usize;
+            for c in 0..3 {
+                let v = rgba[o + c] as f32 / 255.0;
+                let blended = (v + b - 2.0 * v * b).clamp(0.0, 1.0);
+                rgba[o + c] = (blended * 255.0 + 0.5) as u8;
+            }
+        }
+    }
 }
 
 /// 模糊域尺寸：模糊时目标 /4；不模糊时取裁切区原生分辨率（不超过目标，放大只做一次）。
@@ -303,7 +394,7 @@ mod tests {
     #[test]
     fn zero_blur_is_clear_and_untinted_when_opacity_zero() {
         let src = checker(64, 64);
-        let spec = Acrylic { blur: 0.0, tint: Color::BLACK, tint_opacity: 0.0 };
+        let spec = Acrylic::new(0.0, Color::BLACK, 0.0);
         let out = backdrop(&src, 64.0, 64.0, &spec);
         assert_eq!((out.width, out.height), (64, 64));
         assert_eq!(&out.rgba[..], &src.rgba[..], "模糊 0 + 不着色 = 原图");
@@ -312,7 +403,7 @@ mod tests {
     #[test]
     fn blur_smooths_and_downsamples() {
         let src = checker(256, 256);
-        let spec = Acrylic { blur: 40.0, tint: Color::BLACK, tint_opacity: 0.0 };
+        let spec = Acrylic::new(40.0, Color::BLACK, 0.0);
         let out = backdrop(&src, 256.0, 256.0, &spec);
         assert_eq!((out.width, out.height), (256, 256), "输出尺寸 = 目标尺寸（1:1 铺图）");
         assert!(variance(&out) < variance(&src) * 0.05, "棋盘被抹平");
@@ -322,7 +413,7 @@ mod tests {
     #[test]
     fn blur_runs_in_downsampled_domain_then_upsamples_to_target() {
         let src = checker(1024, 1024);
-        let spec = Acrylic { blur: 30.0, tint: Color::BLACK, tint_opacity: 0.0 };
+        let spec = Acrylic::new(30.0, Color::BLACK, 0.0);
         assert_eq!(blur_domain(512.0, 512.0, (512, 512), &spec), (128, 128));
         // 物理 2× 的目标（1024×1024）同样是 1/4 模糊域，输出回到 1024×1024。
         assert_eq!(blur_domain(512.0, 512.0, (1024, 1024), &spec), (256, 256));
@@ -335,10 +426,64 @@ mod tests {
         assert!(row.windows(2).all(|w| (w[1] - w[0]).abs() <= 3), "升采样后无块状接缝");
     }
 
+    /// Win10 颗粒层：同输入同产物、平均亮度几乎不变、与无颗粒版本不同。
+    #[test]
+    fn grain_is_deterministic_and_subtle() {
+        let src = checker(128, 128);
+        let plain = Acrylic::new(0.0, Color::BLACK, 0.0);
+        let grained = plain.with_grain(0.06);
+        let a = backdrop(&src, 128.0, 128.0, &grained);
+        let b = backdrop(&src, 128.0, 128.0, &grained);
+        let base = backdrop(&src, 128.0, 128.0, &plain);
+        assert_eq!(a.rgba.as_ref(), b.rgba.as_ref(), "颗粒必须可复现");
+        assert_ne!(a.rgba.as_ref(), base.rgba.as_ref(), "开颗粒应改变像素");
+        let mean = |i: &Icon| {
+            i.rgba.chunks_exact(4).map(|p| p[0] as f32).sum::<f32>()
+                / (i.width * i.height) as f32
+        };
+        assert!(
+            (mean(&a) - mean(&base)).abs() < 1.0,
+            "颗粒不应整体提亮 / 压暗：{} vs {}",
+            mean(&a),
+            mean(&base)
+        );
+        // 回归：早期把噪声基色写成 0.5±amp，排除混合会把整幅压成 0.5 灰（对比度归零）。
+        assert!(
+            variance(&a) > variance(&base) * 0.5,
+            "颗粒不应抹平底图对比度：{} vs {}",
+            variance(&a),
+            variance(&base)
+        );
+    }
+
+    /// 饱和度在着色前把通道拉离亮度；灰度图不受影响。
+    #[test]
+    fn saturation_spreads_channels_around_luma() {
+        let mut v = Vec::new();
+        for _ in 0..(32 * 32) {
+            v.extend_from_slice(&[102, 128, 153, 255]); // 偏蓝的灰
+        }
+        let src = Icon { rgba: Arc::from(v), width: 32, height: 32 };
+        let plain = backdrop(&src, 32.0, 32.0, &Acrylic::new(0.0, Color::BLACK, 0.0));
+        let sat = backdrop(
+            &src,
+            32.0,
+            32.0,
+            &Acrylic::new(0.0, Color::BLACK, 0.0).with_saturation(1.5),
+        );
+        let spread = |i: &Icon| (i.rgba[2] as i32 - i.rgba[0] as i32);
+        assert!(
+            spread(&sat) > spread(&plain),
+            "提饱和后蓝-红差应拉大：{} vs {}",
+            spread(&sat),
+            spread(&plain)
+        );
+    }
+
     #[test]
     fn tint_pulls_toward_color_and_cover_fit_keeps_aspect() {
         let src = checker(400, 100); // 宽图
-        let spec = Acrylic { blur: 0.0, tint: Color::BLACK, tint_opacity: 1.0 };
+        let spec = Acrylic::new(0.0, Color::BLACK, 1.0);
         let out = backdrop(&src, 100.0, 100.0, &spec);
         assert_eq!((out.width, out.height), (100, 100), "方形目标裁成方形");
         assert!(out.rgba.chunks_exact(4).all(|p| p[0] == 0), "全着色 = 纯色");

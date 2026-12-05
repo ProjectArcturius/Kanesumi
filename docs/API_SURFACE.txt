@@ -632,6 +632,10 @@ pub use sokuou::{EasingMode, MetroAnim, Progress, SpringAnim, UwpEasing};
 
 ## kanesumi-canvas
 Acrylic.blur: f32 [NE]
+Acrylic.grain: f32 [NE]
+Acrylic.luminosity: f32 [NE]
+Acrylic.luminosity_opacity: f32 [NE]
+Acrylic.saturation: f32 [NE]
 Acrylic.tint: Color [NE]
 Acrylic.tint_opacity: f32 [NE]
 Constraints.max: Size [NE]
@@ -1062,9 +1066,12 @@ pub fn tune_coverage(&self, cov: f32, color: [f32; 4], size_px: f32) -> f32 {
 pub fn wait_idle(&self, timeout: Duration) -> bool {
 pub fn wght_axis(bytes: &[u8], collection_index: u32) -> Option<(f32, f32)> { [hidden]
 pub fn with_code(mut self, code: bool) -> Self {
+pub fn with_grain(mut self, grain: f32) -> Self {
 pub fn with_highlight(mut self, color: Color) -> Self {
 pub fn with_italic(mut self, italic: bool) -> Self {
 pub fn with_link(mut self, id: u32) -> Self {
+pub fn with_luminosity(mut self, target: f32, opacity: f32) -> Self {
+pub fn with_saturation(mut self, saturation: f32) -> Self {
 pub fn with_source(icon: Icon, width: u32, height: u32) -> Self {
 pub fn with_strikethrough(mut self, strikethrough: bool) -> Self {
 pub fn with_underline(mut self, underline: bool) -> Self {
