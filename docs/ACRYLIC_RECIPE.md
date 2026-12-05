@@ -1,70 +1,60 @@
-# 亚克力配方（Win10 参考实现）
+# 亚克力配方（Win10 HostBackdrop 参考实现）
 
-> 目标：真的亚克力（背后内容 / 壁纸被模糊透过），不是「拼三块主题色再糊一下」的假底纹。
-> 实现：`kanesumi-canvas/src/acrylic.rs`、`kanesumi-gallery/src/acrylic_pane.rs`、
-> `kanesumi-gallery/src/shell.rs`（`ether_backdrop_v1`）。
+> 目标：真的亚克力 —— 模糊的是窗口背后**此刻已合成的一切**（壁纸 + 桌面 + 其他窗口），
+> 不是「拼三块主题色再糊一下」的假底纹。
+> 实现：`kanesumi-core`（画刷取值）、`kanesumi-harness`（背板协议 / KWin blur）、
+> `kanesumi-gallery/src/shell.rs`（侧栏接线）；上游协议说明见 Ether
+> `docs/research/backdrop_m3/PROTOCOL.md`。
 
-## 一、Win10 的两条路径
+## 一、两条路径
 
 | Win10 `AcrylicBrush.BackgroundSource` | 取什么 | 我们对应 |
 |---|---|---|
-| `Backdrop` | 应用**背后**的壁纸（静态） | 客户端烘焙壁纸：`backdrop_at` |
-| `HostBackdrop` | 应用背后**所有窗口 / 内容**（实时） | 合成器 `ether_backdrop_v1`（`Source::Behind` / `Wallpaper`） |
+| `HostBackdrop` | 应用背后**所有窗口 / 内容**（实时） | Ether `ether_backdrop_v1` 的 `source = behind`；KWin 系用 `ext_background_effect_v1` |
+| `Backdrop` | 应用自己的内容背后（in-app 浮层） | 计划中：`SceneCommand::Backdrop`（尚未实现） |
 
-Wayland 客户端读不到身后的像素；实时那张只能由合成器画。客户端能无条件做到的是
-`Backdrop` 版（壁纸），这也是 Win10 的缺省观感来源。
+Wayland 客户端读不到身后的像素；实时那张只能由合成器画。Kanesumi 不再做「客户端把壁纸
+预渲染成亚克力」的 `Backdrop` 替代品——那不是 HostBackdrop，身后有窗口时不会变。
 
-## 二、层序（从下到上）
+## 二、取值（Windows SDK 10.0.26100 `Generic/themeresources.xaml`）
 
-Win10 亚克力不是「模糊 + 纯色」两层，而是：
+| 资源 | Source | Tint | TintOpacity | Fallback |
+|---|---|---|---|---|
+| `SystemControlAcrylicWindowBrush`（行 1333） | HostBackdrop | ChromeAltHigh | 0.6 → **0.8** | ChromeMedium |
+| `SystemControlTransientBackgroundBrush`（弹层，行 329 / 4245） | HostBackdrop | ChromeAltHigh | 0.8 | ChromeMediumLow |
+| `SystemControlChromeMediumLowAcrylicElementMediumBrush`（NavView 浮层，行 1344） | Backdrop | ChromeAltHigh | 0.6 | ChromeMediumLow |
 
-1. **裁切**：按目标宽高比封面裁切背景。
-2. **模糊**：降采样后做大半径高斯（我们的 1/4 分辨率 + 三遍盒式 ≈ 高斯）。
-3. **饱和度**：略提饱和（约 1.1–1.15），避免模糊后发灰。
-4. **亮度层（TintLuminosityOpacity）**：把亮度拉向主题目标，**保色相**。这一层是
-   暗色主题在亮壁纸上仍能保住白字可读性的关键；WinUI `MicaController.h` 的常量是
-   暗 0.8 / 亮 0.5（`reference/microsoft-ui-xaml/dev/Materials/Backdrop/MicaController.h`）。
-5. **着色（TintColor / TintOpacity）**：Win10 旧亚克力默认暗 `#2C2C2C @ 0.15`、
-   亮 `#FCFCFC @ 0.0`（`reference/.../CommonStyles/Deprecated_themeresources_any.xaml`）——
-   调色相为主，压暗主要靠第 4 层，而不是把 tint 调到 0.8。
-6. **噪点（noise）**：192×192 纹理平铺、约 2% 透明度。必须在**最终分辨率**叠；
-   在模糊域叠会被一起糊成斑块。
+暗：ChromeAltHigh `#1C1C1C`、ChromeMedium `#1F1F1F`、ChromeMediumLow `#2B2B2B`；
+亮：`#FFFFFF` / `#E6E6E6` / `#F2F2F2`。
+**定值（Ether `DECISIONS_2026-12-05` §2）**：窗口取第二行，`tint_opacity = 0.8`。
+理由：身后纯白时暗色白字约 9:1；0.6 只有约 4.5:1。代码在
+`MetroTheme::host_backdrop_brush()`。
 
-Kanesumi 的实现对应：
+## 三、层序与分工
 
-| 层 | 实现 | 位置 |
-|---|---|---|
-| 裁切 + 1/4 降采样 + 3×盒式模糊 | 已有 | `backdrop_at` |
-| 饱和度 | `Acrylic::saturation`（`with_saturation`） | 同上 |
-| 亮度层 | `Acrylic::luminosity / luminosity_opacity`（`with_luminosity`） | 模糊域，保色相缩放 |
-| 着色 | `tint / tint_opacity`（既有） | 模糊域 |
-| 颗粒 | `Acrylic::grain`（`with_grain`） | 升采样后，排除混合 + 确定性哈希噪声 |
+```
+合成器 / KWin：  壁纸 + 桌面 + 窗口 → 模糊（半径 = acrylic_blur）
+客户端：         半透明 tint（ChromeAltHigh @ 0.8）+ 前景控件
+```
 
-亮度层用「按 luma 比例缩放 RGB」近似 HSL 亮度混合：保色相与饱和，计算只有几个乘加。
+- **模糊只在合成器做**：Ether 在 1/4 域跑三遍盒式（与半径无关的 O(1)），KWin 用自家模糊。
+- **tint 在客户端画**：保证 Ether 与 KWin 两条路同观感，也避免协议没有 tint 时变透明。
+- **fallback**：能力不可用 / 关闭透明效果 / 高对比 → 纯色 ChromeMedium，不画半透明层。
+- 颗粒（noise）目前未实现；Win10 的 2% 噪点属观感细节，登记为偏离。
 
-## 三、成本
+## 四、Gallery 接线
 
-| 路径 | 每次重算的代价 | 何时重算 |
-|---|---|---|
-| 好客户端烘焙（320×630 @2×） | 模糊域 160×315（≈5 万像素）× 3 遍 H/V + 80 万像素升采样/颗粒 | 尺寸 / 缩放 / 主题 / 壁纸变化；结果按 key 缓存 |
-| 合成器背板 | 应用侧 0；合成器离屏模糊壁纸并缓存，内容不变零重算 | 材质参数 / 区域变化 |
-| 纯色兜底 | 一次 `fill_rect` | 无壁纸 / 高对比 / 关闭透明 |
-
-关键点：**模糊只在 1/4 域做**（盒式模糊每像素 O(1)，与半径无关），升采样只做一次；
-噪点用整数哈希按像素生成，不需要读资源。
-
-## 四、Gallery V2 的接线
-
-- 首帧前 `initial_backdrop_probe()` 探测 `ether_backdrop_v1`；可用时：
-  - `take_layer_commands()` 下发 `SetBackdrop { target: Main, material }`（模糊取自
-    `theme.toml` 的 `acrylic_blur` / `acrylic_tint`）；
-  - 根部背景改透明，侧栏控件只叠 2% 颗粒，模糊与 tint 由合成器画。
-- 不可用（KWin / sway / 离屏）时：`AcrylicPane` 客户端烘焙壁纸，配方见上表；
-- 没有壁纸 / 高对比：`SurfaceVariant` 纯色。
+- `GalleryV2::take_layer_commands()` 下发
+  `SetBackdrop { target: Main, material: blur + source = Behind, tint = 0 }`；
+  tint 由侧栏 `Border` 画（`host_backdrop_brush()`）。
+- 能力可用：根部与侧栏透明，模糊 + tint 透出窗口背后内容；
+- 能力不可用：侧栏画 fallback 纯色，根部用主题 `Background`。
+- 每页建页不再解码壁纸（旧 `acrylic_pane` 已删），离屏快照也走 fallback。
 
 ## 五、已知偏离
 
-- 亮度层是 luma 缩放近似，不是 Win10 的 HSL 亮度混合；色相保持好，极端高光会轻微削顶。
-- 噪点是程序化哈希，不是微软的 192×192 noise 资源；幅度可调（Gallery 用 0.06）。
-- 非 Ether 合成器没有 HostBackdrop（协议不存在），只能做壁纸 `Backdrop` 版。
-- 合成器路径的材质目前只有 blur + tint（协议没有亮度层 / 噪点）；颗粒由客户端叠。
+- 颗粒未做。
+- in-app（浮层压在本窗口内容上）未做；弹层仍走独立 surface 的 behind。
+- KWin 未开模糊特效时客户端无法探测，会呈现 tint + 不模糊的背景；见 `reports/ac-1k.md`。
+- `org_kde_kwin_blur` 已被 KWin 6.8 移除（commit `7f9e0aa1`），改接标准 staging 的 `ext_background_effect_v1`；任务书旧名保留为历史。
+- Ether 路径的 tint 语义是 sRGB 直接混合，与 Win10 的线性混合可能有 1–2 级色差（未逐像素对拍）。

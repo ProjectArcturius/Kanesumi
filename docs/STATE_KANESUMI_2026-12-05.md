@@ -24,7 +24,7 @@
 | dg-3a2 | `oc/dg-3a2` | 6f89e0c | 报告 §四 34 条行为测试在新外壳重写；4 处改写见 `reports/dg-3a2.md` |
 | dg-3b | `oc/dg-3b` | 5c2c2e9 | 删旧 `App` / 旧外壳 / `LEGACY` 开关；编辑器补 Ctrl+C/X/V |
 | vi-1 | `oc/vi-1` | 1fd6377 | 简繁混排根因、Expander 线形箭头、选项面板顶端对齐 |
-| ac-1（进行中） | `oc/ac-1` | 4343907 | 客户端 behind 源已声明；合成器 B 段 / KWin / 主题画刷 / Gallery 收尾未做 |
+| ac-1 | `oc/ac-1g` + `oc/ac-1k` | `d511b9d` | Ether behind 实时取样、KWin ext blur、HostBackdrop tint、Gallery 删壁纸烘焙；t14p 真机项待验 |
 
 细则与偏离见各卡报告（`docs/elegance/reports/`）与 `GALLERY_GAP_2026-12-04.md` §十。
 
@@ -38,8 +38,8 @@
 - dm-1 的转场只在支持 `ether_composition_v1` 的合成器（Ether）上可见；sway / weston 直接到终值。
 - dm-1 的简化：返回不播旧页离场；转场打在 frame 节点（不是页根），理由见报告。
 - dc-2 只覆盖 `MetroSelectorFlyout`；Gallery 手绘「菜单」触发器随 dg-3 退役。
-- 侧栏真亚克力：合成器背板可用时实时模糊，否则客户端烘焙壁纸；配方见 `docs/ACRYLIC_RECIPE.md`，
-  ac-1 将改为窗口背后实时模糊。
+- 侧栏亚克力：Ether `behind` 或 KWin `ext_background_effect` 实时模糊窗口背后，客户端画 80% tint；
+  能力不可用回 fallback 纯色。配方见 `docs/ACRYLIC_RECIPE.md`。in-app 亚克力与颗粒未做。
 - 命令条在 Gallery 是页内条（T85）：浮层弹层会吞掉「点文本清选区」的那次点击。
 - de-a3 / de-a3b 的 NavigationView 尚未进 Gallery 页（dg-1 建骨架后补）；截图由
   `kanesumi-gallery/examples/nav_pane_demo.rs` 与 `tests/nav_hierarchy_snapshot.rs` 生成。
@@ -47,7 +47,7 @@
 
 ## 三、下一批
 
-1. ac-1 亚克力（`tasks/ac-1-acrylic-brush.md`）：继续 B 段、KWin、主题画刷与 Gallery 收尾；
+1. ac-1 的 t14p 真机项（2× 重算、移动连拍、锁屏、Settings 左窗格）；in-app 亚克力另拆卡；
 2. ic-1 Symbol 补画（4 批），de-ap2f、tb-1 与之并行；
 3. dg-5 分批补页（基准 `winui2_gallery.tsv`：78 页 / 211 个示例），缺的库控件（GAP §五 dn-*）穿插。
 

@@ -101,7 +101,8 @@ cargo check -p kanesumi-gallery
 2. **视觉**（`st-blur-small.png`）：全屏 Gallery 压在一张高对比竖条纹测试图上（mpv 全屏），
    侧栏窗格内条纹被糊成连续渐变（红→绿→蓝→白顺序与身后条纹一致、无硬边），
    而客户端表面之外的条带（窗口装饰区）仍是硬边条纹。即模糊由 KWin 按窗格区域完成，
-   客户端只画 2% 颗粒。窗格在条纹图上随横向位置变色，也排除了「窗格画的是壁纸」。
+   客户端只画 80% tint（`MetroTheme::host_backdrop_brush`）。窗格在条纹图上随横向位置变色，
+   也排除了「窗格画的是壁纸」。
 3. 另附 `ab-compare.png`：窗格压在 Konsole 文字上时，文字变成均匀暗色雾面（不透明窗格
    不会跟踪身后内容、也不会是这个颜色）。
 
@@ -113,8 +114,8 @@ cargo check -p kanesumi-gallery
    确认为 true，`kwinrc` 未改）；该关闭态的合成结果（KWin 6.8 回退显示壁纸）**不作为验收依据**。
 2. **模糊半径 / 算法由合成器策略决定**：ext 协议没有半径参数，客户端材质里的 `blur`
    数值在这条路径上不生效（Ether 协议才有）。视觉取决于 KWin 的模糊设置。
-3. **不着色**：ext 协议只模糊；tint / 颗粒由应用按 Compositor 画法自绘（Gallery 在当前
-   检出上只画 2% 颗粒，tint 由主会话的主题 / NavigationView 工作补）。
+3. **不着色**：ext 协议只模糊；tint 由应用自绘（已由 `HostBackdropBrush` 落地，80%）。
+   颗粒尚未实现。
 4. HiDPI：区域按表面局部逻辑坐标下发（本机 2× buffer、1.5× 输出实测正常），未覆盖
    分数缩放 + 非整数窗口尺寸的组合。
 5. 子表面：`BackdropTarget::Layer` 的 Behind 材质会给子表面建 effect 对象；KWin 对子表面
@@ -122,7 +123,6 @@ cargo check -p kanesumi-gallery
 
 ## 九、后续
 
-1. 主会话合入主题 / NavigationView 窗格背景后，Gallery 侧栏会得到与 Win10 设置一致的
-   tint；本卡只负责「合成器模糊 + 能力出口」。
+1. 主题 / Gallery tint 已合入（`HostBackdropBrush`，80%）；本卡只负责「合成器模糊 + 能力出口」。
 2. 真机（其他 KWin 版本 / labwc 等）先 `wayland-info | grep background_effect` 确认全局，
    开/关系统模糊特效各看一次；关特效时应呈窗格 tint + 身后内容（不模糊），不是纯色。
