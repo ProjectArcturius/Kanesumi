@@ -243,5 +243,5 @@ Switch 胶囊在 Plasma 2× 下边缘 staircase 明显。根因：`kanesumi-harn
 | 编号 | 状态 | 现象 | 位置 / 截图 |
 |---|---|---|---|
 | V27 | 🟡 | `StatusItem` 只有 label / active，没有图标字段；V5 要求的状态栏 `Symbol` 项无法实现 | `kanesumi-controls/src/status_bar.rs`；`~/.local/state/kanesumi/dg-3/status-bar-*-2x.png` |
-| V28 | 🟡 | `MetroExpander` 展开箭头偏大（12 px 几何三角在卡片标题行里视觉过重） | `kanesumi-controls/src/expander.rs`；所有源代码块截图 |
+| V28 | ✅（vi-1） | `MetroExpander` 展开箭头改为 12 px 线形 chevron（CONTROL_SPEC §13 glyph 12） | `kanesumi-canvas/src/glyph.rs` `expander_chevron`；`reports/vi-1.md` |
 | V29 | 🟡 | `MetroDialog` 作为独立 Widget 只画标题 / 正文，按钮只在 `DialogButtons` + `show_modal` 路径生成 | `kanesumi-controls/src/dialog.rs`；`content-dialog-*-2x.png` |

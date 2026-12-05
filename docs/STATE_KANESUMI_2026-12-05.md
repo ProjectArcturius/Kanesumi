@@ -23,6 +23,7 @@
 | dg-3a | `oc/dg-3a` | 1bf9e1e | 27 个迁移页、默认翻新外壳、4/5 钩子 |
 | dg-3a2 | `oc/dg-3a2` | 6f89e0c | 报告 §四 34 条行为测试在新外壳重写；4 处改写见 `reports/dg-3a2.md` |
 | dg-3b | `oc/dg-3b` | 5c2c2e9 | 删旧 `App` / 旧外壳 / `LEGACY` 开关；编辑器补 Ctrl+C/X/V |
+| vi-1 | `oc/vi-1` | 1fd6377 | 简繁混排根因、Expander 线形箭头、选项面板顶端对齐 |
 
 细则与偏离见各卡报告（`docs/elegance/reports/`）与 `GALLERY_GAP_2026-12-04.md` §十。
 
@@ -45,7 +46,7 @@
 
 ## 三、下一批
 
-1. ac-1 亚克力（`tasks/ac-1-acrylic-brush.md`）；vi-1 截图三处小问题可并行；
+1. ac-1 亚克力（`tasks/ac-1-acrylic-brush.md`）；
 2. ic-1 Symbol 补画（4 批），de-ap2f、tb-1 与之并行；
 3. dg-5 分批补页（基准 `winui2_gallery.tsv`：78 页 / 211 个示例），缺的库控件（GAP §五 dn-*）穿插。
 
