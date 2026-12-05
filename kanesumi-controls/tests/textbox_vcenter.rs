@@ -173,13 +173,18 @@ fn contract_inner(area: Rect, border: f32) -> Rect {
 }
 
 /// 契约行盒：横向取文字区扣边框与 Padding（`10,6,6,5` 的左右两值），纵向在内侧矩形内居中。
-fn contract_line(area: Rect, border: f32, line_height: f32) -> Rect {
+fn contract_line(
+    engine: &TextEngine,
+    area: Rect,
+    border: f32,
+    style: kanesumi_core::TextStyle,
+) -> Rect {
     let inner = contract_inner(area, border);
     Rect::new(
         area.origin.x + border + TEXT_INPUT_PAD_L,
-        inner.origin.y + (inner.size.height - line_height) / 2.0,
+        inner.center().y - engine.optical_center(style),
         (area.size.width - 2.0 * border - TEXT_INPUT_PAD_L - TEXT_INPUT_PAD_R).max(0.0),
-        line_height,
+        style.line_height,
     )
 }
 
@@ -223,7 +228,7 @@ fn make_case<W: Widget + 'static>(
         label,
         area,
         border,
-        line: contract_line(area, border, theme.typography.body.line_height),
+        line: contract_line(&h.engine, area, border, theme.typography.body),
         scene: h.last.scene.clone(),
         display: display.into(),
     }

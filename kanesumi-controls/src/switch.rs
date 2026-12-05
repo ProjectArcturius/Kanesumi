@@ -363,10 +363,20 @@ impl MetroSwitch {
         if !state_text.is_empty() {
             let fg = hc_text.with_alpha(colors.on_surface.a * a);
             let text_x = track_rect.right() + 12.0;
-            let text_y = track_rect.origin.y + (track_rect.size.height - body.line_height) / 2.0;
             let right_avail = (rect.right() - text_x).max(0.0);
-            let text_rect = Rect::new(text_x, text_y, right_avail, body.line_height);
-            scene.text(state_text.clone(), text_rect, fg, body, TextAlign::Left);
+            let text_rect = Rect::new(
+                text_x,
+                track_rect.origin.y,
+                right_avail,
+                track_rect.size.height,
+            );
+            scene.text(
+                state_text.clone(),
+                text_rect,
+                fg,
+                body.with_v_align(kanesumi_core::TextVAlign::Center),
+                TextAlign::Left,
+            );
         }
     }
 

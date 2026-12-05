@@ -28,7 +28,8 @@
 | 项 | 值 |
 |---|---|
 | 模板 | 单个 `ContentPresenter`（背景/边框/内容一体），无包裹 Grid |
-| Padding | `8,5,8,6`（RS3+；RS1 为 `8,5,8,5`） |
+| Padding | `8,5,8,5`（RS1 值；§6 把 RS3+ 的 6 下边距收回 5） |
+| 高度 | **单行控件统一 32**（`sizes::CONTROL_HEIGHT`；参 Ether `DECISIONS_2026-12-04` §6） |
 | BorderThickness | 1（但四态边框全 Transparent → 视觉无边框，只占位） |
 | CornerRadius | 2px（`ControlCornerRadius`，参考值）—— **Kanesumi 定夺：默认 `Square`（直角）**。4× MSAA 保证直角边缘质量；`Capsule` 仅限结构性胶囊（Switch/进度条）。参 geometry.rs `CornerRadius` |
 | FontSize / Weight | 14 / Normal |
@@ -1277,6 +1278,7 @@ clamp 到 [−MaxShift, +MaxShift]，MaxShift = MaxShiftRatio × 视口主轴
 | 项 | 值 |
 |---|---|
 | MinHeight / MinWidth | **32 / 64**（TextControlThemeMinHeight/MinWidth） |
+| 高度 | **单行控件统一 32**（`sizes::CONTROL_HEIGHT`；参 Ether `DECISIONS_2026-12-04` §6） |
 | BorderThickness | 1（`TextControlBorderThemeThickness`）；Focused **2** |
 | Padding | `10,6,6,5`（TextControlThemePadding v1） |
 | 字号 | ControlContentThemeFontSize（14，Kanesumi 用主题 body） |
@@ -1394,6 +1396,8 @@ clamp 到 [−MaxShift, +MaxShift]，MaxShift = MaxShiftRatio × 视口主轴
 
 > 数据源：`reference/microsoft-ui-xaml/dev/NumberBox/`（NumberBox.cpp + NumberBox.xaml，**开源**）。
 
+> 高度：**单行控件统一 32**（`sizes::CONTROL_HEIGHT`；参 Ether `DECISIONS_2026-12-04` §6）。
+
 ### 结构与尺寸
 
 ```
@@ -1427,6 +1431,8 @@ clamp 到 [−MaxShift, +MaxShift]，MaxShift = MaxShiftRatio × 视口主轴
 ---
 
 ## 38 · AutoSuggestBox（MetroAutoSuggestBox）
+
+> 高度：**单行控件统一 32**（`sizes::CONTROL_HEIGHT`；参 Ether `DECISIONS_2026-12-04` §6）。
 
 > 数据源：`reference/microsoft-ui-xaml/dev/AutoSuggestBox/`（AutoSuggestBoxHelper.cpp + 模板，**开源**；
 > Helper 只处理键盘导航，主体 TextBox 闭源）。
@@ -1831,6 +1837,8 @@ MetroCalendarView {
 - `MetroCalendarView` 与 `MetroCalendarDatePicker` 的原入口继续使用 UWP 模板。
 
 ## 46 · CalendarDatePicker（MetroCalendarDatePicker）
+
+> 高度：**单行控件统一 32**（`sizes::CONTROL_HEIGHT`；参 Ether `DECISIONS_2026-12-04` §6）。
 
 > 数据源：**OS UWP 一手源**（Windows SDK 10.0.26100.0）。
 > 模板与尺寸：`generic.xaml` `CalendarDatePicker`（L16671，`BorderThickness` 取自

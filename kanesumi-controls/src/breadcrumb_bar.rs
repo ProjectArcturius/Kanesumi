@@ -337,12 +337,12 @@ impl MetroBreadcrumbBar {
                 "…".into(),
                 Rect::new(
                     x + ELLIPSIS_PAD / 2.0,
-                    rect.origin.y + (rect.size.height - style.line_height) / 2.0,
+                    rect.origin.y,
                     w - ELLIPSIS_PAD,
-                    style.line_height,
+                    rect.size.height,
                 ),
                 colors.on_surface,
-                style,
+                style.with_v_align(kanesumi_core::TextVAlign::Center),
                 TextAlign::Center,
             );
             x += w + CHEVRON_GAP;
@@ -382,12 +382,12 @@ impl MetroBreadcrumbBar {
                 label.clone(),
                 Rect::new(
                     x + ITEM_PAD_X,
-                    rect.origin.y + (rect.size.height - style.line_height) / 2.0,
+                    rect.origin.y,
                     (draw_w - ITEM_PAD_X * 2.0).max(0.0),
-                    style.line_height,
+                    rect.size.height,
                 ),
                 fg,
-                style,
+                style.with_v_align(kanesumi_core::TextVAlign::Center),
                 TextAlign::Left,
             );
             x += w;

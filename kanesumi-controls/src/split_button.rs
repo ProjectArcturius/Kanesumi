@@ -81,7 +81,7 @@ impl MetroSplitButton {
                 + 16.0
                 + SECONDARY_WIDTH
                 + SEPARATOR_WIDTH;
-        let height = style.line_height + 11.0;
+        let height = kanesumi_core::sizes::CONTROL_HEIGHT.max(style.line_height + 10.0);
         Size::new(width, height)
     }
 

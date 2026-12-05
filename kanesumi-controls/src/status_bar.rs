@@ -116,14 +116,9 @@ impl MetroStatusBar {
             if w > 0.0 {
                 scene.label(
                     self.message.clone(),
-                    Rect::new(
-                        rect.origin.x + STATUS_BAR_PAD_X,
-                        rect.origin.y + (rect.size.height - style.line_height) / 2.0,
-                        w,
-                        style.line_height,
-                    ),
+                    Rect::new(rect.origin.x + STATUS_BAR_PAD_X, rect.origin.y, w, rect.size.height),
                     colors.on_surface_variant,
-                    style,
+                    style.with_v_align(kanesumi_core::TextVAlign::Center),
                     TextAlign::Left,
                 );
             }
@@ -135,7 +130,14 @@ impl MetroStatusBar {
             } else {
                 colors.on_surface_variant
             };
-            scene.label(item.label.clone(), r, fg, style, TextAlign::Left);
+            let text = Rect::new(r.origin.x, rect.origin.y, r.size.width, rect.size.height);
+            scene.label(
+                item.label.clone(),
+                text,
+                fg,
+                style.with_v_align(kanesumi_core::TextVAlign::Center),
+                TextAlign::Left,
+            );
         }
     }
 }

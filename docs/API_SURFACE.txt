@@ -150,7 +150,7 @@ WindowAppearance.title_pad_left: f32 [NE]
 WindowAppearance.titlebar_h: f32 [NE]
 pub const BLACK: Color = Color::new(0.0, 0.0, 0.0, 1.0);
 pub const BODY: TypeLevel = TypeLevel {
-pub const BUTTON_PAD_BOTTOM: f32 = 6.0;
+pub const BUTTON_PAD_BOTTOM: f32 = 5.0;
 pub const BUTTON_PAD_TOP: f32 = 5.0;
 pub const CAPTION: TypeLevel = TypeLevel {
 pub const CARET_BLINK_PERIOD_MS: u32 = 530;
@@ -159,6 +159,7 @@ pub const CELL_H: f32 = 40.0;
 pub const CLOCK_TOP: f32 = 16.0;
 pub const COMPACT: f32 = 641.0;
 pub const CONTENT_READY_TIMEOUT_SECS: f64 = 1.0;
+pub const CONTROL_HEIGHT: f32 = 32.0;
 pub const CONTROL_LINE_HEIGHT: f32 = 20.0;
 pub const CONTROL_MIN_H: f32 = 32.0;
 pub const CONTROL_PAD_BOTTOM: f32 = 6.0;
@@ -978,6 +979,7 @@ pub fn new(text: impl Into<String>, style: TextStyle, color: Color) -> Self {
 pub fn nodes(&self) -> &[LaidNode<L>] {
 pub fn normalized(self) -> Self {
 pub fn open(path: &std::path::Path) -> Result<Self, OpenError> { [hidden]
+pub fn optical_center(&self, style: TextStyle) -> f32 {
 pub fn optical_center_offset(&self, rect: Rect) -> f32 {
 pub fn outline_embolden_for_size(&self, size_px: f32) -> f32 {
 pub fn paint(&self, scene: &mut Scene, scheme: ColorScheme, rect: Rect, corner: CornerRadius) {
@@ -3420,8 +3422,8 @@ pub fn len(&self) -> usize {
 pub fn level(&self) -> f32 {
 pub fn line_bounds(&self, cursor: usize, chars: &[char]) -> (usize, usize) {
 pub fn line_of(&self, cursor: usize, chars: &[char]) -> usize {
-pub fn line_rect(&self, theme: &MetroTheme, body: Rect) -> Rect {
-pub fn line_rect(area: Rect, line_height: f32) -> Rect {
+pub fn line_rect(&self, engine: &TextEngine, theme: &MetroTheme, body: Rect) -> Rect {
+pub fn line_rect(area: Rect) -> Rect {
 pub fn link(&mut self, tree: &mut Tree, text: &str, target: &str) -> WidgetId {
 pub fn links(&self) -> &[RichLinkSpan] {
 pub fn list_item(
@@ -3880,7 +3882,7 @@ pub fn text_command_bar() -> Vec<CommandButton> {
 pub fn text_commands() -> Self {
 pub fn text_input_content_rect(body: Rect, border: f32) -> Rect {
 pub fn text_input_inner_rect(body: Rect, border: f32) -> Rect {
-pub fn text_input_line_rect(content: Rect, inner: Rect, line_height: f32) -> Rect {
+pub fn text_input_line_rect(
 pub fn text_rect(&self) -> Rect {
 pub fn text_rect(&self, theme: &MetroTheme, rect: Rect) -> Rect {
 pub fn theme(&self) -> &MetroTheme {

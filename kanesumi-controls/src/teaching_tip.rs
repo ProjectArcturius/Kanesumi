@@ -355,14 +355,9 @@ impl MetroTeachingTip {
             let style = body;
             scene.text(
                 label.clone(),
-                Rect::new(
-                    ar.origin.x + 8.0,
-                    ar.origin.y + (ar.size.height - style.line_height) / 2.0,
-                    ar.size.width - 16.0,
-                    style.line_height,
-                ),
+                Rect::new(ar.origin.x + 8.0, ar.origin.y, ar.size.width - 16.0, ar.size.height),
                 colors.primary.with_alpha(a),
-                style,
+                style.with_v_align(kanesumi_core::TextVAlign::Center),
                 TextAlign::Left,
             );
         }

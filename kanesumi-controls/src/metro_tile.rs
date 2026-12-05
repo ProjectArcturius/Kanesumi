@@ -265,14 +265,9 @@ impl MetroTile {
         let w = engine.measure(&text, label.size);
         scene.text(
             text,
-            Rect::new(
-                br.origin.x + (br.size.width - w) / 2.0,
-                br.origin.y + (br.size.height - label.line_height) / 2.0,
-                w,
-                label.line_height,
-            ),
+            Rect::new(br.origin.x + (br.size.width - w) / 2.0, br.origin.y, w, br.size.height),
             theme.colors.on_primary,
-            label,
+            label.with_v_align(kanesumi_core::TextVAlign::Center),
             TextAlign::Left,
         );
     }

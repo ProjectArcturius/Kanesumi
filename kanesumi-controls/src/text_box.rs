@@ -70,9 +70,15 @@ pub fn text_input_content_rect(body: Rect, border: f32) -> Rect {
 /// [`text_input_inner_rect`] 的裁剪，字形不被切）。光标 / 选区 / 预编辑下划线都以
 /// 本矩形为纵向基准，与文字同行移动。基线 = 行盒顶 + 行内主字体 ascent（现有
 /// `glyph_layout` 算法），不另加光学偏移。
-pub fn text_input_line_rect(content: Rect, inner: Rect, line_height: f32) -> Rect {
-    let line_height = line_height.max(0.0);
-    let top = inner.origin.y + (inner.size.height - line_height) / 2.0;
+pub fn text_input_line_rect(
+    engine: &TextEngine,
+    content: Rect,
+    inner: Rect,
+    style: kanesumi_core::TextStyle,
+) -> Rect {
+    let line_height = style.line_height.max(0.0);
+    // 光学居中：参照墨迹中线落在内侧矩形中线上（de-a2）。
+    let top = inner.origin.y + inner.size.height / 2.0 - engine.optical_center(style);
     Rect::new(content.origin.x, top, content.size.width, line_height)
 }
 /// 光标宽度（正典 §Ⅳ：1px；2× 下 2 物理像素）。
@@ -289,13 +295,13 @@ impl MetroTextBox {
         c
     }
 
-    /// 文字行盒（在**边框内侧矩形**内垂直居中，高 = 样式 line_height）。
+    /// 文字行盒（光学中线落在**边框内侧矩形**中线，高 = 样式 line_height）。
     /// 光标 / 选区 / 下划线同基准。参裁定 §145。
-    pub fn line_rect(&self, theme: &MetroTheme, body: Rect) -> Rect {
+    pub fn line_rect(&self, engine: &TextEngine, theme: &MetroTheme, body: Rect) -> Rect {
         let b = self.border_thickness();
         let content = self.content_rect(theme, body);
         let inner = text_input_inner_rect(body, b);
-        text_input_line_rect(content, inner, theme.typography.body.line_height)
+        text_input_line_rect(engine, content, inner, theme.typography.body)
     }
 
     /// 删除按钮矩形（主体右缘，34 宽）。
@@ -359,7 +365,7 @@ impl MetroTextBox {
 
     /// 光标矩形（表面绝对坐标，未做右缘夹紧 —— IME 需要真实位置，参 CONTROL_SPEC §34）。
     pub fn caret_rect_absolute(&self, theme: &MetroTheme, engine: &TextEngine, body: Rect) -> Rect {
-        let line = self.line_rect(theme, body);
+        let line = self.line_rect(engine, theme, body);
         let cx = self.caret_x(theme, engine, body);
         Rect::new(cx, line.origin.y, TEXTBOX_CARET_W, line.size.height)
     }
@@ -520,7 +526,7 @@ impl MetroTextBox {
             );
         }
         // 文字行盒：在**边框内侧矩形**内垂直居中（裁定 §145）；光标 / 选区 / 下划线共用同一纵向基准。
-        let line = text_input_line_rect(content, inner, style.line_height);
+        let line = text_input_line_rect(engine, content, inner, style);
 
         // 渲染前推进水平滚动，让光标（含 IME 组合态）落在视口内。
         self.ensure_caret_visible(theme, engine, body_rect);
@@ -1105,7 +1111,7 @@ impl kanesumi_element::Widget for MetroTextBox {
         } else {
             style.line_height + 4.0
         };
-        let body_h = (style.line_height + 11.0 + 2.0).max(Self::min_height());
+        let body_h = (style.line_height + 10.0).max(Self::min_height());
         kanesumi_core::Size::new(width, header_h + body_h)
     }
 
@@ -1835,7 +1841,7 @@ mod tests {
         let tb = MetroTextBox::from_text("ab");
         let rect = tb.caret_rect_absolute(&th, &e, body);
         // 光标纵向与文字行盒一致（内容区垂直居中），随文字同行移动。
-        let line = tb.line_rect(&th, body);
+        let line = tb.line_rect(&e, &th, body);
         assert_eq!(rect.origin.x, tb.caret_x(&th, &e, body));
         assert_eq!(rect.origin.y, line.origin.y);
         assert_eq!(rect.size.height, line.size.height);
@@ -1871,6 +1877,7 @@ mod tests {
             return;
         }
         let th = theme();
+        let e = engine();
         let body = Rect::new(0.0, 0.0, 200.0, 35.0);
         for tb in [
             MetroTextBox::new(),
@@ -1879,11 +1886,11 @@ mod tests {
         ] {
             let b = tb.border_thickness();
             let inner = text_input_inner_rect(body, b);
-            let line = tb.line_rect(&th, body);
+            let line = tb.line_rect(&e, &th, body);
+            let ink_mid = line.origin.y + e.optical_center(th.typography.body);
             assert!(
-                (line.center().y - inner.center().y).abs() < 0.01,
-                "行框中心 {} 应等于内侧矩形中心 {}",
-                line.center().y,
+                (ink_mid - inner.center().y).abs() <= 0.5,
+                "墨迹中线 {ink_mid} 应贴内侧矩形中心 {}",
                 inner.center().y
             );
             assert_eq!(line.size.height, th.typography.body.line_height);
@@ -1906,7 +1913,7 @@ mod tests {
         let mut scene = Scene::default();
         tb.render(&th, &e, body, &mut scene);
 
-        let line = tb.line_rect(&th, body);
+        let line = tb.line_rect(&e, &th, body);
         let baseline = line.origin.y + e.ascent(th.typography.body.size);
 
         // 文字行盒矩形（首个 Text 命令）。

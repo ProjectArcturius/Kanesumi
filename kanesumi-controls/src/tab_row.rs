@@ -462,18 +462,19 @@ impl MetroTabRow {
 
             // 单行标签：不换行（旧实现给的是 header_height 高的框，宽度一旦不足便会折行）。
             // Pivot 顶部对齐（视觉沿用旧值）；应用页签在 48 高格内垂直居中、水平居中。
-            let label_y = if self.is_app_tab() {
-                rect.origin.y + (rect.size.height - style.line_height) / 2.0
+            let app_tab = self.is_app_tab();
+            let (label_y, label_h, label_style) = if app_tab {
+                (
+                    rect.origin.y,
+                    rect.size.height,
+                    style.with_v_align(kanesumi_core::TextVAlign::Center),
+                )
             } else {
-                rect.origin.y
+                (rect.origin.y, style.line_height, style)
             };
-            let align = if self.is_app_tab() {
-                TextAlign::Center
-            } else {
-                TextAlign::Left
-            };
-            let text_rect = Rect::new(label_x, label_y, label_w, style.line_height);
-            scene.label(tab.label.clone(), text_rect, fg, style, align);
+            let align = if app_tab { TextAlign::Center } else { TextAlign::Left };
+            let text_rect = Rect::new(label_x, label_y, label_w, label_h);
+            scene.label(tab.label.clone(), text_rect, fg, label_style, align);
         }
 
         // 选中管道：SpringAnim 从 prev 到 current 插值 x / w，强调色。

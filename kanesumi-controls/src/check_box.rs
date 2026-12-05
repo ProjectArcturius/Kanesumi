@@ -133,13 +133,14 @@ impl MetroCheckBox {
             let fg = base.with_alpha(base.a * alpha);
             let label_x = rect.origin.x + CHECKBOX_SIZE + CHECKBOX_BOX_GAP;
             let label_w = (rect.right() - label_x).max(0.0);
-            let label_rect = Rect::new(
-                label_x,
-                rect.origin.y + (rect.size.height - style.line_height) / 2.0,
-                label_w,
-                style.line_height,
+            let label_rect = Rect::new(label_x, rect.origin.y, label_w, rect.size.height);
+            scene.text(
+                self.label.clone(),
+                label_rect,
+                fg,
+                style.with_v_align(kanesumi_core::TextVAlign::Center),
+                TextAlign::Left,
             );
-            scene.text(self.label.clone(), label_rect, fg, style, TextAlign::Left);
         }
     }
 

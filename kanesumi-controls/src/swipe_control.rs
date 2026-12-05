@@ -255,14 +255,9 @@ impl MetroSwipeControl {
                 }
                 scene.text(
                     item.label.clone(),
-                    Rect::new(
-                        r.origin.x,
-                        r.origin.y + (r.size.height - style.line_height) / 2.0,
-                        r.size.width,
-                        style.line_height,
-                    ),
+                    Rect::new(r.origin.x, r.origin.y, r.size.width, r.size.height),
                     colors.on_surface,
-                    style,
+                    style.with_v_align(kanesumi_core::TextVAlign::Center),
                     TextAlign::Center,
                 );
             }
@@ -283,14 +278,9 @@ impl MetroSwipeControl {
                 }
                 scene.text(
                     item.label.clone(),
-                    Rect::new(
-                        r.origin.x,
-                        r.origin.y + (r.size.height - style.line_height) / 2.0,
-                        r.size.width,
-                        style.line_height,
-                    ),
+                    Rect::new(r.origin.x, r.origin.y, r.size.width, r.size.height),
                     colors.on_surface,
-                    style,
+                    style.with_v_align(kanesumi_core::TextVAlign::Center),
                     TextAlign::Center,
                 );
             }

@@ -682,14 +682,9 @@ impl MetroNavigationView {
                 .with_alpha(alpha);
                 scene.text(
                     item.label.clone(),
-                    Rect::new(
-                        x,
-                        r.origin.y + (r.size.height - style.line_height) / 2.0,
-                        label_w,
-                        style.line_height,
-                    ),
+                    Rect::new(x, r.origin.y, label_w, r.size.height),
                     fg,
-                    style,
+                    style.with_v_align(kanesumi_core::TextVAlign::Center),
                     TextAlign::Left,
                 );
                 // 子项 chevron
@@ -720,14 +715,9 @@ impl MetroNavigationView {
                     }
                     scene.text(
                         child.label.clone(),
-                        Rect::new(
-                            cr.origin.x + 16.0,
-                            cr.origin.y + (cr.size.height - style.line_height) / 2.0,
-                            cr.size.width - 16.0,
-                            style.line_height,
-                        ),
+                        Rect::new(cr.origin.x + 16.0, cr.origin.y, cr.size.width - 16.0, cr.size.height),
                         colors.on_surface_variant.with_alpha(pane_p),
-                        style,
+                        style.with_v_align(kanesumi_core::TextVAlign::Center),
                         TextAlign::Left,
                     );
                 }

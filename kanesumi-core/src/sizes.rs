@@ -350,7 +350,11 @@ pub const DIALOG_PAD_BOTTOM: f32 = 24.0;
 /// 上下不对称是规格值，不是笔误 —— 文字基线偏上，视觉才居中。
 pub const BUTTON_PAD_TOP: f32 = 5.0;
 /// 见 [`BUTTON_PAD_TOP`]。
-pub const BUTTON_PAD_BOTTOM: f32 = 6.0;
+/// 单行控件统一高度 32（Ether `DECISIONS_2026-12-04` §6；按钮 / 下拉 / 文本框 / 数字框 /
+/// 日期选择器同一行时等高，1.5× 下也不再落半像素）。
+pub const CONTROL_HEIGHT: f32 = 32.0;
+/// 按钮下内边距。§6 把 8/5/8/6 改为 8/5/8/5，配合 `CONTROL_HEIGHT`。
+pub const BUTTON_PAD_BOTTOM: f32 = 5.0;
 
 // ── 菜单族（menu）───────────────────────────────────────────────────────────
 

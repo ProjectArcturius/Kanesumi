@@ -45,7 +45,7 @@ impl MetroDropDownButton {
     /// 固有尺寸：文本宽 + 左右 padding（8）+ chevron 区（18）。
     pub fn measure(&self, engine: &TextEngine, style: TextStyle) -> kanesumi_core::Size {
         let width = engine.measure(&self.label, style.size) + 8.0 + 8.0 + CHEVRON_SPACE;
-        let height = style.line_height + 11.0;
+        let height = kanesumi_core::sizes::CONTROL_HEIGHT.max(style.line_height + 10.0);
         kanesumi_core::Size::new(width, height)
     }
 

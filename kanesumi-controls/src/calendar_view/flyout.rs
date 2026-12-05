@@ -263,9 +263,9 @@ impl MetroCalendarFlyout {
             );
             scene.text(
                 weekday.to_owned(),
-                centered_text(engine, cell, weekday, small),
+                centered_text(engine, cell, weekday, small.with_v_align(kanesumi_core::TextVAlign::Center)),
                 colors.on_surface_variant,
-                small,
+                small.with_v_align(kanesumi_core::TextVAlign::Center),
                 TextAlign::Left,
             );
         }
@@ -284,8 +284,9 @@ impl MetroCalendarFlyout {
                 colors.on_surface
             };
             let text = day.day.to_string();
-            let bounds = centered_text(engine, cell, &text, caption);
-            scene.text(text, bounds, color, caption, TextAlign::Left);
+            let style = caption.with_v_align(kanesumi_core::TextVAlign::Center);
+            let bounds = centered_text(engine, cell, &text, style);
+            scene.text(text, bounds, color, style, TextAlign::Left);
         }
     }
 }
@@ -294,9 +295,9 @@ fn centered_text(engine: &TextEngine, cell: Rect, label: &str, style: TextStyle)
     let width = engine.measure(label, style.size);
     Rect::new(
         cell.origin.x + (cell.size.width - width) / 2.0,
-        cell.origin.y + (cell.size.height - style.line_height) / 2.0,
+        cell.origin.y,
         width,
-        style.line_height,
+        cell.size.height,
     )
 }
 

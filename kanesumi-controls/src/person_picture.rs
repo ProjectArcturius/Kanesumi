@@ -272,15 +272,15 @@ impl MetroPersonPicture {
                 let style = Self::initials_style(side);
                 let text_rect = Rect::new(
                     circle.origin.x,
-                    circle.origin.y + (circle.size.height - style.line_height) / 2.0,
+                    circle.origin.y,
                     circle.size.width,
-                    style.line_height,
+                    circle.size.height,
                 );
                 scene.text(
                     initials,
                     text_rect,
                     theme.colors.on_surface,
-                    style,
+                    style.with_v_align(kanesumi_core::TextVAlign::Center),
                     TextAlign::Center,
                 );
             }
@@ -299,17 +299,12 @@ impl MetroPersonPicture {
                 badge_size * 0.6 * 1.4,
                 base_weight(),
             );
-            let text_rect = Rect::new(
-                badge.origin.x,
-                badge.origin.y + (badge_size - style.line_height) / 2.0,
-                badge_size,
-                style.line_height,
-            );
+            let text_rect = Rect::new(badge.origin.x, badge.origin.y, badge_size, badge_size);
             scene.text(
                 text,
                 text_rect,
                 theme.colors.on_surface,
-                style,
+                style.with_v_align(kanesumi_core::TextVAlign::Center),
                 TextAlign::Center,
             );
         }

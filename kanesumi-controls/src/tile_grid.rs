@@ -319,17 +319,12 @@ impl MetroTileGrid {
                 scene.fill_rect(theme.indication.hover_tint, cell);
             }
             if let Some(label) = self.label(index) {
-                let bounds = Rect::new(
-                    cell.origin.x,
-                    cell.origin.y + (cell.size.height - caption.line_height) / 2.0,
-                    cell.size.width,
-                    caption.line_height,
-                );
+                let bounds = Rect::new(cell.origin.x, cell.origin.y, cell.size.width, cell.size.height);
                 scene.text(
                     label.to_owned(),
                     bounds,
                     fg.with_alpha(fg.a * alpha),
-                    caption,
+                    caption.with_v_align(kanesumi_core::TextVAlign::Center),
                     TextAlign::Center,
                 );
             }

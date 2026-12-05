@@ -408,11 +408,13 @@ mod tests {
         let p = MetroPasswordBox::new();
         let b = p.boxed.border_thickness();
         let inner = crate::text_box::text_input_inner_rect(body, b);
-        let line = p.boxed.line_rect(&th, body);
+        let engine = kanesumi_element::testing::test_engine();
+        let style = th.typography.body;
+        let line = p.boxed.line_rect(&engine, &th, body);
+        let ink_mid = line.origin.y + engine.optical_center(style);
         assert!(
-            (line.center().y - inner.center().y).abs() < 0.01,
-            "行框中心 {} 应等于内侧矩形中心 {}",
-            line.center().y,
+            (ink_mid - inner.center().y).abs() <= 0.5,
+            "墨迹中线 {ink_mid} 应贴内侧矩形中心 {}",
             inner.center().y
         );
         assert_eq!(line.size.height, th.typography.body.line_height);

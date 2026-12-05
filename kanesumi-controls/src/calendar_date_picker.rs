@@ -88,7 +88,7 @@ impl MetroCalendarDatePicker {
     pub fn measure(&self, engine: &TextEngine, style: TextStyle) -> Size {
         let text_w = engine.measure(&self.display_text(), style.size);
         let width = text_w + 12.0 + 8.0 + PICKER_GLYPH_W;
-        let height = PICKER_MIN_H.max(style.line_height + 12.0);
+        let height = PICKER_MIN_H.max(kanesumi_core::sizes::CONTROL_HEIGHT).max(style.line_height + 10.0);
         Size::new(width, height)
     }
 

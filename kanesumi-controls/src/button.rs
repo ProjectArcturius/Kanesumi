@@ -101,7 +101,7 @@ impl MetroButton {
             0.0
         };
         let width = text + 16.0 + icon;
-        let height = style.line_height + 11.0;
+        let height = kanesumi_core::sizes::CONTROL_HEIGHT.max(style.line_height + 10.0);
         Size::new(width, height)
     }
 
@@ -163,7 +163,7 @@ impl MetroButton {
         // 旧实现把绘制矩形宽度设成 `engine.measure(label)` —— 量测宽度只应决定 `measure()`
         // 的固有尺寸，一旦 App 给的 rect 比固有尺寸窄，文字就画到按钮外（参 V6）。
         // 2026-09-22 溢出审计 P0-1：绘制矩形必须由 rect 派生，永不由量测宽度派生。
-        // 纵向交给 TextVAlign::Center（行盒中线对齐矩形中线，与手算 (h−lh)/2 逐位同值）。
+        // 纵向交给 TextVAlign::Center（墨迹中线对齐矩形中线；de-a2 起为光学中线）。
         // 参 o4 纵向对齐。
         let label_rect = Rect::new(
             rect.origin.x + PAD_X,

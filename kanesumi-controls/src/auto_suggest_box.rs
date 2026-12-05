@@ -299,7 +299,7 @@ impl MetroAutoSuggestBox {
 
         let content = self.content_rect(theme, body);
         // 文字行盒：在边框内侧矩形内垂直居中（裁定 §145）；与 TextBox 同一套共用几何。
-        let line = text_input_line_rect(content, inner, style.line_height);
+        let line = text_input_line_rect(engine, content, inner, style);
 
         // 自适应滚动：单行文本超宽时，把 scroll 调至末尾可见（UWP 单行输入行为）。
         if !self.field.is_empty() {
@@ -795,7 +795,7 @@ impl MetroAutoSuggestBox {
         let b = self.border_thickness();
         let content = self.content_rect(theme, body);
         let inner = text_input_inner_rect(body, b);
-        let line = text_input_line_rect(content, inner, theme.typography.body.line_height);
+        let line = text_input_line_rect(engine, content, inner, theme.typography.body);
         Rect::new(
             self.caret_x(theme, engine, body),
             line.origin.y,
@@ -926,7 +926,7 @@ impl kanesumi_element::Widget for MetroAutoSuggestBox {
         } else {
             style.line_height + 4.0
         };
-        let body_h = (style.line_height + 11.0 + 2.0).max(32.0);
+        let body_h = (style.line_height + 10.0).max(kanesumi_core::sizes::CONTROL_HEIGHT);
         kanesumi_core::Size::new(width, header_h + body_h)
     }
 
@@ -1404,13 +1404,15 @@ mod tests {
         let b = ab.border_thickness();
         let inner = text_input_inner_rect(body, b);
         let content = ab.content_rect(&th, body);
-        let line = text_input_line_rect(content, inner, th.typography.body.line_height);
+        let engine = TextEngine::load(find_font().unwrap()).unwrap();
+        let style = th.typography.body;
+        let line = text_input_line_rect(&engine, content, inner, style);
+        let ink_mid = line.origin.y + engine.optical_center(style);
         assert!(
-            (line.center().y - inner.center().y).abs() < 0.01,
-            "行框中心 {} 应等于内侧矩形中心 {}",
-            line.center().y,
+            (ink_mid - inner.center().y).abs() <= 0.5,
+            "墨迹中线 {ink_mid} 应贴内侧矩形中线 {}",
             inner.center().y
         );
-        assert_eq!(line.size.height, th.typography.body.line_height);
+        assert_eq!(line.size.height, style.line_height);
     }
 }

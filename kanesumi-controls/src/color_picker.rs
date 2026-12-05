@@ -284,14 +284,9 @@ impl MetroColorPicker {
             // label
             scene.text(
                 ch.label().to_string(),
-                Rect::new(
-                    sr.origin.x,
-                    sr.origin.y + (sr.size.height - style.line_height) / 2.0,
-                    20.0,
-                    style.line_height,
-                ),
+                Rect::new(sr.origin.x, sr.origin.y, 20.0, sr.size.height),
                 colors.on_surface,
-                style,
+                style.with_v_align(kanesumi_core::TextVAlign::Center),
                 TextAlign::Left,
             );
             let (track, frac) = self.track_geom(rect, *ch);

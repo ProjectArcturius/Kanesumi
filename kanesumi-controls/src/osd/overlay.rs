@@ -126,14 +126,9 @@ impl MetroOsdOverlay {
         )
     }
 
-    /// 标签按框上沿排字，先把文字行盒居中到目标区域。
-    pub fn line_rect(area: Rect, line_height: f32) -> Rect {
-        Rect::new(
-            area.origin.x,
-            area.origin.y + (area.size.height - line_height) / 2.0,
-            area.size.width,
-            line_height,
-        )
+    /// 整块文字区域：光学中线由 `TextVAlign::Center` 处理（de-a2）。
+    pub fn line_rect(area: Rect) -> Rect {
+        area
     }
 
     pub fn render(
@@ -187,9 +182,9 @@ impl MetroOsdOverlay {
             let area = Rect::new(x, y, basic.right() - PAD - x, HEADER_H);
             scene.label(
                 content.value.into(),
-                Self::line_rect(area, style.line_height),
+                Self::line_rect(area),
                 foreground.with_alpha(alpha),
-                style,
+                style.with_v_align(kanesumi_core::TextVAlign::Center),
                 TextAlign::Left,
             );
             return;
@@ -199,18 +194,18 @@ impl MetroOsdOverlay {
         let style = theme.typography.caption;
         scene.label(
             caption.into(),
-            Self::line_rect(area, style.line_height),
+            Self::line_rect(area),
             secondary.with_alpha(alpha),
-            style,
+            style.with_v_align(kanesumi_core::TextVAlign::Center),
             TextAlign::Left,
         );
         let style = theme.typography.title;
         let value_color = if content.muted { secondary } else { foreground };
         scene.label(
             content.value.into(),
-            Self::line_rect(value, style.line_height),
+            Self::line_rect(value),
             value_color.with_alpha(alpha),
-            style,
+            style.with_v_align(kanesumi_core::TextVAlign::Center),
             TextAlign::Right,
         );
         if let Some(level) = content.level {

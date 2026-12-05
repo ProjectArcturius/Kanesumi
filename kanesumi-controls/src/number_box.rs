@@ -331,7 +331,7 @@ impl MetroNumberBox {
         let text_rect = self.text_rect(theme, rect);
         let content = text_input_content_rect(text_rect, b);
         let inner_text = text_input_inner_rect(text_rect, b);
-        let line = text_input_line_rect(content, inner_text, style.line_height);
+        let line = text_input_line_rect(engine, content, inner_text, style);
         let fg = colors.on_surface.with_alpha(colors.on_surface.a * alpha);
         let text = self.field.display_text();
         scene.push_clip(inner_text);
@@ -504,7 +504,7 @@ impl MetroNumberBox {
         let b = if self.focused { 2.0 } else { 1.0 };
         let content = text_input_content_rect(text, b);
         let inner_text = text_input_inner_rect(text, b);
-        let line = text_input_line_rect(content, inner_text, style.line_height);
+        let line = text_input_line_rect(engine, content, inner_text, style);
         let (before, after, cursor_byte, anchor_byte) = self.field.surrounding_text(1000);
         let stream = self.field.display_text();
         let geom = engine.line_geometry(&stream, style.size, 0.0);
@@ -533,7 +533,7 @@ impl kanesumi_element::Widget for MetroNumberBox {
         } else {
             style.line_height + 4.0
         };
-        let body_h = (style.line_height + 11.0 + 2.0).max(32.0);
+        let body_h = (style.line_height + 10.0).max(kanesumi_core::sizes::CONTROL_HEIGHT);
         kanesumi_core::Size::new(width, header_h + body_h)
     }
 
@@ -957,13 +957,15 @@ mod tests {
         let b = 1.0;
         let content = text_input_content_rect(text, b);
         let inner = text_input_inner_rect(text, b);
-        let line = text_input_line_rect(content, inner, th.typography.body.line_height);
+        let engine = TextEngine::load(find_font().unwrap()).unwrap();
+        let style = th.typography.body;
+        let line = text_input_line_rect(&engine, content, inner, style);
+        let ink_mid = line.origin.y + engine.optical_center(style);
         assert!(
-            (line.center().y - inner.center().y).abs() < 0.01,
-            "行框中心 {} 应等于内侧矩形中心 {}",
-            line.center().y,
+            (ink_mid - inner.center().y).abs() <= 0.5,
+            "墨迹中线 {ink_mid} 应贴内侧矩形中线 {}",
             inner.center().y
         );
-        assert_eq!(line.size.height, th.typography.body.line_height);
+        assert_eq!(line.size.height, style.line_height);
     }
 }

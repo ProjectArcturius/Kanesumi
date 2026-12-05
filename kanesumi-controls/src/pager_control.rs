@@ -369,14 +369,9 @@ impl MetroPagerControl {
                     let style = Self::page_number_style();
                     scene.text(
                         text,
-                        Rect::new(
-                            r.origin.x,
-                            r.origin.y + (r.size.height - style.line_height) / 2.0,
-                            r.size.width,
-                            style.line_height,
-                        ),
+                        Rect::new(r.origin.x, r.origin.y, r.size.width, r.size.height),
                         fg,
-                        style,
+                        style.with_v_align(kanesumi_core::TextVAlign::Center),
                         TextAlign::Center,
                     );
                     // 选中指示条（2px 强调色，数字下方）

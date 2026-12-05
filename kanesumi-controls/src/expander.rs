@@ -237,15 +237,15 @@ impl MetroExpander {
         // 标签
         let text_rect = Rect::new(
             header.origin.x + EXPANDER_HEADER_PAD_X,
-            header.origin.y + (header.size.height - style.line_height) / 2.0,
+            header.origin.y,
             header.size.width - EXPANDER_HEADER_PAD_X - EXPANDER_CHEVRON_SIZE - 28.0,
-            style.line_height,
+            header.size.height,
         );
         scene.text(
             self.header.clone(),
             text_rect,
             colors.on_surface,
-            style,
+            style.with_v_align(kanesumi_core::TextVAlign::Center),
             TextAlign::Left,
         );
 

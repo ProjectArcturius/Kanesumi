@@ -429,13 +429,18 @@ impl MetroList {
                 text_x += icon + 8.0;
                 text_w -= icon + 8.0;
             }
-            let line_y = if self.two_line && meta.is_none_or(|m| m.subtitle.is_empty()) {
-                y + (row_height - style.line_height) / 2.0
+            let single_line = self.two_line && meta.is_none_or(|m| m.subtitle.is_empty());
+            let label_rect = if single_line {
+                Rect::new(text_x, y, text_w.max(0.0), row_height)
             } else {
-                y + 8.0
+                Rect::new(text_x, y + 8.0, text_w.max(0.0), style.line_height)
             };
-            let label_rect = Rect::new(text_x, line_y, text_w.max(0.0), style.line_height);
-            scene.label(self.rows[i].clone(), label_rect, fg, style, TextAlign::Left);
+            let label_style = if single_line {
+                style.with_v_align(kanesumi_core::TextVAlign::Center)
+            } else {
+                style
+            };
+            scene.label(self.rows[i].clone(), label_rect, fg, label_style, TextAlign::Left);
             if self.two_line {
                 if let Some(m) = meta.filter(|m| !m.subtitle.is_empty()) {
                     let caption = theme.typography.caption;

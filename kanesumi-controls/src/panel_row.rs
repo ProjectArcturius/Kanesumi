@@ -173,12 +173,12 @@ impl PanelRowGeometry {
             20.0,
         );
         let text_w = (control.origin.x - 12.0 - x).max(0.0);
-        let title = Rect::new(x, rect.origin.y + (height - style.line_height) / 2.0, text_w, style.line_height);
+        let title = Rect::new(x, rect.origin.y, text_w, height);
         let secondary = if row.secondary.is_empty() {
             Rect::new(title.right(), title.origin.y, 0.0, 0.0)
         } else {
             let w = (engine.measure(&row.secondary, style.size) + 8.0).min(text_w);
-            Rect::new(title.right() - w, title.origin.y, w, style.line_height)
+            Rect::new(title.right() - w, title.origin.y, w, title.size.height)
         };
         Self {
             row: rect,
