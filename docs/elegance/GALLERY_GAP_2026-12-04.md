@@ -205,6 +205,7 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
 | dv-1 宽度三档 | `oc/dv-1` | `005bf0a` | `reports/dv-1.md` |
 | dm-1 MetroFrame | `oc/dm-1` | `fdb5ed4` | `reports/dm-1.md` |
 | dm-2 动效接线 | `oc/dm-2` | `41598b4` | `reports/dm-2.md` |
+| de-a2 文字光学中线 + 统一 32 | `oc/de-a2` | `3b51e98` | `reports/de-a2.md` |
 
 两处需知悉的偏离：
 

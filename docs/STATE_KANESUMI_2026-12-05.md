@@ -13,6 +13,7 @@
 | dv-1 | `oc/dv-1` | `72da25a` | 641 / 1008 断点、`WidthClass`、`WidthStates`、`on_width_class` |
 | dm-1 | `oc/dm-1` | `e99cd18` | `MetroFrame` 页面宿主、返回栈、五种导航转场 |
 | dm-2 | `oc/dm-2` | `41598b4` | 导航指示条两段动画、ListView 首次入场；弹层机制核实 |
+| de-a2 | `oc/de-a2` | `3b51e98` | 单行文字光学中线；单行控件统一高 32 |
 
 细则与偏离见各卡报告（`docs/elegance/reports/`）与 `GALLERY_GAP_2026-12-04.md` §十。
 
@@ -29,7 +30,6 @@
 
 ## 三、下一批
 
-1. `de-a2` 单行文字墨迹居中 + 单行控件统一高 32。
-2. `de-a3` → `de-a3b` NavigationView 补齐与层级。
-3. `dg-1` Gallery 骨架，直接用 `MetroFrame`；随后 dg-2 / dg-3 / dg-4 / dg-5。
-4. `de-ap2f`、`ic-1`、`tb-1` 按 `GALLERY_GAP` §七顺序。
+1. `de-a3` → `de-a3b` NavigationView 补齐与层级。
+2. `dg-1` Gallery 骨架，直接用 `MetroFrame`；随后 dg-2 / dg-3 / dg-4 / dg-5。
+3. `de-ap2f`、`ic-1`、`tb-1` 按 `GALLERY_GAP` §七顺序。
