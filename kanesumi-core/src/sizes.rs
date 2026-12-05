@@ -394,6 +394,43 @@ pub const STATUS_BAR_ITEM_GAP: f32 = 16.0;
 /// 来源：`kanesumi-controls/src/split_view.rs`（2026-11-30 首版现值）。
 pub const SPLIT_DIVIDER_PX: f32 = 6.0;
 
+// ── 窗口宽度断点（WinUI 2 `AdaptiveTrigger` 对应物）──────────────────────────
+
+/// WinUI 2 `NavigationView` 的窗口宽度断点。
+///
+/// 一手源：UWP `NavigationView` 的 `CompactModeThresholdWidth` 缺省 641、
+/// `ExpandedModeThresholdWidth` 缺省 1008（`generic.xaml` / 文档同名属性）。
+pub mod breakpoints {
+    /// `CompactModeThresholdWidth` 缺省值。
+    pub const COMPACT: f32 = 641.0;
+    /// `ExpandedModeThresholdWidth` 缺省值。
+    pub const EXPANDED: f32 = 1008.0;
+}
+
+/// 窗口宽度档位（对应 XAML `AdaptiveTrigger.MinWindowWidth`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WidthClass {
+    /// 窄窗口：`w < 641`。
+    Minimal,
+    /// 中窗口：`641 ≤ w < 1008`。
+    Compact,
+    /// 宽窗口：`w ≥ 1008`。
+    Expanded,
+}
+
+impl WidthClass {
+    /// 按内容区逻辑宽判定，与 `AdaptiveTrigger` 的 `MinWindowWidth` 同口径，不加滞回。
+    pub fn from_width(width: f32) -> Self {
+        if width >= breakpoints::EXPANDED {
+            Self::Expanded
+        } else if width >= breakpoints::COMPACT {
+            Self::Compact
+        } else {
+            Self::Minimal
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,5 +501,14 @@ mod tests {
         assert_eq!((PATH_BAR_MIN_SEGMENT_W, PATH_BAR_ELLIPSIS_W), (24.0, 12.0));
         let s = Spacing::base4();
         assert_eq!((s.s4, s.s8, s.s12, s.s16, s.s24, s.s32), (4.0, 8.0, 12.0, 16.0, 24.0, 32.0));
+    }
+
+    /// dv-1：断点边界与 `AdaptiveTrigger.MinWindowWidth` 同口径（含等于即跨档）。
+    #[test]
+    fn width_class_boundaries() {
+        assert_eq!(WidthClass::from_width(640.9), WidthClass::Minimal);
+        assert_eq!(WidthClass::from_width(641.0), WidthClass::Compact);
+        assert_eq!(WidthClass::from_width(1007.9), WidthClass::Compact);
+        assert_eq!(WidthClass::from_width(1008.0), WidthClass::Expanded);
     }
 }

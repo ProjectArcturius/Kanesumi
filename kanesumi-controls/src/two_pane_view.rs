@@ -43,9 +43,9 @@ pub enum TwoPaneMode {
     Tall,
 }
 
-/// 默认宽屏切换阈值（MinWideModeWidth）。
-pub const DEFAULT_MIN_WIDE: f32 = 641.0;
-/// 默认高屏切换阈值（MinTallModeHeight）。
+/// 默认宽屏切换阈值（MinWideModeWidth）—— 与窗口断点 `breakpoints::COMPACT` 同值同源。
+pub const DEFAULT_MIN_WIDE: f32 = kanesumi_core::sizes::breakpoints::COMPACT;
+/// 默认高屏切换阈值（MinTallModeHeight）。这是**高度**阈值，不属窗口宽度断点。
 pub const DEFAULT_MIN_TALL: f32 = 641.0;
 
 /// MetroTwoPaneView —— 双面板容器。参 CONTROL_SPEC §22。

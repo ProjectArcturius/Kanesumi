@@ -157,6 +157,7 @@ pub const CARET_BLINK_PERIOD_MS: u32 = 530;
 pub const CARET_WIDTH_PX: f32 = 1.0;
 pub const CELL_H: f32 = 40.0;
 pub const CLOCK_TOP: f32 = 16.0;
+pub const COMPACT: f32 = 641.0;
 pub const CONTENT_READY_TIMEOUT_SECS: f64 = 1.0;
 pub const CONTROL_LINE_HEIGHT: f32 = 20.0;
 pub const CONTROL_MIN_H: f32 = 32.0;
@@ -193,6 +194,7 @@ pub const DOUBLE_CLICK_MS: u32 = 500;
 pub const DOUBLE_CLICK_TOLERANCE_PX: f32 = 2.0;
 pub const DRAG_THRESHOLD_PX: f32 = 4.0;
 pub const DRAG_THRESHOLD_TOUCH_PX: f32 = 10.0;
+pub const EXPANDED: f32 = 1008.0;
 pub const FILE_MIN_NAME_W: f32 = 120.0;
 pub const FINGER_VELOCITY_WINDOW_MS: u32 = 100;
 pub const FOCUS_INNER_PX: f32 = 1.0;
@@ -380,6 +382,7 @@ pub enum Phase { [NE]
 pub enum SnapEvent { [NE]
 pub enum TextVAlign {
 pub enum ThemeColor { [NE]
+pub enum WidthClass {
 pub fn alpha(self, a: f32) -> Brush {
 pub fn animate_to(&mut self, t: f64, target: f64, origin: Origin) {
 pub fn apply(self, theme: MetroTheme) -> MetroTheme {
@@ -405,6 +408,7 @@ pub fn for_scheme(scheme: ColorScheme, accent: Accent) -> Self {
 pub fn from_base(base: Color) -> Self {
 pub fn from_hex(hex: u32) -> Self {
 pub fn from_name(name: &str) -> Option<Self> {
+pub fn from_width(width: f32) -> Self {
 pub fn grab(&mut self, t: f64) {
 pub fn high_contrast(palette: HighContrastPalette) -> Self {
 pub fn high_contrast_palette(&self) -> Option<HighContrastPalette> {
@@ -1323,6 +1327,9 @@ VisualAnim.from_y: f32 [NE]
 VisualAnim.to_opacity: f32 [NE]
 VisualAnim.to_x: f32 [NE]
 VisualAnim.to_y: f32 [NE]
+WidthStates.compact: T [NE]
+WidthStates.expanded: T [NE]
+WidthStates.minimal: T [NE]
 pub const ASK: Self = Self(4);
 pub const CONTENT: Self = Self {
 pub const CONTENT_STAGGER_MAX_ITEMS: usize = 10;
@@ -1493,9 +1500,11 @@ pub fn frame_with_layout(&mut self, after_layout: impl FnOnce(&mut Tree)) -> &Fr
 pub fn frame_with_layout_into(
 pub fn from_bits(bits: u8) -> Self {
 pub fn from_evdev(button: u32) -> Self {
+pub fn get(&self, class: WidthClass) -> &T {
 pub fn get(&self, id: &ActionId) -> Option<&ActionEntry> {
 pub fn get(&self, mime: &str) -> Option<&[u8]> {
 pub fn get<T: Widget>(&self, id: WidgetId) -> Option<&T> {
+pub fn get_mut(&mut self, class: WidthClass) -> &mut T {
 pub fn get_mut(&mut self, id: &ActionId) -> Option<&mut ActionEntry> {
 pub fn grid(columns: usize) -> Self {
 pub fn grow(self, size: Size) -> Size {
@@ -1573,6 +1582,7 @@ pub fn new(id: impl Into<ActionId>, name: impl Into<String>) -> Self {
 pub fn new(id: impl Into<String>) -> Self {
 pub fn new(max_offset: f32) -> Self {
 pub fn new(min_cell: f32, max_columns: usize) -> Self {
+pub fn new(minimal: T, compact: T, expanded: T) -> Self {
 pub fn new(role: AccessRole, name: impl Into<String>, bounds: Rect) -> Self {
 pub fn new(rows: Vec<GridLength>, cols: Vec<GridLength>) -> Self {
 pub fn new(source: ImageSource) -> Self {
@@ -1849,6 +1859,7 @@ pub struct UpdateCtx<'a> { [NE]
 pub struct VisualAnim { [NE]
 pub struct VisualState { [NE]
 pub struct WidgetId {
+pub struct WidthStates<T> { [NE]
 pub trait Widget: Any {
 pub type Action = Box<dyn Any>;
 pub use access::{
@@ -1877,6 +1888,7 @@ pub use tree::{
 pub use tree::{composed_scroll_enabled, set_composed_scroll_enabled};
 pub use visual_state::VisualState;
 pub use widget::{
+pub use width_states::WidthStates;
 
 ## kanesumi-controls
 BreadcrumbClicked.index: usize [NE]
@@ -2752,7 +2764,7 @@ pub const CONTENT_GAP: f32 = sizes::FORM_CONTENT_GAP;
 pub const DAY_MARGIN: f32 = 1.0;
 pub const DAY_SIZE: f32 = 40.0;
 pub const DEFAULT_MIN_TALL: f32 = 641.0;
-pub const DEFAULT_MIN_WIDE: f32 = 641.0;
+pub const DEFAULT_MIN_WIDE: f32 = kanesumi_core::sizes::breakpoints::COMPACT;
 pub const DEFAULT_PARALLAX_RATIO: f32 = 0.5;
 pub const DESC_MT: f32 = sizes::FORM_DESC_MT;
 pub const DIALOG_BUTTON_H: f32 = kanesumi_core::sizes::DIALOG_BUTTON_HEIGHT;
