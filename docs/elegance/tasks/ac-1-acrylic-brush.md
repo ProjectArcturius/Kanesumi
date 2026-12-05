@@ -1,61 +1,75 @@
-# ac-1 · 亚克力进渲染器（AcrylicBrush，in-app 优先）
+# ac-1 · 亚克力：窗口背后实时模糊（HostBackdrop）为主，in-app 为辅
 
-> 上位：用户 2026-12-05「我需要真的亚克力效果，参考 win10 的做法，低成本合成」与同日复核
-> 「我们其实需要亚克力渲染效果」。前一版交付 `reports/acrylic.md`（`oc/acrylic` 3b43b9c）。
+> 上位：用户 2026-12-05「我需要真的亚克力效果，参考 win10 的做法，低成本合成」；同日复核：
+> 「看 Win10 设置的结构，左侧是亚克力，后面有窗口也会模糊化，不是仅壁纸预渲染；估计是瞬时切片采样」
+> 「KWin 按 KWin 自己的走法，我们按 Ether 自己的方案」。前一版交付 `reports/acrylic.md`（3b43b9c）。
 > **状态：待用户确认，未派。**
 
-## 一、为什么要重做（对 3b43b9c 的复核）
+## 一、对 3b43b9c 的复核
 
-1. **不是渲染效果**：模糊发生在 `kanesumi-gallery/src/acrylic_pane.rs`，CPU 读壁纸文件烘焙成位图。
-   渲染器（`kanesumi-render`）没有任何「取下方内容再模糊」的能力；控件不消费亚克力。
-   别的应用想要亚克力只能抄 Gallery 的私有代码——违背「默认即优雅」。
-2. **来源搞反**：`ACRYLIC_RECIPE.md` §一把 `Backdrop` 写成「应用背后的壁纸」。Win10 语义是：
-   `Backdrop` = **in-app**（同一窗口内、元素下方的内容）；`HostBackdrop` = 窗口背后（桌面 / 其他窗口）。
-   现实现两者都不是：读壁纸文件是对 HostBackdrop 的静态冒充；in-app 完全缺失，而 in-app 恰恰是
-   客户端自己就能做、Win10 用得最多的那条。
-3. **数值没取 OS 一手源**：用了 WinUI2 `Deprecated_themeresources` 的 `#FCFCFC @ 0.0`，
-   亮色侧栏因此是饱和青色（截图 `~/.local/state/kanesumi/dg-3/acrylic-light-2x.png`）。
-4. **Acrylic 页「示例待补」**。
+1. 模糊只在 Gallery 私有的 `acrylic_pane.rs` 里，CPU 读壁纸文件烘焙；窗口背后有别的窗口时看不到——
+   这正是用户指出的问题。渲染器与控件都不具备亚克力能力。
+2. 合成器路径同样只有壁纸：Ether `compositor/src/render/backdrop.rs:323`「behind 源仍按 wallpaper 画」
+   （`docs/research/backdrop_m3/PROTOCOL.md` A 段的限制，B 段未做）；harness `BackdropMaterial`
+   没有 `source` 字段，从不发 `set_source(behind)`。
+3. 数值取自 WinUI2 `Deprecated_themeresources`，亮色侧栏成饱和青色（`~/.local/state/kanesumi/dg-3/acrylic-light-2x.png`）。
+4. Acrylic 页「示例待补」。
 
-## 二、真值（Windows SDK 10.0.26100 `Generic/themeresources.xaml`）
+## 二、目标形态（对齐 Win10 设置）
 
-| 用途 | 资源 | Source | Tint | TintOpacity | Fallback |
-|---|---|---|---|---|---|
-| NavigationView 默认 / Top 窗格 | `SystemControlChromeMediumLowAcrylicElementMediumBrush`（行 1344、1598、1601） | Backdrop | ChromeAltHigh | 0.6 | ChromeMediumLow |
-| NavigationView 展开内联窗格 | `NavigationViewExpandedPaneBackground`（行 1599） | —（纯色） | ChromeMedium | — | — |
-| Flyout / MenuFlyout / Picker | `SystemControlTransientBackgroundBrush`（行 329、4245） | HostBackdrop | ChromeAltHigh | 0.8 | ChromeMediumLow |
-| 通用 Element / Window | `SystemControlAcrylicElementBrush` / `…WindowBrush`（行 1333–1334） | Backdrop / HostBackdrop | ChromeAltHigh | 0.8 | ChromeMedium |
+左侧窗格 = **HostBackdrop**：模糊的是窗口身后**此刻已合成的一切**（壁纸 + 其他窗口 + Dock），身后窗口移动 /
+变化时跟着变。做法即「瞬时切片采样」：合成到该窗口之前，把下方已合成内容的窗格区域切下来 → 降采样 → 模糊 →
+着色 → 垫在窗格下面；下方区域没有损伤就复用上一帧结果，静止时零重算。
 
-色值：暗 ChromeAltHigh `#1C1C1C`（亚克力段覆盖值，行 1332）、ChromeMedium `#1F1F1F`、ChromeMediumLow `#2B2B2B`；
-亮 `#FFFFFF` / `#E6E6E6` / `#F2F2F2`。高对比字典里全部换成纯色（行 2087、3291 起）。
-注意：**展开内联窗格是纯色，不是亚克力**；现 Gallery 在展开侧栏上铺亚克力与 Win10 不符。
+| 合成器 | 走法 |
+|---|---|
+| Ether | `ether_backdrop_v1`：`set_source(behind)` + `set_region(窗格)` + `set_material`；合成器补 **B 段**（下文 §三-1） |
+| KWin | KWin 自己的 `org_kde_kwin_blur`：对窗格区域 `set_region` + `commit`，KWin 负责模糊身后；客户端在窗格上画半透明 tint |
+| 其他（sway / GNOME / 无协议） | 画 fallback 纯色（Win10 关闭透明效果时就是纯色）。**不再读壁纸文件烘焙。** |
 
 ## 三、要做的
 
-1. **canvas**：`AcrylicBrush { source: Backdrop | HostBackdrop, tint, tint_opacity, luminosity_opacity: Option<f32>, fallback }`
-   + `SceneCommand::Backdrop { rect, corner, brush }` + `Scene::acrylic(..)`。语义：「把本命令之前已画在
-   `rect` 下方的像素模糊后，按配方合成」。主题出上表四个画刷，取值只引 §二。
-2. **GPU（`canvas_v2.rs`）**：在 Backdrop 命令处切开 target pass——前段画完 → 拷 `rect` 外扩 3σ 的区域 →
-   1/4 降采样 + 分离高斯（或 dual-kawase）→ 合成着色器一次完成饱和 / 亮度层 / tint / 颗粒（颗粒在最终分辨率）
-   → 续画后段。损伤：下方区域（外扩 3σ）被损伤才重算模糊，否则复用上一帧模糊纹理；损伤矩形要按 3σ 外扩。
-3. **CPU（`cpu_raster.rs`）**：同语义软件实现（1/4 域三遍盒式），保证候选窗等恒 CPU 路径与快照测试一致。
-4. **HostBackdrop**：Ether → 现有 `ether_backdrop_v1`（只支持整面 surface；弹层是独立 surface，正好够用）；
-   不可用 → 画 fallback 纯色（Win10 关透明 / 不支持时也是纯色）。**不再读壁纸文件。**
-5. **控件默认**：NavigationView 关闭态 Compact、浮层展开、Top 窗格 = in-app 亚克力；展开内联 = ChromeMedium 纯色；
-   Flyout / MenuFlyout / ComboBox 弹层 = Transient 画刷。「关闭透明效果」与高对比 → fallback。
-6. **Gallery**：删 `acrylic_pane.rs` 与 V2 外壳的壁纸烘焙接线（旧 `gallery_acrylic.rs` 随 dg-3b）；Acrylic 页补
-   in-app 示例（色块 / 图片上方叠亚克力矩形）与 Transient 示例。`ACRYLIC_RECIPE.md` 按本卡改写 §一、§四。
+1. **Ether 合成器 B 段**（Ether 仓，合成器渲染属调度者专属，参 Ether `docs/DISPATCHER.md`；协议不改，
+   spec 已有 `source = behind`）：录到带 `behind` 背板的表面时，把已录元素前缀中与 region（外扩 3σ）相交的部分
+   渲进离屏纹理 → 1/4 降采样 → 现有盒式 / 高斯 pass → 着色 → 作为该表面下方元素。损伤联动：前缀元素在区域内
+   有损伤才重算；锁屏一律按 wallpaper（协议已规定）。实施位置 `compositor/src/render/backdrop.rs`，
+   开放问题见 PROTOCOL.md §三（是否单独 `OutputDamageTracker`）。
+2. **harness**：`BackdropMaterial` 加 `source: Wallpaper | Behind`（缺省 Wallpaper，保持 Dock / 锁屏现状），
+   `platform/backdrop.rs` 发 `set_source`；新增 `org_kde_kwin_blur` 绑定（只在 KWin 广播该全局时启用），与
+   `ether_backdrop_v1` 同一个能力探测出口，应用不分辨合成器。
+3. **controls / 主题**：主题出 HostBackdrop 窗口画刷（tint、tint_opacity、fallback 取 SDK，见 §四）；
+   NavigationView 加窗格背景属性（缺省 = 该画刷，与 Win10 设置一致），由控件自己下发区域，应用零代码。
+   「关闭透明效果」/ 高对比 / 能力不可用 → fallback 纯色。
+4. **in-app 亚克力（第二步，可拆卡）**：Compact 浮层展开压在本窗口页面上时，身后是本应用自己的内容，合成器看不到；
+   这一块由 `kanesumi-render` 做（`SceneCommand::Backdrop`：在命令处切开 target pass，拷下方区域 → 降采样模糊 →
+   合成），CPU 光栅同语义。弹层（Flyout / Menu）是独立 surface，直接走第 1–2 条的 `behind`。
+5. **Gallery**：删 `acrylic_pane.rs` 与壁纸烘焙接线（旧 `gallery_acrylic.rs` 随 dg-3b）；Acrylic 页补示例；
+   `ACRYLIC_RECIPE.md` 改写 §一（Backdrop = in-app、HostBackdrop = 窗口背后）与 §四。
 
-## 四、验收
+## 四、数值（Windows SDK 10.0.26100 `Generic/themeresources.xaml`）
 
-- 单测：下方纯色 → 输出等于配方解析值（±1/255）；下方内容变化 → 模糊重算（计数器 +1），无关区域损伤 → 不重算；
-  高对比 / 关透明 → fallback；GPU 与 CPU 对拍（沿用 `k-render-crate` 的逐像素测试，阈值不放宽）。
-- 截图（亲自看）：Compact 浮层展开压在页面内容上、Top 窗格、MenuFlyout，亮 / 暗 × 1× / 2×；
-  与 Windows 上 XAML Controls Gallery 同页对照图并排。
-- 性能（t14p iGPU，2×）：320×1260 区域一次模糊重算的 GPU 耗时；静止时额外开销 = 0 次重算（计数器）。
+| 资源 | Source | Tint | TintOpacity | Fallback |
+|---|---|---|---|---|
+| `SystemControlChromeMediumLowAcrylicWindowMediumBrush`（行 1343） | HostBackdrop | ChromeAltHigh | 0.6 | ChromeMediumLow |
+| `SystemControlAcrylicWindowBrush`（行 1333） | HostBackdrop | ChromeAltHigh | 0.8 | ChromeMedium |
+| `SystemControlTransientBackgroundBrush`（弹层，行 329 / 4245） | HostBackdrop | ChromeAltHigh | 0.8 | ChromeMediumLow |
+| `SystemControlChromeMediumLowAcrylicElementMediumBrush`（NavView 浮层，行 1344） | Backdrop | ChromeAltHigh | 0.6 | ChromeMediumLow |
 
-## 五、禁止 / 止损
+暗：ChromeAltHigh `#1C1C1C`、ChromeMedium `#1F1F1F`、ChromeMediumLow `#2B2B2B`；亮：`#FFFFFF` / `#E6E6E6` / `#F2F2F2`。
+**未核实**：Win10 设置应用窗格具体用哪一个画刷（本机是 Win11，无法实测）；暂取第一行（与 NavigationView 缺省同为 0.6），
+待用户或 Win10 截图对照后定。
 
-- 不改 `ether_backdrop_v1` 协议（若需按区域，先在 Ether 侧改 spec，另开卡）；不新增依赖；不碰旧 `App`。
-- 2× 下一次重算 > 2 ms 或静止帧有重算 → 停手报告，不靠降半径凑数。
-- 三次对拍不过停手写清差在哪。
+## 五、验收
+
+- Ether（t14p 真机或无头）：窗格身后放一个彩色窗口并移动，连拍 ≥3 帧，窗格内对应位置颜色随之变化（采样点数字）；
+  静止 60 帧背板重算计数 = 0；2× 下一次重算耗时（GPU 计时）；关掉身后窗口 → 窗格只剩壁纸模糊。
+- KWin（Arch Plasma）：同样的身后窗口场景截图；KWin 未开模糊特效时退回纯色。
+- sway：纯色 fallback 截图。
+- 单测：harness 能力探测三分支；`source` 双缓冲随 commit 生效；主题画刷取值与 §四逐项一致。
+- 截图亲自看；与 Win10 设置的对照图（如有）并排。
+
+## 六、禁止 / 止损
+
+- 不改 `ether_backdrop_v1` 协议；不新增 crate 依赖（`org_kde_kwin_blur` 用现有 `wayland-scanner` 生成，XML 入仓）。
+- B 段在 t14p 2× 下一次重算 > 2 ms 或静止帧有重算 → 停手报告，不靠降半径凑数。
+- 锁屏不得出现 `behind` 内容。三次同错停手。
