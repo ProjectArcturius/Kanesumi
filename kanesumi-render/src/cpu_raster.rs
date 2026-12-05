@@ -473,7 +473,7 @@ impl CpuRenderer {
                     // 单行 label 的纵向对齐：Top 恒等；Center / Bottom 换成一行行盒矩形，
                     // 排版与裁剪同用它（矩形矮于一行时行盒反而更大，字不被裁）。参 o4 纵向对齐。
                     let rect =
-                        crate::glyph_layout::text_rect_with_valign(*rect, *style, *wrap, *max_lines);
+                        crate::glyph_layout::text_rect_with_valign(engine, *rect, *style, *wrap, *max_lines);
                     // 文字裁剪 = (有效裁剪 ∩ damage) ∩ rect。None = 无裁剪上下文
                     // （全量帧、无 PushClip）→ 回退表面边界（镜像 GPU 路径 surface_bounds
                     // 语义，参 render.rs emit_text）——⚠ 曾把 None 当「不相交」跳过：

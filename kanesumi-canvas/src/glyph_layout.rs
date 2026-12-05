@@ -351,6 +351,7 @@ pub struct PlacedGlyph {
 ///   （行盒比矩形高 → 裁剪范围反而扩大，字不被裁）。
 /// - 多行路径（paragraph / 自动换行）原样返回，纵排语义不变。
 pub fn text_rect_with_valign(
+    engine: &TextEngine,
     rect: Rect,
     style: TextStyle,
     wrap: bool,
@@ -362,7 +363,9 @@ pub fn text_rect_with_valign(
     let lh = style.line_height.max(0.0);
     let dy = match style.v_align {
         TextVAlign::Top => 0.0,
-        TextVAlign::Center => (rect.size.height - lh) / 2.0,
+        // 光学居中：让参照墨迹中线（`"中H"`，与内容无关）落在矩形中线，而不是让行盒中线
+        // 落在中线 —— 后者会让汉字 / 数字 / 大写整体偏下（参 de-a2）。
+        TextVAlign::Center => rect.size.height / 2.0 - engine.optical_center(style),
         TextVAlign::Bottom => rect.size.height - lh,
     };
     Rect::new(rect.origin.x, rect.origin.y + dy, rect.size.width, lh)
@@ -970,33 +973,82 @@ mod tests {
     /// Top 与多行路径恒等：改前行为逐像素不变（裁剪范围也不变）。
     #[test]
     fn valign_rect_identity_for_top_and_multiline() {
+        let Some(path) = test_font_path() else { return };
+        let engine = TextEngine::load(path).unwrap();
         let s = TextStyle::new(20.0, 24.0, FontWeight::Normal);
         let r = Rect::new(10.0, 20.0, 200.0, 60.0);
-        assert_eq!(text_rect_with_valign(r, s, false, Some(1)), r, "Top 恒等");
-        assert_eq!(text_rect_with_valign(r, s, true, None), r, "多行段落不受影响");
-        assert_eq!(text_rect_with_valign(r, s, false, None), r);
+        assert_eq!(text_rect_with_valign(&engine, r, s, false, Some(1)), r, "Top 恒等");
+        assert_eq!(text_rect_with_valign(&engine, r, s, true, None), r, "多行段落不受影响");
+        assert_eq!(text_rect_with_valign(&engine, r, s, false, None), r);
         let c = s.with_v_align(TextVAlign::Center);
-        assert_eq!(text_rect_with_valign(r, c, true, Some(1)), r, "换行路径不适用");
-        assert_eq!(text_rect_with_valign(r, c, false, None), r, "无行数上限不适用");
+        assert_eq!(text_rect_with_valign(&engine, r, c, true, Some(1)), r, "换行路径不适用");
+        assert_eq!(text_rect_with_valign(&engine, r, c, false, None), r, "无行数上限不适用");
     }
 
-    /// Center / Bottom 的一行行盒几何：中线对齐 / 下沿贴齐；矩形矮于一行时 Center 上下溢出。
+    /// Center / Bottom：Center 把参照墨迹中线放到矩形中线（光学居中，de-a2）；
+    /// Bottom 仍贴下沿；矩形矮于一行时 Center 上下溢出。
     #[test]
     fn valign_center_and_bottom_place_line_box() {
+        let Some(path) = test_font_path() else { return };
+        let engine = TextEngine::load(path).unwrap();
         let base = TextStyle::new(20.0, 24.0, FontWeight::Normal);
         let r = Rect::new(0.0, 0.0, 200.0, 60.0);
-        let c = text_rect_with_valign(r, base.with_v_align(TextVAlign::Center), false, Some(1));
-        assert_eq!(c.origin.y, 18.0, "(60 − 24)/2 = 18，行盒中线对齐矩形中线");
+        let center_style = base.with_v_align(TextVAlign::Center);
+        let c = text_rect_with_valign(&engine, r, center_style, false, Some(1));
+        let expect = 30.0 - engine.optical_center(center_style);
+        assert!(
+            (c.origin.y - expect).abs() < 0.001,
+            "Center 行盒顶 = 矩形中线 − 墨迹中线：{expect}，实际 {}",
+            c.origin.y
+        );
         assert_eq!(c.size.height, 24.0);
-        let b = text_rect_with_valign(r, base.with_v_align(TextVAlign::Bottom), false, Some(1));
+        // 墨迹中线落在矩形中线上（±0.5）。
+        let lb = engine.line_box("中H", center_style);
+        let ink_mid = c.origin.y + lb.ink_center_y();
+        assert!((ink_mid - 30.0).abs() <= 0.5, "墨迹中线 {ink_mid} 应贴 30");
+        let b = text_rect_with_valign(&engine, r, base.with_v_align(TextVAlign::Bottom), false, Some(1));
         assert_eq!(b.origin.y, 36.0, "60 − 24 = 36，行盒下沿贴矩形下沿");
         assert_eq!(b.size.height, 24.0);
-        // 矩形 12 < 行盒 24：Center 溢出（盒顶 −6），行盒比矩形高 → 字不被裁。
         let short = Rect::new(0.0, 0.0, 200.0, 12.0);
-        let o = text_rect_with_valign(short, base.with_v_align(TextVAlign::Center), false, Some(1));
-        assert_eq!(o.origin.y, -6.0);
-        assert_eq!(o.size.height, 24.0);
+        let o = text_rect_with_valign(&engine, short, center_style, false, Some(1));
         assert!(o.origin.y < short.origin.y && o.bottom() > short.bottom(), "上下都溢出");
+    }
+
+    /// de-a2：光学中线与字符串无关 —— "Ag" / "AB" / "中文" / "123" 共用同一基线。
+    #[test]
+    fn optical_center_is_string_independent() {
+        let Some(path) = test_font_path() else { return };
+        let engine = TextEngine::load(path).unwrap();
+        let style = TextStyle::new(15.0, 22.0, FontWeight::Normal)
+            .with_v_align(TextVAlign::Center);
+        let rect = Rect::new(0.0, 0.0, 200.0, 40.0);
+        let r = text_rect_with_valign(&engine, rect, style, false, Some(1));
+        let baselines: Vec<f32> = ["Ag", "AB", "中文", "123"]
+            .iter()
+            .map(|text| r.origin.y + engine.line_box(text, style).baseline)
+            .collect();
+        for w in baselines.windows(2) {
+            assert!(
+                (w[0] - w[1]).abs() <= 0.01,
+                "基线必须同高，实际 {baselines:?}"
+            );
+        }
+    }
+
+    /// de-a2：参照串 "中H" 放进 40 高矩形，墨迹中线贴矩形中线（±0.5）。
+    #[test]
+    fn optical_center_puts_reference_ink_mid() {
+        let Some(path) = test_font_path() else { return };
+        let engine = TextEngine::load(path).unwrap();
+        let style = TextStyle::new(15.0, 22.0, FontWeight::Normal)
+            .with_v_align(TextVAlign::Center);
+        let rect = Rect::new(0.0, 0.0, 200.0, 40.0);
+        let r = text_rect_with_valign(&engine, rect, style, false, Some(1));
+        let ink_mid = r.origin.y + engine.line_box("中H", style).ink_center_y();
+        assert!(
+            (ink_mid - rect.size.height / 2.0).abs() <= 0.5,
+            "墨迹中线 {ink_mid} 应贴 20"
+        );
     }
 
     /// 几何断言：同一文本 Top vs Center / Bottom，字形整体位移 = 行盒位移
@@ -1011,11 +1063,21 @@ mod tests {
         let style = TextStyle::new(20.0, 24.0, FontWeight::Normal);
         let rect = Rect::new(0.0, 0.0, 200.0, 60.0);
         // 与光栅调用点同流程：先按 v_align 调整矩形，再把调整后矩形交给排版放置。
-        let r_top = text_rect_with_valign(rect, style, false, Some(1));
-        let r_center =
-            text_rect_with_valign(rect, style.with_v_align(TextVAlign::Center), false, Some(1));
-        let r_bottom =
-            text_rect_with_valign(rect, style.with_v_align(TextVAlign::Bottom), false, Some(1));
+        let r_top = text_rect_with_valign(&engine, rect, style, false, Some(1));
+        let r_center = text_rect_with_valign(
+            &engine,
+            rect,
+            style.with_v_align(TextVAlign::Center),
+            false,
+            Some(1),
+        );
+        let r_bottom = text_rect_with_valign(
+            &engine,
+            rect,
+            style.with_v_align(TextVAlign::Bottom),
+            false,
+            Some(1),
+        );
         let top = layout_text_glyphs(
             &engine,
             &mut bitmaps,

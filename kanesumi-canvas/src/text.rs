@@ -1286,6 +1286,16 @@ struct LayoutKey {
     weight: u8,
 }
 
+/// 光学中线缓存键 —— 字体栈（`identity`）+ 字号 + 字距 + 字重。
+/// 参照串固定 `"中H"`，与绘制内容无关（参 `optical_center`）。
+#[derive(Hash, Eq, PartialEq, Clone, Copy)]
+struct OpticalKey {
+    identity: u64,
+    size_bits: u32,
+    spacing_bits: u32,
+    weight: u8,
+}
+
 /// 塑形/排版缓存容量上限。超出即整体清空 —— 纯加速缓存，命中与未命中结果等价，
 /// 故清空无正确性风险，只约束长会话内存（时钟每分钟、应用名/菜单项均在产生新 key）。
 /// 参 swash `FontCache` 的有界原则：缓存必须有界，否则长会话单调泄漏。
@@ -1316,6 +1326,9 @@ pub struct TextEngine {
     /// 排版结果缓存（换行 + 逐段测量）。与 `shape_cache` 互补：塑形缓存按行，
     /// 本缓存按整段 `layout_box` 调用。
     layout_cache: Arc<Mutex<HashMap<LayoutKey, Arc<TextLayout>>>>,
+    /// 单行光学中线缓存（参 `optical_center`）。按字体栈 / 字号 / 字重 / 字距取参照串
+    /// `"中H"` 的墨迹中线，避免每帧重跑字形轮廓量测。
+    optical_cache: Arc<Mutex<HashMap<OpticalKey, f32>>>,
 }
 
 impl TextEngine {
@@ -1408,6 +1421,7 @@ impl TextEngine {
             identity: 0,
             shape_cache: Arc::new(Mutex::new(HashMap::new())),
             layout_cache: Arc::new(Mutex::new(HashMap::new())),
+            optical_cache: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 
@@ -1419,6 +1433,7 @@ impl TextEngine {
             identity: 0,
             shape_cache: Arc::new(Mutex::new(HashMap::new())),
             layout_cache: Arc::new(Mutex::new(HashMap::new())),
+            optical_cache: Arc::new(Mutex::new(HashMap::new())),
         };
         engine.refresh_identity();
         Ok(engine)
@@ -2004,6 +2019,31 @@ impl TextEngine {
             ink_top,
             ink_bottom,
         }
+    }
+
+    /// 单行光学中线：参照串 `"中H"` 的墨迹中线距行盒顶的距离（逻辑 pt）。
+    ///
+    /// 与 [`Self::line_box`] 的区别：结论只由（字体栈, 字号, 字重, 字距）决定，与当前要画的
+    /// 字符串无关 —— 同一行里 "Ag" 与 "AB" 因此共用同一条基线，不会各自“光学居中”导致高低
+    /// 不齐。`TextVAlign::Center` 用它把墨迹中线放到目标矩形中线上（参 `glyph_layout`）。
+    /// 结果按 [`OpticalKey`] 缓存，静态界面每帧零字形量测。
+    pub fn optical_center(&self, style: TextStyle) -> f32 {
+        let key = OpticalKey {
+            identity: self.identity,
+            size_bits: style.size.to_bits(),
+            spacing_bits: style.letter_spacing_em.to_bits(),
+            weight: style.weight as u8,
+        };
+        if let Ok(cache) = self.optical_cache.lock()
+            && let Some(v) = cache.get(&key)
+        {
+            return *v;
+        }
+        let c = self.line_box("中H", style).ink_center_y();
+        if let Ok(mut cache) = self.optical_cache.lock() {
+            cache.insert(key, c);
+        }
+        c
     }
 
     /// 兼容单字符光标估算；真实段落绘制必须走 `shape_line`。
@@ -3896,6 +3936,7 @@ fn system_font_chain_matches_candidates() {
             identity: 0,
             shape_cache: Arc::new(Mutex::new(HashMap::new())),
             layout_cache: Arc::new(Mutex::new(HashMap::new())),
+            optical_cache: Arc::new(Mutex::new(HashMap::new())),
         };
         let before = coverage_builds_on_thread();
         let stats = engine.diag_coverage_stats();

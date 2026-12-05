@@ -1324,7 +1324,7 @@ impl CanvasV2 {
             return;
         }
         // 单行 label 的纵向对齐：与 v1 build_frame 同一调用（排版与裁剪同用它）。
-        let rect = crate::glyph_layout::text_rect_with_valign(*rect, *style, *wrap, *max_lines);
+        let rect = crate::glyph_layout::text_rect_with_valign(engine, *rect, *style, *wrap, *max_lines);
         let key = layout_cache_key(
             content,
             *style,
