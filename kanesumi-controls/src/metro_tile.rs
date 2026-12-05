@@ -263,7 +263,7 @@ impl MetroTile {
         let text = count.to_string();
         let label = theme.typography.label;
         let w = engine.measure(&text, label.size);
-        scene.text(
+        scene.label(
             text,
             Rect::new(br.origin.x + (br.size.width - w) / 2.0, br.origin.y, w, br.size.height),
             theme.colors.on_primary,

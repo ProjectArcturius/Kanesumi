@@ -370,7 +370,7 @@ impl MetroSwitch {
                 right_avail,
                 track_rect.size.height,
             );
-            scene.text(
+            scene.label(
                 state_text.clone(),
                 text_rect,
                 fg,

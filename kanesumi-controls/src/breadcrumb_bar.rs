@@ -333,7 +333,7 @@ impl MetroBreadcrumbBar {
                     theme.tokens.corner_radius,
                 );
             }
-            scene.text(
+            scene.label(
                 "…".into(),
                 Rect::new(
                     x + ELLIPSIS_PAD / 2.0,
@@ -378,7 +378,7 @@ impl MetroBreadcrumbBar {
             } else {
                 colors.on_surface_variant
             };
-            scene.text(
+            scene.label(
                 label.clone(),
                 Rect::new(
                     x + ITEM_PAD_X,

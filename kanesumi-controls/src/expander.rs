@@ -241,7 +241,7 @@ impl MetroExpander {
             header.size.width - EXPANDER_HEADER_PAD_X - EXPANDER_CHEVRON_SIZE - 28.0,
             header.size.height,
         );
-        scene.text(
+        scene.label(
             self.header.clone(),
             text_rect,
             colors.on_surface,

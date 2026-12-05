@@ -253,7 +253,7 @@ impl MetroSwipeControl {
                     // 登记于 `CANON_VS_TEMPORARY` T13 同条。
                     scene.fill_rect(theme.indication.hover_tint, r);
                 }
-                scene.text(
+                scene.label(
                     item.label.clone(),
                     Rect::new(r.origin.x, r.origin.y, r.size.width, r.size.height),
                     colors.on_surface,
@@ -276,7 +276,7 @@ impl MetroSwipeControl {
                     // 同上：悬停叠白 10%（通用悬停档；UWP 的 SwipeItem 无悬停态，本库有意加）。
                     scene.fill_rect(theme.indication.hover_tint, r);
                 }
-                scene.text(
+                scene.label(
                     item.label.clone(),
                     Rect::new(r.origin.x, r.origin.y, r.size.width, r.size.height),
                     colors.on_surface,

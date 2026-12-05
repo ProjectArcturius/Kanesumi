@@ -134,7 +134,7 @@ impl MetroCheckBox {
             let label_x = rect.origin.x + CHECKBOX_SIZE + CHECKBOX_BOX_GAP;
             let label_w = (rect.right() - label_x).max(0.0);
             let label_rect = Rect::new(label_x, rect.origin.y, label_w, rect.size.height);
-            scene.text(
+            scene.label(
                 self.label.clone(),
                 label_rect,
                 fg,

@@ -282,7 +282,7 @@ impl MetroColorPicker {
         for (k, ch) in ALL_CHANNELS.iter().enumerate() {
             let sr = self.slider_rect(rect, k);
             // label
-            scene.text(
+            scene.label(
                 ch.label().to_string(),
                 Rect::new(sr.origin.x, sr.origin.y, 20.0, sr.size.height),
                 colors.on_surface,

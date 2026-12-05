@@ -367,7 +367,7 @@ impl MetroPagerControl {
                     };
                     let text = p.to_string();
                     let style = Self::page_number_style();
-                    scene.text(
+                    scene.label(
                         text,
                         Rect::new(r.origin.x, r.origin.y, r.size.width, r.size.height),
                         fg,

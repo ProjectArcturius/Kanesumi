@@ -353,7 +353,7 @@ impl MetroTeachingTip {
                 );
             }
             let style = body;
-            scene.text(
+            scene.label(
                 label.clone(),
                 Rect::new(ar.origin.x + 8.0, ar.origin.y, ar.size.width - 16.0, ar.size.height),
                 colors.primary.with_alpha(a),

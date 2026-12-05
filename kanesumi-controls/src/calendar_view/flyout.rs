@@ -261,7 +261,7 @@ impl MetroCalendarFlyout {
                 CalendarFlyoutLayout::CELL_W,
                 WEEK_H,
             );
-            scene.text(
+            scene.label(
                 weekday.to_owned(),
                 centered_text(engine, cell, weekday, small.with_v_align(kanesumi_core::TextVAlign::Center)),
                 colors.on_surface_variant,

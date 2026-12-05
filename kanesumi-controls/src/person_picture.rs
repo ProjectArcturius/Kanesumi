@@ -276,7 +276,7 @@ impl MetroPersonPicture {
                     circle.size.width,
                     circle.size.height,
                 );
-                scene.text(
+                scene.label(
                     initials,
                     text_rect,
                     theme.colors.on_surface,
@@ -300,7 +300,7 @@ impl MetroPersonPicture {
                 base_weight(),
             );
             let text_rect = Rect::new(badge.origin.x, badge.origin.y, badge_size, badge_size);
-            scene.text(
+            scene.label(
                 text,
                 text_rect,
                 theme.colors.on_surface,

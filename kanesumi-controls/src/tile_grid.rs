@@ -320,7 +320,7 @@ impl MetroTileGrid {
             }
             if let Some(label) = self.label(index) {
                 let bounds = Rect::new(cell.origin.x, cell.origin.y, cell.size.width, cell.size.height);
-                scene.text(
+                scene.label(
                     label.to_owned(),
                     bounds,
                     fg.with_alpha(fg.a * alpha),
