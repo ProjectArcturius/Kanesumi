@@ -21,6 +21,11 @@ use crate::text_selection::{SelectionKey, TextSelection};
 /// 复制动作住公共选区模块（tp-c3c）；本模块继续从原路径导出。
 pub use crate::text_selection::CopyRequested;
 
+/// 元素树动作：选区变化（`None` = 无选区）。命令条这类「随选区出现」的控件据此开关。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SelectionChanged(pub Option<(usize, usize)>);
+
 /// 只读可选文字。
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -38,6 +43,8 @@ pub struct MetroSelectableText {
     layout_size: f32,
     layout_dirty: bool,
     viewport_h: f32,
+    /// 最近一次上报的选区（只在变化时发 `SelectionChanged`）。
+    reported: Option<(usize, usize)>,
 }
 
 impl Default for MetroSelectableText {
@@ -54,6 +61,7 @@ impl Default for MetroSelectableText {
             layout_size: -1.0,
             layout_dirty: true,
             viewport_h: 0.0,
+            reported: None,
         }
     }
 }
@@ -342,6 +350,12 @@ impl Widget for MetroSelectableText {
 
     fn event(&mut self, ctx: &mut EventCtx, event: &Event) {
         self.event_impl(ctx, event);
+        // 选区变化上报（命令条随选区开关）；与主选区写入分开，避免每帧重复发。
+        let now = self.selection();
+        if now != self.reported {
+            self.reported = now;
+            ctx.emit(SelectionChanged(now));
+        }
         // 选中即写主选区（Linux 中键粘贴）；只读文字不消费中键。
         if matches!(
             event,
@@ -430,6 +444,33 @@ mod tests {
         );
         h.frame();
         (h, id)
+    }
+
+    #[test]
+    fn selection_change_is_reported_and_cleared_by_click() {
+        let (mut h, id) = harness();
+        h.tab();
+        h.key_with(
+            Key::Char('a'),
+            kanesumi_element::Modifiers {
+                ctrl: true,
+                ..Default::default()
+            },
+        );
+        assert!(
+            h.take::<SelectionChanged>()
+                .iter()
+                .any(|(_, ev)| ev.0.is_some()),
+            "Ctrl+A 应上报非空选区"
+        );
+        let r = h.rect(id);
+        h.click_at(kanesumi_core::Point::new(r.origin.x + 4.0, r.origin.y + 4.0));
+        assert!(
+            h.take::<SelectionChanged>()
+                .iter()
+                .any(|(_, ev)| ev.0.is_none()),
+            "点击清空选区应上报 None"
+        );
     }
 
     #[test]

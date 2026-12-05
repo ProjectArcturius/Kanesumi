@@ -4270,6 +4270,7 @@ pub struct RowLook<'a> { [NE]
 pub struct ScrollAnchor { [NE]
 pub struct ScrollOffsetChanged(pub f32);
 pub struct SectionHeaderGeometry { [NE]
+pub struct SelectionChanged(pub Option<(usize, usize)>); [NE]
 pub struct SelectorSelectionChanged(pub usize);
 pub struct SidebarEntry { [NE]
 pub struct SidebarInput { [NE]
@@ -4388,7 +4389,7 @@ pub use repeater::{MetroRepeater, RepeaterLayout, RepeaterOrientation};
 pub use retained::RetainedScene;
 pub use rich_text::{LinkActivated, MetroRichTextBlock};
 pub use scroll_view::{
-pub use selectable_text::{CopyRequested, MetroSelectableText};
+pub use selectable_text::{CopyRequested, MetroSelectableText, SelectionChanged};
 pub use selector_flyout::{MetroSelectorFlyout, SelectorSelectionChanged};
 pub use slider::{MetroSlider, SliderValueChanged, SLIDER_HEADER_MARGIN, SLIDER_MIN_H, SLIDER_MIN_W, SLIDER_THUMB_H, SLIDER_THUMB_W, SLIDER_TRACK_ALPHA, SLIDER_TRACK_H, SLIDER_TRACK_HOVER_ALPHA};
 pub use spellcheck::{

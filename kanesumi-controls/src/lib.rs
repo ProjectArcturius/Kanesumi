@@ -226,7 +226,7 @@ pub use teaching_tip::{
 };
 pub use text::MetroText;
 pub use rich_text::{LinkActivated, MetroRichTextBlock};
-pub use selectable_text::{CopyRequested, MetroSelectableText};
+pub use selectable_text::{CopyRequested, MetroSelectableText, SelectionChanged};
 pub use spellcheck::{
     HUNSPELL_DIR, SPELLCHECK_DEBOUNCE_SECS, SpellCheck, SpellChecker, SpellIssue, SpellSession,
     SpellUnavailable, system_language,
