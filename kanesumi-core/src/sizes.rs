@@ -398,6 +398,30 @@ pub const STATUS_BAR_ITEM_GAP: f32 = 16.0;
 /// 来源：`kanesumi-controls/src/split_view.rs`（2026-11-30 首版现值）。
 pub const SPLIT_DIVIDER_PX: f32 = 6.0;
 
+// ── NavigationView 子几何（de-a3）────────────────────────────────────────────
+
+/// `NavigationView` 的 ItemHeader / Separator / 搜索槽 / Footer 几何。
+///
+/// 一手源：Windows SDK 10.0.26100 `generic.xaml`（行号见各常量）与
+/// `NavigationView_themeresources.xaml`；明细见 `docs/research/2026-09-22_uwp_constants.md`
+/// §5.58–5.62 与 `docs/CONTROL_SPEC.md` §28。
+pub mod navigation_view {
+    /// ItemHeader 行高（`InnerHeaderGrid Height=40`，generic.xaml L20254）。
+    pub const HEADER_H: f32 = 40.0;
+    /// ItemHeader 在 pane 收起态的占位高（`InnerHeaderGrid.Height=20`，generic.xaml L20247）。
+    pub const HEADER_COLLAPSED_H: f32 = 20.0;
+    /// ItemHeader 文字左内边距（`NavigationViewItemInnerHeaderMargin = 10,0,0,0`，themeresources L6044）。
+    pub const HEADER_PAD_L: f32 = 10.0;
+    /// Separator 行高 = 1 px 线 + 上下各 10（generic.xaml L20296 `Height=1 Margin=16,10`）。
+    pub const SEPARATOR_H: f32 = 21.0;
+    /// Separator 线左右缩进（同上 `Margin=16,10`）。
+    pub const SEPARATOR_INSET: f32 = 16.0;
+    /// 搜索槽行高：与项行高一致（`NavigationViewAutoSuggestBoxMargin` 只给水平边距）。
+    pub const SEARCH_H: f32 = 40.0;
+    /// Footer / 设置区底部留白（模板级 `Padding=0,8`，generic.xaml L19956）。
+    pub const FOOTER_PAD_BOTTOM: f32 = 8.0;
+}
+
 // ── 窗口宽度断点（WinUI 2 `AdaptiveTrigger` 对应物）──────────────────────────
 
 /// WinUI 2 `NavigationView` 的窗口宽度断点。

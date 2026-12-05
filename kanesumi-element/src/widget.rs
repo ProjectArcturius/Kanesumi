@@ -445,6 +445,10 @@ impl ArrangeCtx<'_> {
     pub fn invalidate_paint(&mut self) {
         self.tree.invalidate_paint(self.id);
     }
+    /// 请求本节点下一帧 `update`（arrange 内启动动画时用，与 `UpdateCtx` 同名同义）。
+    pub fn request_anim_frame(&mut self) {
+        self.tree.request_anim(self.id);
+    }
 }
 
 #[non_exhaustive]

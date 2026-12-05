@@ -300,6 +300,9 @@ pub enum LayoutRole {
     /// 命令区（对话框按钮行、卡片底部操作条）：容器把它排进预留的命令矩形，
     /// 通常右对齐、等高。
     Commands,
+    /// 导航栏搜索槽（对应 `NavigationView.AutoSuggestBox`）：`MetroNavigationView`
+    /// 把它排进 pane 顶部、汉堡键行之下；pane 收起时不可见、不命中。
+    PaneSearch,
 }
 /// 焦点组的移动轴（正典 §Ⅳ：方向键在组内移动，UWP XYFocus）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
