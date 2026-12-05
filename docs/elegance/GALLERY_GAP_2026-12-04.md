@@ -211,7 +211,7 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
 | dg-1 Gallery V2 骨架 | `oc/dg-1` | `b5d8706` | `reports/dg-1.md` |
 | de-a2b 单行 label 审计 | `oc/de-a2b` | `fe88102` | `reports/de-a2b.md` |
 | acrylic 真亚克力 | `oc/acrylic` | `3b43b9c` | `reports/acrylic.md`、`ACRYLIC_RECIPE.md` |
-| dg-2 控件页范式 + Button | `oc/dg-2` | 见 `reports/dg-2.md` | `reports/dg-2.md` |
+| dg-2 控件页范式 + Button | `oc/dg-2` | 915fbb3 | `reports/dg-2.md` |
 
 两处需知悉的偏离：
 

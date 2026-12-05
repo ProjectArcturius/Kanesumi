@@ -19,7 +19,7 @@
 | dg-1 | `oc/dg-1` | `b5d8706` | Gallery V2 骨架：目录表 + NavigationView + MetroFrame |
 | de-a2b | `oc/de-a2b` | `fe88102` | 12 个控件单行居中文字改走 `scene.label` + 静态闸门 |
 | acrylic | `oc/acrylic` | `3b43b9c` | 真亚克力：饱和 / 亮度层 / 颗粒 + Gallery 背板两条路径 |
-| dg-2 | `oc/dg-2` | 见 `reports/dg-2.md` | 控件页范式 PageBuilder/ExampleBuilder + Button 样板 |
+| dg-2 | `oc/dg-2` | 915fbb3 | 控件页范式 PageBuilder/ExampleBuilder + Button 样板 |
 
 细则与偏离见各卡报告（`docs/elegance/reports/`）与 `GALLERY_GAP_2026-12-04.md` §十。
 
