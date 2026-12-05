@@ -139,7 +139,6 @@ const WHITELIST: &[(&str, &str, &str)] = &[
     ("title_bar.rs", "TITLEBAR_BACK_WIDTH", "44.0"),
     ("tree_view.rs", "TREE_ITEM_H", "28.0"),
     ("tree_view.rs", "TREE_INDENT", "16.0"),
-    ("two_pane_view.rs", "DEFAULT_MIN_WIDE", "641.0"),
     ("two_pane_view.rs", "DEFAULT_MIN_TALL", "641.0"),
 ];
 

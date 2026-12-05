@@ -191,3 +191,27 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
 - **重要**：`TreeApp` 没有 `appearance()` 钩子；外框几何只在首次创建时取，运行中换包不生效；缺省包未按 `APPEARANCE.md` §三优先级。
 - **细节**：图标来源是进程全局状态，测试互扰。
 - 需变基到 main（`API_SURFACE.txt` 冲突）。返修全部写进 de-ap2f。
+
+## 十、完成进度（2026-12-05）
+
+五张可立即派的卡已完成、各自单独全量测试 + clippy 通过，合并到 `integration/elegance-1205`
+后再跑全量测试与 clippy 均通过：
+
+| 卡 | 分支 | 提交 | 报告 |
+|---|---|---|---|
+| dc-1 ToggleSwitch 滑块 | `oc/dc-1` | `512dbca` | `reports/dc-1.md` |
+| dc-2 下拉框触发器边框 | `oc/dc-2` | `235d8c5` | `reports/dc-2.md` |
+| dc-3 亮色中性色 | `oc/dc-3` | `1d2b6ce` | `reports/dc-3.md` |
+| dv-1 宽度三档 | `oc/dv-1` | `005bf0a` | `reports/dv-1.md` |
+| dm-1 MetroFrame | `oc/dm-1` | `fdb5ed4` | `reports/dm-1.md` |
+
+两处需知悉的偏离：
+
+- **dc-2**：`MetroDropdownMenu` 是纯弹层，没有触发器；Gallery 上「菜单」触发器是 `app.rs` 手绘的，
+  随 dg-3 退役。本卡只改了 `MetroSelectorFlyout` 的触发器。
+- **dm-1**：转场打在稳定的 `MetroFrame` 节点而不是每次新建的页根（页根换 id 后无法从当前呈现值
+  接续，快速连点会跳变）；`MetroFrame::paint` 画透明矩形以满足内容就绪门控；新增
+  `AccessRole::Page` 与 `Tree::emit_action`。详见 `reports/dm-1.md`。
+
+下一批：`dm-2`（动效接线，先于它合 dc-2 已完成）、`de-a2`（文字墨迹居中 + 单行控件统一高 32）、
+`de-a3` → `de-a3b`、`dg-1`（用 dm-1 的 Frame，不再自写 frame.rs）。

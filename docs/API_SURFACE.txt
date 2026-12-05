@@ -157,6 +157,7 @@ pub const CARET_BLINK_PERIOD_MS: u32 = 530;
 pub const CARET_WIDTH_PX: f32 = 1.0;
 pub const CELL_H: f32 = 40.0;
 pub const CLOCK_TOP: f32 = 16.0;
+pub const COMPACT: f32 = 641.0;
 pub const CONTENT_READY_TIMEOUT_SECS: f64 = 1.0;
 pub const CONTROL_LINE_HEIGHT: f32 = 20.0;
 pub const CONTROL_MIN_H: f32 = 32.0;
@@ -193,6 +194,7 @@ pub const DOUBLE_CLICK_MS: u32 = 500;
 pub const DOUBLE_CLICK_TOLERANCE_PX: f32 = 2.0;
 pub const DRAG_THRESHOLD_PX: f32 = 4.0;
 pub const DRAG_THRESHOLD_TOUCH_PX: f32 = 10.0;
+pub const EXPANDED: f32 = 1008.0;
 pub const FILE_MIN_NAME_W: f32 = 120.0;
 pub const FINGER_VELOCITY_WINDOW_MS: u32 = 100;
 pub const FOCUS_INNER_PX: f32 = 1.0;
@@ -380,6 +382,7 @@ pub enum Phase { [NE]
 pub enum SnapEvent { [NE]
 pub enum TextVAlign {
 pub enum ThemeColor { [NE]
+pub enum WidthClass {
 pub fn alpha(self, a: f32) -> Brush {
 pub fn animate_to(&mut self, t: f64, target: f64, origin: Origin) {
 pub fn apply(self, theme: MetroTheme) -> MetroTheme {
@@ -405,6 +408,7 @@ pub fn for_scheme(scheme: ColorScheme, accent: Accent) -> Self {
 pub fn from_base(base: Color) -> Self {
 pub fn from_hex(hex: u32) -> Self {
 pub fn from_name(name: &str) -> Option<Self> {
+pub fn from_width(width: f32) -> Self {
 pub fn grab(&mut self, t: f64) {
 pub fn high_contrast(palette: HighContrastPalette) -> Self {
 pub fn high_contrast_palette(&self) -> Option<HighContrastPalette> {
@@ -1323,6 +1327,9 @@ VisualAnim.from_y: f32 [NE]
 VisualAnim.to_opacity: f32 [NE]
 VisualAnim.to_x: f32 [NE]
 VisualAnim.to_y: f32 [NE]
+WidthStates.compact: T [NE]
+WidthStates.expanded: T [NE]
+WidthStates.minimal: T [NE]
 pub const ASK: Self = Self(4);
 pub const CONTENT: Self = Self {
 pub const CONTENT_STAGGER_MAX_ITEMS: usize = 10;
@@ -1464,6 +1471,7 @@ pub fn drive(&mut self, on: bool, ctx: &mut PaintCtx) -> f32 {
 pub fn edit<T: Widget, R>(
 pub fn edit_child_paint<T: Widget>(&mut self, child: WidgetId, edit: impl FnOnce(&mut T) -> bool) {
 pub fn emit<A: Any>(&mut self, action: A) {
+pub fn emit_action(&mut self, from: WidgetId, action: Action) {
 pub fn end(source: ScrollSource, modifiers: Modifiers) -> Self {
 pub fn engine(&self) -> &TextEngine {
 pub fn engine(&self) -> Option<&TextEngine> {
@@ -1493,9 +1501,11 @@ pub fn frame_with_layout(&mut self, after_layout: impl FnOnce(&mut Tree)) -> &Fr
 pub fn frame_with_layout_into(
 pub fn from_bits(bits: u8) -> Self {
 pub fn from_evdev(button: u32) -> Self {
+pub fn get(&self, class: WidthClass) -> &T {
 pub fn get(&self, id: &ActionId) -> Option<&ActionEntry> {
 pub fn get(&self, mime: &str) -> Option<&[u8]> {
 pub fn get<T: Widget>(&self, id: WidgetId) -> Option<&T> {
+pub fn get_mut(&mut self, class: WidthClass) -> &mut T {
 pub fn get_mut(&mut self, id: &ActionId) -> Option<&mut ActionEntry> {
 pub fn grid(columns: usize) -> Self {
 pub fn grow(self, size: Size) -> Size {
@@ -1573,6 +1583,7 @@ pub fn new(id: impl Into<ActionId>, name: impl Into<String>) -> Self {
 pub fn new(id: impl Into<String>) -> Self {
 pub fn new(max_offset: f32) -> Self {
 pub fn new(min_cell: f32, max_columns: usize) -> Self {
+pub fn new(minimal: T, compact: T, expanded: T) -> Self {
 pub fn new(role: AccessRole, name: impl Into<String>, bounds: Rect) -> Self {
 pub fn new(rows: Vec<GridLength>, cols: Vec<GridLength>) -> Self {
 pub fn new(source: ImageSource) -> Self {
@@ -1849,6 +1860,7 @@ pub struct UpdateCtx<'a> { [NE]
 pub struct VisualAnim { [NE]
 pub struct VisualState { [NE]
 pub struct WidgetId {
+pub struct WidthStates<T> { [NE]
 pub trait Widget: Any {
 pub type Action = Box<dyn Any>;
 pub use access::{
@@ -1877,6 +1889,7 @@ pub use tree::{
 pub use tree::{composed_scroll_enabled, set_composed_scroll_enabled};
 pub use visual_state::VisualState;
 pub use widget::{
+pub use width_states::WidthStates;
 
 ## kanesumi-controls
 BreadcrumbClicked.index: usize [NE]
@@ -2088,6 +2101,8 @@ FileListRowSlot.triangle: Option<Rect> [NE]
 FormExpander.body: WidgetId [NE]
 FormExpander.expander: WidgetId [NE]
 FormLinkClicked.target: Arc<str> [NE]
+FrameNavigated.back: bool
+FrameNavigated.key_index: usize
 KeyOutcome.changed: bool [NE]
 KeyOutcome.handled: bool [NE]
 ListRowMeta.cells: Vec<String> [NE]
@@ -2752,7 +2767,7 @@ pub const CONTENT_GAP: f32 = sizes::FORM_CONTENT_GAP;
 pub const DAY_MARGIN: f32 = 1.0;
 pub const DAY_SIZE: f32 = 40.0;
 pub const DEFAULT_MIN_TALL: f32 = 641.0;
-pub const DEFAULT_MIN_WIDE: f32 = 641.0;
+pub const DEFAULT_MIN_WIDE: f32 = kanesumi_core::sizes::breakpoints::COMPACT;
 pub const DEFAULT_PARALLAX_RATIO: f32 = 0.5;
 pub const DESC_MT: f32 = sizes::FORM_DESC_MT;
 pub const DIALOG_BUTTON_H: f32 = kanesumi_core::sizes::DIALOG_BUTTON_HEIGHT;
@@ -2974,6 +2989,7 @@ pub enum InfoBarSeverity { [NE]
 pub enum ItemLayout { [NE]
 pub enum NavigationAction { [NE]
 pub enum NavigationPaneMode { [NE]
+pub enum NavigationTransition { [NE]
 pub enum NoticeHit { [NE]
 pub enum NotificationEvent { [NE]
 pub enum NotificationState { [NE]
@@ -3048,6 +3064,7 @@ pub fn anchor(&self) -> Option<usize> {
 pub fn apply_move(&mut self, m: &WallRelease, viewport: Rect) -> bool {
 pub fn at(&self, point: Point) -> Option<StripSlot> {
 pub fn back_rect(&self, rect: Rect) -> Option<Rect> {
+pub fn back_stack(&self) -> &[(K, NavigationTransition, f32)] {
 pub fn background(&self, theme: &MetroTheme) -> kanesumi_core::Color {
 pub fn backspace(&mut self) -> bool {
 pub fn badge_rect(rect: Rect) -> Option<Rect> {
@@ -3070,6 +3087,7 @@ pub fn buffer(&self) -> &str {
 pub fn build(engine: &TextEngine, text: &str, size: f32, width: f32, line_height: f32) -> Self {
 pub fn button(
 pub fn button(label: impl Into<String>, action: DeclAction) -> Self {
+pub fn can_go_back(&self) -> bool {
 pub fn can_undo(&self) -> bool {
 pub fn cancel(&mut self) {
 pub fn cancel_press(&mut self) {
@@ -3133,6 +3151,7 @@ pub fn content_rect(rect: Rect) -> Rect {
 pub fn content_size(&self, viewport: Size) -> Size {
 pub fn control_state(s: kanesumi_element::ControlStates) -> ControlState {
 pub fn count(&self) -> usize {
+pub fn current(&self) -> Option<&K> {
 pub fn current_mode(&self) -> TwoPaneMode {
 pub fn cursor(&self) -> usize {
 pub fn cursor_byte(&self) -> usize {
@@ -3233,6 +3252,7 @@ pub fn get(&self, index: usize) -> Option<&Column> {
 pub fn get(&self, name: &str) -> Option<&VisualStateDecl> {
 pub fn glyph(&self) -> &'static str {
 pub fn glyph_name(self) -> GlyphName {
+pub fn go_back<K: Clone + PartialEq + 'static>(tree: &mut Tree, frame: WidgetId) {
 pub fn grid(cell: Size, spacing: f32) -> Self {
 pub fn grid(cell: Size, spacing: f32, factory: impl ItemFactory) -> Self {
 pub fn grid(count: usize, cell: f32, columns: usize, spacing: f32) -> Self {
@@ -3446,6 +3466,7 @@ pub fn move_vertical(&self, cursor: usize, delta: isize, chars: &[char]) -> usiz
 pub fn name(self) -> &'static str {
 pub fn nav_rects(&self, rect: Rect) -> (Rect, Rect, Rect) {
 pub fn nav_rects(self) -> (Rect, Rect) {
+pub fn navigate<K: Clone + PartialEq + 'static>(
 pub fn needs_check(&self, text: &str) -> bool {
 pub fn nested(&self, parent: WidgetId) -> Self {
 pub fn new(
@@ -3464,6 +3485,7 @@ pub fn new(content: Size, viewport: Size) -> Self {
 pub fn new(content: impl Into<String>, style: TextStyle, color: Color) -> Self {
 pub fn new(displayed: Date) -> Self {
 pub fn new(entries: Vec<DockRailEntry>, available: Rect) -> Self {
+pub fn new(factory: impl PageFactory<K> + 'static) -> Self {
 pub fn new(glyph: impl Into<String>, name: impl Into<String>, action: CommandBarAction) -> Self {
 pub fn new(groups: Vec<TileWallGroup>, viewport: Rect) -> Self {
 pub fn new(header: &str, width: ColumnWidth) -> Self {
@@ -4058,6 +4080,7 @@ pub struct FocusRing { [NE]
 pub struct Form { [NE]
 pub struct FormExpander { [NE]
 pub struct FormLinkClicked { [NE]
+pub struct FrameNavigated {
 pub struct GridView {
 pub struct IconButtonClicked;
 pub struct InfoBarClosed;
@@ -4096,6 +4119,7 @@ pub struct MetroDropDownButton { [NE]
 pub struct MetroDropdownMenu { [NE]
 pub struct MetroExpander { [NE]
 pub struct MetroFormLink { [NE]
+pub struct MetroFrame<K> {
 pub struct MetroIconButton { [NE]
 pub struct MetroIconSlot { [NE]
 pub struct MetroInfoBadge { [NE]
@@ -4247,6 +4271,7 @@ pub struct VisualStates { [NE]
 pub struct WallGroup { [NE]
 pub struct WallTile { [NE]
 pub trait ItemFactory: 'static {
+pub trait PageFactory<K> {
 pub type ButtonState = ControlState;
 pub type MenuInteractionSignature = Option<(Option<usize>, Option<(usize, Option<usize>)>)>;
 pub use animated_icon::{IconDirection, MetroAnimatedIcon};
@@ -4271,6 +4296,7 @@ pub use dropdown_menu::{MenuItem, MenuPath, MenuInteractionSignature, MetroDropd
 pub use expander::{ExpandDirection, ExpanderToggled, MetroExpander};
 pub use file_views::{
 pub use form::{Form, FormLinkClicked, MetroFormLink, MetroRowButton, RowButtonClicked};
+pub use frame::{
 pub use icon_button::{IconButtonClicked, MetroIconButton};
 pub use ime::{ImeContentHint, ImeContext};
 pub use info_badge::{InfoBadgeKind, MetroInfoBadge};

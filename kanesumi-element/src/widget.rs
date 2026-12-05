@@ -90,6 +90,8 @@ pub enum AccessRole {
     Menu,
     MenuItem,
     Group,
+    /// 页面（`Frame` 的页根 / 文档页）。
+    Page,
     Other,
 }
 

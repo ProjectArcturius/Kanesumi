@@ -1,0 +1,35 @@
+# Kanesumi 状态（2026-12-05）
+
+> 上位：`docs/DEFAULT_ELEGANCE_PLAN.md`、`docs/elegance/GALLERY_GAP_2026-12-04.md`。
+> 前一份：`STATE_KANESUMI_2026-12-03.md`。
+
+## 一、今日完成（默认即优雅第一批五卡）
+
+| 卡 | 分支 | 合入 | 内容 |
+|---|---|---|---|
+| dc-1 | `oc/dc-1` | `02cc1fa` | 关态开关滑块按 UWP 取 BaseMediumHigh，亮色下可见 |
+| dc-2 | `oc/dc-2` | `625a7b5` | `MetroSelectorFlyout` 触发器 2 px 边框 + 四态底色 |
+| dc-3 | `oc/dc-3` | `d956458` | 亮色 `background #FFFFFF` / `surface #F2F2F2` / `divider #CCCCCC` |
+| dv-1 | `oc/dv-1` | `72da25a` | 641 / 1008 断点、`WidthClass`、`WidthStates`、`on_width_class` |
+| dm-1 | `oc/dm-1` | `e99cd18` | `MetroFrame` 页面宿主、返回栈、五种导航转场 |
+
+细则与偏离见各卡报告（`docs/elegance/reports/`）与 `GALLERY_GAP_2026-12-04.md` §十。
+
+验证：每张卡单独跑过 `cargo test --workspace` 与 clippy；集成后重跑同样两项均通过
+（`--test-threads=1`，target `~/kt/targets/integration1205`）。`API_SURFACE.txt` 已按集成分支重新生成。
+
+## 二、边界与未收口
+
+- Gallery 仍是旧即时模式 `App`，dc-1/2/3 的效果可在「控件」页看到；dv-1 / dm-1 目前只有独立示例
+  （`width_states_demo` / `frame_demo`）。Gallery 重建是 dg-1~dg-5。
+- dm-1 的转场只在支持 `ether_composition_v1` 的合成器（Ether）上可见；sway / weston 直接到终值。
+- dm-1 的简化：返回不播旧页离场；转场打在 frame 节点（不是页根），理由见报告。
+- dc-2 只覆盖 `MetroSelectorFlyout`；Gallery 手绘「菜单」触发器随 dg-3 退役。
+
+## 三、下一批
+
+1. `dm-2` 动效接线（先 dc-2 已合）。
+2. `de-a2` 单行文字墨迹居中 + 单行控件统一高 32。
+3. `de-a3` → `de-a3b` NavigationView 补齐与层级。
+4. `dg-1` Gallery 骨架，直接用 `MetroFrame`；随后 dg-2 / dg-3 / dg-4 / dg-5。
+5. `de-ap2f`、`ic-1`、`tb-1` 按 `GALLERY_GAP` §七顺序。
