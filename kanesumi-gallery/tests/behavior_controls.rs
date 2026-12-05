@@ -12,6 +12,7 @@ use kanesumi_core::Point;
 use kanesumi_gallery::frame::PageId;
 use kanesumi_harness::element::testing::TestHarness;
 use kanesumi_harness::element::{Key, Modifiers, WidgetId};
+use kanesumi_harness::layers::{BackdropTarget, LayerCommand, LayerEvent};
 use kanesumi_harness::TreeApp;
 
 fn row_center(h: &TestHarness, id: WidgetId, i: usize) -> Point {
@@ -300,4 +301,32 @@ fn command_bar_closes_when_selection_clears() {
         support::find_all::<MetroCommandBarFlyout>(&h).is_empty(),
         "选区清空应关闭命令条"
     );
+}
+
+#[test]
+fn acrylic_declares_behind_source_and_draws_tint_client_side() {
+    let (mut app, mut h) = support::gallery(PageId::Home);
+    app.on_layer_event(
+        &mut h.tree,
+        None,
+        LayerEvent::BackdropAvailability {
+            target: BackdropTarget::Main,
+            available: true,
+        },
+    );
+    let cmds = app.take_layer_commands();
+    let Some(LayerCommand::SetBackdrop {
+        target,
+        material: Some(material),
+    }) = cmds.first()
+    else {
+        panic!("能力可用后应下发背板材质：{cmds:?}");
+    };
+    assert_eq!(*target, BackdropTarget::Main);
+    assert_eq!(
+        material.source,
+        kanesumi_harness::layers::BackdropSource::Behind,
+        "侧栏必须取窗口背后，不是壁纸"
+    );
+    assert_eq!(material.tint_opacity, 0.0, "tint 由客户端画，避免两条路重复着色");
 }
