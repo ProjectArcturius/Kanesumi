@@ -19,6 +19,7 @@
 | dg-1 | `oc/dg-1` | `b5d8706` | Gallery V2 骨架：目录表 + NavigationView + MetroFrame |
 | de-a2b | `oc/de-a2b` | `fe88102` | 12 个控件单行居中文字改走 `scene.label` + 静态闸门 |
 | acrylic | `oc/acrylic` | `3b43b9c` | 真亚克力：饱和 / 亮度层 / 颗粒 + Gallery 背板两条路径 |
+| dg-2 | `oc/dg-2` | 见 `reports/dg-2.md` | 控件页范式 PageBuilder/ExampleBuilder + Button 样板 |
 
 细则与偏离见各卡报告（`docs/elegance/reports/`）与 `GALLERY_GAP_2026-12-04.md` §十。
 
@@ -41,6 +42,6 @@
 
 ## 三、下一批
 
-1. `dg-2` 分类 / 控件页真实示例（Basic input 起），随后 dg-3（翻缺省）→ dg-4 / dg-5。
+1. `dg-3`：其余控件页示例 + 旧外壳页面迁移，翻 V2 缺省。
 2. Ether 合成器上实测 `ether_backdrop_v1` 背板路径（本机 Plasma 未测）。
 3. `de-ap2f`、`ic-1`、`tb-1` 按 `GALLERY_GAP` §七顺序。
