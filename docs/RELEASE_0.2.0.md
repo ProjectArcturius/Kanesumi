@@ -1,0 +1,40 @@
+# Kanesumi 0.2.0 验收标准：对齐 WinUI 2 Gallery
+
+> 用户 2026-12-05 裁定（Ether `docs/DECISIONS_2026-12-05.md` §4）：**WinUI Gallery 对齐作为 0.2.0 验收标准**。
+> 视觉目标仍是 Win10 正典（Ether DECISIONS_2026-12-04 §8）；WinUI Gallery 只作「完整」的标尺，不作观感标尺。
+> 基准表：`docs/elegance/winui2_gallery.tsv`（92 页；78 页在范围内，共 211 个示例）。
+> 进度真源：`docs/elegance/GALLERY_GAP_2026-12-04.md` §十。
+
+## 一、范围
+
+- **在范围内**：基准表 `scope = in` 的 78 页。不在范围内的 14 页逐条写了理由（GAP §五 🚫 十项 +
+  Reveal / 径向渐变 / Composition 互操作 / 紧凑密度四项）。改范围要用户裁定。
+- Kanesumi 自有页（tile / title-bar / status-bar / surface / candidate-window / window 等）照样要做，但不计入分母。
+- 不在范围：Win11 Fluent 观感、Mica、圆角 4 / 8 px。
+
+## 二、验收条目（全部满足才发 0.2.0）
+
+| # | 条目 | 判据（可执行） |
+|---|---|---|
+| A | 页覆盖 | 78 页都在目录里，且都不是占位页。测试读基准表逐 id 核对映射（`catalog` 单测），占位页数 = 0 |
+| B | 示例深度 | 每页示例数 ≥ 基准表该页 `examples`（合计 ≥ 211）；WinUI 有选项面板的示例，我们也要有选项面板；每个示例都带源码 |
+| C | 元素树 | Gallery 外壳与页面全在元素树上；旧即时模式 `App` 已删（dg-3b）；`rg "Rect::new" kanesumi-gallery/src` = 0 |
+| D | 图标 | 197 个 Symbol 都有 Ether 画稿（ic-1）；Gallery 截图里没有宿主主题图标，也没有兜底占位图标 |
+| E | 窗口外壳 | de-ap2f、tb-1 合入；Ether / KWin / GNOME 三种装饰协商截图都正确 |
+| F | 动效 | 切页、选中条、列表入场、弹层在 Ether 合成器上真机连拍可见（帧序列 + 数字） |
+| G | 宽度三档 | 窄 / 中 / 宽三档下 NavigationView 显示模式与页边距正确（三档截图） |
+| H | 亚克力 | ac-1 验收通过（Ether 实时模糊身后窗口、KWin 走 kwin blur、其余合成器退回纯色） |
+| I | 行为测试 | 新外壳上的交互测试覆盖 dg-3a 报告 §四列的全部「待重写」项；没有因为迁移而删测试 |
+| J | 跨桌面门 | `cross_de_gate.sh` 全量（4 个合成器 × 2 种渲染 × 2 种缩放）通过，声明跳过的项写明理由 |
+| K | 性能 | de-p1 基线有数；切页与滚动帧时间不劣于 0.1.0（同机、同场景） |
+| L | 文案 | Gallery 文案全部走 i18n，同屏不出现简繁混排；四种语言文件同步 |
+
+## 三、对照方法
+
+- 每页一张 Kanesumi 截图（亮 / 暗 × 2×），与 XAML Controls Gallery 同页截图（Windows 本机，`winui2gallery:/item/<Id>`）
+  并排放进 `~/.local/state/kanesumi/release-0.2.0/`。看的是示例是否齐全、结构是否一致；观感以 Win10 正典为准。
+- 已知偏离一律登记 `CANON_VS_TEMPORARY.md`，不得以「对齐 WinUI」为由引入 Fluent 取值。
+
+## 四、0.2.0 之后（用户 2026-12-05，Ether DECISIONS_2026-12-05 §5）
+
+本轮完成后先做 **Terminal**，再服务 PezMax、Ncrust 等应用。Terminal 立项与仓位另行定卡。

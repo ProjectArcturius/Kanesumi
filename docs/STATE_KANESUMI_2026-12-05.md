@@ -43,6 +43,9 @@
 
 ## 三、下一批
 
-1. 补 dg-3a 行为测试（报告 §四 的阻塞项），再派 dg-3b 删旧代码。
-2. Ether 合成器上实测 `ether_backdrop_v1` 背板路径（本机 Plasma 未测）。
-3. `de-ap2f`、`ic-1`、`tb-1` 按 `GALLERY_GAP` §七顺序。
+1. dg-3a 补行为测试（报告 §四）→ dg-3b 删旧代码；
+2. ac-1 亚克力（`tasks/ac-1-acrylic-brush.md`）；vi-1 截图三处小问题可并行；
+3. ic-1 Symbol 补画（4 批），de-ap2f、tb-1 与之并行；
+4. dg-5 分批补页（基准 `winui2_gallery.tsv`：78 页 / 211 个示例），缺的库控件（GAP §五 dn-*）穿插。
+
+0.2.0 之后：先做 Terminal，再服务 PezMax、Ncrust 等（Ether DECISIONS_2026-12-05 §5）。

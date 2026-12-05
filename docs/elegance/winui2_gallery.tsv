@@ -1,0 +1,95 @@
+# WinUI 2 Gallery 页面与示例数（0.2.0 验收基准）
+# 页面：XAML Controls Gallery 1.2.26 DataModel/ControlInfoData.json；示例数：microsoft/WinUI-Gallery winui2@820a8e9 ControlPages/<Id>Page.xaml 中 ControlExample 个数
+id	group	examples	scope	reason
+XamlUICommand	Menus and Toolbars	1	in	
+StandardUICommand	Menus and Toolbars	1	in	
+AppBarButton	Menus and Toolbars	5	in	
+AppBarSeparator	Menus and Toolbars	1	in	
+AppBarToggleButton	Menus and Toolbars	4	in	
+CommandBar	Menus and Toolbars	1	in	
+MenuBar	Menus and Toolbars	3	in	
+CommandBarFlyout	Menus and Toolbars	1	in	
+MenuFlyout	Menus and Toolbars	5	in	
+SwipeControl	Menus and Toolbars	5	in	
+FlipView	Collections	3	in	
+GridView	Collections	3	in	
+ListBox	Collections	2	in	
+ListView	Collections	7	in	
+PullToRefresh	Collections	2	in	
+TreeView	Collections	4	in	
+DataGrid	Collections	0	in	
+CalendarDatePicker	Date and Time	1	in	
+CalendarView	Date and Time	1	in	
+DatePicker	Date and Time	2	in	
+TimePicker	Date and Time	3	in	
+Button	Basic Input	4	in	
+DropDownButton	Basic Input	2	in	
+HyperlinkButton	Basic Input	2	in	
+RepeatButton	Basic Input	1	in	
+ToggleButton	Basic Input	1	in	
+SplitButton	Basic Input	2	in	
+ToggleSplitButton	Basic Input	1	in	
+CheckBox	Basic Input	3	in	
+ColorPicker	Basic Input	1	in	
+ComboBox	Basic Input	3	in	
+RadioButton	Basic Input	1	in	
+RatingControl	Basic Input	2	in	
+Slider	Basic Input	4	in	
+ToggleSwitch	Basic Input	2	in	
+AutomationProperties	Status and Info	4	in	
+InfoBadge	Status and Info	4	in	
+InfoBar	Status and Info	3	in	
+ProgressBar	Status and Info	2	in	
+ProgressRing	Status and Info	2	in	
+ToolTip	Status and Info	3	in	
+ContentDialog	Dialogs and Flyouts	1	in	
+Flyout	Dialogs and Flyouts	2	in	
+TeachingTip	Dialogs and Flyouts	3	in	
+PipsPager	Scrolling	2	in	
+ScrollViewer	Scrolling	1	in	
+SemanticZoom	Scrolling	1	out	GAP§五🚫
+Border	Layout	1	in	
+Canvas	Layout	1	out	GAP§五🚫
+Expander	Layout	3	in	
+ItemsRepeater	Layout	6	in	
+Grid	Layout	1	in	
+RadioButtons	Layout	1	in	
+RelativePanel	Layout	1	out	GAP§五🚫
+SplitView	Layout	1	in	
+StackPanel	Layout	1	in	
+VariableSizedWrapGrid	Layout	1	in	
+ViewBox	Layout	1	out	GAP§五🚫
+BreadcrumbBar	Navigation	2	in	
+NavigationView	Navigation	8	in	
+Pivot	Navigation	1	in	
+TabView	Navigation	10	in	
+AnimatedVisualPlayer	Media	1	out	GAP§五🚫 Lottie
+Image	Media	4	in	
+InkCanvas	Media	1	out	GAP§五🚫 墨迹
+InkToolbar	Media	1	out	GAP§五🚫 墨迹
+MediaPlayerElement	Media	2	out	GAP§五🚫 媒体
+PersonPicture	Media	1	in	
+Sound	Media	3	in	
+WebView	Media	1	out	GAP§五🚫
+WebView2	Media	?	out	GAP§五🚫
+Acrylic	Styles	5	in	
+AnimatedIcon	Styles	2	in	
+IconElement	Styles	6	in	
+RadialGradientBrush	Styles	1	out	渐变，违 Kanesumi 铁律 6
+RevealFocus	Styles	2	out	Fluent Reveal，非 Win10 正典
+ColorPaletteResources	Styles	0	in	
+CompactSizing	Styles	1	out	WinUI 2.6+ 紧凑密度，非 Win10 正典
+AutoSuggestBox	Text	2	in	
+NumberBox	Text	3	in	
+PasswordBox	Text	3	in	
+RichEditBox	Text	3	in	
+RichTextBlock	Text	4	in	
+TextBlock	Text	4	in	
+TextBox	Text	4	in	
+ConnectedAnimation	Motion	3	in	
+EasingFunction	Motion	4	in	
+PageTransition	Motion	1	in	
+ThemeTransition	Motion	5	in	
+XamlCompInterop	Motion	5	out	XAML/Composition 互操作，无对应物
+ImplicitTransition	Motion	6	in	
+ParallaxView	Motion	1	in	

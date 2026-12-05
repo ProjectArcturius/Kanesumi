@@ -222,4 +222,8 @@ G4 dn-*：库缺口，按 Ncrust 等真实应用的需要排序（见 §五）
   接续，快速连点会跳变）；`MetroFrame::paint` 画透明矩形以满足内容就绪门控；新增
   `AccessRole::Page` 与 `Tree::emit_action`。详见 `reports/dm-1.md`。
 
-下一批：补 dg-3a 的行为测试（阻塞项）；Ether 合成器上实测背板路径；之后 dg-3b 删旧代码。
+下一批（用户 2026-12-05 批准，Ether DECISIONS_2026-12-05 §3；0.2.0 验收见 `docs/RELEASE_0.2.0.md`）：
+1. dg-3a 补行为测试（报告 §四）→ dg-3b 删旧代码；
+2. ac-1 亚克力（`tasks/ac-1-acrylic-brush.md`）；vi-1 截图三处小问题可并行；
+3. ic-1 Symbol 补画（4 批），de-ap2f、tb-1 与之并行；
+4. dg-5 分批补页（基准 `winui2_gallery.tsv`：78 页 / 211 个示例），缺的库控件（GAP §五 dn-*）穿插。
