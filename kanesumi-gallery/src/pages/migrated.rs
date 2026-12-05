@@ -179,7 +179,14 @@ pub fn rich_text_block(p: &mut PageBuilder<'_>) {
 
 // [example:toggle-switch]
 fn toggle_switch_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(MetroSwitch::with_label(kanesumi_i18n::tr("control-toggle-switch")))
+    // 状态文字与页内其他文案同源（gallery 域）：common 域的译文完整度不同，
+    // zh-TW 系统上会出现「简体页面 + 繁体關閉」同屏混排。
+    ex.content(
+        MetroSwitch::with_header(kanesumi_i18n::tr("control-toggle-switch")).with_state_text(
+            kanesumi_i18n::tr("switch-state-on"),
+            kanesumi_i18n::tr("switch-state-off"),
+        ),
+    )
 }
 // [/example]
 pub fn toggle_switch(p: &mut PageBuilder<'_>) {

@@ -189,3 +189,5 @@ command-bar-copied = 已复制
 command-bar-cut = 已剪切
 command-bar-pasted = 已粘贴
 command-bar-selected = 已全选
+switch-state-on = 开
+switch-state-off = 关
