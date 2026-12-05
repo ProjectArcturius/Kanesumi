@@ -21,7 +21,7 @@
 | `editor_page_types_and_wraps` | `editor_page_types_and_wraps` | 同上 | ✅ |
 | `selectable_text_select_all_and_copy` | `selectable_text_select_all_and_copy` | 同上 | ✅ |
 | `cursor_is_text_over_input_areas` | `cursor_is_text_over_input_areas` | 同上 | ✅（外壳补 `cursor_kind`） |
-| `clipboard_paste_and_copy_requests` | `clipboard_paste_and_copy_requests` | 同上 | ⚠️ 改在 TextBox（见 §三-1） |
+| `clipboard_paste_and_copy_requests` | `clipboard_paste_and_copy_requests` | 同上 | ✅（dg-3b 补编辑器快捷键后改回编辑器） |
 | `window_page_buttons_set_requests` | `window_page_buttons_set_requests` | `behavior_controls.rs` | ✅（窗口页三键） |
 | `animation_page_keeps_requesting_frames` | `animation_page_keeps_requesting_frames` | 同上 | ✅（不确定进度环） |
 | `tabs_select_on_click` | `tabs_select_on_click` | 同上 | ✅ |
@@ -57,7 +57,7 @@
 
 1. **剪贴板**：旧测试用 `MetroTextEditor`，但元素树版编辑器没有 Ctrl+C/V（旧行为在 `GalleryApp` 层）。
    同一契约改在 `MetroTextBox` 上验证（复制发 `ClipboardWrite`、粘贴读 `ctx.clipboard_text`）。
-   **缺口**：编辑器剪贴板快捷键尚未进控件，另立卡补；本条不再以编辑器为被测对象。
+   **dg-3b 已补**：`MetroTextEditor` 现在实现 Ctrl+C/X/V，本条测试已改回编辑器。
 2. **IME 路由**：旧页把 TextBox / PasswordBox 放在同一页，能断言「另一个不受影响」；
    新结构一页一个控件。等价写法：密码框聚焦 → preedit/commit 生效 → Tab 移走焦点 → preedit 被忽略。
 3. **对话框**：元素树模态按契约「点外部不关闭」，旧测试的「点别处关闭」已不成立；
@@ -88,6 +88,6 @@
 ## 六、四态
 
 - ✅ 34 条全部有等价或已说明的改写；测试不删旧、不改旧断言（旧 `app.rs` 仍在，dg-3b 统一退役）。
-- ⚠️ 4 处改写见 §三；其中编辑器剪贴板为真缺口，另立卡。
+- ⚠️ 4 处改写见 §三；编辑器剪贴板缺口已由 dg-3b 关闭。
 - ❌ 未做：命令条「浮在选区上方」的定位（现为页内条，登记 T85）；跨桌面门全量。
 - 🚫 不删：旧 `app.rs` 测试与旧外壳（dg-3b 批复后）。
