@@ -1142,7 +1142,7 @@ impl MetroNavigationView {
                 NavigationItemKind::Header => {
                     // WinUI `HeaderTextCollapsed`：pane 收起时整项隐藏（不占视觉行）。
                     if self.pane_expanded && pane_p > 0.0 {
-                        scene.text(
+                        scene.label(
                             item.label.clone(),
                             Rect::new(
                                 r.origin.x + NAV_HEADER_ITEM_PAD,
@@ -1242,7 +1242,7 @@ impl MetroNavigationView {
                     colors.on_surface_variant
                 }
                 .with_alpha(alpha);
-                scene.text(
+                scene.label(
                     item.label.clone(),
                     Rect::new(x, r.origin.y, label_w, r.size.height),
                     fg,
@@ -1282,7 +1282,7 @@ impl MetroNavigationView {
                         scene.fill_rect(theme.indication.subtle_tint, cr);
                         scene.fill_rect(colors.primary, indicator_rect(cr));
                     }
-                    scene.text(
+                    scene.label(
                         child.label.clone(),
                         Rect::new(cr.origin.x + 16.0, cr.origin.y, cr.size.width - 16.0, cr.size.height),
                         colors.on_surface_variant.with_alpha(pane_p),
@@ -1322,7 +1322,7 @@ impl MetroNavigationView {
                 );
                 x += 16.0 + 12.0;
                 if pane_p > 0.0 {
-                    scene.text(
+                    scene.label(
                         kanesumi_i18n::tr("nav-settings"),
                         Rect::new(x, fr.origin.y, (fr.right() - x - 12.0).max(0.0), fr.size.height),
                         colors.on_surface_variant.with_alpha(pane_p),
@@ -1350,7 +1350,7 @@ impl MetroNavigationView {
                     } else {
                         colors.on_surface_variant
                     };
-                    scene.text(
+                    scene.label(
                         item.label.clone(),
                         Rect::new(x, fr.origin.y, (fr.right() - x - 12.0).max(0.0), fr.size.height),
                         fg.with_alpha(pane_p),
@@ -3006,6 +3006,34 @@ mod tests {
             }
         }
         any.then_some((x0, y0, x1, y1))
+    }
+
+    /// 导航项 label 必须走单行 `label`（wrap=false / max_lines=1）：`scene.text` 的
+    /// `wrap=true` 会让 `TextVAlign::Center` 静默失效，文字落在行顶（dg-1 发现）。
+    #[test]
+    fn item_labels_are_single_line_labels() {
+        let Some(engine) = find_engine() else { return };
+        let theme = MetroTheme::ether_dark();
+        let n = MetroNavigationView::new(vec![NavigationViewItem::new("A")])
+            .with_mode(NavigationPaneMode::Left);
+        let mut scene = Scene::default();
+        n.render(&theme, &engine, area(), &mut scene);
+        use kanesumi_canvas::SceneCommand;
+        let (wrap, max_lines) = scene
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                SceneCommand::Text {
+                    content,
+                    wrap,
+                    max_lines,
+                    ..
+                } if content == "A" => Some((*wrap, *max_lines)),
+                _ => None,
+            })
+            .expect("导航项 label");
+        assert!(!wrap, "单行 label 不应换行");
+        assert_eq!(max_lines, Some(1));
     }
 
     /// `with_symbol` 走 Symbol 取图链，画出 16 px 图像图标（不是文本字形）。
