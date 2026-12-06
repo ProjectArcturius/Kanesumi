@@ -209,8 +209,10 @@ KANESUMI_SNAPSHOT_DIR=/home/rain/.local/state/kanesumi/dg-5d KANESUMI_SNAPSHOT_S
 > `git submodule update --init assets/kanesumi-assets` 检出到钉住的 `b05370d`（无网络、无代码改动），
 > 复跑 EXIT=0。dg-5a / dg-5b / dg-5c 报告记过同一条。
 >
-> 另有一次 clippy 复跑返回 101，完整日志是 `error: Resource temporarily unavailable (os error 11)`
-> —— 并行 rustc 进程触顶的环境资源错误，不是代码错误；同一命令原样复跑 EXIT=0。
+> 无管道运行时 clippy 的完整输出约 68 KB，超过本会话的采集上限：两次运行在日志被截断处
+> 以 101 结束（末行停在 warning 中间，无 `error:` 行；另一次报 `Resource temporarily
+> unavailable (os error 11)`）。同一命令把 stderr 重定向 / 丢弃后 EXIT=0，代码层无错误；
+> 这是采集 / 进程资源的环境限制，不是本批代码。
 
 ## 六、控件问题（未修，已登记 `docs/VISUAL_ISSUES.md` V44–V45）
 
