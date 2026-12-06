@@ -2224,6 +2224,21 @@ impl Tree {
         let mut after = Scene::default();
         w.paint_after(&mut ctx, &mut after);
         let paint_ms = paint_t0.elapsed().as_secs_f32() * 1000.0;
+        // pf-3：冷启动首帧 190 ms 全落在 paint 段，只有一个整段分不出是文本塑形、图标还是
+        // 容器。`KANESUMI_PAINT_TRACE=1` 时把单节点 ≥ 1 ms 的绘制逐条写出（缺省关，热路径
+        // 只多一次 OnceLock 读）。字段与 `Widget::type_name` 同源，便于回填报告。
+        if paint_ms >= 1.0 && paint_trace_enabled() {
+            log::info!(
+                "paint_trace id={} type={} rect={:.0},{:.0} {:.0}x{:.0} ms={paint_ms:.2} cmds={}",
+                id.to_u64(),
+                w.type_name(),
+                rect.origin.x,
+                rect.origin.y,
+                rect.size.width,
+                rect.size.height,
+                scene.commands.len() + after.commands.len(),
+            );
+        }
         // 焦点视觉画在节点外一圈，一并计入绘制范围。
         let mut bounds = w.paint_overflow().inflate(rect);
         if w.focusable() && w.focus_visual() {
@@ -4545,6 +4560,13 @@ fn theme_background_argb(theme: &MetroTheme) -> u32 {
 
 /// 焦点视觉绘制范围外扩量（描边内绘，此处为抗锯齿外溢留余量；正典 §Ⅳ 外圈 2px）。
 const FOCUS_VISUAL_THICKNESS: f32 = kanesumi_core::interaction::FOCUS_OUTER_PX;
+
+/// 单节点绘制耗时诊断开关（`KANESUMI_PAINT_TRACE=1`）。只在排查首帧 / 交互尖峰时开，
+/// 关着时每节点多一次 `OnceLock` 读，不取时钟之外的系统调用。
+fn paint_trace_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("KANESUMI_PAINT_TRACE").as_deref() == Ok("1"))
+}
 
 /// 单轴解析：在槽位内按固定尺寸 / min / max / 对齐求位置与长度，**结果夹进槽位**。
 fn resolve_axis(
