@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="ether_titlebar_v1">
+  <copyright>
+    Copyright 2026 Project Arcturius. Ether private protocol.
+  </copyright>
+
+  <description summary="extend client content into the compositor-drawn title bar">
+    Ether draws server-side decorations (SSD) for xdg-toplevel windows: a title bar
+    above the client content with the three caption buttons at its right end. Some
+    applications (for example Windows-style apps with a custom top row) want their
+    content to start at the window's top edge while the compositor keeps drawing the
+    three caption buttons on top of that content. This protocol lets a client request
+    exactly that.
+
+    The client binds ether_titlebar_manager_v1, creates one ether_titlebar_v1 per
+    xdg_toplevel, and calls set_extended(1). The request is double-buffered and takes
+    effect on the next wl_surface.commit of the toplevel. The compositor then stops
+    drawing the title bar background and title text, keeps the three caption buttons at
+    the top-right corner of the surface, and reports the area they occupy through the
+    insets event.
+
+    The client keeps using the standard xdg_toplevel requests for window operations:
+    it decides which part of its content is blank and calls move / set_maximized /
+    show_window_menu from there. This protocol adds no drag region of its own.
+
+    When this global is absent (other desktop environments), clients keep their content
+    below the compositor title bar; they must not switch to client-side decorations
+    just because extension is unavailable. See Ether docs/DECISIONS_2026-12-06.md
+    section 3.
+  </description>
+
+  <interface name="ether_titlebar_manager_v1" version="1">
+    <description summary="per-toplevel title bar extension"/>
+
+    <request name="destroy" type="destructor"/>
+
+    <request name="get_titlebar">
+      <description summary="create the title bar extension object for a toplevel">
+        The toplevel must be an xdg_toplevel created by the same client. At most one
+        ether_titlebar_v1 may exist per toplevel; a second get_titlebar for the same
+        toplevel raises the already_exists error. After destroy, a new object may be
+        created for the same toplevel.
+      </description>
+      <arg name="id" type="new_id" interface="ether_titlebar_v1"/>
+      <arg name="toplevel" type="object" interface="xdg_toplevel"/>
+    </request>
+
+    <enum name="error">
+      <entry name="already_exists" value="0" summary="the toplevel already has a title bar object"/>
+      <entry name="invalid_toplevel" value="1" summary="the object is not a known xdg_toplevel of this client"/>
+    </enum>
+  </interface>
+
+  <interface name="ether_titlebar_v1" version="1">
+    <description summary="title bar extension state of one toplevel">
+      The object is bound to one xdg_toplevel for its lifetime. All state is
+      double-buffered with the toplevel's wl_surface.
+    </description>
+
+    <request name="set_extended">
+      <description summary="request content extension into the title bar area">
+        enabled != 0 asks the compositor to extend the client content to the top edge of
+        the window: the title bar background and title text are not drawn, and the three
+        caption buttons are composited over the top-right corner of the surface. enabled
+        == 0 restores the normal server-side decoration.
+
+        The request is double-buffered: it takes effect with the next wl_surface.commit of
+        the toplevel. Until that commit the previous value stays in effect.
+      </description>
+      <arg name="enabled" type="uint" summary="non-zero = extend content into the title bar"/>
+    </request>
+
+    <request name="destroy" type="destructor">
+      <description summary="revoke the extension and restore the normal title bar">
+        Destroying the object immediately restores the normal server-side decoration,
+        regardless of any pending set_extended request. The toplevel keeps its size and
+        position.
+      </description>
+    </request>
+
+    <event name="insets">
+      <description summary="area occupied by the compositor caption buttons">
+        The area the compositor's caption buttons occupy, in the toplevel surface's local
+        logical coordinates: the buttons are flush with the right and top edges, right
+        pixels wide and height pixels tall. left is reserved for a future left-side
+        system overlay and is currently 0.
+
+        The event is sent after get_titlebar, after a set_extended request takes effect,
+        and whenever the value changes because the window is maximized, unmaximized,
+        fullscreened or unfullscreened. In Ether a maximized window is in the fused state
+        (no title bar and no caption buttons), so right is 0 there as well as in
+        fullscreen. Clients lay out their own title row from these values (the WinUI
+        CoreApplicationViewTitleBar.SystemOverlayRightInset / Height counterpart).
+      </description>
+      <arg name="left" type="int"/>
+      <arg name="right" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
+  </interface>
+</protocol>

@@ -17,6 +17,7 @@ use kanesumi_core::{Point, Size};
 use smithay_client_toolkit::seat::pointer::PointerEventKind;
 use smithay_client_toolkit::shell::xdg::window::Window;
 use smithay_client_toolkit::shell::xdg::XdgSurface as _;
+use smithay_client_toolkit::shell::WaylandSurface;
 use wayland_client::protocol::wl_seat::WlSeat;
 
 use super::{chrome, Shell};
@@ -112,11 +113,36 @@ impl Shell {
             appearance.window.decoration,
         );
         if !want {
-            // 服务端装饰：不延伸（有意的降级，参 docs/elegance/reports/tb-1.md）。内容照常
-            // 从系统标题栏下方开始；覆盖区照样回报，应用据此把标题栏那行当普通行。
-            self.report_title_bar_insets(TitleBarInsets::not_extended(appearance.window.titlebar_h));
+            // 服务端装饰：有 ether_titlebar_v1 且应用声明延伸 → 发 set_extended(1)，三按钮
+            // 由合成器画，insets 到达后回报 extended=true（tb-2）。没有全局时照旧
+            // not_extended：内容从系统标题栏下方开始，不改用客户端装饰（裁定 §3-3）。
+            let height = appearance.window.titlebar_h;
+            let insets = self
+                .server_titlebar
+                .as_ref()
+                .and_then(|t| t.insets)
+                .unwrap_or_else(|| TitleBarInsets::not_extended(height));
+            if self.server_titlebar.as_ref().is_some_and(|t| !t.requested) {
+                if let Some(tb) = self.server_titlebar.as_mut() {
+                    tb.object.set_extended(1);
+                    tb.requested = true;
+                }
+                if let Some(win) = self.window.as_ref() {
+                    win.commit();
+                }
+            }
+            self.report_title_bar_insets(insets);
             self.drop_chrome();
             return;
+        }
+        // CSD 路径（KANESUMI_CSD=client 或合成器要求客户端装饰）：tb-1 自绘延伸优先，
+        // 撤销可能已发出的服务端延伸，避免两种装饰叠加。
+        if let Some(tb) = self.server_titlebar.as_mut() {
+            if tb.requested {
+                tb.object.set_extended(0);
+                tb.requested = false;
+            }
+            tb.insets = None;
         }
         let title = self.app.config().title.to_string();
         let extended = wants_extended_content(
@@ -190,7 +216,7 @@ impl Shell {
     /// 回报系统标题栏覆盖区（tb-1）：值变了才调应用，避免每次 configure 都让应用重排。
     ///
     /// 应用不是元素树宿主（旧 `App`）时没有桥，静默跳过 —— 旧应用行为不变。
-    fn report_title_bar_insets(&mut self, insets: TitleBarInsets) {
+    pub(super) fn report_title_bar_insets(&mut self, insets: TitleBarInsets) {
         if self.last_title_bar_insets == Some(insets) {
             return;
         }
