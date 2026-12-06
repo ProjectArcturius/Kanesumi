@@ -36,8 +36,28 @@
 - `title_bar()` 元素内空白处按下 → `xdg_toplevel.move`；双击 → 切换最大化；右键 → `show_window_menu`（命中规则同 tb-1）。
 - 没有该全局（KWin 等）：`extended = false`，内容照常在合成器标题栏下方（裁定 §3-3，不改用客户端装饰）。
 
-## 验收（派工时补全命令）
+## 验收（调度者 2026-12-06 补全命令）
+
+工作树：Ether 仓 `~/kt/tb-2`（分支 `oc/tb-2`），子模块 `shared/kanesumi` 单独开 `oc/tb-2` 分支并在那里提交；
+Ether 仓只提交指针与合成器侧改动。协议 XML 先写、再写实现。
+
+合成器（在 Ether 仓根原样执行，逐条 exit 0）：
+
+```bash
+export CARGO_TARGET_DIR=~/kt/targets/tb-2-ether CARGO_INCREMENTAL=0
+cargo test -p ether --lib
+```
+
+harness（在 `shared/kanesumi` 原样执行，逐条 exit 0）：
+
+```bash
+export CARGO_TARGET_DIR=~/kt/targets/tb-2-kanesumi CARGO_INCREMENTAL=0
+cargo test -p kanesumi-harness --lib -- --test-threads=1
+cargo test -p kanesumi-element --test api_surface
+cargo clippy -p kanesumi-harness --all-targets
+```
 
 - 合成器：协议单测（重复获取报错、双缓冲生效、insets 随最大化重发）；Ether 真会话截图：延伸窗口顶边无标题栏底、三按钮在右上角，
   拖动空白处窗口移动、点返回键生效。
 - harness：有 / 无全局两种情况的单测；KWin 真会话截图证明照常不延伸。
+- 真会话截图做不到的写清卡在哪，不写「通过」；`api_surface` 快照变了就重生成并逐行核对。
