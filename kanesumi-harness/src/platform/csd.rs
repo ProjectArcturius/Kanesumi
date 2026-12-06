@@ -12,7 +12,7 @@
 // `ChromeInsets` 换算成内容坐标后交给元素树。
 
 use kanesumi_controls::SsdChromeMetrics;
-use kanesumi_core::appearance::IconSource;
+use kanesumi_core::appearance::{AppearancePack, IconSource};
 use kanesumi_core::{Point, Size};
 use smithay_client_toolkit::seat::pointer::PointerEventKind;
 use smithay_client_toolkit::shell::xdg::window::Window;
@@ -22,6 +22,19 @@ use wayland_client::protocol::wl_seat::WlSeat;
 use super::{chrome, Shell};
 use crate::app::CursorKind;
 use crate::client_chrome::{ChromeHit, ChromePointer, ChromeRequest, ClientChrome, ResizeEdge};
+
+/// 自绘外框几何：包的窗口几何为零（Adwaita / Breeze 的 `Server` 包，正常交给宿主）
+/// 但合成器要求客户端装饰时，退回 Kanesumi 缺省外框（Win10 28 / 44×28 / 1）。
+///
+/// 否则标题栏与按钮尺寸全为 0，`wants_client_chrome` 说「画」也画不出可拖动的标题栏，
+/// GNOME 上照样挪不动、关不掉（de-ap2f F2 的实拍前提）。
+fn client_chrome_metrics(appearance: &AppearancePack) -> SsdChromeMetrics {
+    if appearance.window.titlebar_h > 0.0 {
+        SsdChromeMetrics::from_window(&appearance.window)
+    } else {
+        SsdChromeMetrics::default()
+    }
+}
 
 pub(super) struct ChromeState {
     pub(super) chrome: ClientChrome,
@@ -92,7 +105,7 @@ impl Shell {
         }
         let title = self.app.config().title.to_string();
         let scale = self.scale;
-        let metrics = SsdChromeMetrics::from_window(&appearance.window);
+        let metrics = client_chrome_metrics(&appearance);
         let (content, origin) = {
             let state = self.chrome.get_or_insert_with(|| {
                 ChromeState::new(ClientChrome::with_metrics(
@@ -313,5 +326,22 @@ mod tests {
             state.chrome.hit(Point::new(400.0, 14.0)),
             Some(ChromeHit::Caption)
         ));
+    }
+
+    /// F2：委托装饰包（Adwaita / Breeze）被迫自绘时，外框几何退回缺省，不能是 0 高。
+    #[test]
+    fn delegated_pack_forced_to_csd_uses_default_geometry() {
+        for pack in [AppearancePack::adwaita(), AppearancePack::breeze()] {
+            let metrics = client_chrome_metrics(&pack);
+            assert_eq!(
+                (metrics.titlebar_h, metrics.btn_w, metrics.btn_h, metrics.border),
+                (28.0, 44.0, 28.0, 1.0),
+                "{} 包被迫自绘时必须有可拖动 / 可关闭的标题栏",
+                pack.id.as_str()
+            );
+        }
+        // 非委托包仍按包几何走（Win11 32 / 0 边线）。
+        let win11 = client_chrome_metrics(&AppearancePack::win11());
+        assert_eq!((win11.titlebar_h, win11.border), (32.0, 0.0));
     }
 }
