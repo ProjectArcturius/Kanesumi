@@ -99,7 +99,7 @@ fn scroll_state(tree: &Tree, id: WidgetId) -> Option<(f32, f32)> {
         .map(|r| (r.offset(), r.max_offset()))
 }
 
-fn access_node<'a>(node: &'a AccessNode, id: WidgetId) -> Option<&'a AccessNode> {
+fn access_node(node: &AccessNode, id: WidgetId) -> Option<&AccessNode> {
     if node.id == id {
         return Some(node);
     }
@@ -348,12 +348,10 @@ impl Driver {
             return None;
         }
         let segment = self.segment();
-        if !requested {
-            if let Some(request) = self.prepare_request(tree, view, segment) {
-                self.phase = Phase::Prepare { requested: true };
-                self.wait = PREPARE_SECS;
-                return Some(request);
-            }
+        if !requested && let Some(request) = self.prepare_request(tree, view, segment) {
+            self.phase = Phase::Prepare { requested: true };
+            self.wait = PREPARE_SECS;
+            return Some(request);
         }
         self.begin_segment(tree, view, segment);
         None
