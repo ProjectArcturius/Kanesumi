@@ -116,8 +116,8 @@ Ether 仓 12 个旧未合入分支、`~/kt/g1-probe`（非 git，来历不明）
 **发现（已裁：Ether `docs/DECISIONS_2026-12-06.md` §4，Gallery 改照 XCG 1.1.1.0）**：控件正典取自 `*_v1.xaml`（Version1 / Win10），方向没错；但 Gallery 应用本身的结构
 （`de-gallery-win10.md:13`、`dg-1` 照 `microsoft/WinUI-Gallery` 的 `winui2` 分支）是 Win11 一代：分类「基本输入 / 集合 /
 日期和时间 / 对话框和浮出控件…」、首页横幅 + 卡片。Win10 一代（XCG 1.1.1.0）分类是 Commanding / Collections / Data Input /
-Indicators / Layout controls / Navigation / Rich Content / Styles / Text controls，首页无横幅。dg 线的目录与首页是否改照
-1.1.1.0，需用户拍板；控件页本身不受影响。
+Indicators / Layout controls / Navigation / Rich Content / Styles / Text controls，首页无横幅。dg 线的目录与首页改照
+1.1.1.0 重做（§九-1）；控件页本身不受影响。
 
 取包办法（本机无 Store）：displaycatalog 取 `WuCategoryId` → FE3（GetCookie / SyncUpdates / GetExtendedUpdateInfo2）换 CDN 链接；
 本机 Clash 拦 `*.delivery.mp.microsoft.com` / `download.windowsupdate.com`（502），链接在 Windows 解析、由 t14p 下载后 scp 回来，
