@@ -64,6 +64,19 @@ macro_rules! define_symbols {
     };
 }
 
+impl Symbol {
+    /// 预热：按 `size_pt × scale` 把该 Symbol 的图标光栅进缓存（后台线程用）。
+    ///
+    /// 为什么需要（pf-3 冷启动）：主题图标查找是**逐候选名扫盘**，冷缓存下单个 Symbol
+    /// 5~10 ms，侧栏 13 项 = 首帧 paint 段一百多毫秒。外壳在首帧前 join 预热线程后，
+    /// 首帧只查缓存。返回是否拿到图标（与 `SymbolIcon` 的可见性判定同源）。
+    ///
+    /// 只读缓存、幂等；重复调用零成本。
+    pub fn prefetch_icon(self, size_pt: f32, scale: f32) -> bool {
+        icon_for(self, size_pt, scale).is_some()
+    }
+}
+
 define_symbols! {
     Previous => ('\u{E100}', "Previous", ["media-skip-backward", "go-previous"]),
     Next => ('\u{E101}', "Next", ["media-skip-forward", "go-next"]),
@@ -973,3 +986,4 @@ mod tests {
         assert!(btn.icon_bitmap.is_none(), "无候选名时不得造位图");
     }
 }
+
