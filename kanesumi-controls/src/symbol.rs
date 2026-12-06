@@ -569,6 +569,26 @@ fn find_engine() -> Option<kanesumi_canvas::text::TextEngine> {
 mod tests {
     use super::*;
 
+    use std::sync::Mutex as StdMutex;
+
+    /// 图标来源是进程级原子量（`BUNDLED_FIRST` / `ICON_SOURCE_GENERATION`），会改变
+    /// 同进程所有取图结果；涉及它的用例共用这把锁串行，结束（含 panic）复位 `HostTheme`。
+    /// 参 docs/elegance/tasks/de-ap2f-appearance-fix.md F6。
+    static ICON_SOURCE_LOCK: StdMutex<()> = StdMutex::new(());
+
+    fn serial_icon_source() -> std::sync::MutexGuard<'static, ()> {
+        ICON_SOURCE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// 用例结束复位为宿主主题：`Bundled` 会改变后续取图的优先序。
+    struct IconSourceReset;
+
+    impl Drop for IconSourceReset {
+        fn drop(&mut self) {
+            set_icon_source(IconSource::HostTheme);
+        }
+    }
+
     thread_local! {
         static FORCE_MISSING: std::cell::Cell<Option<Symbol>> = const { std::cell::Cell::new(None) };
     }
@@ -647,6 +667,7 @@ mod tests {
     /// 按钮宽度：查得到 = 文字 + 14 + 8 + 原内边距；查不到 = 纯文字（不留空位）。
     #[test]
     fn button_with_symbol_measures_icon_plus_text() {
+        let _serial = serial_icon_source();
         let Some(engine) = find_engine() else {
             eprintln!("skip: 本机无测试字体");
             return;
@@ -796,6 +817,7 @@ mod tests {
     #[cfg(feature = "theme-icons")]
     #[test]
     fn symbol_icon_paints_and_degrades() {
+        let _serial = serial_icon_source();
         use kanesumi_canvas::SceneCommand;
         use kanesumi_element::testing::TestHarness;
         use kanesumi_element::{Align, LayoutProps};
@@ -850,6 +872,7 @@ mod tests {
     #[cfg(feature = "theme-icons")]
     #[test]
     fn icon_button_symbol_tint_follows_theme() {
+        let _serial = serial_icon_source();
         use kanesumi_canvas::SceneCommand;
         use kanesumi_core::{Accent, MetroTheme, Rect};
 
@@ -889,6 +912,7 @@ mod tests {
     #[cfg(feature = "theme-icons")]
     #[test]
     fn button_with_symbol_centers_icon_and_text() {
+        let _serial = serial_icon_source();
         use kanesumi_canvas::SceneCommand;
         use kanesumi_core::{Accent, MetroTheme, Rect};
 
@@ -951,6 +975,7 @@ mod tests {
     #[cfg(feature = "theme-icons")]
     #[test]
     fn stretched_symbol_button_centers_group() {
+        let _serial = serial_icon_source();
         use kanesumi_canvas::SceneCommand;
         use kanesumi_core::{Accent, MetroTheme, Rect};
 
@@ -1019,6 +1044,8 @@ mod tests {
     /// 外观包的图标来源可切换：Bundled 先查自带，HostTheme 复位。
     #[test]
     fn icon_source_switches_bundled_preference() {
+        let _serial = serial_icon_source();
+        let _reset = IconSourceReset;
         set_icon_source(IconSource::Bundled);
         assert!(bundled_first());
         set_icon_source(IconSource::HostTheme);
@@ -1028,6 +1055,7 @@ mod tests {
     /// 查不到时退回字体 glyph 路径（`icon` = MDL2 码位），位图为空。
     #[test]
     fn icon_button_symbol_falls_back_to_glyph() {
+        let _serial = serial_icon_source();
         let _missing = ForceMissing::new(Symbol::XboxOneConsole);
         let btn = crate::icon_button::MetroIconButton::with_symbol(Symbol::XboxOneConsole, "主机");
         assert_eq!(btn.icon, Symbol::XboxOneConsole.mdl2().to_string());
