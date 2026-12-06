@@ -1555,6 +1555,7 @@ pub fn insert_child_boxed(&mut self, widget: Box<dyn Widget>) -> WidgetId {
 pub fn insert_child_with(
 pub fn insert_child_with(&mut self, widget: impl Widget, props: LayoutProps) -> WidgetId {
 pub fn insert_with(
+pub fn interactive_at(&self, pos: Point) -> bool {
 pub fn intrinsic_size(&self) -> Size {
 pub fn invalidate_arrange(&mut self) {
 pub fn invalidate_arrange(&mut self, id: WidgetId) {
@@ -4672,6 +4673,7 @@ pub use selection::SelectionKind;
 
 ## kanesumi-harness
 AppConfig.app_id: &'static str [NE]
+AppConfig.extends_content_into_titlebar: bool [NE]
 AppConfig.height: f32 [NE]
 AppConfig.min_height: f32 [NE]
 AppConfig.min_width: f32 [NE]
@@ -4803,6 +4805,10 @@ SurfacePerf.tick: Ring [NE]
 SurfacePerf.upload_bytes: u64 [NE]
 SurfacePerf.upload_glyphs: u64 [NE]
 SurfacePerf.upload_images: u64 [NE]
+TitleBarInsets.extended: bool [NE]
+TitleBarInsets.height: f32 [NE]
+TitleBarInsets.left: f32 [NE]
+TitleBarInsets.right: f32 [NE]
 WindowSizeLimits.max: Option<Size> [NE]
 WindowSizeLimits.min: Option<Size> [NE]
 WindowState.activated: bool [NE]
@@ -4829,6 +4835,7 @@ pub const LOG_NAME: &str = "launch-timeline.log";
 pub const MAX_BYTES: u64 = 256 * 1024;
 pub const MAX_LOG_BYTES: u64 = 1024 * 1024;
 pub const MSAA_SAMPLES_DEFAULT: u32 = 4;
+pub const NONE: Self = Self {
 pub const PROBE_BO: u8 = 3;
 pub const PROBE_DEVICE: u8 = 2;
 pub const PROBE_FD: u8 = 5;
@@ -4854,6 +4861,7 @@ pub const fn new(
 pub const fn new() -> Self {
 pub const fn new(delay_ms: u32, rate: u32) -> Self {
 pub const fn new(value: u32) -> Self {
+pub const fn with_extends_content_into_titlebar(mut self) -> Self {
 pub const fn with_min_size(mut self, width: f32, height: f32) -> Self {
 pub const fn with_single_instance(mut self) -> Self {
 pub const fn with_top_margin(mut self, margin: f32) -> Self {
@@ -5165,12 +5173,14 @@ pub struct RepeatConfig { [NE]
 pub struct Ring { [NE]
 pub struct RoleParseError;
 pub struct SurfacePerf { [NE]
+pub struct TitleBarInsets { [NE]
 pub struct TreeHost<A: TreeApp> { [NE]
 pub struct WindowSizeLimits { [NE]
 pub struct WindowState { [NE]
 pub trait App {
 pub trait GpuContextExt {
 pub trait TreeApp {
+pub trait TreeChromeBridge { [hidden]
 pub type Curve = [f32; 4];
 pub use app::{
 pub use appmenu::install;

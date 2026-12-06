@@ -1197,6 +1197,8 @@ pub(crate) struct Shell {
     icon_source: IconSource,
     /// 最近一次 configure 的外框输入；两次 configure 之间换包时按它重排。
     last_chrome_configure: Option<(Size, bool, bool, bool, bool)>,
+    /// 最近一次回报给应用的系统标题栏覆盖区（tb-1，值变了才回调）。
+    last_title_bar_insets: Option<crate::app::TitleBarInsets>,
     /// 自绘外框状态（服务端装饰时 None）。
     chrome: Option<csd::ChromeState>,
     /// 窗口属性 / 状态事件的去重快照（M2）。
@@ -2151,6 +2153,7 @@ impl Shell {
             appearance: initial_appearance,
             icon_source: initial_appearance.icon_source,
             last_chrome_configure: None,
+            last_title_bar_insets: None,
             chrome: None,
             window_sync: crate::window_state::WindowSync::default(),
             last_cursor: CursorKind::Default,

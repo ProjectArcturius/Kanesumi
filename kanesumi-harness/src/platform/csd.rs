@@ -20,8 +20,10 @@ use smithay_client_toolkit::shell::xdg::XdgSurface as _;
 use wayland_client::protocol::wl_seat::WlSeat;
 
 use super::{chrome, Shell};
-use crate::app::CursorKind;
-use crate::client_chrome::{ChromeHit, ChromePointer, ChromeRequest, ClientChrome, ResizeEdge};
+use crate::app::{CursorKind, TitleBarInsets};
+use crate::client_chrome::{
+    resolve_hit, ChromeHit, ChromePointer, ChromeRequest, ClientChrome, ResizeEdge,
+};
 
 /// 自绘外框几何：包的窗口几何为零（Adwaita / Breeze 的 `Server` 包，正常交给宿主）
 /// 但合成器要求客户端装饰时，退回 Kanesumi 缺省外框（Win10 28 / 44×28 / 1）。
@@ -34,6 +36,16 @@ fn client_chrome_metrics(appearance: &AppearancePack) -> SsdChromeMetrics {
     } else {
         SsdChromeMetrics::default()
     }
+}
+
+/// 内容延伸决策的**唯一入口**（tb-1）。
+///
+/// CSD 外框 + 应用声明意图才延伸；服务端装饰不延伸 —— 有意的降级（WinUI 在不支持的
+/// 平台上也如此），让 Ether SSD 延伸属于合成器协议，另卡（tb-2）。tb-2 落地时在同一处
+/// 加协议分支，`TitleBarInsets` 与命中逻辑（`ClientChrome::title_bar_insets` /
+/// `resolve_hit`）原样复用，拖动空白处仍统一走 `xdg_toplevel.move`。
+fn wants_extended_content(app_requests: bool, client_chrome: bool) -> bool {
+    app_requests && client_chrome
 }
 
 pub(super) struct ChromeState {
@@ -100,13 +112,20 @@ impl Shell {
             appearance.window.decoration,
         );
         if !want {
+            // 服务端装饰：不延伸（有意的降级，参 docs/elegance/reports/tb-1.md）。内容照常
+            // 从系统标题栏下方开始；覆盖区照样回报，应用据此把标题栏那行当普通行。
+            self.report_title_bar_insets(TitleBarInsets::not_extended(appearance.window.titlebar_h));
             self.drop_chrome();
             return;
         }
         let title = self.app.config().title.to_string();
+        let extended = wants_extended_content(
+            self.app.config().extends_content_into_titlebar,
+            true,
+        );
         let scale = self.scale;
         let metrics = client_chrome_metrics(&appearance);
-        let (content, origin) = {
+        let (content, origin, title_insets) = {
             let state = self.chrome.get_or_insert_with(|| {
                 ChromeState::new(ClientChrome::with_metrics(
                     metrics,
@@ -125,13 +144,16 @@ impl Shell {
             state.chrome.maximized = maximized;
             state.chrome.fullscreen = fullscreen;
             state.chrome.activated = activated;
+            state.chrome.extended = extended;
             state.chrome.window_w = window.width;
             state.chrome.window_h = window.height;
             state.dirty = true;
             let insets = state.chrome.insets();
+            let title_insets = state.chrome.title_bar_insets();
             (
                 chrome::content_size_from_window(window, insets),
                 insets.content_origin(),
+                title_insets,
             )
         };
         // 窗口几何 = 整窗（原点 0,0）。tp-a2c §3.3：几何比主表面小或大都会让 wlroots
@@ -147,6 +169,9 @@ impl Shell {
         }
         // 无障碍快照等「App 自己申报坐标」的地方据此补偏移（参 app.rs `set_content_origin`）。
         self.app.set_content_origin(origin);
+        // 标题栏拖动区来自元素树：configure 时先取一次，指针事件前还会再刷新（切页 / 换档）。
+        self.refresh_title_bar_rect();
+        self.report_title_bar_insets(title_insets);
         // 主表面按整窗尺寸出缓冲，元素树按内容尺寸排版。
         self.apply_size(content.width, content.height);
         // 合成图层挂在主表面上：内缩变化后子表面位置要跟着重算。
@@ -160,6 +185,37 @@ impl Shell {
         }
         self.icon_source = source;
         kanesumi_controls::set_icon_source(source);
+    }
+
+    /// 回报系统标题栏覆盖区（tb-1）：值变了才调应用，避免每次 configure 都让应用重排。
+    ///
+    /// 应用不是元素树宿主（旧 `App`）时没有桥，静默跳过 —— 旧应用行为不变。
+    fn report_title_bar_insets(&mut self, insets: TitleBarInsets) {
+        if self.last_title_bar_insets == Some(insets) {
+            return;
+        }
+        self.last_title_bar_insets = Some(insets);
+        if let Some(bridge) = self.app.tree_chrome_bridge() {
+            bridge.set_title_bar_insets(insets);
+        }
+    }
+
+    /// 从元素树取应用声明的标题栏矩形（内容坐标 → 主表面空间）。
+    ///
+    /// 每帧布局后矩形可能变（切页 / 宽度档切换），所以指针事件前也调一次，不等 configure。
+    /// 未声明 / 非元素树应用 → `None`，延伸时外壳退回「顶部条整幅可拖」。
+    fn refresh_title_bar_rect(&mut self) {
+        let Some(state) = self.chrome.as_mut() else { return };
+        if !state.chrome.extended {
+            // 未延伸时拖动区固定是整条标题栏；清掉旧值，避免换包 / 开关后留幽灵矩形。
+            state.chrome.title_bar = None;
+            return;
+        }
+        let Some(bridge) = self.app.tree_chrome_bridge() else { return };
+        let rect = bridge
+            .title_bar_rect()
+            .map(|r| state.chrome.insets().to_window_rect(r));
+        state.chrome.title_bar = rect;
     }
 
     /// 运行中换包（dg-4 设置页）：configure 不会因此重发，帧前补一次同步。
@@ -203,15 +259,28 @@ impl Shell {
         window: Option<&Window>,
         seat: Option<&WlSeat>,
     ) -> bool {
+        // 拖动区来自元素树上一帧的布局：切页 / 换宽度档后矩形会变，事件前刷新。
+        self.refresh_title_bar_rect();
         let Some(state) = self.chrome.as_mut() else {
             return false;
         };
+        // 延伸时，`title_bar()` 矩形里的交互元素归应用：几何命中是 Caption，但树说这点有
+        // 按钮 / 输入框，外壳就不消费（命中顺序见 `client_chrome::resolve_hit`）。只在
+        // 「几何上真是拖动区」时问树，内容区的指针移动不必为标题栏付一次命中测试。
+        let content_pos = state.chrome.window_to_content(pos);
+        let over_caption = state.chrome.extended
+            && matches!(state.chrome.hit(pos), Some(ChromeHit::Caption));
+        let app_interactive = over_caption
+            && self
+                .app
+                .tree_chrome_bridge()
+                .is_some_and(|bridge| bridge.interactive_at(content_pos));
         let mut request: Option<ChromeRequest> = None;
         let mut repaint = false;
         let mut consumed = false;
         match kind {
             PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                repaint = state.chrome.pointer_motion(pos);
+                repaint = state.chrome.pointer_motion(pos, app_interactive);
                 consumed = state.chrome.hover().is_some();
             }
             PointerEventKind::Leave { .. } => {
@@ -219,14 +288,15 @@ impl Shell {
                 repaint = state.chrome.pointer_leave();
             }
             PointerEventKind::Press { time, button, .. } => {
-                consumed = state.chrome.hit(pos).is_some();
+                consumed = resolve_hit(state.chrome.hit(pos), app_interactive).is_some();
                 if consumed {
                     let b = match *button {
                         0x110 => ChromePointer::Left,  // BTN_LEFT
                         0x111 => ChromePointer::Right, // BTN_RIGHT
                         _ => ChromePointer::Middle,
                     };
-                    let (req, redraw) = state.chrome.pointer_down(pos, b, *time);
+                    let (req, redraw) =
+                        state.chrome.pointer_down(pos, b, *time, app_interactive);
                     request = req;
                     repaint = redraw;
                 }
@@ -243,8 +313,9 @@ impl Shell {
                 }
             }
             PointerEventKind::Axis { .. } => {
-                // 标题栏上滚轮不滚内容（与旧外框子表面消费轴事件一致）。
-                consumed = state.chrome.hit(pos).is_some();
+                // 标题栏上滚轮不滚内容（与旧外框子表面消费轴事件一致）；延伸时交互元素
+                // 上的滚轮照常归应用。
+                consumed = resolve_hit(state.chrome.hit(pos), app_interactive).is_some();
             }
             _ => {}
         }
@@ -326,6 +397,22 @@ mod tests {
             state.chrome.hit(Point::new(400.0, 14.0)),
             Some(ChromeHit::Caption)
         ));
+    }
+
+    /// tb-1：服务端装饰不延伸 —— 即使应用声明意图，`extended` 仍为 false，内容照常
+    /// 从标题栏下方开始（有意的降级；Ether SSD 的延伸属于合成器协议 tb-2）。
+    #[test]
+    fn ssd_reports_not_extended() {
+        assert!(!wants_extended_content(true, false), "SSD 下不延伸");
+        assert!(wants_extended_content(true, true), "CSD + 应用请求才延伸");
+        assert!(!wants_extended_content(false, true), "未请求不延伸");
+        let chrome = ClientChrome::new("测试", 800.0, 600.0, 1.0);
+        assert_eq!(chrome.layout().content.origin.y, 28.0, "内容照常下移");
+        let insets = chrome.title_bar_insets();
+        assert_eq!(
+            (insets.left, insets.right, insets.height, insets.extended),
+            (0.0, 0.0, 28.0, false)
+        );
     }
 
     /// F2：委托装饰包（Adwaita / Breeze）被迫自绘时，外框几何退回缺省，不能是 0 高。

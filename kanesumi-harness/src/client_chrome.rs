@@ -13,11 +13,17 @@
 // 标题栏占 y ∈ [0, 标题栏高)，内容区从 (边线, 标题栏高) 开始，缩放热区收在框内。
 // 内容坐标（元素树 / 弹层 / IME / 无障碍的坐标系）↔ 主表面坐标的换算只经本文件的
 // `ChromeInsets`，各处不得再硬编码 28 或 1。
+//
+// tb-1「内容延伸进标题栏」：`extended` 时内容区从外框内缘顶边开始，标题栏底与标题
+// 文字不画，只留三枚按钮叠在内容上；拖动区 = 应用声明的 `title_bar()` 元素矩形
+// （`title_bar` 字段，主表面空间），其内的交互元素由外壳问树后让给应用（`resolve_hit`）。
 
 use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_controls::{MetroSsdChrome, SsdChromeMetrics};
 use kanesumi_core::typography::{FontWeight, TextStyle, TextVAlign};
 use kanesumi_core::{Color, MetroTheme, Point, Rect, Size};
+
+use crate::app::TitleBarInsets;
 
 /// 缩放热区宽（逻辑 pt）。主表面 = 整窗后热区只能收在框内（tp-a2d §设计 1：框外热区在
 /// wlroots 上不闭合），所以它是窗口四边内侧的透明抓取带，也是内容区最外圈 8 pt 的命中代价。
@@ -180,6 +186,14 @@ pub(crate) struct ClientChrome {
     pub maximized: bool,
     /// 全屏：外框整体不画、不命中。
     pub fullscreen: bool,
+    /// 内容延伸进标题栏（tb-1）。**来源只在外壳一处判定**（`sync_chrome`：CSD + 应用请求；
+    /// tb-2 的合成器协议延伸在同一处写它），本类型只消费结果。
+    pub extended: bool,
+    /// 应用声明的标题栏元素矩形（主表面空间，`TreeApp::title_bar`）。
+    ///
+    /// `None` = 应用没声明：延伸时退回「顶部条整幅可拖」，否则窗口挪不动。元素树每帧
+    /// 布局后矩形可能变（切页），外壳在指针事件前刷新它，不等 configure。
+    pub title_bar: Option<Rect>,
     hover: Option<ChromeHit>,
     pressed: Option<ChromeButton>,
     /// 上一次标题栏左键按下（毫秒时间戳 + 位置），判双击。
@@ -208,6 +222,8 @@ impl ClientChrome {
             activated: true,
             maximized: false,
             fullscreen: false,
+            extended: false,
+            title_bar: None,
             hover: None,
             pressed: None,
             last_caption_down: None,
@@ -283,11 +299,13 @@ impl ClientChrome {
         let margin = if self.maximized { 0.0 } else { RESIZE_MARGIN };
         let tb = self.metrics.titlebar_h;
         // 内容区 = 整窗按外框内缩；最大化去左右下边线但保留标题栏，全屏上面已整体去掉。
+        // 延伸时内容顶到外框内缘（不再减标题栏高），标题栏区域成为内容之上的一层。
+        let content_top = if self.extended { border } else { tb };
         let content = Rect::new(
             border,
-            tb,
+            content_top,
             (w - 2.0 * border).max(0.0),
-            (h - tb - border).max(0.0),
+            (h - content_top - border).max(0.0),
         );
         let titlebar = Rect::new(0.0, 0.0, w, tb);
         let geometry = Rect::new(0.0, 0.0, w, h);
@@ -347,10 +365,59 @@ impl ClientChrome {
         if l.margin > 0.0 && edges_hit(g, l.margin, p) {
             return Some(ChromeHit::Edge(edge_at(g, l.margin, p)));
         }
-        if l.titlebar.contains(p) {
+        // 拖动区：延伸时 = `title_bar()` 元素矩形（应用声明的拖动区），未声明时退回
+        // 顶部条整幅（否则窗口挪不动）；未延伸时整条标题栏都是拖动区。
+        let caption = match (self.extended, self.title_bar) {
+            (true, Some(rect)) => rect.contains(p),
+            _ => l.titlebar.contains(p),
+        };
+        if caption {
             return Some(ChromeHit::Caption);
         }
         None
+    }
+
+    /// 系统标题栏覆盖区（tb-1，对应 WinUI `CoreApplicationViewTitleBar`）。
+    ///
+    /// `right` 取**实际可见**按钮的总宽：窄窗口丢按钮（参 `layout`）时随之收窄，
+    /// 应用不必自己猜；全屏按钮隐藏 → 0。未延伸时左右覆盖为 0（内容不在系统层下）。
+    pub(crate) fn title_bar_insets(&self) -> TitleBarInsets {
+        let height = self.metrics.titlebar_h;
+        if self.fullscreen {
+            return TitleBarInsets {
+                left: 0.0,
+                right: 0.0,
+                height,
+                extended: self.extended,
+            };
+        }
+        let l = self.layout();
+        if !self.extended {
+            return TitleBarInsets::not_extended(height);
+        }
+        let right = [l.minimize, l.maximize, l.close]
+            .iter()
+            .map(|r| r.size.width)
+            .sum();
+        TitleBarInsets {
+            left: l.content.origin.x.max(0.0),
+            right,
+            height,
+            extended: true,
+        }
+    }
+}
+
+/// 命中顺序的最后一环（tb-1）：外框几何命中 × 应用命中 → 最终归属。
+///
+/// 顺序：标题按钮 > 缩放边 > 应用元素树（交互元素） > `title_bar()` 矩形内空白 = 拖动。
+/// 按钮与缩放边是系统层，应用元素盖不住（与 WinUI 2 同：交互控件只盖拖动区）；只有
+/// 落进拖动区的**空白**才由应用交互元素接管。`app_interactive` 由外壳问树得到
+/// （`Tree::interactive_at`），本函数保持纯计算，tb-2 的合成器协议延伸复用同一判定。
+pub(crate) fn resolve_hit(hit: Option<ChromeHit>, app_interactive: bool) -> Option<ChromeHit> {
+    match hit {
+        Some(ChromeHit::Caption) if app_interactive => None,
+        other => other,
     }
 }
 
@@ -399,8 +466,11 @@ impl ClientChrome {
     }
 
     /// 指针移动。返回 true = 外观变了，需要重画外框。
-    pub(crate) fn pointer_motion(&mut self, p: Point) -> bool {
-        let hit = self.hit(p);
+    ///
+    /// `app_interactive` = 该点是否命中应用元素树上的交互元素（外壳问树得到，仅延伸时
+    /// 有意义）：为 true 时拖动区让给应用，外框不再自称悬停。
+    pub(crate) fn pointer_motion(&mut self, p: Point, app_interactive: bool) -> bool {
+        let hit = resolve_hit(self.hit(p), app_interactive);
         let changed = paints_differently(self.hover, hit);
         self.hover = hit;
         changed
@@ -416,8 +486,17 @@ impl ClientChrome {
 
     /// 按下。`time_ms` 用事件时间戳（不用墙钟），双击阈值取交互正典。
     /// 返回 `(请求, 是否重画)`。
-    pub(crate) fn pointer_down(&mut self, p: Point, button: ChromePointer, time_ms: u32) -> (Option<ChromeRequest>, bool) {
-        let Some(hit) = self.hit(p) else { return (None, false) };
+    ///
+    /// `app_interactive` 语义同 [`Self::pointer_motion`]：拖动区的交互元素归应用，
+    /// 外壳不在这里发起 `move`。
+    pub(crate) fn pointer_down(
+        &mut self,
+        p: Point,
+        button: ChromePointer,
+        time_ms: u32,
+        app_interactive: bool,
+    ) -> (Option<ChromeRequest>, bool) {
+        let Some(hit) = resolve_hit(self.hit(p), app_interactive) else { return (None, false) };
         match (hit, button) {
             (ChromeHit::Button(b), ChromePointer::Left) => {
                 self.pressed = Some(b);
@@ -481,8 +560,19 @@ impl ClientChrome {
         let c = &theme.colors;
         let chrome = MetroSsdChrome::with_metrics(self.metrics);
         let bar = c.surface.with_alpha(1.0);
-        let fg = if self.activated { c.on_surface } else { chrome.over(bar, c.on_surface, INACTIVE_ALPHA) };
-        scene.fill_rect(bar, l.titlebar);
+        // 失焦：普通标题栏按「与标题栏底混合」变淡；延伸时按钮底透明，混合色会变成不透明
+        // 的一块，压在任意内容上都不像淡出 —— 改为直接降 alpha（同一 INACTIVE_ALPHA 规则）。
+        let fg = if self.activated {
+            c.on_surface
+        } else if self.extended {
+            c.on_surface.with_alpha(INACTIVE_ALPHA)
+        } else {
+            chrome.over(bar, c.on_surface, INACTIVE_ALPHA)
+        };
+        // 延伸时标题栏区域是应用内容：不画标题栏底、不画标题文字，只留按钮与红色关闭键。
+        if !self.extended {
+            scene.fill_rect(bar, l.titlebar);
+        }
         for (rect, btn) in [(l.minimize, ChromeButton::Minimize), (l.maximize, ChromeButton::Maximize), (l.close, ChromeButton::Close)] {
             if rect.size.width <= 0.0 || rect.size.height <= 0.0 {
                 continue; // 极窄窗口被丢弃的按钮（零矩形）。
@@ -491,15 +581,20 @@ impl ClientChrome {
             let hovered = self.hover == Some(ChromeHit::Button(btn));
             let close_hot = btn == ChromeButton::Close && (pressed || hovered);
             let fill = if close_hot {
-                theme.status.error_fill.with_alpha(1.0)
+                Some(theme.status.error_fill.with_alpha(1.0))
             } else if pressed {
-                chrome.over(bar, c.on_surface, PRESS_ALPHA)
+                Some(chrome.over(bar, c.on_surface, PRESS_ALPHA))
             } else if hovered {
-                chrome.over(bar, c.on_surface, HOVER_ALPHA)
+                Some(chrome.over(bar, c.on_surface, HOVER_ALPHA))
+            } else if self.extended {
+                // 延伸：按钮常态底透明（内容透上来），只画符号。
+                None
             } else {
-                bar
+                Some(bar)
             };
-            if fill != bar {
+            if let Some(fill) = fill
+                && fill != bar
+            {
                 scene.fill_rect(fill, rect);
             }
             // 关闭键在红底上用白符号（ssd.rs `button_icon` 的 close_icon_white）。
@@ -507,7 +602,7 @@ impl ClientChrome {
             self.paint_symbol(scene, btn, rect, ink);
         }
         let title_x = l.titlebar.origin.x + self.metrics.title_pad_left;
-        if !self.title.is_empty() && l.title_right > title_x {
+        if !self.extended && !self.title.is_empty() && l.title_right > title_x {
             let style = TextStyle::new(TITLE_SIZE, self.metrics.titlebar_h, FontWeight::Normal).with_v_align(TextVAlign::Center);
             let rect = Rect::new(title_x, l.titlebar.origin.y, l.title_right - title_x, l.titlebar.size.height);
             scene.label(self.title.clone(), rect, fg, style, TextAlign::Left);
@@ -636,6 +731,159 @@ mod tests {
         assert_eq!(c11.layout().border, 0.0);
     }
 
+    /// tb-1：延伸时内容从外框内缘顶边开始（Win10 边框 1），三按钮仍在右上角。
+    #[test]
+    fn extended_content_starts_at_top() {
+        let mut c = chrome();
+        c.extended = true;
+        let l = c.layout();
+        assert_eq!(l.content, Rect::new(1.0, 1.0, 798.0, 598.0), "不再减标题栏高");
+        assert_eq!(c.insets().top, 1.0, "内容坐标 = 外框内缘");
+        assert_eq!(l.close, Rect::new(755.0, 0.0, 44.0, 28.0));
+        assert_eq!(l.maximize, Rect::new(711.0, 0.0, 44.0, 28.0));
+        assert_eq!(l.minimize, Rect::new(667.0, 0.0, 44.0, 28.0));
+    }
+
+    /// tb-1：拖动区 = 应用声明的 `title_bar()` 矩形；矩形外是普通内容，不给 Caption。
+    #[test]
+    fn title_bar_blank_area_is_caption() {
+        let mut c = chrome();
+        c.extended = true;
+        // 元素树标题栏行：x ∈ [200, 650)，高 28（主表面空间，外壳按内缩换算后写入）。
+        // 右界停在按钮群（667 起）左侧，避免落进最小化键 —— 按钮优先是另一条测试。
+        c.title_bar = Some(Rect::new(200.0, 0.0, 450.0, 28.0));
+        assert_eq!(c.hit(Point::new(300.0, 14.0)), Some(ChromeHit::Caption), "矩形内空白 = 拖动");
+        assert_eq!(c.hit(Point::new(200.0, 14.0)), Some(ChromeHit::Caption), "左闭");
+        assert_eq!(c.hit(Point::new(649.0, 14.0)), Some(ChromeHit::Caption), "右开");
+        assert_eq!(c.hit(Point::new(100.0, 14.0)), None, "侧栏贴顶区归应用");
+        assert_eq!(c.hit(Point::new(650.0, 14.0)), None);
+        // 未声明标题栏元素：退回顶部条整幅可拖，否则窗口挪不动。
+        c.title_bar = None;
+        assert_eq!(c.hit(Point::new(100.0, 14.0)), Some(ChromeHit::Caption));
+    }
+
+    /// tb-1：拖动区里的交互元素（返回键 / 搜索框）归应用，空白才落拖动。
+    #[test]
+    fn interactive_child_in_title_bar_gets_input() {
+        let mut c = chrome();
+        c.extended = true;
+        c.title_bar = Some(Rect::new(200.0, 0.0, 500.0, 28.0));
+        let p = Point::new(260.0, 14.0);
+        assert_eq!(c.hit(p), Some(ChromeHit::Caption), "几何上在拖动区");
+        assert_eq!(resolve_hit(c.hit(p), true), None, "命中交互元素 → 应用收输入");
+        assert_eq!(resolve_hit(c.hit(p), false), Some(ChromeHit::Caption));
+        // 按下也不发起 move：应用自己处理这次点击。
+        assert_eq!(c.pointer_down(p, L, 0, true), (None, false));
+        assert_eq!(c.pointer_down(p, L, 10, false).0, Some(ChromeRequest::Move));
+    }
+
+    /// tb-1：标题按钮盖住拖动区，应用元素再好也抢不到系统按钮。
+    #[test]
+    fn caption_buttons_win_over_app() {
+        let mut c = chrome();
+        c.extended = true;
+        c.title_bar = Some(Rect::new(0.0, 0.0, 800.0, 28.0));
+        let close = c.layout().close;
+        let p = Point::new(close.origin.x + 10.0, 14.0);
+        assert_eq!(c.hit(p), Some(ChromeHit::Button(ChromeButton::Close)));
+        assert_eq!(resolve_hit(c.hit(p), true), Some(ChromeHit::Button(ChromeButton::Close)), "按钮优先");
+        // 缩放边同样压过应用元素（按在顶沿发起 resize，不是拖动）。
+        let edge = Point::new(300.0, 4.0);
+        assert_eq!(c.hit(edge), Some(ChromeHit::Edge(ResizeEdge::Top)));
+        assert_eq!(resolve_hit(c.hit(edge), true), Some(ChromeHit::Edge(ResizeEdge::Top)));
+    }
+
+    /// tb-1：`TitleBarInsets` 跟随外观包（Win10 28 / 3×44，Win11 32 / 3×46）。
+    #[test]
+    fn insets_follow_appearance() {
+        use kanesumi_core::AppearancePack;
+        let win10 = SsdChromeMetrics::from_window(&AppearancePack::win10().window);
+        let win11 = SsdChromeMetrics::from_window(&AppearancePack::win11().window);
+        let mut c10 = ClientChrome::with_metrics(win10, "t", 800.0, 600.0, 1.0);
+        let mut c11 = ClientChrome::with_metrics(win11, "t", 800.0, 600.0, 1.0);
+        c10.extended = true;
+        c11.extended = true;
+        let i10 = c10.title_bar_insets();
+        let i11 = c11.title_bar_insets();
+        assert_eq!((i10.height, i10.right, i10.extended), (28.0, 132.0, true));
+        assert_eq!((i10.left, i10.right), (1.0, 132.0), "Win10 外框边线 1");
+        assert_eq!((i11.height, i11.right), (32.0, 138.0), "Win11 3 × 46");
+        assert_eq!(i11.left, 0.0, "Win11 无外框边线");
+        // 最大化：外框 0，其余同常态；全屏：按钮隐藏 → right 0。
+        c10.maximized = true;
+        assert_eq!((c10.title_bar_insets().left, c10.title_bar_insets().right), (0.0, 132.0));
+        c10.fullscreen = true;
+        assert_eq!(c10.title_bar_insets().right, 0.0);
+        // 未延伸（CSD 普通标题栏）：左右覆盖为 0，仍报高度。
+        c11.extended = false;
+        let i = c11.title_bar_insets();
+        assert_eq!((i.left, i.right, i.height, i.extended), (0.0, 0.0, 32.0, false));
+    }
+
+    /// tb-1：延伸时外壳只画按钮与外框——不画标题栏底、不画标题文字。
+    #[test]
+    fn extended_paints_no_titlebar_fill_or_text() {
+        let theme = MetroTheme::ether_light();
+        let mut c = chrome();
+        c.extended = true;
+        let mut scene = Scene::default();
+        c.paint(&theme, &mut scene);
+        let bar = theme.colors.surface.with_alpha(1.0);
+        assert!(
+            !fills(&scene).iter().any(|(r, col)| *col == bar && r.size.width == 800.0),
+            "不得铺整条标题栏底"
+        );
+        assert!(
+            scene.commands.iter().all(|cmd| !matches!(cmd, SceneCommand::Text { .. })),
+            "延伸时标题文字归应用"
+        );
+        // 三枚符号仍在：每个按钮矩形内至少有一条图元（最小化 / 最大化是填充，关闭是三角形）。
+        let inside = |b: Rect, r: Rect| {
+            r.origin.x >= b.origin.x - 1e-4
+                && r.right() <= b.right() + 1e-4
+                && r.origin.y >= b.origin.y - 1e-4
+                && r.bottom() <= b.bottom() + 1e-4
+        };
+        for b in [c.layout().minimize, c.layout().maximize, c.layout().close] {
+            let has_symbol = scene.commands.iter().any(|cmd| match cmd {
+                SceneCommand::FillRect { rect, .. } | SceneCommand::StrokeRect { rect, .. } => {
+                    inside(b, *rect)
+                }
+                SceneCommand::Triangle { p0, p1, p2, .. } => {
+                    [p0, p1, p2].iter().all(|p| b.contains(**p))
+                }
+                _ => false,
+            });
+            assert!(has_symbol, "按钮 {b:?} 应有符号");
+        }
+    }
+
+    /// tb-1：延伸 + 未激活：三按钮按 `INACTIVE_ALPHA` 变淡（按钮底透明，不能与标题栏底混合）。
+    #[test]
+    fn extended_inactive_buttons_fade() {
+        let theme = MetroTheme::ether_light();
+        let mut c = chrome();
+        c.extended = true;
+        c.activated = false;
+        let mut scene = Scene::default();
+        c.paint(&theme, &mut scene);
+        let expect = theme.colors.on_surface.with_alpha(INACTIVE_ALPHA);
+        let min = c.layout().minimize;
+        assert!(
+            scene.commands.iter().any(|cmd| match cmd {
+                SceneCommand::FillRect { color, rect, .. } => {
+                    *color == expect
+                        && rect.origin.x >= min.origin.x
+                        && rect.right() <= min.right()
+                        && rect.origin.y >= min.origin.y
+                        && rect.bottom() <= min.bottom()
+                }
+                _ => false,
+            }),
+            "最小化键符号应是 INACTIVE_ALPHA 的 on_surface"
+        );
+    }
+
     /// F5：同一 `ClientChrome` 在运行中换包，内缩与外框几何跟着变。
     #[test]
     fn chrome_metrics_follow_runtime_pack_change() {
@@ -725,14 +973,14 @@ mod tests {
     fn caption_press_moves_and_double_click_toggles_maximize() {
         let mut c = chrome();
         let p = Point::new(300.0, 14.0);
-        assert_eq!(c.pointer_down(p, L, 1000).0, Some(ChromeRequest::Move));
+        assert_eq!(c.pointer_down(p, L, 1000, false).0, Some(ChromeRequest::Move));
         c.pointer_up(p, L);
-        assert_eq!(c.pointer_down(Point::new(301.0, 13.0), L, 1400).0, Some(ChromeRequest::ToggleMaximize));
+        assert_eq!(c.pointer_down(Point::new(301.0, 13.0), L, 1400, false).0, Some(ChromeRequest::ToggleMaximize));
         // 第三下重新计：不是三连击当两次双击。
-        assert_eq!(c.pointer_down(p, L, 1500).0, Some(ChromeRequest::Move));
+        assert_eq!(c.pointer_down(p, L, 1500, false).0, Some(ChromeRequest::Move));
         // 超过 500 ms 或移出 ±2 px 都不算双击。
-        assert_eq!(c.pointer_down(p, L, 2100).0, Some(ChromeRequest::Move));
-        assert_eq!(c.pointer_down(Point::new(310.0, 14.0), L, 2200).0, Some(ChromeRequest::Move));
+        assert_eq!(c.pointer_down(p, L, 2100, false).0, Some(ChromeRequest::Move));
+        assert_eq!(c.pointer_down(Point::new(310.0, 14.0), L, 2200, false).0, Some(ChromeRequest::Move));
     }
 
     #[test]
@@ -740,13 +988,13 @@ mod tests {
         let mut c = chrome();
         let close = Point::new(780.0, 14.0);
         let max = Point::new(735.0, 14.0);
-        assert_eq!(c.pointer_down(close, L, 0), (None, true));
+        assert_eq!(c.pointer_down(close, L, 0, false), (None, true));
         assert_eq!(c.pointer_up(close, L).0, Some(ChromeRequest::Close));
-        c.pointer_down(close, L, 10);
+        c.pointer_down(close, L, 10, false);
         assert_eq!(c.pointer_up(max, L).0, None, "按下关闭、在最大化上松开 → 不执行");
-        c.pointer_down(max, L, 20);
+        c.pointer_down(max, L, 20, false);
         assert_eq!(c.pointer_up(max, L).0, Some(ChromeRequest::ToggleMaximize));
-        c.pointer_down(Point::new(690.0, 14.0), L, 30);
+        c.pointer_down(Point::new(690.0, 14.0), L, 30, false);
         assert!(c.pointer_leave());
         assert_eq!(c.pointer_up(Point::new(690.0, 14.0), L).0, None, "拖出表面再回来松开 → 不执行");
     }
@@ -754,19 +1002,19 @@ mod tests {
     #[test]
     fn edges_resize_and_right_click_opens_window_menu() {
         let mut c = chrome();
-        assert_eq!(c.pointer_down(Point::new(797.0, 597.0), L, 0).0, Some(ChromeRequest::Resize(ResizeEdge::BottomRight)));
+        assert_eq!(c.pointer_down(Point::new(797.0, 597.0), L, 0, false).0, Some(ChromeRequest::Resize(ResizeEdge::BottomRight)));
         let p = Point::new(200.0, 14.0);
-        assert_eq!(c.pointer_down(p, ChromePointer::Right, 0).0, Some(ChromeRequest::WindowMenu(p)));
-        assert_eq!(c.pointer_down(p, ChromePointer::Middle, 0).0, None);
+        assert_eq!(c.pointer_down(p, ChromePointer::Right, 0, false).0, Some(ChromeRequest::WindowMenu(p)));
+        assert_eq!(c.pointer_down(p, ChromePointer::Middle, 0, false).0, None);
     }
 
     #[test]
     fn only_button_hover_changes_request_repaint() {
         let mut c = chrome();
-        assert!(!c.pointer_motion(Point::new(300.0, 14.0)));
-        assert!(c.pointer_motion(Point::new(780.0, 14.0)));
-        assert!(!c.pointer_motion(Point::new(781.0, 14.0)));
-        assert!(c.pointer_motion(Point::new(3.0, 300.0)));
+        assert!(!c.pointer_motion(Point::new(300.0, 14.0), false));
+        assert!(c.pointer_motion(Point::new(780.0, 14.0), false));
+        assert!(!c.pointer_motion(Point::new(781.0, 14.0), false));
+        assert!(c.pointer_motion(Point::new(3.0, 300.0), false));
         assert_eq!(c.hover(), Some(ChromeHit::Edge(ResizeEdge::Left)));
     }
 
@@ -781,7 +1029,7 @@ mod tests {
     fn close_hover_uses_error_fill_and_inactive_drops_accent_line() {
         let theme = MetroTheme::ether_light();
         let mut c = chrome();
-        c.pointer_motion(Point::new(780.0, 14.0));
+        c.pointer_motion(Point::new(780.0, 14.0), false);
         let mut scene = Scene::default();
         c.paint(&theme, &mut scene);
         let f = fills(&scene);
@@ -868,7 +1116,7 @@ mod tests {
         let mut c = chrome();
         let close = Point::new(780.0, 14.0);
         let max = Point::new(735.0, 14.0);
-        c.pointer_down(close, L, 0);
+        c.pointer_down(close, L, 0, false);
         assert!(c.pointer_leave());
         // 离开后外观无按下态：关闭键没有红底（close_hot 需 hover/pressed）。
         let mut scene = Scene::default();
@@ -876,10 +1124,10 @@ mod tests {
         let close_r = c.layout().close;
         assert!(!fills(&scene).contains(&(close_r, theme.status.error_fill.with_alpha(1.0))));
         // 旧按下不残留：离开后按别处按钮、在同处松开 → 只执行新按下。
-        c.pointer_down(max, L, 10);
+        c.pointer_down(max, L, 10, false);
         assert_eq!(c.pointer_up(max, L).0, Some(ChromeRequest::ToggleMaximize));
         // 新一轮 close 按下/松开照常工作。
-        assert_eq!(c.pointer_down(close, L, 20), (None, true));
+        assert_eq!(c.pointer_down(close, L, 20, false), (None, true));
         assert_eq!(c.pointer_up(close, L).0, Some(ChromeRequest::Close));
     }
 
@@ -968,7 +1216,7 @@ mod tests {
                             "maximized" => c.maximized = true,
                             "close_hover" => {
                                 let cr = c.layout().close;
-                                c.pointer_motion(Point::new(cr.origin.x + 10.0, -14.0));
+                                c.pointer_motion(Point::new(cr.origin.x + 10.0, -14.0), false);
                             }
                             _ => {}
                         }

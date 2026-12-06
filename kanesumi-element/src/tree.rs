@@ -2443,6 +2443,20 @@ impl Tree {
         self.hit_at(pos, false)
     }
 
+    /// 该点是否落在可交互元素上（可聚焦 / 有视觉状态 / 可拖）。
+    ///
+    /// 外壳的标题栏拖动区（tb-1）用它区分「空白 → 拖动窗口」与「控件 → 交给应用」：
+    /// 命中链上任意一环可交互就算应用的地盘 —— 按钮、搜索框盖住拖动区（WinUI 2 同），
+    /// 纯文字与布局容器不算。用 `hit` 的同一套覆盖层 / 裁剪 / 可见性判定，不另造命中规则。
+    pub fn interactive_at(&self, pos: Point) -> bool {
+        let Some(hit) = self.hit(pos) else { return false };
+        self.ancestors_inclusive(hit).into_iter().any(|id| {
+            self.node(id)
+                .and_then(|n| n.widget.as_ref())
+                .is_some_and(|w| w.focusable() || w.has_visual_states() || w.can_drag())
+        })
+    }
+
     fn hit_at(&self, pos: Point, for_hover: bool) -> Option<WidgetId> {
         self.hit_rec(self.overlay, pos, None, for_hover)
             .or_else(|| self.hit_rec(self.root, pos, None, for_hover))
