@@ -10,7 +10,7 @@
 // 运行时默认宿主主题优先；外观包声明 `IconSource::Bundled` 时自带图优先（Gallery 用它钉一致性）。
 // 缺图留在 coverage 的 missing，仍可退回宿主主题。层界参 docs/GLYPH_ASSETS.md §Ⅰ。
 //
-// 真源提交：30fa0c8（脚本同步，勿手改）。
+// 真源提交：22ed653（脚本同步，勿手改）。
 //
 // 映射规则：候选名一律取 freedesktop Icon Naming Specification 的名字，且必须在 Arch 本机
 // `/usr/share/icons/Adwaita` 或 `/usr/share/icons/breeze` 里真实存在（`symbol_names_exist`
@@ -499,6 +499,8 @@ fn icon_from_bundle(symbol: Symbol, px: u32) -> Option<Icon> {
 /// `docs/elegance/symbol_coverage.tsv`。不在本仓直接改 SVG。
 /// 宿主主题优先时它只是兜底（[`icon_for`]）；`IconSource::Bundled` 时它优先。
 pub(crate) const BUNDLED: &[(&str, &[u8])] = &[
+    ("accessories-calculator", include_bytes!("symbol_icons/accessories-calculator.svg")),
+    ("applications-internet", include_bytes!("symbol_icons/applications-internet.svg")),
     ("audio-input-microphone", include_bytes!("symbol_icons/audio-input-microphone.svg")),
     ("audio-volume-high", include_bytes!("symbol_icons/audio-volume-high.svg")),
     ("audio-volume-muted", include_bytes!("symbol_icons/audio-volume-muted.svg")),
@@ -519,6 +521,8 @@ pub(crate) const BUNDLED: &[(&str, &[u8])] = &[
     ("dialog-warning", include_bytes!("symbol_icons/dialog-warning.svg")),
     ("display-rotate", include_bytes!("symbol_icons/display-rotate.svg")),
     ("document-edit", include_bytes!("symbol_icons/document-edit.svg")),
+    ("document-encrypted", include_bytes!("symbol_icons/document-encrypted.svg")),
+    ("document-import", include_bytes!("symbol_icons/document-import.svg")),
     ("document-open", include_bytes!("symbol_icons/document-open.svg")),
     ("document-open-with", include_bytes!("symbol_icons/document-open-with.svg")),
     ("document-preview", include_bytes!("symbol_icons/document-preview.svg")),
@@ -549,6 +553,7 @@ pub(crate) const BUNDLED: &[(&str, &[u8])] = &[
     ("folder", include_bytes!("symbol_icons/folder.svg")),
     ("folder-download", include_bytes!("symbol_icons/folder-download.svg")),
     ("folder-library", include_bytes!("symbol_icons/folder-library.svg")),
+    ("folder-network", include_bytes!("symbol_icons/folder-network.svg")),
     ("folder-new", include_bytes!("symbol_icons/folder-new.svg")),
     ("folder-pictures", include_bytes!("symbol_icons/folder-pictures.svg")),
     ("folder-sync", include_bytes!("symbol_icons/folder-sync.svg")),
@@ -564,7 +569,9 @@ pub(crate) const BUNDLED: &[(&str, &[u8])] = &[
     ("format-text-italic", include_bytes!("symbol_icons/format-text-italic.svg")),
     ("format-text-symbol", include_bytes!("symbol_icons/format-text-symbol.svg")),
     ("format-text-underline", include_bytes!("symbol_icons/format-text-underline.svg")),
+    ("go-first", include_bytes!("symbol_icons/go-first.svg")),
     ("go-home", include_bytes!("symbol_icons/go-home.svg")),
+    ("go-jump-today", include_bytes!("symbol_icons/go-jump-today.svg")),
     ("go-next", include_bytes!("symbol_icons/go-next.svg")),
     ("go-previous", include_bytes!("symbol_icons/go-previous.svg")),
     ("go-up", include_bytes!("symbol_icons/go-up.svg")),
@@ -586,10 +593,13 @@ pub(crate) const BUNDLED: &[(&str, &[u8])] = &[
     ("mail-reply-sender", include_bytes!("symbol_icons/mail-reply-sender.svg")),
     ("mail-send", include_bytes!("symbol_icons/mail-send.svg")),
     ("mail-unread", include_bytes!("symbol_icons/mail-unread.svg")),
+    ("map", include_bytes!("symbol_icons/map.svg")),
+    ("mark-location", include_bytes!("symbol_icons/mark-location.svg")),
     ("media-playback-pause", include_bytes!("symbol_icons/media-playback-pause.svg")),
     ("media-playback-start", include_bytes!("symbol_icons/media-playback-start.svg")),
     ("media-playback-stop", include_bytes!("symbol_icons/media-playback-stop.svg")),
     ("media-playlist-repeat", include_bytes!("symbol_icons/media-playlist-repeat.svg")),
+    ("media-playlist-repeat-song", include_bytes!("symbol_icons/media-playlist-repeat-song.svg")),
     ("media-playlist-shuffle", include_bytes!("symbol_icons/media-playlist-shuffle.svg")),
     ("media-skip-backward", include_bytes!("symbol_icons/media-skip-backward.svg")),
     ("media-skip-forward", include_bytes!("symbol_icons/media-skip-forward.svg")),
@@ -609,6 +619,7 @@ pub(crate) const BUNDLED: &[(&str, &[u8])] = &[
     ("preferences-system-privacy", include_bytes!("symbol_icons/preferences-system-privacy.svg")),
     ("preferences-system-time", include_bytes!("symbol_icons/preferences-system-time.svg")),
     ("preferences-system-user-sudo", include_bytes!("symbol_icons/preferences-system-user-sudo.svg")),
+    ("scanner", include_bytes!("symbol_icons/scanner.svg")),
     ("shopping-bag", include_bytes!("symbol_icons/shopping-bag.svg")),
     ("slideshow-stop", include_bytes!("symbol_icons/slideshow-stop.svg")),
     ("starred", include_bytes!("symbol_icons/starred.svg")),
@@ -623,8 +634,11 @@ pub(crate) const BUNDLED: &[(&str, &[u8])] = &[
     ("thumbs-up-down", include_bytes!("symbol_icons/thumbs-up-down.svg")),
     ("tool-wrench", include_bytes!("symbol_icons/tool-wrench.svg")),
     ("user-available", include_bytes!("symbol_icons/user-available.svg")),
+    ("user-bookmarks", include_bytes!("symbol_icons/user-bookmarks.svg")),
     ("video-game-console", include_bytes!("symbol_icons/video-game-console.svg")),
     ("video-x-generic", include_bytes!("symbol_icons/video-x-generic.svg")),
+    ("view-calendar-day", include_bytes!("symbol_icons/view-calendar-day.svg")),
+    ("view-calendar-week", include_bytes!("symbol_icons/view-calendar-week.svg")),
     ("view-dock-bottom", include_bytes!("symbol_icons/view-dock-bottom.svg")),
     ("view-filter", include_bytes!("symbol_icons/view-filter.svg")),
     ("view-fullscreen", include_bytes!("symbol_icons/view-fullscreen.svg")),
@@ -637,6 +651,7 @@ pub(crate) const BUNDLED: &[(&str, &[u8])] = &[
     ("view-pages-facing", include_bytes!("symbol_icons/view-pages-facing.svg")),
     ("view-pin", include_bytes!("symbol_icons/view-pin.svg")),
     ("view-placeholder", include_bytes!("symbol_icons/view-placeholder.svg")),
+    ("view-presentation", include_bytes!("symbol_icons/view-presentation.svg")),
     ("view-refresh", include_bytes!("symbol_icons/view-refresh.svg")),
     ("view-restore", include_bytes!("symbol_icons/view-restore.svg")),
     ("view-right-new", include_bytes!("symbol_icons/view-right-new.svg")),
@@ -1161,9 +1176,9 @@ mod tests {
                 assert!(icon_from_bundle(*s, 32).is_some(), "{} 的自带图光栅失败", s.name());
             }
         }
-        assert!(
-            bundled_symbols >= 90,
-            "ic-1a 至少应自带 90 个 Symbol，实际 {bundled_symbols}"
+        assert_eq!(
+            bundled_symbols, 197,
+            "197 个 Symbol 应全部有自带图；缺图先补 ether-theme 再跑同步脚本"
         );
     }
 
