@@ -657,7 +657,7 @@ mod tests {
         let mut h = TestHarness::new(1536.0, 960.0);
         let host = h.tree.insert(h.root(), Border::new());
         let mut pages = GalleryPages {
-            theme,
+            theme: std::rc::Rc::new(std::cell::RefCell::new(theme)),
             shared: SharedPage::default(),
         };
         let root = pages.build(&PageId::Control(id), &mut h.tree, host);
