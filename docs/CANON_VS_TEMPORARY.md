@@ -154,4 +154,5 @@
 6. **T17**：M6-1 的按压反馈是走 UWP 的**缩小+倾斜**，还是保留本库计划的「Y 下沉」？
    前者有语义依据、无时长；后者有观感预期、无任何依据 —— 无论选哪个都要登记。
 | T85 | Gallery 命令条的位置 | 页内条（示例文本下方），随选区出现 / 收起 | `kanesumi-gallery/src/pages/migrated.rs` `command_bar` | WinUI `TextCommandBarFlyout` 浮在选区上方 | 浮层弹层会吞掉「点文本清选区」的那次点击（元素树外点整次吞掉），无法复现「点回文本即关」 | 临时（dg-3a2 登记）：行为等价、定位不等价；弹层定位待命令条进控件后按选区矩形摆放 |
+| T86 | Gallery 控件卡尺寸与间距 | 卡 320 × 96；卡内边距 12；GridViewItem 外边距 4 + 间距 8（横 / 纵步进 332 / 108） | `kanesumi-gallery/src/cards.rs` `CARD_W` / `CARD_H` / `CARD_GAP` | 取 WinUI 2 Gallery 控件卡同窗实测（逻辑像素） | 尚未与 WinUI 2 Gallery 并排逐卡量测；本卡先按 960 × 630 的可用宽排两列定值 | 临时（dg-4 登记）：待同窗对照后转正式，或按 WinUI 实测改 `cards.rs` 常量 |
 

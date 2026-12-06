@@ -5,7 +5,7 @@
 
 use kanesumi_harness::WindowStateRequest;
 
-use crate::catalog::{self, Category};
+use crate::catalog::Category;
 use crate::frame::PageId;
 
 /// `KANESUMI_GALLERY_THEME`：`light` = 亮色，其它 = 暗色（与旧 App 同口径）。
@@ -84,6 +84,7 @@ pub fn parse_page(value: &str) -> Option<PageId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog;
 
     #[test]
     fn old_page_values_map_to_new_pages() {
@@ -111,9 +112,10 @@ mod tests {
             parse_page("basic-input"),
             Some(PageId::Category(Category::BasicInput))
         );
+        assert_eq!(parse_page("button"), Some(PageId::Control("button")));
         assert_eq!(
-            parse_page("button"),
-            Some(PageId::Control("button"))
+            parse_page("category-basic-input"),
+            Some(PageId::Category(Category::BasicInput))
         );
         assert_eq!(parse_page("no-such-page"), None);
         assert_eq!(parse_page("  "), None);

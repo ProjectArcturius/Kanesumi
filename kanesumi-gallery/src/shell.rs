@@ -4,35 +4,42 @@
 // 侧栏底色：合成器背板可用时由它实时模糊窗口背后内容，客户端只叠 tint；
 // 不可用（KWin 无 blur / sway / 离屏）时用主题 fallback 纯色。参 docs/ACRYLIC_RECIPE.md。
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use kanesumi_controls::frame::{go_back, navigate};
 use kanesumi_controls::{
-    DialogButton, DialogDefaultButton, FrameNavigated, MetroDialog, MetroDialogButton, MetroFrame,
-    MetroNavigationView, NavigationBackRequested, NavigationItemInvoked, NavigationPaneMode,
-    NavigationSettingsInvoked, NavigationTransition, NavigationViewItem,
+    DialogButton, DialogDefaultButton, FormLinkClicked, FrameNavigated, ListItemInvoked,
+    MetroAutoSuggestBox, MetroDialog, MetroDialogButton, MetroFrame, MetroNavigationView,
+    NavigationBackRequested, NavigationItemInvoked, NavigationPaneMode, NavigationSettingsInvoked,
+    NavigationTransition, NavigationViewItem, QuerySubmitted, RadioSelectionChanged, TextChanged,
 };
-use kanesumi_core::{Color, MetroTheme, Point, Rect, ThemeColor};
-use kanesumi_harness::element::widgets::{Border, Grid};
-use kanesumi_harness::layers::{BackdropMaterial, BackdropTarget, LayerCommand, LayerEvent};
+use kanesumi_core::sizes::WidthClass;
+use kanesumi_core::{AppearanceId, AppearancePack, Color, MetroTheme, Point, Rect, ThemeColor};
+use kanesumi_harness::element::Insets;
 use kanesumi_harness::element::layout::GridLength;
+use kanesumi_harness::element::widgets::Border as MarginBorder;
+use kanesumi_harness::element::widgets::{Border, Grid, Stack};
 use kanesumi_harness::element::{
     Action, Align, Key, LayoutProps, LayoutRole, Modifiers, PopupSide, PopupSpec, Tree, WidgetId,
 };
-use kanesumi_harness::element::widgets::Border as MarginBorder;
-use kanesumi_core::sizes::WidthClass;
-use kanesumi_harness::element::Insets;
-use kanesumi_harness::{AppConfig, CursorKind, EtherRole, TreeApp, WindowStateRequest};
+use kanesumi_harness::layers::{BackdropMaterial, BackdropTarget, LayerCommand, LayerEvent};
+use kanesumi_harness::{AppConfig, CursorKind, EtherRole, InputEvent, TreeApp, WindowStateRequest};
 
+use crate::GALLERY;
 use crate::catalog::{self, Category};
 use crate::env;
-use crate::page::{PAGE_PAD, PAGE_PAD_WIDE, PageShared, SharedPage};
-use crate::pages::migrated::{ShowDialogDemo, WindowDemoKind, WindowDemoRequest};
-use crate::GALLERY;
 use crate::frame::{GalleryPages, PageId};
+use crate::page::{PAGE_PAD, PAGE_PAD_WIDE, SharedPage, ThemeChoice};
+use crate::pages::migrated::{ShowDialogDemo, WindowDemoKind, WindowDemoRequest};
+use crate::search::{SUGGESTION_LIMIT, SearchHit, SuggestionInvoked, SuggestionRow};
 
 /// Gallery V2 外壳。
 pub struct GalleryV2 {
     config: AppConfig,
     theme: MetroTheme,
+    /// 页工厂共享的主题句柄：设置页换主题后，后续新页立即用新主题。
+    pages_theme: Rc<RefCell<MetroTheme>>,
     nav: Option<WidgetId>,
     frame: Option<WidgetId>,
     root: Option<WidgetId>,
@@ -60,6 +67,14 @@ pub struct GalleryV2 {
     window_minimize: bool,
     /// 命令条最近一次动作的回显（与旧外壳的 `command_result` 同名语义）。
     command_result: Option<String>,
+    /// 侧栏搜索框（`LayoutRole::PaneSearch` 槽里的 `MetroAutoSuggestBox`）。
+    search: Option<WidgetId>,
+    /// 建议弹层（自建的 Border + 行列表；控件自带弹层区分大小写且无法刷新，见报告）。
+    search_popup: Option<WidgetId>,
+    search_column: Option<WidgetId>,
+    search_rows: Vec<WidgetId>,
+    search_hits: Vec<SearchHit>,
+    search_highlight: Option<usize>,
     initial: PageId,
 }
 
@@ -68,11 +83,23 @@ impl GalleryV2 {
     pub fn new(initial: PageId, theme_name: &str) -> Self {
         kanesumi_i18n::register(GALLERY);
         env::warn_unimplemented();
-        let theme = if theme_name == "light" {
+        let light = theme_name == "light";
+        let theme = AppearancePack::win10().apply(if light {
             MetroTheme::ether_light()
         } else {
             MetroTheme::ether_dark()
-        };
+        });
+        let pages_theme = Rc::new(RefCell::new(theme));
+        let page = SharedPage::default();
+        {
+            let mut shared = page.borrow_mut();
+            shared.theme_choice = if light {
+                ThemeChoice::Light
+            } else {
+                ThemeChoice::Dark
+            };
+            shared.appearance = AppearanceId::Win10;
+        }
         let backdrop = kanesumi_harness::system_theme::load_backdrop();
         Self {
             root: None,
@@ -88,7 +115,8 @@ impl GalleryV2 {
                 720.0,
             ),
             theme,
-            page: SharedPage::default(),
+            pages_theme,
+            page,
             drive: env::scroll_drive(),
             drive_t: 0.0,
             drive_entered: false,
@@ -99,6 +127,12 @@ impl GalleryV2 {
             window_request: env::window_request(),
             window_minimize: false,
             command_result: None,
+            search: None,
+            search_popup: None,
+            search_column: None,
+            search_rows: Vec::new(),
+            search_hits: Vec::new(),
+            search_highlight: None,
             nav: None,
             frame: None,
             initial,
@@ -133,7 +167,7 @@ impl GalleryV2 {
     /// 页 → 侧栏选中态（顶层选中 / footer 选中）。
     fn selection_for(page: &PageId) -> (Option<Vec<usize>>, Option<usize>) {
         match page {
-            PageId::Home => (None, None),
+            PageId::Home | PageId::AllControls | PageId::Search => (None, None),
             PageId::Settings => (None, Some(0)),
             PageId::Category(cat) => Category::ALL
                 .iter()
@@ -174,6 +208,7 @@ impl GalleryV2 {
         let Some(frame) = self.frame else {
             return;
         };
+        self.close_search_popup(tree);
         navigate::<PageId>(tree, frame, page, NavigationTransition::Entrance);
         self.sync_nav(tree);
     }
@@ -182,6 +217,7 @@ impl GalleryV2 {
         let Some(frame) = self.frame else {
             return;
         };
+        self.close_search_popup(tree);
         go_back::<PageId>(tree, frame);
         self.sync_nav(tree);
     }
@@ -235,6 +271,176 @@ impl GalleryV2 {
         if let Some(first) = first {
             tree.focus(first, true);
         }
+    }
+
+    /// 按 `PageShared` 的选择重建主题并推给整棵树（设置页即时生效）。
+    fn apply_theme(&mut self, tree: &mut Tree) {
+        let (choice, appearance) = {
+            let shared = self.page.borrow();
+            (shared.theme_choice, shared.appearance)
+        };
+        let base = match choice {
+            ThemeChoice::Light => MetroTheme::ether_light(),
+            ThemeChoice::Dark => MetroTheme::ether_dark(),
+            // 跟随系统：读 Chorus 的 theme.toml（缺失时它自己回落浅色）。
+            ThemeChoice::System => kanesumi_harness::system_theme::load(),
+        };
+        let theme = AppearancePack::for_id(appearance).apply(base);
+        self.theme = theme;
+        *self.pages_theme.borrow_mut() = theme;
+        tree.set_theme(theme);
+        self.refresh_pane_brush(tree);
+    }
+
+    /// 主题变了：侧栏的 fallback 纯色要跟着换；合成器背板可用时仍叠 tint。
+    fn refresh_pane_brush(&self, tree: &mut Tree) {
+        let Some(pane) = self.pane else {
+            return;
+        };
+        let brush = self.theme.host_backdrop_brush();
+        let available = self.backdrop_available == Some(true);
+        tree.edit::<Border, _>(pane, |border, ctx| {
+            border.background = Some(if available {
+                brush.tint.with_alpha(brush.tint_opacity).into()
+            } else {
+                brush.fallback.into()
+            });
+            ctx.invalidate_paint();
+        });
+    }
+
+    /// 搜索结果页（查询写进 `PageShared`，页工厂建页时读取）。
+    fn open_search(&mut self, tree: &mut Tree, query: &str) {
+        self.close_search_popup(tree);
+        self.page.borrow_mut().search_query = query.trim().to_string();
+        self.go(tree, PageId::Search);
+    }
+
+    /// 输入变化 → 重建建议列表（≤ `SUGGESTION_LIMIT` 条）。
+    ///
+    /// 为什么不用 `MetroAutoSuggestBox` 自带弹层：它的过滤是大小写敏感的
+    /// `str::contains`，`suggestions` 也没有公开的 setter / refresh；为不改控件库，
+    /// 外壳只把它当输入框，建议列表在这里自建。已记入报告。
+    fn update_search_popup(&mut self, tree: &mut Tree, query: &str) {
+        let Some(search) = self.search else {
+            return;
+        };
+        let hits = crate::search::suggest(query, SUGGESTION_LIMIT);
+        let width = tree.rect(search).map_or(0.0, |rect| rect.size.width - 2.0);
+        if hits.is_empty() || width < 8.0 {
+            self.close_search_popup(tree);
+            return;
+        }
+        if let (Some(popup), Some(column)) = (self.search_popup, self.search_column) {
+            tree.clear_children(column);
+            self.search_rows.clear();
+            for hit in &hits {
+                let row = tree.insert(
+                    column,
+                    SuggestionRow::new(hit.info.id, hit.title.clone(), width),
+                );
+                self.search_rows.push(row);
+            }
+            tree.invalidate_measure(popup);
+        } else {
+            let popup = tree.open_popup(
+                Border::new()
+                    .background(ThemeColor::SurfaceVariant)
+                    .stroke(ThemeColor::Divider, 1.0)
+                    .padding(Insets::all(1.0)),
+                PopupSpec::default()
+                    .with_anchor(search)
+                    .with_side(PopupSide::Bottom)
+                    .with_gap(4.0)
+                    .with_light_dismiss(true),
+            );
+            let column = tree.insert(popup, Stack::column());
+            self.search_popup = Some(popup);
+            self.search_column = Some(column);
+            self.search_rows.clear();
+            for hit in &hits {
+                let row = tree.insert(
+                    column,
+                    SuggestionRow::new(hit.info.id, hit.title.clone(), width),
+                );
+                self.search_rows.push(row);
+            }
+        }
+        self.search_hits = hits;
+        self.search_highlight = None;
+    }
+
+    fn close_search_popup(&mut self, tree: &mut Tree) {
+        if let Some(popup) = self.search_popup.take() {
+            tree.close_popup(popup);
+        }
+        self.search_column = None;
+        self.search_rows.clear();
+        self.search_hits.clear();
+        self.search_highlight = None;
+    }
+
+    /// ↑ / ↓：移动建议高亮；由 `on_input` 在树之前截住，焦点仍留在输入框。
+    fn move_search_highlight(&mut self, tree: &mut Tree, delta: isize) {
+        let n = self.search_hits.len();
+        if n == 0 {
+            return;
+        }
+        let next = match self.search_highlight {
+            Some(i) => (i as isize + delta).rem_euclid(n as isize) as usize,
+            None if delta > 0 => 0,
+            None => n - 1,
+        };
+        self.search_highlight = Some(next);
+        for (i, row) in self.search_rows.iter().enumerate() {
+            tree.edit::<SuggestionRow, _>(*row, |row, ctx| {
+                row.highlighted = i == next;
+                ctx.invalidate_paint();
+            });
+        }
+    }
+
+    /// Enter：有高亮就导航到该控件；没有高亮返回 false，让输入框发 `QuerySubmitted`。
+    fn activate_search_highlight(&mut self, tree: &mut Tree) -> bool {
+        let Some(index) = self.search_highlight else {
+            return false;
+        };
+        let Some(hit) = self.search_hits.get(index).cloned() else {
+            return false;
+        };
+        self.close_search_popup(tree);
+        self.go(tree, PageId::Control(hit.info.id));
+        true
+    }
+
+    /// 目录网格的点击 → 页。索引按各网格自己的列表顺序解释。
+    fn grid_target(&self, from: WidgetId, index: usize) -> Option<PageId> {
+        let shared = self.page.borrow();
+        if Some(from) == shared.home_recent {
+            return catalog::recent_controls()
+                .get(index)
+                .map(|info| PageId::Control(info.id));
+        }
+        if Some(from) == shared.home_categories {
+            return Category::ALL.get(index).copied().map(PageId::Category);
+        }
+        if Some(from) == shared.category_grid {
+            return shared
+                .category_page
+                .and_then(|cat| catalog::in_category(cat).nth(index))
+                .map(|info| PageId::Control(info.id));
+        }
+        if Some(from) == shared.all_controls_grid {
+            return catalog::all_by_title()
+                .get(index)
+                .map(|info| PageId::Control(info.id));
+        }
+        if Some(from) == shared.search_grid {
+            return crate::search::hits(&shared.search_query)
+                .get(index)
+                .map(|hit| PageId::Control(hit.info.id));
+        }
+        None
     }
 }
 
@@ -292,10 +498,26 @@ impl TreeApp for GalleryV2 {
                 .with_h_align(Align::Stretch)
                 .with_v_align(Align::Stretch),
         );
+        // 搜索槽（de-a3 的 PaneSearch）：控件高 32，在 40 的搜索行里竖向居中。
+        // 建议列表由外壳自建（见 `update_search_popup` 的理由）。
+        let search_slot = tree.insert_with(
+            nav_id,
+            Border::new(),
+            LayoutProps::default().in_role(LayoutRole::PaneSearch),
+        );
+        let search = tree.insert_with(
+            search_slot,
+            MetroAutoSuggestBox::with_placeholder(kanesumi_i18n::tr("gallery-search-placeholder")),
+            LayoutProps::default()
+                .with_height(Some(32.0))
+                .with_v_align(Align::Center),
+        );
+        self.search = Some(search);
+
         let frame_id = tree.insert_with(
             nav_id,
             MetroFrame::new(GalleryPages {
-                theme: self.theme.clone(),
+                theme: self.pages_theme.clone(),
                 shared: self.page.clone(),
             }),
             LayoutProps::default()
@@ -304,12 +526,7 @@ impl TreeApp for GalleryV2 {
         );
         self.nav = Some(nav_id);
         self.frame = Some(frame_id);
-        navigate::<PageId>(
-            tree,
-            frame_id,
-            self.initial.clone(),
-            NavigationTransition::Suppress,
-        );
+        navigate::<PageId>(tree, frame_id, self.initial, NavigationTransition::Suppress);
         self.sync_nav(tree);
     }
 
@@ -320,6 +537,62 @@ impl TreeApp for GalleryV2 {
             if let Some(handler) = shared.action.as_mut() {
                 handler(tree, from, &action);
             }
+        }
+        // 侧栏搜索：输入 → 建议；回车（无高亮）→ 结果页。
+        if Some(from) == self.search {
+            if let Some(TextChanged(text)) = action.downcast_ref::<TextChanged>() {
+                self.update_search_popup(tree, text);
+                return;
+            }
+            if let Some(QuerySubmitted(text)) = action.downcast_ref::<QuerySubmitted>() {
+                self.open_search(tree, text);
+                return;
+            }
+        }
+        // 建议行点击：直接导航到该控件。
+        if self.search_rows.contains(&from)
+            && let Some(SuggestionInvoked(id)) = action.downcast_ref::<SuggestionInvoked>()
+        {
+            self.close_search_popup(tree);
+            self.go(tree, PageId::Control(id));
+            return;
+        }
+        // 设置页：主题 / 外观包即时生效。
+        let settings = self.page.borrow().settings_ids;
+        if let Some(settings) = settings {
+            if from == settings.theme_radio
+                && let Some(RadioSelectionChanged(index)) =
+                    action.downcast_ref::<RadioSelectionChanged>()
+            {
+                self.page.borrow_mut().theme_choice = ThemeChoice::from_index(*index);
+                self.apply_theme(tree);
+                return;
+            }
+            if from == settings.appearance_radio
+                && let Some(RadioSelectionChanged(index)) =
+                    action.downcast_ref::<RadioSelectionChanged>()
+            {
+                self.page.borrow_mut().appearance = if *index == 1 {
+                    AppearanceId::Win11
+                } else {
+                    AppearanceId::Win10
+                };
+                self.apply_theme(tree);
+                return;
+            }
+        }
+        // 仓库地址只展示：HyperlinkButton 尚未实现，不用 FormLink 冒充外链。
+        if let Some(link) = action.downcast_ref::<FormLinkClicked>()
+            && link.target.as_ref() == "all-controls"
+        {
+            self.go(tree, PageId::AllControls);
+            return;
+        }
+        if let Some(ListItemInvoked(index)) = action.downcast_ref::<ListItemInvoked>()
+            && let Some(page) = self.grid_target(from, *index)
+        {
+            self.go(tree, page);
+            return;
         }
         if let Some(NavigationItemInvoked(i)) = action.downcast_ref::<NavigationItemInvoked>() {
             let page = Self::page_for_item(*i);
@@ -345,7 +618,9 @@ impl TreeApp for GalleryV2 {
         } else if let Some(req) = action.downcast_ref::<WindowDemoRequest>() {
             match req.0 {
                 WindowDemoKind::Minimize => self.window_minimize = true,
-                WindowDemoKind::Maximize => self.window_request = Some(WindowStateRequest::Maximized),
+                WindowDemoKind::Maximize => {
+                    self.window_request = Some(WindowStateRequest::Maximized)
+                }
                 WindowDemoKind::Restore => self.window_request = Some(WindowStateRequest::Normal),
             }
         }
@@ -353,6 +628,12 @@ impl TreeApp for GalleryV2 {
 
     /// 侧栏背板宽度跟随 NavigationView 的 pane 实际宽（Auto 三档 + 展开/收窄动画）。
     fn tick(&mut self, tree: &mut Tree, dt: f64) {
+        // 建议弹层：焦点离开输入框 / 弹层已被轻触关闭 → 清掉外壳侧状态。
+        if let Some(popup) = self.search_popup
+            && (tree.focused() != self.search || !tree.popups().any(|id| id == popup))
+        {
+            self.close_search_popup(tree);
+        }
         // 旧 tp-a7 驱动语义：0.3 s 后把指针放到 (22%, 82%)，每帧滚 48 px，时长到点退出。
         if let Some(secs) = self.drive {
             self.drive_t += dt.min(0.05);
@@ -419,6 +700,33 @@ impl TreeApp for GalleryV2 {
                 b.padding = Insets::all(pad);
                 ctx.invalidate_measure();
             });
+        }
+    }
+
+    /// 搜索建议的键盘导航必须在树之前截住：焦点留在 `MetroAutoSuggestBox`，
+    /// ↑/↓ 不应被它当成无弹层的空操作，Enter 有高亮时也不该发 `QuerySubmitted`。
+    fn on_input(&mut self, tree: &mut Tree, event: &InputEvent) -> bool {
+        if self.search_popup.is_none() || tree.focused() != self.search {
+            return false;
+        }
+        let InputEvent::KeyPressed { key, .. } = event else {
+            return false;
+        };
+        match key {
+            Key::Down => {
+                self.move_search_highlight(tree, 1);
+                true
+            }
+            Key::Up => {
+                self.move_search_highlight(tree, -1);
+                true
+            }
+            Key::Enter => self.activate_search_highlight(tree),
+            Key::Escape => {
+                self.close_search_popup(tree);
+                true
+            }
+            _ => false,
         }
     }
 
@@ -524,5 +832,280 @@ impl TreeApp for GalleryV2 {
             target: BackdropTarget::Main,
             material: Some(material),
         }]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kanesumi_controls::MetroRadioButtons;
+    use kanesumi_core::{ColorScheme, CornerRadius};
+    use kanesumi_harness::element::testing::TestHarness;
+
+    use super::*;
+
+    fn gallery(page: PageId) -> (GalleryV2, TestHarness) {
+        gallery_at(page, 960.0)
+    }
+
+    fn gallery_at(page: PageId, width: f32) -> (GalleryV2, TestHarness) {
+        let mut app = GalleryV2::new(page, "dark");
+        let mut h = TestHarness::with_theme(width, 720.0, app.theme());
+        app.build(&mut h.tree);
+        for _ in 0..4 {
+            app.tick(&mut h.tree, 1.0 / 60.0);
+            h.frame();
+        }
+        (app, h)
+    }
+
+    fn pump(app: &mut GalleryV2, h: &mut TestHarness) {
+        for _ in 0..8 {
+            let actions = h.tree.take_actions();
+            if actions.is_empty() {
+                break;
+            }
+            for (from, action) in actions {
+                app.on_action(&mut h.tree, from, action);
+            }
+            h.frame();
+        }
+    }
+
+    fn click_radio(app: &mut GalleryV2, h: &mut TestHarness, id: WidgetId, index: usize) {
+        let rects = h
+            .tree
+            .get::<MetroRadioButtons>(id)
+            .expect("单选组")
+            .layout(&h.engine, h.rect(id))
+            .1;
+        h.click_at(rects[index].center());
+        pump(app, h);
+    }
+
+    #[test]
+    fn theme_radio_switches_theme() {
+        let (mut app, mut h) = gallery(PageId::Settings);
+        let ids = app.page.borrow().settings_ids.expect("设置页单选组");
+        assert_eq!(h.tree.theme().scheme, ColorScheme::Dark);
+        click_radio(&mut app, &mut h, ids.theme_radio, 0);
+        assert_eq!(h.tree.theme().scheme, ColorScheme::Light, "整棵树应换浅色");
+        assert_eq!(app.theme().scheme, ColorScheme::Light);
+        assert_eq!(
+            h.tree.theme().tokens.corner_radius,
+            CornerRadius::Square,
+            "Win10 包应保持直角"
+        );
+    }
+
+    #[test]
+    fn appearance_switch_changes_control_radius() {
+        let (mut app, mut h) = gallery(PageId::Settings);
+        let ids = app.page.borrow().settings_ids.expect("设置页单选组");
+        assert_eq!(h.tree.theme().tokens.corner_radius, CornerRadius::Square);
+        click_radio(&mut app, &mut h, ids.appearance_radio, 1);
+        assert_eq!(
+            h.tree.theme().tokens.corner_radius,
+            CornerRadius::Rounded(4),
+            "Win11 包的控件圆角应为 4"
+        );
+        assert_eq!(app.page.borrow().appearance, AppearanceId::Win11);
+    }
+
+    fn label_rect(h: &TestHarness, text: &str) -> kanesumi_core::Rect {
+        let id = h
+            .tree
+            .all_ids()
+            .into_iter()
+            .find(|id| {
+                h.tree
+                    .get::<kanesumi_harness::element::widgets::Label>(*id)
+                    .is_some_and(|label| label.text == text)
+            })
+            .unwrap_or_else(|| panic!("找不到文案 {text}"));
+        h.rect(id)
+    }
+
+    /// 首页几何：标题 / 分区标题 / 卡网格同一左缘；卡 320×96、横向步进 332。
+    #[test]
+    fn home_geometry_shares_left_edge() {
+        let (app, h) = gallery_at(PageId::Home, 960.0);
+        let shared = app.page.borrow();
+        let grid = h.rect(shared.home_recent.expect("最近新增网格"));
+        let title = label_rect(&h, "Kanesumi Gallery");
+        let recent = label_rect(&h, "最近新增与更新");
+        let categories = label_rect(&h, "全部分类");
+        for (name, rect) in [
+            ("标题", title),
+            ("最近新增标题", recent),
+            ("全部分类标题", categories),
+        ] {
+            assert!(
+                (rect.origin.x - grid.origin.x).abs() < 0.5,
+                "{name}左缘 {} 应与网格 {} 对齐",
+                rect.origin.x,
+                grid.origin.x
+            );
+        }
+        assert!(
+            (grid.origin.x - 128.0).abs() < 0.5,
+            "960 宽下内容左缘 = 48 pane + 56 nav content margin + 24 pad：{}",
+            grid.origin.x
+        );
+
+        let mut cards: Vec<kanesumi_core::Rect> = h
+            .tree
+            .all_ids()
+            .into_iter()
+            .filter(|id| {
+                h.tree
+                    .get::<kanesumi_harness::element::widgets::Border>(*id)
+                    .is_some()
+            })
+            .map(|id| h.rect(id))
+            .filter(|r| (r.size.width - 320.0).abs() < 0.5 && (r.size.height - 96.0).abs() < 0.5)
+            .collect();
+        cards.sort_by(|a, b| {
+            a.origin
+                .y
+                .partial_cmp(&b.origin.y)
+                .unwrap()
+                .then(a.origin.x.partial_cmp(&b.origin.x).unwrap())
+        });
+        assert!(cards.len() >= 2, "{cards:?}");
+        assert!((cards[0].origin.x - grid.origin.x).abs() < 0.5);
+        assert!(
+            (cards[1].origin.x - cards[0].origin.x - 332.0).abs() < 0.5,
+            "横向步进应为 320 + 4 外边距 + 8 间距 = 332：{cards:?}"
+        );
+        assert!(
+            (cards[1].origin.y - cards[0].origin.y).abs() < 0.5,
+            "前两张应在同一行：{cards:?}"
+        );
+        assert!(
+            (cards[2].origin.y - cards[0].origin.y - 108.0).abs() < 0.5,
+            "纵向步进应为 96 + 4 外边距 + 8 间距 = 108：{cards:?}"
+        );
+    }
+
+    /// 首页「全部控件」链接 → 全部控件页。
+    #[test]
+    fn home_all_controls_link_navigates() {
+        let (mut app, mut h) = gallery_at(PageId::Home, 960.0);
+        let link = h
+            .tree
+            .all_ids()
+            .into_iter()
+            .find(|id| h.tree.get::<kanesumi_controls::MetroFormLink>(*id).is_some())
+            .expect("首页应有全部控件链接");
+        h.click_at(h.rect(link).center());
+        pump(&mut app, &mut h);
+        let current = h
+            .tree
+            .get::<MetroFrame<PageId>>(app.frame.unwrap())
+            .and_then(|f| f.current().copied());
+        assert_eq!(current, Some(PageId::AllControls));
+    }
+
+    /// 分类卡点击 → 该类第一个控件页。
+    #[test]
+    fn category_card_click_navigates() {
+        let (mut app, mut h) = gallery_at(PageId::Category(Category::BasicInput), 960.0);
+        let grid = app.page.borrow().category_grid.expect("分类网格");
+        let card = h
+            .tree
+            .all_ids()
+            .into_iter()
+            .filter(|id| h.tree.get::<kanesumi_harness::element::widgets::Border>(*id).is_some())
+            .map(|id| (id, h.rect(id)))
+            .filter(|(_, r)| (r.size.width - 320.0).abs() < 0.5 && (r.size.height - 96.0).abs() < 0.5)
+            .min_by(|a, b| a.1.origin.y.partial_cmp(&b.1.origin.y).unwrap())
+            .map(|(id, _)| id);
+        let card = card.expect("分类页应有卡");
+        assert!(h.rect(card).bottom() <= h.rect(grid).bottom() + 0.5);
+        h.click_at(h.rect(card).center());
+        pump(&mut app, &mut h);
+        let current = h
+            .tree
+            .get::<MetroFrame<PageId>>(app.frame.unwrap())
+            .and_then(|f| f.current().copied());
+        assert_eq!(current, Some(PageId::Control("button")));
+    }
+
+    /// ↑ 高亮首条，Enter 直接导航（走 `on_input`，树之前截住）。
+    #[test]
+    fn search_arrow_enter_navigates() {
+        let (mut app, mut h) = gallery_at(PageId::Home, 1200.0);
+        let search = app.search.expect("侧栏搜索框");
+        h.click(search);
+        h.tree.focus(search, true);
+        h.key(Key::Char('按'));
+        pump(&mut app, &mut h);
+        let expected = app.search_hits.first().expect("至少一条命中").info.id;
+        let down = InputEvent::KeyPressed {
+            key: Key::Down,
+            modifiers: Modifiers::NONE,
+            repeat: false,
+        };
+        assert!(app.on_input(&mut h.tree, &down), "↓ 应被搜索建议截住");
+        assert_eq!(app.search_highlight, Some(0));
+        let enter = InputEvent::KeyPressed {
+            key: Key::Enter,
+            modifiers: Modifiers::NONE,
+            repeat: false,
+        };
+        assert!(app.on_input(&mut h.tree, &enter), "Enter 应选中高亮项");
+        pump(&mut app, &mut h);
+        let current = h
+            .tree
+            .get::<MetroFrame<PageId>>(app.frame.unwrap())
+            .and_then(|f| f.current().copied());
+        assert_eq!(current, Some(PageId::Control(expected)));
+    }
+
+    /// 回车无高亮 → 搜索结果页（有高亮时由 `on_input` 导航到控件）。
+    #[test]
+    fn search_enter_opens_results() {
+        let (mut app, mut h) = gallery_at(PageId::Home, 1200.0);
+        let search = app.search.expect("侧栏搜索框");
+        h.click(search);
+        h.tree.focus(search, true);
+        h.key(Key::Char('按'));
+        pump(&mut app, &mut h);
+        assert!(app.search_highlight.is_none(), "键入后不应自动高亮");
+        h.key(Key::Enter);
+        pump(&mut app, &mut h);
+        let current = h
+            .tree
+            .get::<MetroFrame<PageId>>(app.frame.unwrap())
+            .and_then(|f| f.current().copied());
+        assert_eq!(current, Some(PageId::Search));
+        assert_eq!(app.page.borrow().search_query, "按");
+    }
+
+    /// 侧栏搜索：键入出建议，点选建议直接导航到该控件页。
+    #[test]
+    fn search_suggestion_click_navigates() {
+        let (mut app, mut h) = gallery_at(PageId::Home, 1200.0);
+        let search = app.search.expect("侧栏搜索框");
+        assert!(h.rect(search).size.width > 0.0, "1200 宽应展开 pane");
+        h.click(search);
+        h.tree.focus(search, true);
+        h.key(Key::Char('按'));
+        pump(&mut app, &mut h);
+        assert!(app.search_popup.is_some(), "键入应打开建议弹层");
+        let row = h
+            .tree
+            .all_ids()
+            .into_iter()
+            .find(|id| h.tree.get::<SuggestionRow>(*id).is_some())
+            .expect("建议弹层里应有行");
+        let expected = app.search_hits.first().expect("至少一条命中").info.id;
+        h.click_at(h.rect(row).center());
+        pump(&mut app, &mut h);
+        let current = h
+            .tree
+            .get::<MetroFrame<PageId>>(app.frame.unwrap())
+            .and_then(|f| f.current().copied());
+        assert_eq!(current, Some(PageId::Control(expected)));
     }
 }

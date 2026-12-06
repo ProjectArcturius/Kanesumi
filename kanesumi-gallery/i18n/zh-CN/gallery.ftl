@@ -1,9 +1,29 @@
 # gallery —— Gallery 目录文案（源语言 zh-CN）。参 docs/elegance/tasks/dg-1-gallery-tree-skeleton.md。
 
-gallery-home = 首页
-gallery-home-summary = 从左侧分类进入控件示例。
+gallery-home = Kanesumi Gallery
+gallery-home-summary = 从左侧分类或「全部控件」进入控件示例。
+gallery-version = 版本 { $version }
+gallery-all-controls = 全部控件
+gallery-all-controls-summary = 目录中的全部控件，按标题排序。
+gallery-home-recent = 最近新增与更新
+gallery-home-categories = 全部分类
+gallery-category-count = { $count } 个控件
+gallery-search-placeholder = 搜索控件
+gallery-search-results = 搜索结果
+gallery-search-summary = 与 “{ $query }” 匹配的控件。
+gallery-search-empty = 没有找到 “{ $query }”
 gallery-settings = 设置
-gallery-settings-summary = 外壳设置（占位）。
+gallery-settings-summary = 主题、外观包与版本信息。
+settings-theme = 主题
+settings-theme-light = 浅色
+settings-theme-dark = 深色
+settings-theme-system = 跟随系统
+settings-appearance = 外观包
+settings-appearance-win10 = Win10
+settings-appearance-win11 = Win11（参考）
+settings-about = 关于
+settings-version = 版本 { $version }
+settings-repository = 仓库
 gallery-placeholder = 示例待补
 gallery-status-new = 新增
 gallery-status-updated = 更新

@@ -11,12 +11,48 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use kanesumi_controls::{MetroExpander, MetroScrollView, MetroSelectableText};
-use kanesumi_core::{MetroTheme, Size, ThemeColor};
+use kanesumi_core::{AppearanceId, MetroTheme, Size, ThemeColor};
 use kanesumi_harness::element::widgets::{AdaptiveStack, Border, Label, Stack};
 use kanesumi_harness::element::{Action, Insets, LayoutProps, Tree, Widget, WidgetId};
 
 /// 页动作回调。
 pub type PageAction = Box<dyn FnMut(&mut Tree, WidgetId, &Action)>;
+
+/// 设置页的主题选择（与 `MetroTheme` 的 `ColorScheme` 分开：`System` 不是一种方案）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ThemeChoice {
+    Light,
+    #[default]
+    Dark,
+    System,
+}
+
+impl ThemeChoice {
+    /// `MetroRadioButtons` 的索引（浅色 / 深色 / 跟随系统）。
+    pub fn index(self) -> usize {
+        match self {
+            Self::Light => 0,
+            Self::Dark => 1,
+            Self::System => 2,
+        }
+    }
+
+    /// 从单选索引还原；越界回落跟随系统。
+    pub fn from_index(index: usize) -> Self {
+        match index {
+            0 => Self::Light,
+            1 => Self::Dark,
+            _ => Self::System,
+        }
+    }
+}
+
+/// 设置页的两个单选组（外壳按来源 id 分辨动作）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SettingsIds {
+    pub theme_radio: WidgetId,
+    pub appearance_radio: WidgetId,
+}
 
 /// 工厂与外壳共享的当前页状态。
 #[derive(Default)]
@@ -29,6 +65,22 @@ pub struct PageShared {
     pub focus: Option<WidgetId>,
     /// 本页的文本输入类控件（光标形状按它们判定，dg-3a 行为测试用）。
     pub text_inputs: Vec<WidgetId>,
+    /// 主题选择（设置页读、外壳写）。
+    pub theme_choice: ThemeChoice,
+    /// 外观包（设置页读、外壳写）。
+    pub appearance: AppearanceId,
+    /// 首页「最近新增与更新」/「全部分类」两个网格；测试按 id 取。
+    pub home_recent: Option<WidgetId>,
+    pub home_categories: Option<WidgetId>,
+    /// 分类页、全部控件页、搜索结果页的网格。
+    pub category_grid: Option<WidgetId>,
+    pub category_page: Option<crate::catalog::Category>,
+    pub all_controls_grid: Option<WidgetId>,
+    pub search_grid: Option<WidgetId>,
+    /// 设置页单选组 id。
+    pub settings_ids: Option<SettingsIds>,
+    /// 搜索结果查询（外壳导航前写入；`PageBuilder::new` 不清空）。
+    pub search_query: String,
 }
 
 /// 工厂持有的共享句柄；外壳在 `new` 时留一份克隆。
@@ -64,6 +116,14 @@ impl<'a> PageBuilder<'a> {
             s.margin = None;
             s.focus = None;
             s.text_inputs.clear();
+            // 页级 id 不跨页：设置页 / 目录网格的动作来源只对当前页有效。
+            s.home_recent = None;
+            s.home_categories = None;
+            s.category_grid = None;
+            s.category_page = None;
+            s.all_controls_grid = None;
+            s.search_grid = None;
+            s.settings_ids = None;
         }
         let scroll = tree.insert(host, MetroScrollView::new(Size::new(0.0, 0.0), Size::ZERO));
         let margin = tree.insert(
@@ -97,19 +157,82 @@ impl<'a> PageBuilder<'a> {
         &self.theme
     }
 
-    /// 标题 + 说明（键走 gallery i18n）。
-    pub fn header(&mut self, title_key: &str, summary_key: &str) {
+    /// 共享状态（页级 id、搜索查询、设置选择）。
+    pub fn shared(&self) -> SharedPage {
+        self.shared.clone()
+    }
+
+    /// 设置页主题选择。
+    pub fn theme_choice(&self) -> ThemeChoice {
+        self.shared.borrow().theme_choice
+    }
+
+    /// 设置页外观包。
+    pub fn appearance(&self) -> AppearanceId {
+        self.shared.borrow().appearance
+    }
+
+    /// 搜索结果查询。
+    pub fn search_query(&self) -> String {
+        self.shared.borrow().search_query.clone()
+    }
+
+    /// 页标题（Subheader）。
+    pub fn title(&mut self, title_key: &str) -> WidgetId {
         self.label(
             kanesumi_i18n::tr(title_key),
             self.theme.typography.subheader,
             ThemeColor::OnSurface,
-        );
-        self.gap(8.0);
+        )
+    }
+
+    /// 一句说明（Body / 次级色）。
+    pub fn summary(&mut self, summary_key: &str) -> WidgetId {
         self.label(
             kanesumi_i18n::tr(summary_key),
             self.theme.typography.body,
             ThemeColor::OnSurfaceVariant,
-        );
+        )
+    }
+
+    /// 分区小标题（Subtitle）。
+    pub fn section(&mut self, heading_key: &str) -> WidgetId {
+        self.label(
+            kanesumi_i18n::tr(heading_key),
+            self.theme.typography.subtitle,
+            ThemeColor::OnSurface,
+        )
+    }
+
+    /// 任意文案（调用方给样式 / 颜色；i18n 后的文本）。
+    pub fn text(
+        &mut self,
+        text: impl Into<String>,
+        style: kanesumi_core::TextStyle,
+        color: ThemeColor,
+    ) -> WidgetId {
+        self.label(text.into(), style, color)
+    }
+
+    /// 往内容列放一个任意控件。
+    pub fn widget<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
+        self.tree.insert(self.column, widget)
+    }
+
+    /// 往内容列放一个横向容器（版本号 + 链接这类一行内容）。
+    pub fn row(&mut self, f: impl FnOnce(&mut Tree, WidgetId)) -> WidgetId {
+        let row = self
+            .tree
+            .insert(self.column, Stack::row().with_spacing(12.0));
+        f(self.tree, row);
+        row
+    }
+
+    /// 标题 + 说明（键走 gallery i18n）。
+    pub fn header(&mut self, title_key: &str, summary_key: &str) {
+        self.title(title_key);
+        self.gap(8.0);
+        self.summary(summary_key);
         self.gap(24.0);
     }
 
@@ -167,7 +290,7 @@ impl<'a> PageBuilder<'a> {
 
         let mut ex = ExampleBuilder {
             tree: self.tree,
-            theme: self.theme.clone(),
+            theme: self.theme,
             shared: self.shared.clone(),
             content_col,
             options_col,
@@ -194,46 +317,6 @@ impl<'a> PageBuilder<'a> {
         self.shared.borrow_mut().action = Some(Box::new(f));
     }
 
-    /// 首页 / 分类页 / 控件占位页 / 设置页的公共文案骨架。
-    pub fn home(&mut self) {
-        self.header("gallery-home", "gallery-home-summary");
-        for cat in crate::catalog::Category::ALL {
-            let count = crate::catalog::in_category(cat).count();
-            self.label(
-                format!("· {}（{count}）", kanesumi_i18n::tr(cat.title_key())),
-                self.theme.typography.body,
-                ThemeColor::OnSurface,
-            );
-            self.label(
-                kanesumi_i18n::tr(cat.summary_key()),
-                self.theme.typography.caption,
-                ThemeColor::OnSurfaceVariant,
-            );
-            self.gap(8.0);
-        }
-    }
-
-    pub fn category(&mut self, cat: crate::catalog::Category) {
-        self.header(cat.title_key(), cat.summary_key());
-        for info in crate::catalog::in_category(cat) {
-            self.label(
-                format!(
-                    "· {}{}",
-                    kanesumi_i18n::tr(info.title_key),
-                    status_suffix(info.status)
-                ),
-                self.theme.typography.body,
-                ThemeColor::OnSurface,
-            );
-            self.label(
-                kanesumi_i18n::tr(info.summary_key),
-                self.theme.typography.caption,
-                ThemeColor::OnSurfaceVariant,
-            );
-            self.gap(8.0);
-        }
-    }
-
     pub fn control_placeholder(&mut self, id: &'static str) {
         let Some(info) = crate::catalog::control(id) else {
             self.header("gallery-placeholder", "gallery-placeholder");
@@ -257,21 +340,12 @@ impl<'a> PageBuilder<'a> {
         );
     }
 
-    pub fn settings(&mut self) {
-        self.header("gallery-settings", "gallery-settings-summary");
-        self.label(
-            kanesumi_i18n::tr("gallery-placeholder"),
-            self.theme.typography.subtitle,
-            ThemeColor::OnSurfaceVariant,
-        );
-    }
-
     fn label(&mut self, text: String, style: kanesumi_core::TextStyle, color: ThemeColor) -> WidgetId {
         self.tree
             .insert(self.column, Label::new(text).style(style).color(color))
     }
 
-    fn gap(&mut self, height: f32) {
+    pub fn gap(&mut self, height: f32) {
         self.tree.insert_with(
             self.column,
             Border::new(),
@@ -364,13 +438,6 @@ pub struct OptionsBuilder<'a> {
 impl OptionsBuilder<'_> {
     pub fn add<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
         self.tree.insert(self.column, widget)
-    }
-}
-
-fn status_suffix(status: crate::catalog::Status) -> String {
-    match status {
-        crate::catalog::Status::None => String::new(),
-        other => format!(" [{}]", crate::catalog::status_text(other)),
     }
 }
 

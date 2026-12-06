@@ -181,12 +181,12 @@ pub static CONTROLS: &[ControlInfo] = &[
     control!("split-button", BasicInput, TwoPage, None),
     control!("color-picker", BasicInput, FontColor, None),
     control!("person-picture", BasicInput, Contact, None),
-    control!("combo-box", BasicInput, Download, None),
+    control!("combo-box", BasicInput, Download, New),
     // ── 集合 ──
     control!("list", Collections, List, None),
     control!("tree-view", Collections, Bullets, None),
     control!("swipe-control", Collections, TouchPointer, None),
-    control!("items-repeater", Collections, List, None),
+    control!("items-repeater", Collections, List, New),
     // ── 日期和时间 ──
     control!("calendar-view", DateTime, CalendarDay, None),
     control!("calendar-date-picker", DateTime, Calendar, None),
@@ -238,10 +238,10 @@ pub static CONTROLS: &[ControlInfo] = &[
     // ── Kanesumi ──
     control!("tile", Kanesumi, ViewAll, None),
     control!("title-bar", Kanesumi, NewWindow, None),
-    control!("status-bar", Kanesumi, ThreeBars, None),
+    control!("status-bar", Kanesumi, ThreeBars, Preview),
     control!("surface", Kanesumi, Page, None),
     control!("candidate-window", Kanesumi, Keyboard, None),
-    control!("window", Kanesumi, NewWindow, None),
+    control!("window", Kanesumi, NewWindow, Updated),
 ];
 
 /// 控件 id → 建页函数（dg-2 起按控件页，未列的用占位页）。
@@ -307,6 +307,21 @@ pub fn category(id: &str) -> Option<Category> {
     Category::ALL.into_iter().find(|c| c.id() == id)
 }
 
+/// 「最近新增与更新」：状态非 `None` 的目录项（保持目录顺序）。
+pub fn recent_controls() -> Vec<&'static ControlInfo> {
+    CONTROLS
+        .iter()
+        .filter(|c| c.status != Status::None)
+        .collect()
+}
+
+/// 全部控件，按 i18n 后的标题排序（「全部控件」页与搜索结果共用）。
+pub fn all_by_title() -> Vec<&'static ControlInfo> {
+    let mut items: Vec<&'static ControlInfo> = CONTROLS.iter().collect();
+    items.sort_by_key(|c| kanesumi_i18n::tr(c.title_key));
+    items
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -346,10 +361,8 @@ mod tests {
         let src = std::fs::read_to_string(format!("{manifest}/i18n/zh-CN/gallery.ftl"))
             .expect("读不到 zh-CN/gallery.ftl");
         let has = |key: &str| {
-            src.lines().any(|line| {
-                line.split_once('=')
-                    .is_some_and(|(k, _)| k.trim() == key)
-            })
+            src.lines()
+                .any(|line| line.split_once('=').is_some_and(|(k, _)| k.trim() == key))
         };
         for cat in Category::ALL {
             assert!(has(cat.title_key()), "缺分类标题键 {}", cat.title_key());

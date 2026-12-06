@@ -139,7 +139,9 @@ fn number_step_up_down() {
 #[test]
 fn suggest_filters_on_typing() {
     let (_app, mut h) = support::gallery(PageId::Control("auto-suggest-box"));
-    let id = support::find::<MetroAutoSuggestBox>(&h);
+    // 外壳也有一个搜索框（dg-4 的侧栏 PaneSearch），按页面占位文案取页面里的那个。
+    let placeholder = kanesumi_i18n::tr("control-auto-suggest-box");
+    let id = support::find_where::<MetroAutoSuggestBox>(&h, |box_| box_.placeholder == placeholder);
     h.click(id);
     assert!(h.tree.get::<MetroAutoSuggestBox>(id).unwrap().focused);
     h.key(Key::Char('苹'));
