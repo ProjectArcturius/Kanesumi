@@ -344,6 +344,8 @@ impl LockShell {
         qh: &QueueHandle<Self>,
     ) {
         match c {
+            // 锁屏没有「只透一块」的材质，整表面都归背板 / 回退绘制，不做不透明声明。
+            LayerCommand::SetOpaqueRegion { .. } => {}
             LayerCommand::SetBackdrop { target, material } => {
                 let surfaces = match target {
                     BackdropTarget::Main => self.outputs.iter()

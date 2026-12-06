@@ -38,6 +38,14 @@ use crate::appmenu::{AppMenuHandle, MenuTree};
 pub trait TreeApp {
     /// 首帧前取得 Main 背板能力，避免先生成随即丢弃的壁纸；默认不探测。
     fn initial_backdrop_probe(&self) -> bool { false }
+
+    /// 首帧前一次性预热（后台任务的汇合点）。外壳在首帧渲染前调用一次，**耗时不进帧计时**：
+    /// 应用可在这里等自建的预热线程（图标查找 / 字形光栅这类一次性成本），把它们从
+    /// 「首帧 total」挪到启动阶段。默认空实现。
+    ///
+    /// 为什么需要专门的钩子：`update` / `render` 都在帧计时里，在那里 join 只是把同一笔
+    /// 成本记到 `tick` 段，首帧依旧超标。
+    fn prewarm(&mut self) {}
     fn config(&self) -> &AppConfig;
 
     /// 启动时一次：外壳汇总的 Wayland 能力（架构 §2）。默认空实现。
@@ -1292,6 +1300,8 @@ impl<A: TreeApp> App for TreeHost<A> {
     }
 
     fn initial_backdrop_probe(&self) -> bool { self.app.initial_backdrop_probe() }
+
+    fn prewarm(&mut self) { self.app.prewarm() }
 
     fn theme(&self) -> MetroTheme {
         *self.tree.theme()

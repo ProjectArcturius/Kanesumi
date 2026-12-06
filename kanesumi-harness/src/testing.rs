@@ -600,6 +600,8 @@ impl LayerModel {
     fn apply(&mut self, commands: Vec<LayerCommand>) {
         for c in commands {
             match c {
+                // 测试替身不碰协议：不透明区域只是合成器提示，不影响像素与图层账本。
+                LayerCommand::SetOpaqueRegion { .. } => {}
                 LayerCommand::Create { id, parent, rect } => {
                     self.layers.insert(id.get(), LayerState::new(parent, rect, false));
                 }

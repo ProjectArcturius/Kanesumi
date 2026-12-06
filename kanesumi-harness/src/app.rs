@@ -388,6 +388,10 @@ pub struct PopupRequest {
 pub trait App {
     /// 是否在首帧前探测 Main 背板能力；默认不探测，避免未使用材质的应用增加往返。
     fn initial_backdrop_probe(&self) -> bool { false }
+
+    /// 首帧前一次性预热（后台任务的汇合点；耗时不进帧计时）。默认空实现。
+    /// 参 [`crate::tree_host::TreeApp::prewarm`]。
+    fn prewarm(&mut self) {}
     fn config(&self) -> &AppConfig;
 
     /// 启动时一次：外壳汇总的 Wayland 能力（架构 §2）。默认空实现。
