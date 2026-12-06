@@ -214,6 +214,18 @@ impl ClientChrome {
         }
     }
 
+    /// 运行时换外观包：几何不同才更新并按新内缩重排。返回是否真的换了。
+    ///
+    /// 内缩由 [`Self::insets`] 现算，`sync_chrome` 在本调用之后重算内容尺寸与窗口几何；
+    /// 指针悬停 / 按下状态保留（旧命中矩形可能已失效，下一次 `pointer_motion` 会重算）。
+    pub(crate) fn set_metrics(&mut self, metrics: SsdChromeMetrics) -> bool {
+        if self.metrics == metrics {
+            return false;
+        }
+        self.metrics = metrics;
+        true
+    }
+
     /// 主表面逻辑尺寸。
     pub(crate) fn window_size(&self) -> Size {
         Size::new(self.window_w.max(0.0), self.window_h.max(0.0))
@@ -622,6 +634,22 @@ mod tests {
         assert_eq!(c11.layout().titlebar.size.height, 32.0);
         assert_eq!(c10.layout().border, 1.0);
         assert_eq!(c11.layout().border, 0.0);
+    }
+
+    /// F5：同一 `ClientChrome` 在运行中换包，内缩与外框几何跟着变。
+    #[test]
+    fn chrome_metrics_follow_runtime_pack_change() {
+        use kanesumi_core::AppearancePack;
+        let win10 = SsdChromeMetrics::from_window(&AppearancePack::win10().window);
+        let win11 = SsdChromeMetrics::from_window(&AppearancePack::win11().window);
+        let mut chrome = ClientChrome::with_metrics(win10, "Gallery", 800.0, 600.0, 1.0);
+        assert_eq!(chrome.insets().top, 28.0);
+
+        assert!(chrome.set_metrics(win11), "换包必须报告变化");
+        assert_eq!(chrome.insets().top, 32.0);
+        assert_eq!(chrome.layout().titlebar.size.height, 32.0);
+        assert!(!chrome.set_metrics(win11), "同一包重复同步不得再报变化");
+        assert_eq!(chrome.insets().top, 32.0);
     }
 
     #[test]

@@ -12,7 +12,10 @@ use std::time::{Duration, Instant};
 
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign};
-use kanesumi_core::{FontWeight, MetroTheme, Point, Rect, Size, TextStyle, TextVAlign};
+use kanesumi_core::appearance::IconSource;
+use kanesumi_core::{
+    AppearancePack, FontWeight, MetroTheme, Point, Rect, Size, TextStyle, TextVAlign,
+};
 use kanesumi_platform::{RequestId, SelectionKind};
 use smithay_client_toolkit::reexports::{
     calloop::EventLoop, calloop_wayland_source::WaylandSource,
@@ -1188,6 +1191,12 @@ pub(crate) struct Shell {
     csd_policy: chrome::CsdPolicy,
     /// 最近一次 configure 报的装饰模式（诊断与 CSD 状态机输入）。
     decoration_mode: Option<DecorationMode>,
+    /// 最近一次应用的外观包；运行中换包（dg-4 设置页）时与它比较。
+    appearance: AppearancePack,
+    /// 最近一次推送的图标来源（进程级全局，只在变化时重设）。
+    icon_source: IconSource,
+    /// 最近一次 configure 的外框输入；两次 configure 之间换包时按它重排。
+    last_chrome_configure: Option<(Size, bool, bool, bool, bool)>,
     /// 自绘外框状态（服务端装饰时 None）。
     chrome: Option<csd::ChromeState>,
     /// 窗口属性 / 状态事件的去重快照（M2）。
@@ -1698,6 +1707,8 @@ impl Shell {
         if csd_policy != chrome::CsdPolicy::Auto {
             log::info!("CSD 策略：{csd_policy:?}（外框接线在 M1.2，当前只记录）");
         }
+        // 外观包在 Shell 生命周期内可能被应用改写（dg-4 设置页）；记初值供变化检测。
+        let initial_appearance = app.appearance();
         let surface = compositor_state.create_surface(qh);
         let width = cfg.width;
         let height = cfg.height;
@@ -2137,6 +2148,9 @@ impl Shell {
             frame_count: 0,
             csd_policy,
             decoration_mode: None,
+            appearance: initial_appearance,
+            icon_source: initial_appearance.icon_source,
+            last_chrome_configure: None,
             chrome: None,
             window_sync: crate::window_state::WindowSync::default(),
             last_cursor: CursorKind::Default,
@@ -3654,6 +3668,8 @@ impl Shell {
         if !self.configured {
             return;
         }
+        // dg-4 设置页可能在运行中换包；configure 不会因此重发，帧前补一次同步。
+        self.sync_appearance();
         let (can_render, is_timeout) =
             self.main_throttle.can_render(Instant::now(), self.app.needs_redraw());
         if !can_render {
@@ -4778,6 +4794,13 @@ impl WindowHandler for Shell {
         }
         // CSD：主表面就是整窗。`sync_chrome` 按外框内缩算内容矩形、设窗口几何、
         // 按整窗尺寸重配缓冲（尺寸语义见 `chrome::content_size_from_window`）。
+        self.last_chrome_configure = Some((
+            window,
+            configure.is_maximized(),
+            configure.is_fullscreen(),
+            configure.is_activated(),
+            configure.decoration_mode == DecorationMode::Client,
+        ));
         self.sync_chrome(
             window,
             configure.is_maximized(),
