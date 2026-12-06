@@ -319,6 +319,7 @@ pub(crate) mod layers;
 pub(crate) mod backdrop;
 pub(crate) mod chrome;
 mod csd;
+mod titlebar;
 mod popups;
 pub(crate) mod font_mmap;
 
@@ -1201,6 +1202,8 @@ pub(crate) struct Shell {
     last_title_bar_insets: Option<crate::app::TitleBarInsets>,
     /// 自绘外框状态（服务端装饰时 None）。
     chrome: Option<csd::ChromeState>,
+    /// 本窗口的服务端标题栏延伸状态（有全局且应用声明意图时 Some）。
+    server_titlebar: Option<titlebar::ServerTitlebar>,
     /// 窗口属性 / 状态事件的去重快照（M2）。
     window_sync: crate::window_state::WindowSync,
     /// 最近一次下发的指针形状（只在变化时调 set_shape）。
@@ -1688,6 +1691,10 @@ impl Shell {
         let seat_state = SeatState::new(globals, qh);
 
         let cfg = app.config();
+        // ether_titlebar_v1（tb-2）：只有 Ether 广告该全局；KWin / GNOME 等没有 → None，
+        // 内容照常从合成器标题栏下方开始（裁定 docs/DECISIONS_2026-12-06.md §3-3）。
+        let titlebar_manager =
+            globals.bind::<titlebar::EtherTitlebarManagerV1, Self, ()>(qh, 1..=1, ()).ok();
         let (clipboard_tx, clipboard_rx) = std::sync::mpsc::channel();
         let (primary_tx, primary_rx) = std::sync::mpsc::channel();
         let (dnd_tx, dnd_rx) = std::sync::mpsc::channel();
@@ -1758,6 +1765,7 @@ impl Shell {
         let mut layer_shell = None;
         let mut xdg_shell = None;
         let mut window = None;
+        let mut server_titlebar = None;
         let mut layer_surface = None;
         // xdg-foreign 导出的主表面（tp-b6b）：只能从 xdg_toplevel 表面导出。
         let mut xdg_exported = None;
@@ -1791,6 +1799,17 @@ impl Shell {
                     cfg.height.round().max(1.0) as u32,
                 );
                 win.commit();
+                // tb-2：应用声明延伸且合成器支持时，为这个 toplevel 建协议对象。
+                // 真正 set_extended(1) 在 sync_chrome 判定为服务端装饰后发（CSD 走 tb-1）。
+                if titlebar::wants_extension(
+                    titlebar_manager.is_some(),
+                    cfg.extends_content_into_titlebar,
+                ) {
+                    let manager = titlebar_manager.as_ref().expect("wants_extension 已保证");
+                    server_titlebar = Some(titlebar::ServerTitlebar::new(
+                        manager.get_titlebar(win.xdg_toplevel(), qh, ()),
+                    ));
+                }
                 window = Some(win);
                 xdg_shell = Some(shell);
 
@@ -2155,6 +2174,7 @@ impl Shell {
             last_chrome_configure: None,
             last_title_bar_insets: None,
             chrome: None,
+            server_titlebar,
             window_sync: crate::window_state::WindowSync::default(),
             last_cursor: CursorKind::Default,
             data_device_manager,
@@ -5207,6 +5227,29 @@ impl PointerHandler for Shell {
             }
             if let PointerEventKind::Press { serial, .. } = &event.kind {
                 self.last_input_serial = Some(*serial);
+            }
+            // 服务端延伸（tb-2）：title_bar() 矩形里的空白处代发 move / 最大化 / 窗口菜单。
+            // 三按钮由合成器直接消费，不会走到这里。
+            if event.surface == self.surface
+                && self.chrome.is_none()
+                && self.server_titlebar.is_some()
+            {
+                let serial = match &event.kind {
+                    PointerEventKind::Press { serial, .. } => Some(*serial),
+                    _ => None,
+                };
+                let window = self.window.clone();
+                let seat = self.seat.clone();
+                if self.server_titlebar_pointer(
+                    pos,
+                    &event.kind,
+                    serial,
+                    window.as_ref(),
+                    seat.as_ref(),
+                ) {
+                    self.apply_cursor(conn, CursorKind::Default);
+                    continue;
+                }
             }
             // 主表面：外框优先（标题栏 / 按钮 / 框内缩放带，主表面空间）。
             // 外框消费掉的事件不再交给元素树；内容区继续走下面的通用分支，
