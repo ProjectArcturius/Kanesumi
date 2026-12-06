@@ -662,11 +662,6 @@ mod tests {
             None
         );
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
 
     /// F4：Gallery 缺省钉 Win10（不随桌面环境），显式覆盖仍可换包。
     #[test]
