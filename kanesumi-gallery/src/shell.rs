@@ -42,10 +42,18 @@ pub struct GalleryV2 {
     backdrop_available: Option<bool>,
     /// 最近一次下发的背板材质（只在变化时发）。
     last_backdrop: Option<BackdropMaterial>,
+    /// 侧栏背板矩形（内容坐标；`after_layout` 每帧同步）。背板模糊区域就是它。
+    pane_rect: Option<Rect>,
+    /// 根容器矩形（内容坐标 = 内容区大小）。不透明区域由它与 pane 相减得到。
+    root_rect: Option<Rect>,
+    /// 最近一次下发的不透明区域声明；`None` = 还没发过。
+    last_opaque_region: Option<Option<Rect>>,
     /// 侧栏模糊半径（来自 `theme.toml`）。
     blur: f32,
     /// 当前页的共享状态（动作回调 / 页边距节点）。
     page: SharedPage,
+    /// 首帧前图标预热的后台线程（`TreeApp::prewarm` 汇合；汇合后为 None）。
+    prewarm_icons: Option<std::thread::JoinHandle<()>>,
     /// `KANESUMI_GALLERY_DRIVE` 的帧时钟驱动（未设置 = None）。
     driver: Option<Driver>,
     /// `EDITOR_FOCUS` / `COPY_AT_START`。
@@ -73,11 +81,24 @@ impl GalleryV2 {
             MetroTheme::ether_dark()
         };
         let backdrop = kanesumi_harness::system_theme::load_backdrop();
+        // 侧栏 13 个 Symbol 的主题图标查找是**逐候选名扫盘**：冷缓存（空 HOME / 新主题）
+        // 实测 ~110 ms，全落在首帧 paint 段。与外壳的 GPU / 字体初始化并行预热，
+        // `prewarm` 在首帧前汇合 —— 首帧只查缓存。1.0 / 2.0 两档覆盖默认与 HiDPI。
+        let prewarm_icons = std::thread::spawn(|| {
+            for scale in [1.0f32, 2.0] {
+                for cat in Category::ALL {
+                    let _ = cat.symbol().prefetch_icon(16.0, scale);
+                }
+            }
+        });
         Self {
             root: None,
             pane: None,
             backdrop_available: None,
             last_backdrop: None,
+            pane_rect: None,
+            root_rect: None,
+            last_opaque_region: None,
             blur: backdrop.blur,
             config: AppConfig::new(
                 "org.ether.gallery",
@@ -88,6 +109,7 @@ impl GalleryV2 {
             ),
             theme,
             page: SharedPage::default(),
+            prewarm_icons: Some(prewarm_icons),
             driver: env::drive_config().map(Driver::new),
             editor_focus: env::editor_focus(),
             focus_applied: false,
@@ -236,6 +258,13 @@ impl GalleryV2 {
 }
 
 impl TreeApp for GalleryV2 {
+    /// 首帧前汇合图标预热线程。外壳在帧计时之外调用一次；线程通常在等 GPU / 字体时已跑完。
+    fn prewarm(&mut self) {
+        if let Some(handle) = self.prewarm_icons.take() {
+            let _ = handle.join();
+        }
+    }
+
     fn config(&self) -> &AppConfig {
         &self.config
     }
@@ -440,6 +469,10 @@ impl TreeApp for GalleryV2 {
 
     /// 文本输入控件的矩形每次布局后同步；`cursor_kind` 没有树句柄，只能读这份缓存。
     fn after_layout(&mut self, tree: &mut Tree) {
+        // 背板 / 不透明区域都按**内容坐标**算：两者在 `take_layer_commands` 里只读这份缓存，
+        // 外壳负责加外框内缩换算到表面坐标。窗口尺寸与 Auto 三档都经重排落到这两个矩形。
+        self.pane_rect = self.pane.and_then(|p| tree.rect(p));
+        self.root_rect = tree.rect(tree.root());
         let ids = self.page.borrow().text_inputs.clone();
         self.text_rects.clear();
         for id in ids {
@@ -509,27 +542,107 @@ impl TreeApp for GalleryV2 {
     }
 
     fn take_layer_commands(&mut self) -> Vec<LayerCommand> {
+        let mut out = Vec::new();
+        // 背板：模糊区域收到侧栏实际矩形（pf-3）。此前 `region: None` = 整窗模糊，
+        // KWin 会把内容区一起糊一遍；内容区本来不透明，白付一份合成开销。
         if self.backdrop_available != Some(true) {
             // 能力撤销 / 未探测：撤掉旧材质一次。
             if self.last_backdrop.take().is_some() {
-                return vec![LayerCommand::SetBackdrop {
+                out.push(LayerCommand::SetBackdrop {
                     target: BackdropTarget::Main,
                     material: None,
-                }];
+                });
             }
-            return Vec::new();
+        } else {
+            // tint 由客户端画（Ether / KWin 两条路一致），合成器只负责模糊。
+            // HostBackdrop：侧栏看的是窗口背后此刻已合成的内容（ac-1）。
+            let material = BackdropMaterial::new(self.blur, 0, 0.0, self.pane_rect)
+                .with_source(kanesumi_harness::layers::BackdropSource::Behind);
+            if self.last_backdrop != Some(material) {
+                self.last_backdrop = Some(material);
+                out.push(LayerCommand::SetBackdrop {
+                    target: BackdropTarget::Main,
+                    material: Some(material),
+                });
+            }
         }
-        // tint 由客户端画（Ether / KWin 两条路一致），合成器只负责模糊。
-        // HostBackdrop：侧栏看的是窗口背后此刻已合成的内容（ac-1）。
-        let material = BackdropMaterial::new(self.blur, 0, 0.0, None)
-            .with_source(kanesumi_harness::layers::BackdropSource::Behind);
-        if self.last_backdrop == Some(material) {
-            return Vec::new();
+        // 不透明区域：页面根铺的是 `ThemeColor::Background` 不透明底，所以内容区不透明；
+        // 侧栏那块要透出模糊（能力不可用时是回退纯色，也不透明）。
+        //   · 背板可用 → 内容区减去侧栏（侧栏是 0.8 alpha 的 tint，不能声明不透明）；
+        //   · 背板不可用 → 整个内容区。
+        // 只在声明值变化时发；外壳按值比较，不会每帧重建 `wl_region`。
+        if let (Some(root), Some(pane)) = (self.root_rect, self.pane_rect) {
+            let opaque = opaque_region(root, pane, self.backdrop_available == Some(true));
+            if self.last_opaque_region != Some(opaque) {
+                self.last_opaque_region = Some(opaque);
+                out.push(LayerCommand::SetOpaqueRegion { region: opaque });
+            }
         }
-        self.last_backdrop = Some(material);
-        vec![LayerCommand::SetBackdrop {
-            target: BackdropTarget::Main,
-            material: Some(material),
-        }]
+        out
+    }
+}
+
+/// 主表面不透明区域（内容坐标）：根矩形减去侧栏。
+///
+/// 页面根铺的是 `ThemeColor::Background` 不透明底，所以内容区不透明；侧栏在背板可用时
+/// 是 0.8 alpha 的 tint（下面还有模糊），**不能**声明成不透明 —— 否则合成器把半透明处
+/// 当不透明画，露出错误底色。
+///
+/// - 背板可用且侧栏有宽 → 内容区减去侧栏；
+/// - 背板不可用（回退纯色）或侧栏收起到 0 宽 → 整个内容区；
+/// - 根矩形为零（还没排布）→ `None`（不声明，合成器按整表面可能透明处理）。
+fn opaque_region(root: Rect, pane: Rect, backdrop_available: bool) -> Option<Rect> {
+    if root.size.width <= 0.0 || root.size.height <= 0.0 {
+        return None;
+    }
+    if !backdrop_available || pane.size.width <= 0.0 {
+        return Some(root);
+    }
+    let left = pane.right();
+    let width = (root.right() - left).max(0.0);
+    (width > 0.0).then(|| Rect::new(left, root.origin.y, width, root.size.height))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 背板可用：不透明区从侧栏右缘起（侧栏半透明，不能算不透明）。
+    #[test]
+    fn opaque_region_excludes_sidebar_when_backdrop_available() {
+        let root = Rect::new(0.0, 0.0, 960.0, 720.0);
+        let pane = Rect::new(0.0, 0.0, 320.0, 720.0);
+        assert_eq!(
+            opaque_region(root, pane, true),
+            Some(Rect::new(320.0, 0.0, 640.0, 720.0))
+        );
+    }
+
+    /// 背板不可用：侧栏画回退纯色，整个内容区都不透明。
+    #[test]
+    fn opaque_region_covers_content_when_backdrop_unavailable() {
+        let root = Rect::new(0.0, 0.0, 960.0, 720.0);
+        let pane = Rect::new(0.0, 0.0, 320.0, 720.0);
+        assert_eq!(opaque_region(root, pane, false), Some(root));
+    }
+
+    /// 侧栏收到 0 宽（LeftMinimal 收起）：没有要透出的地方，整个内容区不透明。
+    #[test]
+    fn opaque_region_covers_content_when_sidebar_collapsed() {
+        let root = Rect::new(0.0, 0.0, 960.0, 720.0);
+        let pane = Rect::new(0.0, 0.0, 0.0, 720.0);
+        assert_eq!(opaque_region(root, pane, true), Some(root));
+    }
+
+    /// 侧栏占满整行 / 零尺寸根：不声明（`None` 撤销），不造零宽区域。
+    #[test]
+    fn opaque_region_is_none_when_nothing_is_opaque() {
+        let root = Rect::new(0.0, 0.0, 960.0, 720.0);
+        let full = Rect::new(0.0, 0.0, 960.0, 720.0);
+        assert_eq!(opaque_region(root, full, true), None);
+        assert_eq!(
+            opaque_region(Rect::new(0.0, 0.0, 0.0, 0.0), full, true),
+            None
+        );
     }
 }
