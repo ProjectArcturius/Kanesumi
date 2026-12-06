@@ -3392,6 +3392,7 @@ pub fn icon_opacity(&self, id: &str) -> f32 {
 pub fn icon_rect(&self, cell: Rect) -> Rect {
 pub fn icon_rect(&self, rect: Rect) -> Option<Rect> {
 pub fn icon_rect(basic: Rect) -> Rect {
+pub fn icon_source() -> IconSource {
 pub fn ime_context(&self, rect: Rect, theme: &MetroTheme, engine: &TextEngine) -> kanesumi_element::ImeContext {
 pub fn ime_context(&self, theme: &MetroTheme, engine: &TextEngine, body: Rect) -> ImeContext {
 pub fn indeterminate() -> Self {

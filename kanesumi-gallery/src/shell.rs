@@ -75,6 +75,9 @@ impl GalleryV2 {
     pub fn new(initial: PageId, theme_name: &str) -> Self {
         kanesumi_i18n::register(GALLERY);
         env::warn_unimplemented();
+        // 缺省自带图：宿主 Breeze / Adwaita 的实心与描边混用不进 Gallery。
+        // 必须在预热线程启动前钉好，否则预热会按旧来源填一版缓存。
+        kanesumi_controls::symbol::set_icon_source(env::icon_source());
         let theme = if theme_name == "light" {
             MetroTheme::ether_light()
         } else {
