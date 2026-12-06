@@ -530,6 +530,18 @@ impl Tree {
         p: TransitionParams,
         now: Instant,
     ) -> TransitionHandle {
+        if !self.layers_supported() {
+            // 合成器没有 `ether_composition_v1`：不建图层、不挂动画，节点留在主场景的
+            // 自然排布（终值 = 原位、可见），与 `on_layer_unsupported` 的终态一致。
+            // serial = 0 表示没有可回报的动画；原缺陷是每次导航都照建一次 CPU 光栅层。
+            self.set_layer(id, false);
+            return TransitionHandle {
+                id,
+                serial: 0,
+                start: now,
+                keep_layer: p.keep_layer,
+            };
+        }
         let rect_origin = self.rect(id).map_or(Point::ORIGIN, |r| r.origin);
         let mut r = t.resolve(p, rect_origin);
         // 中断：已有进行中的转场且图层已建 → 从当前呈现值接续（不跳变、不叠加）。
@@ -1086,6 +1098,82 @@ mod tests {
         assert!(!h.tree.has_active_transition(node));
         h.frame();
         assert!(!h.tree.painted(node).is_empty(), "节点照常绘制（可见）");
+    }
+
+    #[test]
+    fn unsupported_layers_navigation_never_creates_layer() {
+        let (mut h, node) = setup_single();
+        let rect = h.tree.rect(node).expect("节点已布局");
+        h.tree.set_layers_supported(false);
+        assert!(!h.tree.layers_supported());
+        let handle = h.tree.play_transition(
+            node,
+            Transition::Entrance { stagger: false },
+            TransitionParams::ENTRANCE,
+        );
+        assert_eq!(handle.serial, 0, "无合成图层：没有可回报的动画序号");
+        assert!(!h.tree.has_active_transition(node), "不得挂起无法推进的动画");
+        // 本帧及之后的每一帧都不得产出建层命令（原缺陷：Unsupported 之后照建 CPU 光栅层）。
+        for frame in 0..3 {
+            h.frame();
+            let ops = h.tree.take_layer_ops();
+            assert!(
+                !ops.iter().any(|o| matches!(o, LayerOp::Create { .. } | LayerOp::ScrollerCreate { .. })),
+                "第 {frame} 帧仍产出建层命令：{ops:?}"
+            );
+        }
+        assert!(!h.tree.is_layer(node), "节点留在主场景，不是图层");
+        assert!(h.tree.is_visible(node), "节点保持可见");
+        assert_eq!(h.tree.rect(node), Some(rect), "布局终值 = 自然位置，不被转场改动");
+        assert_eq!(
+            h.tree.current_layer_visual(node, Instant::now()),
+            (Point::ORIGIN, 1.0),
+            "终值 = 原位、完全不透明"
+        );
+        assert!(!h.tree.painted(node).is_empty(), "节点照常绘制");
+    }
+
+    #[test]
+    fn unsupported_layers_two_navigations_both_skip_create() {
+        let (mut h, node) = setup_single();
+        let rect = h.tree.rect(node).expect("节点已布局");
+        h.tree.set_layers_supported(false);
+        // 原缺陷：第一次导航被回报 Unsupported 后，第二次导航仍会再建一次整页 CPU 光栅层。
+        for nav in 0..2 {
+            h.tree.play_transition(
+                node,
+                Transition::Content,
+                TransitionParams::CONTENT,
+            );
+            h.frame();
+            let ops = h.tree.take_layer_ops();
+            assert!(
+                !ops.iter().any(|o| matches!(o, LayerOp::Create { .. } | LayerOp::ScrollerCreate { .. })),
+                "第 {nav} 次导航仍建层：{ops:?}"
+            );
+            assert!(!h.tree.is_layer(node), "第 {nav} 次导航后仍不得成为图层");
+            assert_eq!(h.tree.rect(node), Some(rect));
+            assert!(h.tree.is_visible(node));
+            assert!(!h.tree.has_active_transition(node));
+        }
+    }
+
+    #[test]
+    fn supported_layers_navigation_still_creates_layer() {
+        // 能力为正时的既有路径不变（与上面两条构成对照，防「一律不建层」的假修复）。
+        let (mut h, node) = setup_single();
+        h.tree.set_layers_supported(true);
+        h.tree.play_transition(
+            node,
+            Transition::Entrance { stagger: false },
+            TransitionParams::ENTRANCE,
+        );
+        h.frame();
+        let ops = h.tree.take_layer_ops();
+        assert!(
+            ops.iter().any(|o| matches!(o, LayerOp::Create { id, .. } if *id == node)),
+            "有管理器时照常建层：{ops:?}"
+        );
     }
 
     #[test]

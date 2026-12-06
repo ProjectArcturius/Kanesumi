@@ -1658,7 +1658,7 @@ impl Shell {
         qh: &QueueHandle<Self>,
         role: EtherRole,
     ) -> Result<Self, String> {
-        let caps = crate::capabilities::Capabilities::from_globals(globals);
+        let mut caps = crate::capabilities::Capabilities::from_globals(globals);
         let compositor_state =
             CompositorState::bind(globals, qh).map_err(|e| format!("wl_compositor 不可用：{e}"))?;
         let output_state = OutputState::new(globals, qh);
@@ -2003,6 +2003,9 @@ impl Shell {
             bg_effect,
             compositor_state.wl_compositor().clone(),
         );
+        // 合成图层能力以**实际绑定结果**为准：全局在但 bind 失败时按无管理器回落，
+        // 树侧首帧前据此不建层（参 perf-1206 §做什么-1/2）。
+        caps.composition_layers = comp.manager.is_some();
         let floating_out = std::iter::repeat_with(|| {
             SurfaceOutput::new(dmabuf_allowed, dmabuf_device.clone())
         })

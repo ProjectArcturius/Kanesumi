@@ -631,6 +631,9 @@ pub struct Tree {
     /// 按本帧 damage 剔除拼接（只拼与 damage 相交的节点）。**仅当消费方只重绘 damage 区**
     ///（CPU 局部光栅）才可开；整幅重画的消费方（wgpu 直出、快照）开了会丢内容。默认关。
     damage_cull: bool,
+    /// 合成图层能力（首帧前由外壳告知）：`false` 时本树不建任何图层 / 滚动器，
+    /// 转场直接到终值。参 docs/elegance/reports/perf-1206.md §三-1。
+    layers_supported: bool,
     /// 图层（G3-c）：被标为图层的节点及其提交状态；BTreeMap 保证产出顺序稳定。参 layer.rs。
     layers: std::collections::BTreeMap<WidgetId, LayerState>,
     /// 滚动器图层（fp4b）：节点 → 跟踪状态。参 layer.rs「合成滚动」。
@@ -759,6 +762,7 @@ impl Tree {
             parked: Vec::new(),
             damage: None,
             damage_cull: false,
+            layers_supported: true,
             layers: std::collections::BTreeMap::new(),
             scrollers: std::collections::BTreeMap::new(),
             layer_ops: Vec::new(),
@@ -4032,8 +4036,41 @@ impl Tree {
 
     // ── 图层（G3-c）。参 layer.rs ─────────────────────────────────────────────
 
+    /// 告知本树合成器是否支持 `ether_composition_v1`（外壳在首帧前一次调用）。
+    ///
+    /// `false` 时整个进程没有合成图层的落点：进行中的转场按 [`Tree::on_layer_unsupported`]
+    /// 的终态撤层（节点回主场景自然位置、保持可见），已标记图层与滚动器全部撤下；
+    /// 此后 `set_layer` / `set_scroller` 不再建层，`sync_layers` 也不再产出
+    /// `Create` / `ScrollerCreate`。参 docs/elegance/reports/perf-1206.md §三-1。
+    pub fn set_layers_supported(&mut self, supported: bool) {
+        if self.layers_supported == supported {
+            return;
+        }
+        self.layers_supported = supported;
+        if supported {
+            return;
+        }
+        self.on_layer_unsupported();
+        // on_layer_unsupported 只清转场 id；手工图层可能还挂着起始命令，一并作废。
+        self.pending_starts.clear();
+        // 无转场的手工图层也撤：没有管理器时它们只能退化成 CPU 整页光栅。
+        let ids: Vec<WidgetId> = self.layers.keys().copied().collect();
+        for id in ids {
+            self.set_layer(id, false);
+        }
+        self.disable_all_scrollers();
+    }
+
+    /// 本树是否有合成图层可用（外壳首帧前告知的能力）。
+    pub(crate) fn layers_supported(&self) -> bool {
+        self.layers_supported
+    }
+
     /// 把节点标为 / 取消图层。图层子树改由独立的合成器子表面承载，主场景整幅重拼一次。
     pub fn set_layer(&mut self, id: WidgetId, on: bool) {
+        if on && !self.layers_supported {
+            return;
+        }
         if on {
             self.layers.entry(id).or_default();
         } else {
@@ -4071,7 +4108,7 @@ impl Tree {
             self.invalidate_paint(id);
             return false;
         }
-        if !composed_scroll_enabled() {
+        if !self.layers_supported || !composed_scroll_enabled() {
             return false;
         }
         self.scrollers.entry(id).or_default();
@@ -4277,6 +4314,11 @@ impl Tree {
 
     /// 同步全部图层：存在性、矩形、内容。每帧拼接之后调用。
     fn sync_layers(&mut self) {
+        // 能力已明确为「无」：不再建层，也不再有内容需要提交。`set_layers_supported(false)`
+        // 已把既有标记撤干净；这里的早退是对「任何路径误标图层」的兜底。
+        if !self.layers_supported {
+            return;
+        }
         if !self.layers.is_empty() {
             self.sync_layers_inner();
         }

@@ -227,6 +227,24 @@ pub enum LayerCommand {
     ScrollerScrollTo { id: LayerId, serial: u32, y: f32, animate: bool },
 }
 
+impl LayerCommand {
+    /// 是否需要 `ether_composition_v1`（合成图层管理器）才能执行。
+    ///
+    /// 没有管理器时，`Create` / `CreateScroller` 只会退成 wl_subsurface + CPU 整页光栅，
+    /// `SetContent` / `RealizeScroller` 就是那笔光栅本身 —— 外壳必须丢弃，不能建表面、
+    /// 不能光栅。`SetBackdrop` 走 `ext_background_effect`，与合成图层无关，不在此列。
+    /// 参 docs/elegance/reports/perf-1206.md §做什么-2。
+    pub(crate) fn needs_composition_layer(&self) -> bool {
+        matches!(
+            self,
+            Self::Create { .. }
+                | Self::CreateScroller { .. }
+                | Self::SetContent { .. }
+                | Self::RealizeScroller { .. }
+        )
+    }
+}
+
 /// 外壳 → App 的图层事件。
 ///
 /// 加 `#[non_exhaustive]`：协议回报会随合成器版本增加，App 侧穷举须留通配
@@ -357,5 +375,35 @@ mod tests {
         let m = m.with_source(BackdropSource::Behind);
         assert_eq!(m.source, BackdropSource::Behind);
         assert_eq!((m.blur, m.tint_rgb, m.tint_opacity), (24.0, 0x1C1C1C, 0.8));
+    }
+
+    /// 无管理器时只有「建层 / 提交内容 / 实现滚动器」四类命令必须丢；
+    /// 背板命令走 ext_background_effect，必须保留（perf-1206 §做什么-2）。
+    #[test]
+    fn only_composition_layer_payloads_require_manager() {
+        let id = LayerId::new(1);
+        let rect = Rect::new(0.0, 0.0, 10.0, 10.0);
+        let payloads = [
+            LayerCommand::Create { id, parent: LayerParent::Main, rect },
+            LayerCommand::CreateScroller {
+                id,
+                parent: LayerParent::Main,
+                viewport: rect,
+                extent: (10.0, 10.0),
+                background: 0,
+            },
+            LayerCommand::SetContent { id, scene: Scene::default() },
+            LayerCommand::RealizeScroller { id, realized: rect, scene: Scene::default() },
+        ];
+        for c in payloads {
+            assert!(c.needs_composition_layer(), "必须丢弃：{c:?}");
+        }
+        let backdrop = LayerCommand::SetBackdrop {
+            target: BackdropTarget::Main,
+            material: None,
+        };
+        assert!(!backdrop.needs_composition_layer(), "背板不受影响，必须执行");
+        let other = LayerCommand::SetRect { id, rect };
+        assert!(!other.needs_composition_layer(), "无图层时会自然空转，不在此列");
     }
 }

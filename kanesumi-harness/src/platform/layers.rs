@@ -163,13 +163,24 @@ impl Shell {
         if cmds.is_empty() {
             return;
         }
-        if self.comp.manager.is_none() && !self.comp.unsupported_reported {
-            self.comp.unsupported_reported = true;
-            log::warn!("合成器不支持 ether_composition_v1 → 图层动画回落为直接跳终值");
-            self.app.on_layer_event(LayerEvent::Unsupported);
-        }
+        let has_manager = self.comp.manager.is_some();
+        let mut dropped = 0usize;
         for c in cmds {
+            // 无 ether_composition_v1：建层 / 提交内容 / 实现滚动器都会落成 CPU 整页光栅，
+            // 直接丢弃（背板命令不在此列，照常执行）。树侧首帧前已收到能力，
+            // 这里的过滤是对旧 App / 能力漏传的兜底。参 perf-1206 §做什么-2。
+            if !has_manager && c.needs_composition_layer() {
+                dropped += 1;
+                continue;
+            }
             self.apply_layer_command(c, qh);
+        }
+        if dropped > 0 && !self.comp.unsupported_reported {
+            self.comp.unsupported_reported = true;
+            log::warn!(
+                "合成器不支持 ether_composition_v1 → 丢弃 {dropped} 条图层命令（不建子表面、不光栅）"
+            );
+            self.app.on_layer_event(LayerEvent::Unsupported);
         }
     }
 
