@@ -51,15 +51,17 @@ impl CsdPolicy {
 
 /// 外观包 + 策略 → 是否绘制客户端外框。
 ///
-/// `Auto` 仍以合成器答复为准；但 `Server` 包（Adwaita / Breeze）在 `Auto` 下不画
-/// 客户端外框，交给宿主。`Client` / `Off` 仍是显式调试覆盖。
+/// `Auto` 只看合成器答复：它说 `Client`（没有服务端装饰或主动要求）就必须画，
+/// 否则 GNOME 上 Adwaita / Breeze 包的窗口没有标题栏、挪不动也关不掉。包的
+/// `DecorationMode` 在 `Auto` 下只作数据保留（Ether 窗口由谁装饰另有设计）。
+/// `Client` / `Off` 仍是显式调试覆盖。
 pub(crate) fn wants_client_chrome(
     policy: CsdPolicy,
     compositor_client: bool,
-    decoration: DecorationMode,
+    _decoration: DecorationMode,
 ) -> bool {
     match policy {
-        CsdPolicy::Auto => decoration == DecorationMode::Client && compositor_client,
+        CsdPolicy::Auto => compositor_client,
         CsdPolicy::Client => true,
         CsdPolicy::Off => false,
     }
@@ -135,7 +137,8 @@ mod tests {
         use kanesumi_core::appearance::DecorationMode::{Client, Server};
         assert!(wants_client_chrome(CsdPolicy::Auto, true, Client));
         assert!(!wants_client_chrome(CsdPolicy::Auto, false, Client));
-        assert!(!wants_client_chrome(CsdPolicy::Auto, true, Server));
+        // F2：合成器要求客户端装饰时，`Server` 包也必须画——旧断言 `!wants(.., true, Server)` 已反转。
+        assert!(wants_client_chrome(CsdPolicy::Auto, true, Server));
         assert!(!wants_client_chrome(CsdPolicy::Auto, false, Server));
         assert!(wants_client_chrome(CsdPolicy::Client, false, Server));
         assert!(!wants_client_chrome(CsdPolicy::Off, true, Client));
@@ -152,6 +155,14 @@ mod tests {
         use kanesumi_core::appearance::DecorationMode::{Client, Server};
         assert!(!requests_client_decoration(CsdPolicy::Auto, Client));
         assert!(!requests_client_decoration(CsdPolicy::Auto, Server));
+    }
+
+    /// F2：`Auto` 只看合成器答复，包的装饰模式不参与「画不画」。
+    #[test]
+    fn auto_follows_compositor_for_any_pack() {
+        use kanesumi_core::appearance::DecorationMode::{Client, Server};
+        assert!(wants_client_chrome(CsdPolicy::Auto, true, Server));
+        assert!(!wants_client_chrome(CsdPolicy::Auto, false, Client));
     }
 
     /// 整窗 → 内容 → 整窗往返不漂移，窗口几何恒为整窗且原点 (0,0)。
