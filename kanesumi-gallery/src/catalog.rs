@@ -196,7 +196,20 @@ pub static CONTROLS: &[ControlInfo] = &[
     control!("combo-box", BasicInput, Download, New),
     // ── 集合 ──
     control!("list", Collections, List, None),
-    control!("tree-view", Collections, Bullets, None),
+    // ListView / GridView 是 de-a5（2026-12-04）新增的元素树控件，与旧 `list`（MetroList）
+    // 不是同一件东西：新控件单独挂页，不塞进旧目录项（dg-5b 任务书补充条款）。
+    ControlInfo {
+        page: Some(crate::pages::list_view::page),
+        ..control!("list-view", Collections, List, New)
+    },
+    ControlInfo {
+        page: Some(crate::pages::grid_view::page),
+        ..control!("grid-view", Collections, ViewAll, New)
+    },
+    ControlInfo {
+        page: Some(crate::pages::tree_view::page),
+        ..control!("tree-view", Collections, Bullets, None)
+    },
     control!("swipe-control", Collections, TouchPointer, None),
     control!("items-repeater", Collections, List, New),
     // ── 日期和时间 ──
@@ -220,15 +233,30 @@ pub static CONTROLS: &[ControlInfo] = &[
     control!("easing", Motion, Sync, None),
     control!("parallax-view", Motion, View, None),
     // ── 导航 ──
-    control!("navigation-view", Navigation, GlobalNavigationButton, None),
-    control!("tab-view", Navigation, TwoPage, None),
+    ControlInfo {
+        page: Some(crate::pages::navigation_view::page),
+        ..control!("navigation-view", Navigation, GlobalNavigationButton, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::tab_view::page),
+        ..control!("tab-view", Navigation, TwoPage, None)
+    },
     control!("pivot", Navigation, TwoPage, None),
-    control!("breadcrumb-bar", Navigation, Forward, None),
-    control!("pager-control", Navigation, Next, None),
+    ControlInfo {
+        page: Some(crate::pages::breadcrumb_bar::page),
+        ..control!("breadcrumb-bar", Navigation, Forward, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::pager_control::page),
+        ..control!("pager-control", Navigation, Next, None)
+    },
     control!("frame", Navigation, Page, None),
     // ── 滚动 ──
     control!("scroll-view", Scrolling, Sync, None),
-    control!("pips-pager", Scrolling, More, None),
+    ControlInfo {
+        page: Some(crate::pages::pips_pager::page),
+        ..control!("pips-pager", Scrolling, More, None)
+    },
     // ── 状态和信息 ──
     control!("info-bar", StatusInfo, Help, None),
     control!("info-badge", StatusInfo, Important, None),
@@ -259,7 +287,9 @@ pub static CONTROLS: &[ControlInfo] = &[
 /// 控件 id → 建页函数（dg-2 起按控件页，未列的用占位页）。
 pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
     use crate::pages::{
-        button, color_picker, migrated, radio_buttons, rating_control, split_button,
+        breadcrumb_bar, button, color_picker, grid_view, list_view, migrated, navigation_view,
+        pager_control, pips_pager, radio_buttons, rating_control, split_button, tab_view,
+        tree_view,
     };
     Some(match id {
         "button" => button::page,
@@ -267,6 +297,14 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "radio-buttons" => radio_buttons::page,
         "rating-control" => rating_control::page,
         "color-picker" => color_picker::page,
+        "list-view" => list_view::page,
+        "grid-view" => grid_view::page,
+        "tree-view" => tree_view::page,
+        "tab-view" => tab_view::page,
+        "breadcrumb-bar" => breadcrumb_bar::page,
+        "pips-pager" => pips_pager::page,
+        "pager-control" => pager_control::page,
+        "navigation-view" => navigation_view::page,
         "color" => migrated::color,
         "typography" => migrated::typography,
         "progress-bar" => migrated::progress_bar,
