@@ -7,6 +7,7 @@
 WinUI 应用常把返回键、应用名、搜索框放进标题栏，侧栏从窗口顶边开始（`CoreApplicationViewTitleBar.ExtendViewIntoTitleBar`
 + `Window.SetTitleBar(element)`，系统只保留右上角三个标题按钮）。Kanesumi 现在只有「独立一条标题栏 + 下面的内容」。
 本卡给**客户端装饰（CSD）路径**加这项能力。
+将来 Office 套件的起始页也靠这项能力（参 `docs/DEFAULT_ELEGANCE_PLAN.md` §七第 1、2 条）：接口设计不得把「只在 CSD 下延伸」写死成不可扩展。
 
 服务端装饰（Ether / KDE 由合成器画标题栏）下**不延伸**：内容照常从标题栏下方开始，应用标成标题栏的那行元素当普通行显示。
 这是有意的降级（WinUI 在不支持的平台上也如此），报告写明；让 Ether SSD 也支持延伸属于合成器协议，另议。
