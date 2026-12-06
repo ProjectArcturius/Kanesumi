@@ -116,6 +116,13 @@ impl<K: 'static> Widget for MetroFrame<K> {
         false
     }
 
+    /// 页容器不画悬停 / 按下外观（`paint` 只有一条透明命令），故不参与「状态变化即重画」。
+    /// 缺省实现跟着 `focusable` 为真，会让这块**整页**节点在指针进出时重画 → 损伤扩成
+    /// 整表面（pf-3 实测悬停 `dmg_pct=100%`）。
+    fn has_visual_states(&self) -> bool {
+        false
+    }
+
     fn accessibility(&self) -> Option<AccessInfo> {
         Some(AccessInfo::new(
             AccessRole::Page,
