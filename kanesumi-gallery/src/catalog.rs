@@ -217,17 +217,38 @@ pub static CONTROLS: &[ControlInfo] = &[
     control!("calendar-date-picker", DateTime, Calendar, None),
     // ── 对话框和浮出控件 ──
     control!("content-dialog", DialogsFlyouts, Message, None),
-    control!("teaching-tip", DialogsFlyouts, Help, None),
+    ControlInfo {
+        page: Some(crate::pages::teaching_tip::page),
+        ..control!("teaching-tip", DialogsFlyouts, Help, None)
+    },
+    // 工具提示原先没有目录项（dg-5c 补）：控件在 2026-10-02 随元素树接入（1b4f1b2），
+    // 是 c 批八件里最新的一件，且首次进 Gallery，标 New。
+    ControlInfo {
+        page: Some(crate::pages::tooltip::page),
+        ..control!("tooltip", DialogsFlyouts, Comment, New)
+    },
     // ── 布局 ──
-    control!("expander", Layout, OpenPane, None),
+    ControlInfo {
+        page: Some(crate::pages::expander::page),
+        ..control!("expander", Layout, OpenPane, None)
+    },
     control!("split-view", Layout, DockLeft, None),
     control!("two-pane-view", Layout, DockRight, None),
     // ── 菜单和工具栏 ──
-    control!("menu-bar", MenusToolbars, Bullets, None),
-    control!("command-bar-flyout", MenusToolbars, More, None),
+    ControlInfo {
+        page: Some(crate::pages::menu_bar::page),
+        ..control!("menu-bar", MenusToolbars, Bullets, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::command_bar_flyout::page),
+        ..control!("command-bar-flyout", MenusToolbars, More, None)
+    },
     control!("context-menu", MenusToolbars, More, None),
     control!("dropdown-menu", MenusToolbars, Bullets, None),
-    control!("menu-flyout", MenusToolbars, More, None),
+    ControlInfo {
+        page: Some(crate::pages::menu_flyout::page),
+        ..control!("menu-flyout", MenusToolbars, More, None)
+    },
     // ── 动效 ──
     control!("animated-icon", Motion, Play, None),
     control!("easing", Motion, Sync, None),
@@ -258,8 +279,14 @@ pub static CONTROLS: &[ControlInfo] = &[
         ..control!("pips-pager", Scrolling, More, None)
     },
     // ── 状态和信息 ──
-    control!("info-bar", StatusInfo, Help, None),
-    control!("info-badge", StatusInfo, Important, None),
+    ControlInfo {
+        page: Some(crate::pages::info_bar::page),
+        ..control!("info-bar", StatusInfo, Help, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::info_badge::page),
+        ..control!("info-badge", StatusInfo, Important, None)
+    },
     control!("progress-bar", StatusInfo, ThreeBars, None),
     control!("progress-ring", StatusInfo, Sync, None),
     // ── 样式 ──
@@ -287,12 +314,21 @@ pub static CONTROLS: &[ControlInfo] = &[
 /// 控件 id → 建页函数（dg-2 起按控件页，未列的用占位页）。
 pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
     use crate::pages::{
-        breadcrumb_bar, button, color_picker, grid_view, list_view, migrated, navigation_view,
-        pager_control, pips_pager, radio_buttons, rating_control, split_button, tab_view,
+        breadcrumb_bar, button, color_picker, command_bar_flyout, expander, grid_view, info_badge,
+        info_bar, list_view, menu_bar, menu_flyout, migrated, navigation_view, pager_control,
+        pips_pager, radio_buttons, rating_control, split_button, tab_view, teaching_tip, tooltip,
         tree_view,
     };
     Some(match id {
         "button" => button::page,
+        "command-bar-flyout" => command_bar_flyout::page,
+        "expander" => expander::page,
+        "info-badge" => info_badge::page,
+        "info-bar" => info_bar::page,
+        "tooltip" => tooltip::page,
+        "menu-bar" => menu_bar::page,
+        "menu-flyout" => menu_flyout::page,
+        "teaching-tip" => teaching_tip::page,
         "split-button" => split_button::page,
         "radio-buttons" => radio_buttons::page,
         "rating-control" => rating_control::page,
@@ -318,7 +354,6 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "drop-down-button" => migrated::drop_down_button,
         "combo-box" => migrated::combo_box,
         "context-menu" => migrated::context_menu,
-        "command-bar-flyout" => migrated::command_bar,
         "acrylic" => migrated::acrylic,
         "content-dialog" => migrated::content_dialog,
         "text-box" => migrated::text_box,
