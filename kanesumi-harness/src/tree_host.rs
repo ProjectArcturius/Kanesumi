@@ -21,7 +21,7 @@ use kanesumi_canvas::scene::SceneCommand;
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_controls::{MenuItem, MetroContextMenu};
 use kanesumi_core::sizes::WidthClass;
-use kanesumi_core::{MetroTheme, Point, Rect, Size};
+use kanesumi_core::{AppearancePack, MetroTheme, Point, Rect, Size};
 use kanesumi_element::{
     Action, ActionId, Key, Modifiers, PopupSpec, Tree, WidgetId,
 };
@@ -85,6 +85,13 @@ pub trait TreeApp {
     /// 初始主题（默认 Ether 深色）。之后外壳推送的系统主题由 `TreeHost` 直接交给树。
     fn theme(&self) -> MetroTheme {
         MetroTheme::ether_dark()
+    }
+
+    /// 窗口外观包（装饰 / 标题栏 / 材质）。默认 Win10；应用可覆盖。
+    ///
+    /// 外壳据此派生 `SsdChromeMetrics` 与 CSD / SSD 决策。参 docs/APPEARANCE.md §二。
+    fn appearance(&self) -> AppearancePack {
+        AppearancePack::win10()
     }
 
     /// 系统主题变更通知（树已自行重排重画；App 只在自持颜色时需要处理）。
@@ -1305,6 +1312,11 @@ impl<A: TreeApp> App for TreeHost<A> {
 
     fn theme(&self) -> MetroTheme {
         *self.tree.theme()
+    }
+
+    /// F3：外壳只认 `App`，外观包必须从 `TreeApp` 转发过来。
+    fn appearance(&self) -> AppearancePack {
+        self.app.appearance()
     }
 
     fn set_theme(&mut self, theme: MetroTheme) {
@@ -2626,6 +2638,33 @@ mod tests {
         fn on_width_class(&mut self, _tree: &mut Tree, class: WidthClass) {
             self.seen.push(class);
         }
+    }
+
+    /// F3：覆盖外观包的 TreeApp。
+    struct AppearanceApp {
+        config: AppConfig,
+        appearance: AppearancePack,
+    }
+
+    impl TreeApp for AppearanceApp {
+        fn config(&self) -> &AppConfig {
+            &self.config
+        }
+        fn build(&mut self, _tree: &mut Tree) {}
+        fn on_action(&mut self, _: &mut Tree, _: WidgetId, _: Action) {}
+        fn appearance(&self) -> AppearancePack {
+            self.appearance
+        }
+    }
+
+    /// F3：`TreeApp::appearance` 经 `TreeHost` 转发给只认 `App` 的外壳。
+    #[test]
+    fn tree_host_forwards_appearance() {
+        let host = TreeHost::new(AppearanceApp {
+            config: AppConfig::new("org.ether.test", "appearance", EtherRole::Browser, 400.0, 300.0),
+            appearance: AppearancePack::win11(),
+        });
+        assert_eq!(App::appearance(&host), AppearancePack::win11());
     }
 
     /// dv-1：首帧回调一次，之后只在跨 641 / 1008 时回调。
