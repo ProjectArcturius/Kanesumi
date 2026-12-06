@@ -207,8 +207,6 @@ window-restore = 还原
 window-maximize = 最大化
 window-minimize = 最小化
 progress-ring-indeterminate = 不确定进度
-command-bar-text = 选中这段只读文本，命令条就会出现。
-command-bar-hint = 选区清空后命令条自动收起。
 command-bar-copied = 已复制
 command-bar-cut = 已剪切
 command-bar-pasted = 已粘贴
@@ -308,3 +306,79 @@ navigation-view-option-top = 顶栏
 navigation-view-output-opened = 已打开：{ $name }
 navigation-view-output-back = 已请求返回上一页。
 navigation-view-caption-small = 页内嵌 560×360 小号实例，模式切换立即生效。
+
+# ── dg-5c：对话框与状态补齐（teaching-tip / info-bar / info-badge / tooltip /
+#            menu-flyout / menu-bar / command-bar-flyout / expander）──
+
+expander-example-basic = 基本用法
+expander-example-up = 向上展开
+expander-example-multiple = 多个扩展器
+expander-option-expand = 默认展开
+expander-option-up = 向上展开
+expander-output-expanded = 已展开：高级设置
+expander-output-collapsed = 已收起：高级设置
+
+info-badge-example-basic = 基本用法
+info-badge-example-dot = 圆点与图标
+info-badge-example-kinds = 语义色
+info-badge-option-large = 数值 120（显示 99+）
+info-badge-option-dot = 圆点形态
+
+info-bar-example-basic = 基本用法
+info-bar-example-severities = 四种严重级别
+info-bar-example-narrow = 窄容器（纵排）
+info-bar-option-severity = 严重级别
+info-bar-option-informational = 提示
+info-bar-option-success = 成功
+info-bar-option-warning = 警告
+info-bar-option-error = 错误
+info-bar-option-closable = 可关闭
+info-bar-output-closed = 已关闭提示条。
+info-bar-caption-narrow = 宽 260 时 Title / Message / Action 改为纵排（§12 判据）。
+
+control-tooltip = 工具提示
+control-tooltip-summary = 悬停或键盘聚焦时出现的气泡。
+tooltip-example-basic = 基本用法
+tooltip-example-keyboard = 键盘焦点
+tooltip-example-body = 气泡本体（最大宽 320）
+tooltip-option-long = 第三颗按钮用长文本提示
+tooltip-caption-basic = 指针在按钮上静止 500 ms 后出现；离开、按下或 5 秒后消失。
+tooltip-caption-keyboard = Tab 聚焦到按钮上停留 500 ms 也会出现（UWP 行为）。
+tooltip-caption-body = 内边距 8,5,8,7、字号 12、最大宽 320；超宽按字换行。
+
+menu-flyout-example-basic = 基本用法
+menu-flyout-example-submenu = 子菜单与勾选项
+menu-flyout-example-disabled = 禁用项
+menu-flyout-option-disable-delete = 禁用「删除」项
+menu-flyout-output-selected = 已选择：{ $label }
+menu-flyout-caption-basic = 点按钮在锚点下方打开菜单；点外部或 Esc 关闭。
+menu-flyout-caption-submenu = 「排序方式」右侧箭头展开子菜单；单选组与勾选项共用左侧勾选列。
+menu-flyout-caption-disabled = 没有选区时剪切 / 粘贴灰显，点击不关菜单（§8）。
+
+menu-bar-example-basic = 基本用法
+menu-bar-example-submenu = 子菜单与勾选项
+menu-bar-example-disabled = 禁用项
+menu-bar-option-disable-new = 禁用「新建」项
+menu-bar-output-selected = 已选择：{ $label }
+menu-bar-caption-submenu = 「主题」带级联子菜单；「显示状态栏」为勾选项。
+menu-bar-caption-disabled = 撤销 / 重做不可用时灰显，键盘导航会跳过（§8 禁用项）。
+
+command-bar-example-basic = 基本用法
+command-bar-example-selection = 选区上方
+command-bar-example-custom = 自定义命令
+command-bar-option-custom = 改用格式命令（3 个）
+command-bar-output-done = 已执行：{ $name }
+command-bar-caption-basic = 由锚点按钮在下方打开；点外部或选中命令后关闭。
+command-bar-caption-selection = 选中文字后命令条贴在选区上方居中（§40 默认位置）。
+command-bar-caption-custom = 自定义命令：CommandButton::new + CommandBarAction::Custom(索引)。
+
+teaching-tip-example-basic = 基本用法
+teaching-tip-example-light-dismiss = 无关闭键（轻触关闭）
+teaching-tip-example-long = 长正文
+teaching-tip-option-closable = 可关闭（× 键）
+teaching-tip-option-action = 显示操作按钮
+teaching-tip-output-closed = 已关闭教学提示。
+teaching-tip-output-action = 已执行：查看新功能
+teaching-tip-caption-basic = 点按钮在锚点下方打开；选项改动在下次打开时生效。
+teaching-tip-caption-light-dismiss = 没有关闭键时点外部关闭（light dismiss）。
+teaching-tip-caption-long = 正文按 320 宽换行，面板高夹在 40..520（§26）。

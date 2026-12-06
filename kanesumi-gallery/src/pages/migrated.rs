@@ -4,12 +4,12 @@
 
 use kanesumi_canvas::TextRun;
 use kanesumi_controls::{
-    CommandInvoked, ItemFactory, ItemLayout, ItemsRepeater, MenuItem, MetroAutoSuggestBox,
-    MetroButton, MetroCheckBox, MetroCommandBarFlyout, MetroContextMenu,
+    ItemFactory, ItemLayout, ItemsRepeater, MenuItem, MetroAutoSuggestBox,
+    MetroButton, MetroCheckBox, MetroContextMenu,
     MetroDropDownButton, MetroIconButton, MetroList, MetroNumberBox, MetroPasswordBox,
-    MetroProgressBar, MetroProgressRing, MetroRichTextBlock, MetroSelectableText,
+    MetroProgressBar, MetroProgressRing, MetroRichTextBlock,
     MetroSelectorFlyout, MetroSlider, MetroSplitView, MetroStatusBar, MetroSwitch, MetroTab,
-    MetroTabRow, MetroTextBox, MetroTextEditor, MetroTile, MetroTitleBar, SelectionChanged,
+    MetroTabRow, MetroTextBox, MetroTextEditor, MetroTile, MetroTitleBar,
     SplitOrientation, StatusItem, TileSize,
 };
 use kanesumi_core::ThemeColor;
@@ -534,60 +534,6 @@ pub fn acrylic(p: &mut PageBuilder<'_>) {
     p.example("acrylic", "example-heading", |ex| {
         ex.content_stack(|tree, col| acrylic_demo(tree, col, &theme));
         ex.source(src);
-    });
-}
-
-// [example:command-bar-flyout]
-fn command_bar_text(tree: &mut kanesumi_harness::element::Tree, col: WidgetId) -> WidgetId {
-    tree.insert(col, MetroSelectableText::new(kanesumi_i18n::tr("command-bar-text")))
-}
-// [/example]
-pub fn command_bar(p: &mut PageBuilder<'_>) {
-    p.header("control-command-bar-flyout", "control-command-bar-flyout-summary");
-    let src = snippet(include_str!("migrated.rs"), "command-bar-flyout");
-    let mut text = None;
-    let mut slot = None;
-    p.example("command-bar-flyout", "example-heading", |ex| {
-        ex.content_stack(|tree, col| {
-            text = Some(command_bar_text(tree, col));
-            tree.insert(
-                col,
-                Label::new(kanesumi_i18n::tr("command-bar-hint"))
-                    .color(ThemeColor::OnSurfaceVariant),
-            );
-            slot = Some(tree.insert(col, Stack::column()));
-        });
-        ex.source(src);
-    });
-    let text = text.expect("命令条示例的只读文本");
-    let slot = slot.expect("命令条槽位");
-    let mut bar: Option<WidgetId> = None;
-    p.on_action(move |tree, from, action| {
-        // 只响应示例文本自己的选区（源代码块也是可选文字，不能触发）。
-        if from == text
-            && let Some(ev) = action.downcast_ref::<SelectionChanged>()
-        {
-            match (ev.0.is_some(), bar) {
-                (true, None) => {
-                    let mut b = MetroCommandBarFlyout::text_commands();
-                    b.anim.open();
-                    bar = Some(tree.insert(slot, b));
-                }
-                (false, Some(id)) => {
-                    if tree.contains(id) {
-                        tree.remove(id);
-                    }
-                    bar = None;
-                }
-                _ => {}
-            }
-        }
-        if action.downcast_ref::<CommandInvoked>().is_some()
-            && let Some(id) = bar.take()
-            && tree.contains(id)
-        {
-            tree.remove(id);
-        }
     });
 }
 

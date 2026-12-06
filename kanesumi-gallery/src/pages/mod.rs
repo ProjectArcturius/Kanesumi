@@ -5,9 +5,15 @@
 pub mod breadcrumb_bar;
 pub mod button;
 pub mod color_picker;
+pub mod command_bar_flyout;
+pub mod expander;
 pub mod grid_view;
 pub mod home;
+pub mod info_badge;
+pub mod info_bar;
 pub mod list_view;
+pub mod menu_bar;
+pub mod menu_flyout;
 pub mod migrated;
 pub mod navigation_view;
 pub mod pager_control;
@@ -17,6 +23,8 @@ pub mod rating_control;
 pub mod settings;
 pub mod split_button;
 pub mod tab_view;
+pub mod teaching_tip;
+pub mod tooltip;
 pub mod tree_view;
 
 /// 页测试的公共夹具（dg-5a）：建页 → 出帧 → 把动作回灌给页 handler。
