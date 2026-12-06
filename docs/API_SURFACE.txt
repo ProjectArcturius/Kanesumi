@@ -4904,6 +4904,7 @@ pub fn config_path() -> PathBuf {
 pub fn count_dropped(intervals_ms: &[f32], refresh_ms: f32) -> u32 {
 pub fn create(&mut self, id: LayerId, parent: LayerParent, rect: Rect) {
 pub fn current_predicted_present(&self) -> Option<Instant> {
+pub fn damage_skips_frame(damage: Option<Rect>, surface: Size) -> bool {
 pub fn decision_reason(
 pub fn default_expected_hz(class: SurfaceClass) -> f32 {
 pub fn default_repeatable(key: &kanesumi_element::Key) -> bool {
