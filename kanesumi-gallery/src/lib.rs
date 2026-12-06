@@ -6,6 +6,7 @@
 
 pub mod catalog;
 pub mod demo;
+pub mod drive;
 pub mod env;
 pub mod frame;
 pub mod page;

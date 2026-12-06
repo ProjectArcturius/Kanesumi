@@ -5,7 +5,9 @@
 
 use kanesumi_harness::WindowStateRequest;
 
-use crate::catalog::{self, Category};
+#[cfg(test)]
+use crate::catalog;
+use crate::catalog::Category;
 use crate::frame::PageId;
 
 /// `KANESUMI_GALLERY_THEME`：`light` = 亮色，其它 = 暗色（与旧 App 同口径）。
@@ -13,15 +15,95 @@ pub fn theme_name() -> String {
     std::env::var("KANESUMI_GALLERY_THEME").unwrap_or_else(|_| "dark".into())
 }
 
-/// `KANESUMI_GALLERY_DRIVE == "scroll"` → 自动滚轮驱动（时长 `DRIVE_SECS`，缺省 10s）。
-pub fn scroll_drive() -> Option<f64> {
-    (std::env::var("KANESUMI_GALLERY_DRIVE").as_deref() == Ok("scroll")).then(|| {
-        std::env::var("KANESUMI_GALLERY_DRIVE_SECS")
-            .ok()
-            .and_then(|v| v.trim().parse::<f64>().ok())
-            .filter(|v| *v > 0.0)
-            .unwrap_or(10.0)
+/// `KANESUMI_GALLERY_DRIVE` 的一个驱动段。值可组合，逗号分隔。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveSegment {
+    /// 滚轮驱动：当前页第一个可滚动容器中心。
+    Scroll,
+    /// 指针沿侧栏逐项、再沿内容区控件逐个停 120 ms。
+    Hover,
+    /// 依次点侧栏 13 个分类 + 返回，每页停 400 ms（含转场）。
+    Nav,
+    /// ComboBox / 菜单 / 浮出控件页各开关一次。
+    Popup,
+}
+
+impl DriveSegment {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Scroll => "scroll",
+            Self::Hover => "hover",
+            Self::Nav => "nav",
+            Self::Popup => "popup",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "scroll" => Some(Self::Scroll),
+            "hover" => Some(Self::Hover),
+            "nav" => Some(Self::Nav),
+            "popup" => Some(Self::Popup),
+            _ => None,
+        }
+    }
+}
+
+/// 解析后的驱动计划。`scroll_secs` 沿用 `KANESUMI_GALLERY_DRIVE_SECS`。
+#[derive(Debug, Clone, PartialEq)]
+pub struct DriveConfig {
+    pub segments: Vec<DriveSegment>,
+    pub scroll_secs: f64,
+}
+
+fn parse_drive(raw: &str, scroll_secs: f64) -> Option<DriveConfig> {
+    let mut segments = Vec::new();
+    for part in raw.split(',') {
+        let value = part.trim();
+        if value.is_empty() {
+            continue;
+        }
+        match DriveSegment::parse(value) {
+            Some(segment) => {
+                if !segments.contains(&segment) {
+                    segments.push(segment);
+                }
+            }
+            None => log::warn!(
+                "KANESUMI_GALLERY_DRIVE 未知段 {value:?}（可用：scroll,hover,nav,popup）"
+            ),
+        }
+    }
+    if segments.is_empty() {
+        return None;
+    }
+    Some(DriveConfig {
+        segments,
+        scroll_secs,
     })
+}
+
+/// `KANESUMI_GALLERY_DRIVE` → 驱动计划；未设置 / 全未知 → `None`。
+pub fn drive_config() -> Option<DriveConfig> {
+    let raw = std::env::var("KANESUMI_GALLERY_DRIVE").ok()?;
+    let secs = std::env::var("KANESUMI_GALLERY_DRIVE_SECS")
+        .ok()
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| *v > 0.0)
+        .unwrap_or(10.0);
+    parse_drive(&raw, secs)
+}
+
+/// 是否包含滚动段（决定启动页：滚动需要可滚示例）。
+pub fn has_scroll() -> bool {
+    drive_config().is_some_and(|c| c.segments.contains(&DriveSegment::Scroll))
+}
+
+/// 兼容旧调用：仅当驱动计划含 `scroll` 时返回滚动时长。
+pub fn scroll_drive() -> Option<f64> {
+    drive_config()
+        .filter(|c| c.segments.contains(&DriveSegment::Scroll))
+        .map(|c| c.scroll_secs)
 }
 
 /// `KANESUMI_GALLERY_EDITOR_FOCUS` 是否设置（启动聚焦多行编辑器）。
@@ -111,10 +193,7 @@ mod tests {
             parse_page("basic-input"),
             Some(PageId::Category(Category::BasicInput))
         );
-        assert_eq!(
-            parse_page("button"),
-            Some(PageId::Control("button"))
-        );
+        assert_eq!(parse_page("button"), Some(PageId::Control("button")));
         assert_eq!(parse_page("no-such-page"), None);
         assert_eq!(parse_page("  "), None);
     }
@@ -126,6 +205,40 @@ mod tests {
         }
         for cat in Category::ALL {
             assert_eq!(parse_page(cat.id()), Some(PageId::Category(cat)));
+        }
+    }
+    #[test]
+    fn drive_values_are_composable() {
+        let cfg = parse_drive(" scroll, hover ,nav,popup ", 4.0).expect("四段都应识别");
+        assert_eq!(
+            cfg.segments,
+            vec![
+                DriveSegment::Scroll,
+                DriveSegment::Hover,
+                DriveSegment::Nav,
+                DriveSegment::Popup
+            ]
+        );
+        assert_eq!(cfg.scroll_secs, 4.0);
+    }
+
+    #[test]
+    fn drive_values_dedupe_and_ignore_unknown() {
+        let cfg = parse_drive("scroll,scroll,no-such", 10.0).expect("scroll 仍在");
+        assert_eq!(cfg.segments, vec![DriveSegment::Scroll]);
+        assert!(parse_drive("no-such", 10.0).is_none());
+        assert!(parse_drive("  ", 10.0).is_none());
+    }
+
+    #[test]
+    fn drive_segment_names_round_trip() {
+        for segment in [
+            DriveSegment::Scroll,
+            DriveSegment::Hover,
+            DriveSegment::Nav,
+            DriveSegment::Popup,
+        ] {
+            assert_eq!(DriveSegment::parse(segment.name()), Some(segment));
         }
     }
 }

@@ -23,8 +23,9 @@ use kanesumi_harness::element::Insets;
 use kanesumi_harness::{AppConfig, CursorKind, EtherRole, TreeApp, WindowStateRequest};
 
 use crate::catalog::{self, Category};
+use crate::drive::{DriveRequest, DriveView, Driver};
 use crate::env;
-use crate::page::{PAGE_PAD, PAGE_PAD_WIDE, PageShared, SharedPage};
+use crate::page::{PAGE_PAD, PAGE_PAD_WIDE, SharedPage};
 use crate::pages::migrated::{ShowDialogDemo, WindowDemoKind, WindowDemoRequest};
 use crate::GALLERY;
 use crate::frame::{GalleryPages, PageId};
@@ -45,10 +46,8 @@ pub struct GalleryV2 {
     blur: f32,
     /// 当前页的共享状态（动作回调 / 页边距节点）。
     page: SharedPage,
-    /// `DRIVE=scroll`：总时长与已过秒数。
-    drive: Option<f64>,
-    drive_t: f64,
-    drive_entered: bool,
+    /// `KANESUMI_GALLERY_DRIVE` 的帧时钟驱动（未设置 = None）。
+    driver: Option<Driver>,
     /// `EDITOR_FOCUS` / `COPY_AT_START`。
     editor_focus: bool,
     focus_applied: bool,
@@ -89,9 +88,7 @@ impl GalleryV2 {
             ),
             theme,
             page: SharedPage::default(),
-            drive: env::scroll_drive(),
-            drive_t: 0.0,
-            drive_entered: false,
+            driver: env::drive_config().map(Driver::new),
             editor_focus: env::editor_focus(),
             focus_applied: false,
             pending_copy: env::copy_at_start(),
@@ -112,8 +109,8 @@ impl GalleryV2 {
 
     /// `KANESUMI_GALLERY_PAGE`（兼容旧值）解析出的初始页。
     pub fn initial_from_env() -> PageId {
-        // 滚动驱动固定在 items-repeater 页（旧驱动固定 Input 页）。
-        if env::scroll_drive().is_some() {
+        // 滚动驱动固定在 items-repeater 页（短页兜底也要有可滚示例）。
+        if env::has_scroll() {
             return PageId::Control("items-repeater");
         }
         std::env::var("KANESUMI_GALLERY_PAGE")
@@ -353,23 +350,28 @@ impl TreeApp for GalleryV2 {
 
     /// 侧栏背板宽度跟随 NavigationView 的 pane 实际宽（Auto 三档 + 展开/收窄动画）。
     fn tick(&mut self, tree: &mut Tree, dt: f64) {
-        // 旧 tp-a7 驱动语义：0.3 s 后把指针放到 (22%, 82%)，每帧滚 48 px，时长到点退出。
-        if let Some(secs) = self.drive {
-            self.drive_t += dt.min(0.05);
-            let (w, h) = tree
-                .rect(tree.root())
-                .map_or((960.0, 720.0), |r| (r.size.width, r.size.height));
-            let pos = kanesumi_core::Point::new(w * 0.22, h * 0.82);
-            if self.drive_t > 0.3 {
-                if !self.drive_entered {
-                    tree.scroll(pos, 0.0, 0.0, kanesumi_harness::element::Modifiers::NONE);
-                    self.drive_entered = true;
-                }
-                if self.drive_t <= secs {
-                    tree.scroll(pos, 0.0, 48.0, kanesumi_harness::element::Modifiers::NONE);
+        // pf-1：帧时钟驱动。标记行在渲染前落盘，所以第一个 `# drive=<段> begin`
+        // 之后的帧归属该段；结束 + 1.5 s 在 tick 里退出 0。
+        if self.driver.is_some() {
+            let (request, markers, exit) = {
+                let driver = self.driver.as_mut().expect("刚判过 is_some");
+                let view = DriveView {
+                    frame: self.frame,
+                    nav: self.nav,
+                };
+                let request = driver.tick(tree, dt, view);
+                (request, driver.take_markers(), driver.exit_now())
+            };
+            for marker in markers {
+                crate::drive::append_marker(&marker);
+            }
+            if let Some(request) = request {
+                match request {
+                    DriveRequest::Navigate(page) => self.go(tree, page),
+                    DriveRequest::Back => self.back(tree),
                 }
             }
-            if self.drive_t > secs + 1.5 {
+            if exit {
                 std::process::exit(0);
             }
         }
@@ -405,6 +407,11 @@ impl TreeApp for GalleryV2 {
             tree.update_props(pane, |p| p.width = Some(target));
             tree.invalidate_measure(pane);
         }
+    }
+
+    /// 驱动期间即使树静止也按刷新周期醒来推进状态（不靠 sleep）。
+    fn next_wake_hint(&self) -> Option<f64> {
+        self.driver.as_ref().and_then(Driver::next_wake)
     }
 
     fn on_width_class(&mut self, tree: &mut Tree, class: WidthClass) {
