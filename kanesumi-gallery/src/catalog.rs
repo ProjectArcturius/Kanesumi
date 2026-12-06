@@ -192,7 +192,10 @@ pub static CONTROLS: &[ControlInfo] = &[
         page: Some(crate::pages::color_picker::page),
         ..control!("color-picker", BasicInput, FontColor, None)
     },
-    control!("person-picture", BasicInput, Contact, None),
+    ControlInfo {
+        page: Some(crate::pages::person_picture::page),
+        ..control!("person-picture", BasicInput, Contact, None)
+    },
     control!("combo-box", BasicInput, Download, New),
     // ── 集合 ──
     control!("list", Collections, List, None),
@@ -210,11 +213,28 @@ pub static CONTROLS: &[ControlInfo] = &[
         page: Some(crate::pages::tree_view::page),
         ..control!("tree-view", Collections, Bullets, None)
     },
-    control!("swipe-control", Collections, TouchPointer, None),
+    ControlInfo {
+        page: Some(crate::pages::swipe_control::page),
+        ..control!("swipe-control", Collections, TouchPointer, None)
+    },
+    // 表格行（table.rs，2026-11-07）原先没有目录项：de-a5 的 ListView 之外它是另一件
+    // 「可交互多列行」，挂在自己的页上，不塞进旧 `list`。首次进 Gallery，标 New。
+    ControlInfo {
+        page: Some(crate::pages::table::page),
+        ..control!("table", Collections, ViewAll, New)
+    },
     control!("items-repeater", Collections, List, New),
     // ── 日期和时间 ──
-    control!("calendar-view", DateTime, CalendarDay, None),
-    control!("calendar-date-picker", DateTime, Calendar, None),
+    // CalendarView / CalendarDatePicker 2026-10-01 落地（46c2eae / 0b87025），
+    // 是本批里除 table 外最新的一对，首次进 Gallery，标 New（口径见 dg-5d 报告 §三）。
+    ControlInfo {
+        page: Some(crate::pages::calendar_view::page),
+        ..control!("calendar-view", DateTime, CalendarDay, New)
+    },
+    ControlInfo {
+        page: Some(crate::pages::calendar_date_picker::page),
+        ..control!("calendar-date-picker", DateTime, Calendar, New)
+    },
     // ── 对话框和浮出控件 ──
     control!("content-dialog", DialogsFlyouts, Message, None),
     ControlInfo {
@@ -233,7 +253,10 @@ pub static CONTROLS: &[ControlInfo] = &[
         ..control!("expander", Layout, OpenPane, None)
     },
     control!("split-view", Layout, DockLeft, None),
-    control!("two-pane-view", Layout, DockRight, None),
+    ControlInfo {
+        page: Some(crate::pages::two_pane_view::page),
+        ..control!("two-pane-view", Layout, DockRight, None)
+    },
     // ── 菜单和工具栏 ──
     ControlInfo {
         page: Some(crate::pages::menu_bar::page),
@@ -250,9 +273,15 @@ pub static CONTROLS: &[ControlInfo] = &[
         ..control!("menu-flyout", MenusToolbars, More, None)
     },
     // ── 动效 ──
-    control!("animated-icon", Motion, Play, None),
+    ControlInfo {
+        page: Some(crate::pages::animated_icon::page),
+        ..control!("animated-icon", Motion, Play, None)
+    },
     control!("easing", Motion, Sync, None),
-    control!("parallax-view", Motion, View, None),
+    ControlInfo {
+        page: Some(crate::pages::parallax_view::page),
+        ..control!("parallax-view", Motion, View, None)
+    },
     // ── 导航 ──
     ControlInfo {
         page: Some(crate::pages::navigation_view::page),
@@ -292,7 +321,10 @@ pub static CONTROLS: &[ControlInfo] = &[
     // ── 样式 ──
     control!("typography", Styles, Font, None),
     control!("color", Styles, FontColor, None),
-    control!("acrylic", Styles, View, None),
+    ControlInfo {
+        page: Some(crate::pages::acrylic::page),
+        ..control!("acrylic", Styles, View, None)
+    },
     // ── 文本 ──
     control!("text-box", Text, Edit, None),
     control!("password-box", Text, SetLockScreen, None),
@@ -314,10 +346,11 @@ pub static CONTROLS: &[ControlInfo] = &[
 /// 控件 id → 建页函数（dg-2 起按控件页，未列的用占位页）。
 pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
     use crate::pages::{
-        breadcrumb_bar, button, color_picker, command_bar_flyout, expander, grid_view, info_badge,
-        info_bar, list_view, menu_bar, menu_flyout, migrated, navigation_view, pager_control,
-        pips_pager, radio_buttons, rating_control, split_button, tab_view, teaching_tip, tooltip,
-        tree_view,
+        acrylic, animated_icon, breadcrumb_bar, button, calendar_date_picker, calendar_view,
+        color_picker, command_bar_flyout, expander, grid_view, info_badge, info_bar, list_view,
+        menu_bar, menu_flyout, migrated, navigation_view, pager_control, parallax_view,
+        person_picture, pips_pager, radio_buttons, rating_control, split_button, swipe_control,
+        table, tab_view, teaching_tip, tooltip, tree_view, two_pane_view,
     };
     Some(match id {
         "button" => button::page,
@@ -341,6 +374,14 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "pips-pager" => pips_pager::page,
         "pager-control" => pager_control::page,
         "navigation-view" => navigation_view::page,
+        "person-picture" => person_picture::page,
+        "calendar-view" => calendar_view::page,
+        "calendar-date-picker" => calendar_date_picker::page,
+        "two-pane-view" => two_pane_view::page,
+        "animated-icon" => animated_icon::page,
+        "parallax-view" => parallax_view::page,
+        "swipe-control" => swipe_control::page,
+        "table" => table::page,
         "color" => migrated::color,
         "typography" => migrated::typography,
         "progress-bar" => migrated::progress_bar,
@@ -354,7 +395,7 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "drop-down-button" => migrated::drop_down_button,
         "combo-box" => migrated::combo_box,
         "context-menu" => migrated::context_menu,
-        "acrylic" => migrated::acrylic,
+        "acrylic" => acrylic::page,
         "content-dialog" => migrated::content_dialog,
         "text-box" => migrated::text_box,
         "password-box" => migrated::password_box,

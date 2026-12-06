@@ -114,7 +114,7 @@ control-dropdown-menu-summary = 菜单面板本体与级联。
 control-menu-flyout = 菜单浮出控件
 control-menu-flyout-summary = 把菜单挂在锚点上的弹层。
 control-animated-icon = 动画图标
-control-animated-icon-summary = Lottie / 矢量动画图标。
+control-animated-icon-summary = 状态切换的几何动效图标。
 control-parallax-view = 视差视图
 control-parallax-view-summary = 随滚动产生纵深位移。
 control-navigation-view = 导航视图
@@ -382,3 +382,74 @@ teaching-tip-output-action = 已执行：查看新功能
 teaching-tip-caption-basic = 点按钮在锚点下方打开；选项改动在下次打开时生效。
 teaching-tip-caption-light-dismiss = 没有关闭键时点外部关闭（light dismiss）。
 teaching-tip-caption-long = 正文按 320 宽换行，面板高夹在 40..520（§26）。
+
+person-picture-example-basic = 基本用法
+person-picture-example-sizes = 三档尺寸
+person-picture-example-initials = 首字母生成
+person-picture-option-badge = 角标 99+
+person-picture-option-latin = 改用拉丁名（自动首字母）
+
+animated-icon-example-basic = 基本用法
+animated-icon-example-directions = 四个方向
+animated-icon-example-sizes = 三档尺寸
+animated-icon-option-state = 状态：开（向下翻到向上）
+animated-icon-option-horizontal = 方向对：左 ↔ 右
+
+two-pane-view-example-basic = 单面板（窄容器）
+two-pane-view-example-wide = 宽屏并排
+two-pane-view-example-tall = 高屏堆叠
+two-pane-view-option-priority = 单面板优先：右侧
+two-pane-view-option-right-left = 宽屏右左分栏
+
+parallax-view-example-basic = 基本用法
+parallax-view-example-ratios = 两种视差系数
+parallax-view-example-clamped = 夹紧上限
+parallax-view-offset = 滚动偏移
+parallax-view-ratio = 视差系数
+parallax-view-output-shift = 位移 { $shift } px
+
+swipe-control-example-basic = 基本用法（左滑 / 右滑）
+swipe-control-example-right = 右侧操作项
+swipe-control-example-execute = Execute 模式
+swipe-control-option-execute = Execute 模式（拖出即触发）
+swipe-control-output-invoked = 已执行：{ $name }
+
+control-table = 表格
+control-table-summary = 多列行、展开与排序表头。
+table-example-basic = 基本用法
+table-example-tree = 展开行
+table-example-sort = 排序表头
+table-option-selected = 选中「设计稿.fig」
+table-option-disabled = 禁用「季度报告.pdf」
+table-option-sort = 按大小降序
+table-output-selected = 已选择：{ $name } · 第 { $row } 行 · 第 { $col } 列
+table-output-opened = 已打开：{ $name }
+table-output-sorted = 已按「{ $name }」{ $dir }排序
+
+calendar-view-example-basic = 基本用法
+calendar-view-example-modes = 年与十年视图
+calendar-view-example-week-start = 周起始日
+calendar-view-week-start = 周起始日
+calendar-view-monday = 周一
+calendar-view-sunday = 周日
+calendar-view-display-mode = 显示模式
+calendar-view-month = 月
+calendar-view-year = 年
+calendar-view-decade = 十年
+calendar-view-option-today = 高亮今天
+calendar-view-output-selected = 已选择：{ $date }
+
+calendar-date-picker-example-basic = 基本用法
+calendar-date-picker-example-placeholder = 未选（占位）
+calendar-date-picker-example-disabled = 禁用
+calendar-date-picker-option-empty = 未选（显示「选择日期」）
+calendar-date-picker-option-disabled = 禁用
+calendar-date-picker-output-picked = 已选择：{ $date }
+
+acrylic-example-basic = 基本用法
+acrylic-example-recipe = 配方四层
+acrylic-example-brush = HostBackdrop 令牌
+acrylic-blur = 模糊半径
+acrylic-tint = 着色强度
+acrylic-grain = 颗粒 5%
+acrylic-output = 当前：模糊 { $blur } px · 着色 { $tint }%

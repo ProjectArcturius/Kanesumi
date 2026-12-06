@@ -13,7 +13,7 @@ use kanesumi_controls::{
     SplitOrientation, StatusItem, TileSize,
 };
 use kanesumi_core::ThemeColor;
-use kanesumi_harness::element::widgets::{Border, Label, Stack};
+use kanesumi_harness::element::widgets::Label;
 use kanesumi_harness::element::{LayoutProps, WidgetId};
 
 /// 页内动作：打开内容对话框演示（外壳负责建弹层）。
@@ -500,43 +500,6 @@ fn selectable_text_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
     ))
 }
 // [/example]
-// [example:acrylic]
-fn acrylic_demo(tree: &mut kanesumi_harness::element::Tree, col: WidgetId, theme: &kanesumi_core::MetroTheme) {
-    let brush = theme.host_backdrop_brush();
-    let row = tree.insert(col, Stack::row().with_spacing(12.0));
-    for (key, color) in [
-        ("acrylic-fallback", brush.fallback),
-        ("acrylic-tint", brush.tint.with_alpha(brush.tint_opacity)),
-    ] {
-        let swatch = tree.insert_with(
-            row,
-            Border::new().background(color),
-            LayoutProps::default()
-                .with_width(Some(180.0))
-                .with_height(Some(96.0)),
-        );
-        tree.insert(
-            swatch,
-            Label::new(kanesumi_i18n::tr(key)).color(ThemeColor::OnSurface),
-        );
-    }
-    tree.insert(
-        col,
-        Label::new(kanesumi_i18n::tr("acrylic-note"))
-            .color(ThemeColor::OnSurfaceVariant),
-    );
-}
-// [/example]
-pub fn acrylic(p: &mut PageBuilder<'_>) {
-    p.header("control-acrylic", "control-acrylic-summary");
-    let src = snippet(include_str!("migrated.rs"), "acrylic");
-    let theme = *p.theme();
-    p.example("acrylic", "example-heading", |ex| {
-        ex.content_stack(|tree, col| acrylic_demo(tree, col, &theme));
-        ex.source(src);
-    });
-}
-
 pub fn selectable_text(p: &mut PageBuilder<'_>) {
     simple(p, "selectable-text", "control-selectable-text", "control-selectable-text-summary", selectable_text_example);
 }

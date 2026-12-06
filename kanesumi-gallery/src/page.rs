@@ -386,6 +386,22 @@ impl ExampleBuilder<'_> {
         self.tree.insert_with(self.content_col, widget, props)
     }
 
+    /// 带布局属性的容器插入：插入后立刻往容器里放子节点（dg-5d 起）。
+    ///
+    /// `content_with` 只返回 id，拿不到 `&mut Tree`；容器类控件（TwoPaneView / ParallaxView /
+    /// 覆盖式 SwipeControl）必须在插入的同一处填子节点，故单列一个入口，避免页面为拿树而
+    /// 复制一份 `PageBuilder` 的内部结构。
+    pub fn content_container<W: Widget + 'static>(
+        &mut self,
+        props: LayoutProps,
+        widget: W,
+        f: impl FnOnce(&mut Tree, WidgetId),
+    ) -> WidgetId {
+        let id = self.tree.insert_with(self.content_col, widget, props);
+        f(self.tree, id);
+        id
+    }
+
     /// 文本输入类控件：插入并登记，外壳据此给出 I 形光标。
     pub fn text_input<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
         let id = self.content(widget);
