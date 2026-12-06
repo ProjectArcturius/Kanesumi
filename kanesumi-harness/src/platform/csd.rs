@@ -11,6 +11,8 @@
 // 输入：主表面指针事件先过 `ClientChrome::hit`（主表面空间）；内容区由调用方用
 // `ChromeInsets` 换算成内容坐标后交给元素树。
 
+use kanesumi_controls::SsdChromeMetrics;
+use kanesumi_core::appearance::{AppearancePack, IconSource};
 use kanesumi_core::{Point, Size};
 use smithay_client_toolkit::seat::pointer::PointerEventKind;
 use smithay_client_toolkit::shell::xdg::window::Window;
@@ -20,6 +22,19 @@ use wayland_client::protocol::wl_seat::WlSeat;
 use super::{chrome, Shell};
 use crate::app::CursorKind;
 use crate::client_chrome::{ChromeHit, ChromePointer, ChromeRequest, ClientChrome, ResizeEdge};
+
+/// 自绘外框几何：包的窗口几何为零（Adwaita / Breeze 的 `Server` 包，正常交给宿主）
+/// 但合成器要求客户端装饰时，退回 Kanesumi 缺省外框（Win10 28 / 44×28 / 1）。
+///
+/// 否则标题栏与按钮尺寸全为 0，`wants_client_chrome` 说「画」也画不出可拖动的标题栏，
+/// GNOME 上照样挪不动、关不掉（de-ap2f F2 的实拍前提）。
+fn client_chrome_metrics(appearance: &AppearancePack) -> SsdChromeMetrics {
+    if appearance.window.titlebar_h > 0.0 {
+        SsdChromeMetrics::from_window(&appearance.window)
+    } else {
+        SsdChromeMetrics::default()
+    }
+}
 
 pub(super) struct ChromeState {
     pub(super) chrome: ClientChrome,
@@ -76,19 +91,35 @@ impl Shell {
         activated: bool,
         compositor_client: bool,
     ) {
-        let want = self.csd_policy.draws_client_chrome(compositor_client);
+        let appearance = self.app.appearance();
+        // 图标来源是进程级全局，与 CSD / SSD 无关：Server 包也要换。
+        self.sync_icon_source(appearance.icon_source);
+        let want = chrome::wants_client_chrome(
+            self.csd_policy,
+            compositor_client,
+            appearance.window.decoration,
+        );
         if !want {
             self.drop_chrome();
             return;
         }
         let title = self.app.config().title.to_string();
         let scale = self.scale;
+        let metrics = client_chrome_metrics(&appearance);
         let (content, origin) = {
-            let state = self
-                .chrome
-                .get_or_insert_with(|| {
-                    ChromeState::new(ClientChrome::new(title.clone(), 0.0, 0.0, scale))
-                });
+            let state = self.chrome.get_or_insert_with(|| {
+                ChromeState::new(ClientChrome::with_metrics(
+                    metrics,
+                    title.clone(),
+                    0.0,
+                    0.0,
+                    scale,
+                ))
+            });
+            // 运行中换包（dg-4 设置页切 Win10 / Win11）：几何不同就按新内缩重排。
+            if state.chrome.set_metrics(metrics) {
+                state.dirty = true;
+            }
             state.chrome.title = title;
             state.chrome.scale = if scale > 0.0 { scale } else { 1.0 };
             state.chrome.maximized = maximized;
@@ -120,6 +151,35 @@ impl Shell {
         self.apply_size(content.width, content.height);
         // 合成图层挂在主表面上：内缩变化后子表面位置要跟着重算。
         self.replace_main_layers();
+    }
+
+    /// 图标来源变化才推全局一次（它是进程级状态，重复设置会无谓清空位图缓存）。
+    fn sync_icon_source(&mut self, source: IconSource) {
+        if self.icon_source == source {
+            return;
+        }
+        self.icon_source = source;
+        kanesumi_controls::set_icon_source(source);
+    }
+
+    /// 运行中换包（dg-4 设置页）：configure 不会因此重发，帧前补一次同步。
+    ///
+    /// 外观包整体比较：只有真变了才按最近一次 configure 的输入重排外框；没有
+    /// configure 记录时（表面尚未配置）只推图标来源，等 configure 再建外框。
+    pub(super) fn sync_appearance(&mut self) {
+        let appearance = self.app.appearance();
+        if appearance == self.appearance {
+            return;
+        }
+        self.appearance = appearance;
+        self.dirty = true;
+        if let Some((window, maximized, fullscreen, activated, compositor_client)) =
+            self.last_chrome_configure
+        {
+            self.sync_chrome(window, maximized, fullscreen, activated, compositor_client);
+        } else {
+            self.sync_icon_source(appearance.icon_source);
+        }
     }
 
     fn drop_chrome(&mut self) {
@@ -266,5 +326,22 @@ mod tests {
             state.chrome.hit(Point::new(400.0, 14.0)),
             Some(ChromeHit::Caption)
         ));
+    }
+
+    /// F2：委托装饰包（Adwaita / Breeze）被迫自绘时，外框几何退回缺省，不能是 0 高。
+    #[test]
+    fn delegated_pack_forced_to_csd_uses_default_geometry() {
+        for pack in [AppearancePack::adwaita(), AppearancePack::breeze()] {
+            let metrics = client_chrome_metrics(&pack);
+            assert_eq!(
+                (metrics.titlebar_h, metrics.btn_w, metrics.btn_h, metrics.border),
+                (28.0, 44.0, 28.0, 1.0),
+                "{} 包被迫自绘时必须有可拖动 / 可关闭的标题栏",
+                pack.id.as_str()
+            );
+        }
+        // 非委托包仍按包几何走（Win11 32 / 0 边线）。
+        let win11 = client_chrome_metrics(&AppearancePack::win11());
+        assert_eq!((win11.titlebar_h, win11.border), (32.0, 0.0));
     }
 }

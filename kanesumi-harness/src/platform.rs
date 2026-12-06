@@ -12,7 +12,10 @@ use std::time::{Duration, Instant};
 
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign};
-use kanesumi_core::{FontWeight, MetroTheme, Point, Rect, Size, TextStyle, TextVAlign};
+use kanesumi_core::appearance::IconSource;
+use kanesumi_core::{
+    AppearancePack, FontWeight, MetroTheme, Point, Rect, Size, TextStyle, TextVAlign,
+};
 use kanesumi_platform::{RequestId, SelectionKind};
 use smithay_client_toolkit::reexports::{
     calloop::EventLoop, calloop_wayland_source::WaylandSource,
@@ -454,6 +457,8 @@ pub fn run(app: &mut dyn App) -> ! {
     // `&mut dyn App` 的胖指针（数据指针 + vtable）在进程剩余生命周期内始终有效
     // （App 由调用方在 `main` 栈上持有并跨 `run` 存活），故延长到 'static 不会被悬垂引用。
     let app: &'static mut dyn App = unsafe { std::mem::transmute(app) };
+    // 外观包的图标来源在首帧前落一次；环境覆盖（KANESUMI_ICON_THEME）仍更高。
+    kanesumi_controls::set_icon_source(app.appearance().icon_source);
     // 会话内无日志 UI：panic / Err 都写文件供排查（Ether 下客户端启动失败定位）。
     // 用裸指针穿透闭包生命周期（app 已在 run 入口提升为 'static）。
     let app_ptr = app as *mut dyn App;
@@ -1186,6 +1191,12 @@ pub(crate) struct Shell {
     csd_policy: chrome::CsdPolicy,
     /// 最近一次 configure 报的装饰模式（诊断与 CSD 状态机输入）。
     decoration_mode: Option<DecorationMode>,
+    /// 最近一次应用的外观包；运行中换包（dg-4 设置页）时与它比较。
+    appearance: AppearancePack,
+    /// 最近一次推送的图标来源（进程级全局，只在变化时重设）。
+    icon_source: IconSource,
+    /// 最近一次 configure 的外框输入；两次 configure 之间换包时按它重排。
+    last_chrome_configure: Option<(Size, bool, bool, bool, bool)>,
     /// 自绘外框状态（服务端装饰时 None）。
     chrome: Option<csd::ChromeState>,
     /// 窗口属性 / 状态事件的去重快照（M2）。
@@ -1696,6 +1707,8 @@ impl Shell {
         if csd_policy != chrome::CsdPolicy::Auto {
             log::info!("CSD 策略：{csd_policy:?}（外框接线在 M1.2，当前只记录）");
         }
+        // 外观包在 Shell 生命周期内可能被应用改写（dg-4 设置页）；记初值供变化检测。
+        let initial_appearance = app.appearance();
         let surface = compositor_state.create_surface(qh);
         let width = cfg.width;
         let height = cfg.height;
@@ -1749,6 +1762,7 @@ impl Shell {
 
         match role.surface_kind() {
             SurfaceKind::XdgShell => {
+                let appearance = app.appearance();
                 let shell =
                     XdgShell::bind(globals, qh).map_err(|e| format!("xdg_wm_base 不可用：{e}"))?;
                 let win =
@@ -1759,8 +1773,9 @@ impl Shell {
                     cfg.min_width.round().max(1.0) as u32,
                     cfg.min_height.round().max(1.0) as u32,
                 )));
-                // 显式 CSD 策略：请求客户端装饰（KDE 等在 xdg-decoration 协商中尊重）。
-                if csd_policy == chrome::CsdPolicy::Client {
+                // 只有显式 `KANESUMI_CSD=client` 才申请客户端装饰；`Auto` 交给合成器
+                // 决定（F1：先要 Client 会抢掉 Ether / KDE 的 SSD）。
+                if chrome::requests_client_decoration(csd_policy, appearance.window.decoration) {
                     win.request_decoration_mode(Some(DecorationMode::Client));
                 }
                 // xdg 窗口几何必须显式给主表面尺寸：不设时合成器拿「表面树 bbox」当几何，
@@ -2133,6 +2148,9 @@ impl Shell {
             frame_count: 0,
             csd_policy,
             decoration_mode: None,
+            appearance: initial_appearance,
+            icon_source: initial_appearance.icon_source,
+            last_chrome_configure: None,
             chrome: None,
             window_sync: crate::window_state::WindowSync::default(),
             last_cursor: CursorKind::Default,
@@ -3650,6 +3668,8 @@ impl Shell {
         if !self.configured {
             return;
         }
+        // dg-4 设置页可能在运行中换包；configure 不会因此重发，帧前补一次同步。
+        self.sync_appearance();
         let (can_render, is_timeout) =
             self.main_throttle.can_render(Instant::now(), self.app.needs_redraw());
         if !can_render {
@@ -4774,6 +4794,13 @@ impl WindowHandler for Shell {
         }
         // CSD：主表面就是整窗。`sync_chrome` 按外框内缩算内容矩形、设窗口几何、
         // 按整窗尺寸重配缓冲（尺寸语义见 `chrome::content_size_from_window`）。
+        self.last_chrome_configure = Some((
+            window,
+            configure.is_maximized(),
+            configure.is_fullscreen(),
+            configure.is_activated(),
+            configure.decoration_mode == DecorationMode::Client,
+        ));
         self.sync_chrome(
             window,
             configure.is_maximized(),

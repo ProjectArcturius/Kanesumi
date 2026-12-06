@@ -115,7 +115,7 @@ pub enum IconSource {
 - **宿主主题**是应用运行时的正确默认；`IconLookup` 已负责「声明主题失效 → 本机回退」。
 - **截图与 CI 必须钉 `NamedTheme` 或 `Bundled`**，不得读 ambient 会话。
 - `Bundled` 的导航图标真源仍在 `Kanesumi-assets` / `ether-theme`，本仓不新画 L1 图标；
-  在资产补齐前，`Bundled` 对缺失名回落宿主（不是画占位图）。
+  de-ap3 已接 controls 自带的 28 枚（源自 ether-theme），其余缺失名回落宿主（不画占位图）。
 
 ## 三、宿主适配与优先级
 
@@ -143,9 +143,13 @@ pub enum IconSource {
 
 1. **de-ap1（本卡）**：类型、四个包、`detect()`、`SsdChromeMetrics::from_window`、
    Gallery 钉 Win10；不动控件模板、不动资产真源、不改 CSD 几何。
-2. **de-ap2（待立）**：把 `AppearancePack` 接进 `AppClient` / 外壳，`Server` 模式走 SSD 路径；
-   `IconSource::Bundled` 接 `Kanesumi-assets` 字形。
-3. **de-ap3（待立）**：Adwaita / Breeze 控件模板与宿主量测；Win11 圆角 / Mica 真机标定。
+2. **de-ap2（已接）**：`App::appearance` → `ClientChrome`；`Server` 包在 `Auto` 下不画 CSD；
+   截图旁注（`appearance` / `icon_theme` / `csd`）与稳定帧。`IconSource::Bundled` 接资产
+   另立 de-ap2b。`Backdrop` / `corner_radius` / `border` 的消费归 de-ap3。
+3. **de-ap3（已接外框 / 背板 / 图标来源）**：`border`、`Backdrop`、`IconSource` 进入
+   外壳与 Gallery；Win11 的 32 / 0 边线 / Mica 可切换；`Bundled` 接自带 28 枚。
+   窗口 `corner_radius` 的圆角裁剪与 Adwaita / Breeze 控件模板留 de-ap3b；Win11 Mica
+   真机标定待 Windows 实机。
 4. **de-ap4（待立）**：密度（Compact）与断点（NavigationView 641 / 1008）进入外观包。
 
 ## 六、验收
@@ -156,7 +160,7 @@ pub enum IconSource {
   Adwaita / Breeze `Server` 且标题栏几何归零。
 - 宿主探测纯函数覆盖 KDE / GNOME / 未知 / 覆盖变量。
 - Gallery 在 Win10 包下与改动前逐像素一致（本卡不引入视觉回归）。
-- 截图旁注含 `appearance` 与 `icon_theme` 两个值。
+- 截图旁注含 `appearance`、`icon_theme`、`csd` 三个值。
 
 ## 七、未决
 

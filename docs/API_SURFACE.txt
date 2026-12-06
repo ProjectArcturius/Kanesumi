@@ -2656,6 +2656,7 @@ SpellUnavailable.reason: String [NE]
 SpellUnavailable.searched: Vec<PathBuf> [NE]
 SsdChromeMetrics.app_icon_gap: f32 [NE]
 SsdChromeMetrics.app_name_gap: f32 [NE]
+SsdChromeMetrics.border: f32 [NE]
 SsdChromeMetrics.btn_h: f32 [NE]
 SsdChromeMetrics.btn_w: f32 [NE]
 SsdChromeMetrics.divider: f32 [NE]
@@ -3830,6 +3831,7 @@ pub fn set_hover(&mut self, id: Option<u64>) {
 pub fn set_hover(&mut self, pos: Option<Point>) -> bool {
 pub fn set_hovered(&mut self, index: Option<usize>) {
 pub fn set_hovered(&mut self, on: bool) {
+pub fn set_icon_source(source: IconSource) {
 pub fn set_item_submenu(&mut self, index: usize, items: Vec<MenuItem>) {
 pub fn set_items(&mut self, items: Vec<DockItem>, available: Rect) {
 pub fn set_layout(&mut self, layout: ItemLayout) {
@@ -4411,7 +4413,7 @@ pub use style::{
 pub use surface::MetroSurface;
 pub use swipe_control::{MetroSwipeControl, SwipeAction, SwipeInvoked, SwipeItem, SwipeItemAction, SwipeMode};
 pub use switch::{MetroSwitch, SwitchToggled};
-pub use symbol::{Symbol, SymbolIcon};
+pub use symbol::{set_icon_source, Symbol, SymbolIcon};
 pub use tab_row::{
 pub use tab_view::{
 pub use table::{

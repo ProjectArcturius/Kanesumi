@@ -7,6 +7,7 @@
 // docs/THIRD_PARTY_PLAN.md §Ⅲ P0-①）；但外框几何、尺寸扣减是纯计算，先在这里
 // 用单测锁住，平台侧只负责协议调用。
 
+use kanesumi_core::appearance::DecorationMode;
 use kanesumi_core::{Rect, Size};
 
 pub(crate) use crate::client_chrome::ChromeInsets;
@@ -45,6 +46,37 @@ impl CsdPolicy {
             Self::Client => true,
             Self::Off => false,
         }
+    }
+}
+
+/// 外观包 + 策略 → 是否绘制客户端外框。
+///
+/// `Auto` 只看合成器答复：它说 `Client`（没有服务端装饰或主动要求）就必须画，
+/// 否则 GNOME 上 Adwaita / Breeze 包的窗口没有标题栏、挪不动也关不掉。包的
+/// `DecorationMode` 在 `Auto` 下只作数据保留（Ether 窗口由谁装饰另有设计）。
+/// `Client` / `Off` 仍是显式调试覆盖。
+pub(crate) fn wants_client_chrome(
+    policy: CsdPolicy,
+    compositor_client: bool,
+    _decoration: DecorationMode,
+) -> bool {
+    match policy {
+        CsdPolicy::Auto => compositor_client,
+        CsdPolicy::Client => true,
+        CsdPolicy::Off => false,
+    }
+}
+
+/// 是否向合成器请求客户端装饰（`xdg-decoration`）。
+///
+/// `Auto` 一律不主动申请，由合成器按自己的策略给：Ether / KDE 照旧给 `Server`；
+/// 若客户端先要 `Client`，它们的 SSD 就被抢掉（裁定 §239）。外观包不参与「要不要
+/// 协商」，只在合成器答复后决定画什么。
+pub(crate) fn requests_client_decoration(policy: CsdPolicy, _decoration: DecorationMode) -> bool {
+    match policy {
+        CsdPolicy::Auto => false,
+        CsdPolicy::Client => true,
+        CsdPolicy::Off => false,
     }
 }
 
@@ -98,6 +130,39 @@ mod tests {
         assert!(CsdPolicy::Client.draws_client_chrome(false));
         assert!(!CsdPolicy::Off.draws_client_chrome(true));
         assert!(!CsdPolicy::Off.draws_client_chrome(false));
+    }
+
+    #[test]
+    fn appearance_decoration_gates_client_chrome() {
+        use kanesumi_core::appearance::DecorationMode::{Client, Server};
+        assert!(wants_client_chrome(CsdPolicy::Auto, true, Client));
+        assert!(!wants_client_chrome(CsdPolicy::Auto, false, Client));
+        // F2：合成器要求客户端装饰时，`Server` 包也必须画——旧断言 `!wants(.., true, Server)` 已反转。
+        assert!(wants_client_chrome(CsdPolicy::Auto, true, Server));
+        assert!(!wants_client_chrome(CsdPolicy::Auto, false, Server));
+        assert!(wants_client_chrome(CsdPolicy::Client, false, Server));
+        assert!(!wants_client_chrome(CsdPolicy::Off, true, Client));
+        // F1：Auto 不再按包主动申请——de-ap2 的旧断言 `assert!(Auto, Client)` 已反转。
+        assert!(!requests_client_decoration(CsdPolicy::Auto, Client));
+        assert!(!requests_client_decoration(CsdPolicy::Auto, Server));
+        assert!(requests_client_decoration(CsdPolicy::Client, Server));
+        assert!(!requests_client_decoration(CsdPolicy::Off, Client));
+    }
+
+    /// F1：缺省 `Auto` 下，任何外观包都不得向合成器申请客户端装饰。
+    #[test]
+    fn auto_never_requests_client_decoration() {
+        use kanesumi_core::appearance::DecorationMode::{Client, Server};
+        assert!(!requests_client_decoration(CsdPolicy::Auto, Client));
+        assert!(!requests_client_decoration(CsdPolicy::Auto, Server));
+    }
+
+    /// F2：`Auto` 只看合成器答复，包的装饰模式不参与「画不画」。
+    #[test]
+    fn auto_follows_compositor_for_any_pack() {
+        use kanesumi_core::appearance::DecorationMode::{Client, Server};
+        assert!(wants_client_chrome(CsdPolicy::Auto, true, Server));
+        assert!(!wants_client_chrome(CsdPolicy::Auto, false, Client));
     }
 
     /// 整窗 → 内容 → 整窗往返不漂移，窗口几何恒为整窗且原点 (0,0)。
