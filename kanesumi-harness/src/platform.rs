@@ -1762,7 +1762,8 @@ impl Shell {
                     cfg.min_width.round().max(1.0) as u32,
                     cfg.min_height.round().max(1.0) as u32,
                 )));
-                // 外观包 + 策略：Client 包在 Auto 下也请求客户端装饰，避免被画成 SSD。
+                // 只有显式 `KANESUMI_CSD=client` 才申请客户端装饰；`Auto` 交给合成器
+                // 决定（F1：先要 Client 会抢掉 Ether / KDE 的 SSD）。
                 if chrome::requests_client_decoration(csd_policy, appearance.window.decoration) {
                     win.request_decoration_mode(Some(DecorationMode::Client));
                 }

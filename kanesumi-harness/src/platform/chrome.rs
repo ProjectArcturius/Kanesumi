@@ -67,11 +67,12 @@ pub(crate) fn wants_client_chrome(
 
 /// 是否向合成器请求客户端装饰（`xdg-decoration`）。
 ///
-/// `Auto` + `Client` 包时请求，避免 Win10 包在支持协商的合成器上被画成 SSD；
-/// `Server` 包保持缺省的 `RequestServer`。
-pub(crate) fn requests_client_decoration(policy: CsdPolicy, decoration: DecorationMode) -> bool {
+/// `Auto` 一律不主动申请，由合成器按自己的策略给：Ether / KDE 照旧给 `Server`；
+/// 若客户端先要 `Client`，它们的 SSD 就被抢掉（裁定 §239）。外观包不参与「要不要
+/// 协商」，只在合成器答复后决定画什么。
+pub(crate) fn requests_client_decoration(policy: CsdPolicy, _decoration: DecorationMode) -> bool {
     match policy {
-        CsdPolicy::Auto => decoration == DecorationMode::Client,
+        CsdPolicy::Auto => false,
         CsdPolicy::Client => true,
         CsdPolicy::Off => false,
     }
@@ -138,10 +139,19 @@ mod tests {
         assert!(!wants_client_chrome(CsdPolicy::Auto, false, Server));
         assert!(wants_client_chrome(CsdPolicy::Client, false, Server));
         assert!(!wants_client_chrome(CsdPolicy::Off, true, Client));
-        assert!(requests_client_decoration(CsdPolicy::Auto, Client));
+        // F1：Auto 不再按包主动申请——de-ap2 的旧断言 `assert!(Auto, Client)` 已反转。
+        assert!(!requests_client_decoration(CsdPolicy::Auto, Client));
         assert!(!requests_client_decoration(CsdPolicy::Auto, Server));
         assert!(requests_client_decoration(CsdPolicy::Client, Server));
         assert!(!requests_client_decoration(CsdPolicy::Off, Client));
+    }
+
+    /// F1：缺省 `Auto` 下，任何外观包都不得向合成器申请客户端装饰。
+    #[test]
+    fn auto_never_requests_client_decoration() {
+        use kanesumi_core::appearance::DecorationMode::{Client, Server};
+        assert!(!requests_client_decoration(CsdPolicy::Auto, Client));
+        assert!(!requests_client_decoration(CsdPolicy::Auto, Server));
     }
 
     /// 整窗 → 内容 → 整窗往返不漂移，窗口几何恒为整窗且原点 (0,0)。
