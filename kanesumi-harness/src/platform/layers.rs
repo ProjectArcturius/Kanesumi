@@ -184,6 +184,53 @@ impl Shell {
         }
     }
 
+    /// 把 App 声明的不透明区域下发到主表面（`wl_surface.set_opaque_region`）。
+    ///
+    /// 时机：出帧前、本帧 commit 之前。协议里它是双缓冲的，必须与它描述的那一帧一起提交。
+    /// 只在声明值真的变化时重建 `wl_region`（App 每帧报同一个矩形是常态，不得每帧建对象）。
+    /// 坐标换算：App 给内容坐标（元素树坐标），这里加外框内缩换算到表面坐标。
+    pub(super) fn apply_main_opaque_region(
+        &mut self,
+        content_origin: kanesumi_core::Point,
+        qh: &QueueHandle<Shell>,
+    ) {
+        let Some(region) = self.pending_opaque_region.take() else {
+            return;
+        };
+        if self.applied_opaque_region == Some(region) {
+            return;
+        }
+        self.applied_opaque_region = Some(region);
+        let Some(region) = region else {
+            // 撤销声明：合成器回到「整表面可能透明」。
+            self.surface.set_opaque_region(None);
+            return;
+        };
+        let compositor = self.compositor_state.wl_compositor();
+        let wl_region = compositor.create_region(qh, ());
+        // 区域网点是表面局部坐标，四舍五入到整像素；负宽高会被协议当非法区域。
+        let x = (region.origin.x + content_origin.x).round() as i32;
+        let y = (region.origin.y + content_origin.y).round() as i32;
+        let w = region.size.width.round() as i32;
+        let h = region.size.height.round() as i32;
+        if w > 0 && h > 0 {
+            wl_region.add(x, y, w, h);
+            self.surface.set_opaque_region(Some(&wl_region));
+        } else {
+            // 零面积 = 没有不透明区（不是「整表面」）：传 None 撤销，别造空区域。
+            self.surface.set_opaque_region(None);
+        }
+        wl_region.destroy();
+        log::info!(
+            "主表面不透明区域：内容 {:.0},{:.0} {:.0}x{:.0} → 表面 {x},{y} {w}x{h}（scale {:.2}）",
+            region.origin.x,
+            region.origin.y,
+            region.size.width,
+            region.size.height,
+            self.scale,
+        );
+    }
+
     /// 补交被跳过的图层内容（缓冲释放 / 每帧调用；无待补交时零成本）。
     pub(super) fn retry_pending_layers(&mut self, qh: &QueueHandle<Shell>) {
         let mut realize: Vec<(LayerId, Rect, Scene)> = Vec::new();
@@ -237,6 +284,11 @@ impl Shell {
                     size, surface.into_iter().collect(), qh) {
                     self.app.on_layer_event(e);
                 }
+            }
+            LayerCommand::SetOpaqueRegion { region } => {
+                // 只记账，真正下发在 `apply_main_opaque_region`（出帧前、commit 之前）：
+                // `wl_surface.set_opaque_region` 是双缓冲的，必须与它描述的那一帧同一次提交。
+                self.pending_opaque_region = Some(region);
             }
             LayerCommand::Create { id, parent, rect } => self.create_layer(id, parent, rect, qh),
             LayerCommand::SetContent { id, scene } => self.set_layer_content(id, &scene, qh),

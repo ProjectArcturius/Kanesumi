@@ -152,6 +152,12 @@ pub struct FrameTiming {
     pub content_rows: u32,
     /// 本帧是否新建了表面（弹层 / 浮层 / 渲染器）。
     pub new_surface: bool,
+    /// 本帧是否走增量（C1.5 保留画布）：`Some(true)` 增量 / `Some(false)` 全幅；
+    /// `None` = 该路径不统计（CanvasV1 / 无渲染器）。参 `CanvasV2::last_c15_stats`。
+    pub inc: Option<bool>,
+    /// 本帧物理损伤面积占表面比例（%）。`None` = 该路径不统计。
+    /// GPU 取 CanvasV2 的实际剔除面积；CPU 取本帧 damage 矩形 ÷ 表面面积。
+    pub dmg_pct: Option<f32>,
 }
 
 impl FrameTiming {
@@ -359,7 +365,7 @@ pub fn spike_line(proc: &str, role: &str, surface: &str, t: &FrameTiming) -> Str
         .map(|d| d.as_millis())
         .unwrap_or(0);
     format!(
-        "t={ms} proc={proc} role={role} surface={surface} total_ms={:.2} tick={:.2} scene={:.2} encode={:.2} acquire={:.2} submit={:.2} present={:.2} cmds={} up_bytes={} up_images={} up_glyphs={} new_surface={} content_ms={:.2} rows={} scene_measure={:.2} scene_arrange={:.2} scene_paint={:.2} scene_compose={:.2} host_phases={} host_popup_motion={:.2} host_prep={:.2} host_frame={:.2} host_commit={:.2} host_a11y={:.2} host_popup_book={:.2} host_deliver={:.2}\n",
+        "t={ms} proc={proc} role={role} surface={surface} total_ms={:.2} tick={:.2} scene={:.2} encode={:.2} acquire={:.2} submit={:.2} present={:.2} cmds={} up_bytes={} up_images={} up_glyphs={} new_surface={} inc={} dmg_pct={} content_ms={:.2} rows={} scene_measure={:.2} scene_arrange={:.2} scene_paint={:.2} scene_compose={:.2} host_phases={} host_popup_motion={:.2} host_prep={:.2} host_frame={:.2} host_commit={:.2} host_a11y={:.2} host_popup_book={:.2} host_deliver={:.2}\n",
         t.total_ms(),
         t.tick_ms,
         t.scene_ms,
@@ -372,6 +378,13 @@ pub fn spike_line(proc: &str, role: &str, surface: &str, t: &FrameTiming) -> Str
         t.upload_images,
         t.upload_glyphs,
         t.new_surface as u8,
+        // 增量与损伤面积（C1.5）：不是每条渲染路径都统计，`n/a` 表示没有量。
+        match t.inc {
+            Some(true) => "1",
+            Some(false) => "0",
+            None => "n/a",
+        },
+        t.dmg_pct.map_or("n/a".to_string(), |v| format!("{v:.2}")),
         t.content_ms,
         t.content_rows,
         t.measure_ms,
@@ -1225,6 +1238,8 @@ mod tests {
             content_ms: 0.0,
             content_rows: 0,
             new_surface: true,
+            inc: Some(true),
+            dmg_pct: Some(12.5),
             measure_ms: 0.6,
             arrange_ms: 0.4,
             paint_ms: 0.7,

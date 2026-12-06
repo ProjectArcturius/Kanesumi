@@ -685,6 +685,11 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
     shell.apply_system_theme();
     // 交互数值：读 `~/.config/ether/input.toml`（正典 §Ⅰ.2；缺失 / 非法 → 默认）。
     shell.apply_input_settings();
+    // 首帧前一次性预热：应用在这里汇合自己的后台预热线程（图标查找 / 字形光栅）。
+    // 放在首帧之前、帧计时之外 —— 否则同一笔成本只是换个段名记进 `total_ms`。
+    crate::timeline::note("prewarm_start");
+    guard("prewarm", || shell.app.prewarm());
+    crate::timeline::note("prewarm_done");
     if shell.app.initial_backdrop_probe() {
         use crate::layers::{BackdropTarget, LayerEvent};
         if let Some(e) = shell.comp.backdrops.probe(shell.comp.manager.as_ref(), shell.surface.clone(), &qh) {
@@ -1090,6 +1095,11 @@ pub(crate) struct Shell {
     /// S4 局部损坏矩形（本帧 CPU 光栅只重绘该区，其余像素保留上帧；None = 全量）。
     /// 由菜单悬停 / App::damage_hint 累积，`render_and_commit` 消费后清除。
     pending_damage: Option<Rect>,
+    /// App 新声明的主表面不透明区域（内容坐标）。`Some(None)` = 显式撤销。
+    /// 外层 None = 本帧没有新声明。
+    pending_opaque_region: Option<Option<Rect>>,
+    /// 上一次真正下发给协议的声明（避免每帧重建同一个 `wl_region`）。
+    applied_opaque_region: Option<Option<Rect>>,
     /// 双击检测器（Press 判定 → 追加 `InputEvent::DoubleClick`）。
     click_tracker: crate::app::ClickTracker,
     /// 右键菜单状态机（harness 接管右键路由，参 CONTEXT_MENU_SPEC §Ⅵ.2）。
@@ -2082,6 +2092,8 @@ impl Shell {
             pointer_pos: (-1.0, -1.0),
             pointer_buttons: 0,
             pending_damage: None,
+            pending_opaque_region: None,
+            applied_opaque_region: None,
             click_tracker: crate::app::ClickTracker::default(),
             ctx_menu: crate::context_menu::ContextMenuState::new(),
             text_input_manager,
@@ -3760,7 +3772,8 @@ impl Shell {
         let mut damage = self.take_damage();
         // 外框重画（悬停 / 主题 / 配置变化）必然改动内容区之外：局部损伤覆盖不到，
         // 本帧退回整幅。
-        if self.chrome.as_mut().is_some_and(|state| state.take_dirty()) {
+        let chrome_dirty = self.chrome.as_mut().is_some_and(|state| state.take_dirty());
+        if chrome_dirty {
             damage = None;
         }
         // 损伤与内容坐标同源：先平移再加回内容原点，CPU 光栅才落在正确像素上。
@@ -3770,6 +3783,15 @@ impl Shell {
         if !target_valid {
             damage = None;
         }
+        // 损伤归因（`KANESUMI_DAMAGE_TRACE=1`）：局部帧为什么退成整幅，只有这里同时看得到
+        // 三个来源（外框脏 / 目标失效 / App 报的矩形）。缺省关，只在排查时开。
+        if damage_trace_enabled() {
+            log::info!(
+                "damage_trace rect={damage:?} chrome_dirty={chrome_dirty} target_valid={target_valid} size={:.0}x{:.0}",
+                size.width,
+                size.height,
+            );
+        }
         // 零面积 = 这一帧什么都没变（元素树报告）：不光栅、不提交，也不登记 frame 回调。
         // GPU 路径同样适用：CanvasV2 对零面积损伤不 present，先登记的回调会卡在未提交状态，
         // 下一帧只能等 100 ms 超时（参 frame_clock::damage_skips_frame）。
@@ -3778,6 +3800,9 @@ impl Shell {
         }
         self.request_next_frame(qh);
         self.request_presentation_feedback(0, &self.surface.clone(), qh);
+        // 主表面不透明区域（App 声明内容坐标）：必须在本帧 commit 之前下发；区域没变时
+        // 这里零成本（比较后早退）。参 `LayerCommand::SetOpaqueRegion`。
+        self.apply_main_opaque_region(content_origin, qh);
         let mut raster_ms = 0.0f32;
         let mut commit_ms = 0.0f32;
         let mut gpu_samples: Vec<f32> = Vec::new();
@@ -3787,6 +3812,9 @@ impl Shell {
         // CPU 路径在外壳侧按「光栅 = encode、写缓冲 = submit」对应。
         let mut gpu_timing: Option<crate::perf::FrameTiming> = None;
         let mut cpu_upload_bytes = 0u64;
+        // C1.5 增量 / 损伤面积：GPU 取渲染器的实际剔除面积，CPU 按本帧 damage 矩形折算。
+        // 写进逐帧日志（`inc=` / `dmg_pct=`）后，性能闸门才能按驱动段判「悬停是否仍整幅」。
+        let mut c15_stats: Option<(bool, f32)> = None;
         if let Some(cpu) = self.cpu.as_mut() {
             let (pw, ph) = cpu.physical_size();
             let t = Instant::now();
@@ -3844,6 +3872,7 @@ impl Shell {
             }
             if let Some((inc, dmg_pct, insts)) = r.last_c15_stats() {
                 self.perf_main.record_c15(inc, dmg_pct, insts);
+                c15_stats = Some((inc, dmg_pct));
             }
             #[cfg(debug_assertions)]
             if crate::canvas_v2::canvas_verify_enabled() {
@@ -3870,6 +3899,19 @@ impl Shell {
         // dk3-perf：分段耗时 + 尖峰日志（>8 ms 一帧一行，含新建表面标记）。
         let cpu_path = gpu_timing.is_none();
         let mut timing = gpu_timing.unwrap_or_default();
+        // 逐帧增量口径：GPU 用 CanvasV2 的实际剔除面积；CPU 用本帧 damage 矩形 ÷ 表面面积
+        // （CPU 光栅只重画该区，语义一致）。都没有时留 None → 日志写 `n/a`。
+        timing.inc = c15_stats.map(|(inc, _)| inc);
+        timing.dmg_pct = c15_stats.map(|(_, pct)| pct).or_else(|| {
+            let (w, h) = (size.width.max(1.0), size.height.max(1.0));
+            match damage {
+                Some(d) => Some(
+                    (d.size.width.max(0.0) * d.size.height.max(0.0) / (w * h) * 100.0).min(100.0),
+                ),
+                None if self.cpu.is_some() => Some(100.0),
+                None => None,
+            }
+        });
         timing.scene_ms = render_ms;
         // 场景四段（量测 / 排布 / 绘制 / 拼接）：开关关着时取不到，四者保持 0。
         // 外壳侧七段同表：K1 实测树内四段只占 0.22 ms，68 ms 的差额在这里才看得见。
@@ -7222,6 +7264,13 @@ fn compute_write_region(
             None => d,
         })
     }
+}
+
+/// 逐帧损伤归因开关（`KANESUMI_DAMAGE_TRACE=1`）：记录本帧损伤矩形与「退成整幅」的原因
+/// （外框脏 / 目标失效）。缺省关。
+fn damage_trace_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("KANESUMI_DAMAGE_TRACE").as_deref() == Ok("1"))
 }
 
 /// 主表面是否开启元素树损伤剔除（`App::set_damage_cull`）。

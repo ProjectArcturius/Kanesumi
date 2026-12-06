@@ -1517,12 +1517,19 @@ impl kanesumi_element::Widget for MetroNavigationView {
         let rect = ctx.rect();
         match event {
             Event::PointerMove { pos } => {
+                // 只有 Toggle 的悬停态影响绘制（项悬停在 render 里不画）。指针在内容区
+                // 移动时 `toggle_hovered` 不变，若无条件重画，导航栏这块**整窗**节点每帧
+                // 都进待绘集合 → 损伤恒为整表面（pf-3 实测悬停 dmg_pct=100%）。
+                let before = self.toggle_hovered;
                 self.hover(rect, *pos);
-                ctx.invalidate_paint();
+                if self.toggle_hovered != before {
+                    ctx.invalidate_paint();
+                }
             }
             Event::PointerLeave => {
-                self.toggle_hovered = false;
-                ctx.invalidate_paint();
+                if std::mem::take(&mut self.toggle_hovered) {
+                    ctx.invalidate_paint();
+                }
             }
             Event::PointerUp {
                 pos,
@@ -1725,6 +1732,14 @@ impl kanesumi_element::Widget for MetroNavigationView {
 
     fn focusable(&self) -> bool {
         true
+    }
+
+    /// 导航栏只按 `toggle_hovered` / `selected` 自绘，不读 `ctx.state` 的悬停 / 按下位
+    /// （`event` 里也已改成只在 Toggle 悬停态**变化**时重画）。缺省实现跟着 `focusable`
+    /// 为真，会让这块**整窗**容器在指针进出时重画 → 悬停损伤扩成整表面（pf-3 实测）。
+    /// 点击不依赖本方法：按下目标由命中节点决定，`PointerUp` 照样投到导航栏。
+    fn has_visual_states(&self) -> bool {
+        false
     }
 
     fn accessibility(&self) -> Option<kanesumi_element::AccessInfo> {

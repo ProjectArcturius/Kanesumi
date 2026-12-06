@@ -193,6 +193,15 @@ impl LayerClipAnim {
 pub enum LayerCommand {
     /// None 撤销材质；能力由 BackdropAvailability 异步回报，不能先假定可用。
     SetBackdrop { target: BackdropTarget, material: Option<BackdropMaterial> },
+    /// 主表面不透明区域声明（对应 `wl_surface.set_opaque_region`）。
+    ///
+    /// 坐标是**内容坐标**（外壳加外框内缩后换算到表面坐标）；`None` = 撤销声明，合成器
+    /// 按「整表面可能透明」处理。它只是给合成器的提示、**不改像素**：声明小于实际不透明
+    /// 区只是少省一点合成，声明大于实际会把半透明处当不透明画（露下层）。
+    ///
+    /// 用途：只有侧栏要透出背景模糊时，把其余内容区声明成不透明，合成器才能跳过其后的
+    /// 采样 / 混合（pf-3）。区域没变不要重发 —— 外壳按值比较，只重建一次 `wl_region`。
+    SetOpaqueRegion { region: Option<Rect> },
     Create { id: LayerId, parent: LayerParent, rect: Rect },
     /// 设置内容并光栅一次（尺寸 = 图层矩形）。只在内容真的变了时发。
     SetContent { id: LayerId, scene: Scene },
@@ -403,6 +412,8 @@ mod tests {
             material: None,
         };
         assert!(!backdrop.needs_composition_layer(), "背板不受影响，必须执行");
+        let opaque = LayerCommand::SetOpaqueRegion { region: Some(rect) };
+        assert!(!opaque.needs_composition_layer(), "不透明区域是表面属性，与合成图层无关");
         let other = LayerCommand::SetRect { id, rect };
         assert!(!other.needs_composition_layer(), "无图层时会自然空转，不在此列");
     }
