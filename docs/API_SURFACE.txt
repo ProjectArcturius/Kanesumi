@@ -3652,6 +3652,7 @@ pub fn popup_size(&self) -> Size {
 pub fn preedit(&self) -> &str {
 pub fn preedit_cursor(&self) -> Option<usize> {
 pub fn preedit_display(&self) -> String {
+pub fn prefetch_icon(self, size_pt: f32, scale: f32) -> bool {
 pub fn present(input: &DockRailInput, presentation: &DockPresentation) -> DockPresentedLayout {
 pub fn present_layout(
 pub fn presentation(&self) -> Option<&DockPresentation> {
@@ -4707,6 +4708,7 @@ FrameTiming.arrange_ms: f32 [NE]
 FrameTiming.compose_ms: f32 [NE]
 FrameTiming.content_ms: f32 [NE]
 FrameTiming.content_rows: u32 [NE]
+FrameTiming.dmg_pct: Option<f32> [NE]
 FrameTiming.encode_ms: f32 [NE]
 FrameTiming.host_a11y_ms: f32 [NE]
 FrameTiming.host_commit_ms: f32 [NE]
@@ -4715,6 +4717,7 @@ FrameTiming.host_frame_ms: f32 [NE]
 FrameTiming.host_popup_book_ms: f32 [NE]
 FrameTiming.host_popup_motion_ms: f32 [NE]
 FrameTiming.host_prep_ms: f32 [NE]
+FrameTiming.inc: Option<bool> [NE]
 FrameTiming.measure_ms: f32 [NE]
 FrameTiming.new_surface: bool [NE]
 FrameTiming.paint_ms: f32 [NE]
