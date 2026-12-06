@@ -254,3 +254,13 @@ Switch 胶囊在 Plasma 2× 下边缘 staircase 明显。根因：`kanesumi-harn
 | V31 | 🟡 | `MetroRatingControl::measure()` 高 24（= 星格），§24 要求控件 Height 32：行内比按钮矮 8 px，点击热区也只有 24 高 | `kanesumi-controls/src/rating_control.rs:66`；`~/.local/state/kanesumi/dg-5a/rating-control-*-2x.png`（逻辑 572×24 @ 140,264） |
 | V32 | 🟠 | `MetroSplitButton::paint` 不看 `ctx.state().disabled`：`tree.set_enabled(false)` 后外观与可用态完全相同（`MetroButton` 会乘 `indication.disabled_opacity`），用户看不出按钮已禁用 | `kanesumi-controls/src/split_button.rs:314`；截图无（离屏快照只出初始态） |
 | V33 | 🟡 | `MetroColorPicker` 的 Spectrum 只是阶梯色带：`channel_at` 只认四条滑轨，点色板无命中、无取值（源码 367–368 行自述）。§29 把 Spectrum 列为可选色板，UWP 里可点选 | `kanesumi-controls/src/color_picker.rs:367`；`~/.local/state/kanesumi/dg-5a/color-picker-*-2x.png`（色板 200×200 @ 140,264） |
+
+## dg-5b 新发现（未修，登记备查）
+
+| 编号 | 状态 | 现象 | 位置 / 截图 |
+|---|---|---|---|
+| V34 | 🟠 | ListView / GridView 的 Entrance 与 realize 在**增量合成**路径下丢首批项：项壳在 realize 里插入并播放 Entrance，但 damage 不含新壳；离屏快照 20 帧后卡片仍是空白（节点级 `painted` 有 6 条文字命令，合成 Scene 无它们）。`with_entrance(false)` 后同页首帧出现 6 行、8050 个深色像素（list）与 3011 个（grid）。页面已关 Entrance（公开开关）出图，控件未改 | `kanesumi-controls/src/list_view_control.rs:939`（realize）/`:1001`（只 invalidate_measure）；缺陷态图 `.oc/out/dg-5b/defect-list-view-blank-light-2x.png`、`defect-grid-view-blank-light-2x.png`（960×630@2x，卡片逻辑 520×240 / 520×184 @ 140,264） |
+| V35 | 🟡 | `ListView` / `GridView` 没有运行时 `set_selection_mode`：字段 `selection_mode` 私有，唯一入口是构造期 `with_selection_mode`。页面的「选中模式」只能做成静态变体；选项栏改用数据条数（`set_count`）。§7 把 Single / Multiple / None 列为选择语义，Gallery 无法现场切换 | `kanesumi-controls/src/list_view_control.rs:160`（字段）、`:233`（builder）；`~/.local/state/kanesumi/dg-5b/list-view-*-2x.png` |
+| V36 | 🟡 | `MetroNavigationView::with_mode` 只写 `mode`，不同步 pane 展开态：`with_mode(LeftCompact)` 的初始 `pane_expanded` 仍为 true，`pane_width()` 给 320（560 宽小号实例里内容被推到 320+56），直到调用方手动 `set_pane_expanded(false)`。页面在换档回调里补了这一步 | `kanesumi-controls/src/navigation_view.rs:426`（with_mode）、`:485`（resolve_auto 对显式模式直接 return）、`:370`（pane_expanded）；`~/.local/state/kanesumi/dg-5b/navigation-view-*-2x.png`（逻辑 560×360 @ 140,264） |
+| V37 | 🟡 | `MetroPipsPager::measure()` 只算圆点段，不含两侧 20×20 翻页按钮：6 页横排自然尺寸 72×20，而 Prev 在 `center−24`、Next 在 `center+总宽+4`，宿主按自然宽排版时按钮整颗被 `Widget::paint` 的自身裁剪切掉。页面显式给 160×24 才露出按钮 | `kanesumi-controls/src/pips_pager.rs:134`（measure）、`:234`（nav_rect_for）、`:390`（paint 自裁）；`~/.local/state/kanesumi/dg-5b/pips-pager-*-2x.png`（逻辑 160×24 @ 140,264） |
+| V38 | 🟡 | `MetroTreeView` 没有按路径展开 / 全部展开的公开 API：`toggle_node` 私有，调用方只能改公开的 `root` 字段再自行递归（Gallery 页即如此）。键盘 / 点击之外的编程式展开需要绕树结构 | `kanesumi-controls/src/tree_view.rs:235`（toggle_node）、`:78`（pub root）；`~/.local/state/kanesumi/dg-5b/tree-view-*-2x.png`（逻辑 520×160 @ 140,264） |

@@ -81,6 +81,10 @@ control-person-picture = 头像
 control-person-picture-summary = 姓名首字母或图片头像。
 control-list = 列表
 control-list-summary = 单行 / 两行列表与虚拟滚动。
+control-list-view = 列表视图
+control-list-view-summary = 数据条数 + 模板的虚拟化列表。
+control-grid-view = 网格视图
+control-grid-view-summary = 等高磁贴网格与多选。
 control-tree-view = 树视图
 control-tree-view-summary = 可展开的层级树。
 control-swipe-control = 滑动控件
@@ -246,3 +250,61 @@ color-picker-example-alpha = 半透明颜色
 color-picker-option-spectrum = 显示色板
 color-picker-output-hex = 当前颜色：{ $hex }
 color-picker-caption-alpha = 品牌蓝 60% 不透明度：预览块与 A 滑轨随透明度变化。
+
+list-view-example-basic = 基本用法
+list-view-example-two-line = 两行项
+list-view-example-multiple = 多选
+list-view-option-short = 只显示 3 项
+list-view-output-opened = 已打开：{ $name }
+
+grid-view-example-basic = 基本用法
+grid-view-example-multiple = 多选磁贴
+grid-view-example-large = 大磁贴
+grid-view-option-short = 只显示 4 项
+grid-view-output-opened = 已打开：{ $name }
+
+tree-view-example-basic = 基本用法
+tree-view-example-project = 预展开的项目树
+tree-view-example-selected = 带选中项
+tree-view-option-expand-all = 全部展开
+tree-view-output-selected = 已选择：{ $name }
+tree-view-caption-project = 项目树预展开到第二层，选中「设计稿」。
+
+tab-view-example-basic = 基本用法
+tab-view-example-overflow = 页签溢出
+tab-view-example-readonly = 只读页签
+tab-view-option-closable = 允许关闭
+tab-view-option-add = 显示新增按钮
+tab-view-output-selected = 已切换到：{ $name }
+tab-view-output-closed = 已关闭：{ $name }
+tab-view-output-added = 已新增：{ $name }
+
+breadcrumb-bar-example-basic = 基本用法
+breadcrumb-bar-example-long = 长路径折叠
+breadcrumb-bar-example-current = 仅当前层级
+breadcrumb-bar-option-narrow = 窄容器（180 px）
+breadcrumb-bar-output-clicked = 已返回：{ $name }（第 { $level } 级）
+breadcrumb-bar-caption-folded = 容器变窄时前缀折进「…」，当前层始终保留。
+
+pips-pager-example-basic = 基本用法
+pips-pager-example-many = 多页窗口
+pips-pager-example-vertical = 纵向排列
+pips-pager-option-nav = 常显翻页按钮
+pips-pager-output-page = 第 { $page } 页 / 共 { $total } 页
+
+pager-control-example-basic = 基本用法
+pager-control-example-short = 少页数
+pager-control-example-edge = 末页
+pager-control-option-first-last = 总是显示首末页
+pager-control-output-page = 第 { $page } 页 / 共 { $total } 页
+
+navigation-view-example-basic = 基本用法
+navigation-view-example-hierarchy = 两级子项
+navigation-view-example-back = 返回键与页脚
+navigation-view-option-mode = 显示模式
+navigation-view-option-left = 左栏
+navigation-view-option-compact = 图标栏
+navigation-view-option-top = 顶栏
+navigation-view-output-opened = 已打开：{ $name }
+navigation-view-output-back = 已请求返回上一页。
+navigation-view-caption-small = 页内嵌 560×360 小号实例，模式切换立即生效。

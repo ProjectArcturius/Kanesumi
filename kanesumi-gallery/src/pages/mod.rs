@@ -2,14 +2,22 @@
 //
 // 旧即时模式页面（`GalleryPage` / `page_tree` / `palette`）随 dg-3b 退役。
 
+pub mod breadcrumb_bar;
 pub mod button;
 pub mod color_picker;
+pub mod grid_view;
 pub mod home;
+pub mod list_view;
 pub mod migrated;
+pub mod navigation_view;
+pub mod pager_control;
+pub mod pips_pager;
 pub mod radio_buttons;
 pub mod rating_control;
 pub mod settings;
 pub mod split_button;
+pub mod tab_view;
+pub mod tree_view;
 
 /// 页测试的公共夹具（dg-5a）：建页 → 出帧 → 把动作回灌给页 handler。
 ///
