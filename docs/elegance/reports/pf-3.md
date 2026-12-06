@@ -16,7 +16,7 @@
    `invalidate_paint`，以及 `MetroFrame` / `MetroNavigationView` 的 `has_visual_states()`
    缺省跟随 `focusable` 为真（指针进出即重画整页容器）。两者都是**整窗节点**，重画范围再加
    焦点视觉外扩 2 px → 损伤恒为整表面。修掉后同一闸门 hover 段 `dmg_pct` 中位数
-   **7.39%**（改前 100.00%），hover 段 total p50 **39.80 → 18.18 ms**。
+   **7.39%**（改前 100.00%），hover 段 total p50 **39.80 → 18.41 ms**。
 3. **冷启动（scene 段已解决，total 未达 16 ms）**：首帧 `scene` 从 **195.68 → 2.93 ms**
    （KWin 路径 219.88 → 1.44 ms）。来源是 13 个侧栏 Symbol 的 freedesktop 主题图标查找：
    冷缓存单次探针合计 **110.37 ms**（空 HOME），热缓存 40.35 ms，全落在首帧 paint 段。
@@ -142,8 +142,8 @@ opaque 10 次：(320,0,640,720) → (48,0,6096,3840) → … → (320,0,5824,384
 |---|---:|---:|
 | `hover` 帧数 | 20 | **7** |
 | `dmg_pct` 中位数 | 100.00% | **7.39%** |
-| `hover` total p50 / p99 | 39.80 / 42.44 | **18.18 / 18.48** |
-| `hover` submit p50 | 31.41 | **10.09** |
+| `hover` total p50 / p99 | 39.80 / 42.44 | **18.41 / 18.82** |
+| `hover` submit p50 | 31.41 | **10.37** |
 
 帧数从 20 掉到 7 是**预期**：侧栏项悬停本来就没有视觉变化，改后这些位置报零面积损伤，
 外壳按既有 `damage_skips_frame` 直接跳过光栅与提交 —— 不画、不提交，比「画一遍整幅、
@@ -153,10 +153,10 @@ opaque 10 次：(320,0,640,720) → (48,0,6096,3840) → … → (320,0,5824,384
 
 | 段 | 帧数 | total p50/p99 | dmg_pct 中位数 | 判读 |
 |---|---:|---|---:|---|
-| scroll | 93 | 25.55 / 29.99 | 35.45% | 列表整体滚动，内容区大面积位移，属合理 |
-| hover | 7 | 18.18 / 18.48 | **7.39%** | 判据项，达标 |
-| nav | 14 | 31.06 / 33.13 | 100.00% | 换页整页重画，预期 |
-| popup | 47 | 16.70 / 42.31 | 4.84% | 弹层局部 |
+| scroll | 95 | 25.21 / 29.69 | 35.45% | 列表整体滚动，内容区大面积位移，属合理 |
+| hover | 7 | 18.41 / 18.82 | **7.39%** | 判据项，达标 |
+| nav | 14 | 31.04 / 33.80 | 100.00% | 换页整页重画，预期 |
+| popup | 50 | 16.51 / 38.77 | 4.84% | 弹层局部 |
 
 ### 3.3 冷启动
 
@@ -164,12 +164,12 @@ opaque 10 次：(320,0,640,720) → (48,0,6096,3840) → … → (320,0,5824,384
 
 | 段（ms） | sway/llvmpipe 改前 | sway/llvmpipe 改后 | KWin/Vulkan 改前 | KWin/Vulkan 改后 |
 |---|---:|---:|---:|---:|
-| total | 327.48 | **120.29** | 254.91 | **32.70** |
+| total | 327.48 | **119.55** | 254.91 | **32.70** |
 | scene | 195.68 | **2.93** | 219.88 | **1.44** |
 | ├ scene_paint | 193.84 | **1.23** | — | — |
-| encode | 1.67 | 1.31 | 18.87 | 16.18 |
-| submit | 100.60 | 90.39 | 16.05 | 15.03 |
-| present | 29.52 | 25.65 | 0.04 | 0.04 |
+| encode | 1.67 | 1.48 | 18.87 | 16.18 |
+| submit | 100.60 | 89.19 | 16.05 | 15.03 |
+| present | 29.52 | 25.94 | 0.04 | 0.04 |
 
 每段来源（实测，不是推断）：
 
@@ -304,7 +304,7 @@ acrylic 区域在无头会话里走 fallback 纯色（本机没有 Ether 合成�
 |---|---|
 | `cargo test -p kanesumi-harness -- --test-threads=1` | **EXIT=0**；`309 passed; 0 failed; 1 ignored` + 集成 1 / 3 / 2 全过。 |
 | `cargo test -p kanesumi-gallery` | **EXIT=0**；lib 28（含本卡新增 4 个 `opaque_region` 单测）+ behavior_controls 18 + behavior_input 17 + nav 1。 |
-| `bash scripts/perf/gate.sh pf-3 --headless` | **EXIT=0**；172 帧（驱动段内 161），四段 `scroll 93 / hover 7 / nav 14 / popup 47`；产物 `~/.local/state/kanesumi/perf/2026-12-06-pf-3/summary.md`。 |
+| `bash scripts/perf/gate.sh pf-3 --headless` | **EXIT=0**；177 帧（驱动段内 166），四段 `scroll 95 / hover 7 / nav 14 / popup 50`；产物 `~/.local/state/kanesumi/perf/2026-12-06-pf-3/summary.md`。 |
 | （加跑）`cargo test -p kanesumi-controls -p kanesumi-element` | **EXIT=0**；controls 1169 + element 各套件全过（含 `api_surface` 1 passed）。 |
 | （加跑）`rustfmt --edition 2024 --check <改动文件>` | 改动文件的 hunk 数与改前一致（无新增漂移）。 |
 
