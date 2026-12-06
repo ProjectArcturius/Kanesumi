@@ -650,7 +650,9 @@ impl<A: TreeApp> TreeHost<A> {
             .map(|i| {
                 let mut t = Tree::new(app.theme());
                 app.build_floating(i, &mut t);
-                // 浮层恒为 CPU 光栅 + 局部提交（外壳按 `floating_damage` 只重画损伤区）。
+                // 浮层光栅器按 `choose_renderer` 选 GPU / CPU（一张画布缺省开 → GPU；
+                // `KANESUMI_ONE_CANVAS=0` / GPU 不可用才 CPU），两条路径都按 `floating_damage`
+                // 只重画损伤区。参 renderer_policy、CANVAS_PLAN §Ⅳ C2。
                 t.set_damage_cull(true);
                 FloatingTree { tree: t, pending_dt: 0.0, timer_dt: 0.0, pointer: Point::new(0.0, 0.0), damage: None, phases: Default::default() }
             })
@@ -1261,6 +1263,12 @@ impl<A: TreeApp> App for TreeHost<A> {
 
     fn on_capabilities(&mut self, caps: &crate::capabilities::Capabilities) {
         self.caps_ether = caps.ether;
+        // 合成图层能力在首帧前落到每棵树：无管理器 → 转场直接到终值、滚动容器留自绘，
+        // 树此后不产出 Create / ScrollerCreate（参 perf-1206 §做什么-1）。
+        self.tree.set_layers_supported(caps.composition_layers);
+        for f in self.floating.iter_mut() {
+            f.tree.set_layers_supported(caps.composition_layers);
+        }
         self.app.on_capabilities(caps);
     }
 

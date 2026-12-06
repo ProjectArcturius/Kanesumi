@@ -302,3 +302,49 @@ fn scroller_decor_moves_and_damages_main_surface() {
         "损伤须覆盖新旧装饰位置（1..11 与 61..71）：{d:?}"
     );
 }
+
+// ── 无合成图层能力（perf-1206 §做什么-1）：滚动器一开始就不建 ─────────────────
+
+#[test]
+fn unsupported_layers_never_create_scroller() {
+    let mut h = TestHarness::new(400.0, 300.0);
+    let pane = h.tree.insert_with(
+        h.root(),
+        Pane::new(500.0),
+        LayoutProps::default().with_width(Some(200.0)).with_height(Some(100.0)),
+    );
+    h.tree.insert(pane, Border::new().background(RED));
+    h.tree.set_layers_supported(false);
+    assert!(
+        !h.tree.set_scroller(pane, true),
+        "无合成图层时必须返回 false，让控件留在自绘路径"
+    );
+    assert!(!h.tree.is_scroller(pane), "不得标记滚动器");
+    for frame in 0..3 {
+        h.frame();
+        let ops = h.tree.take_layer_ops();
+        assert!(
+            !ops.iter().any(|o| matches!(o, LayerOp::ScrollerCreate { .. } | LayerOp::ScrollerRealize { .. })),
+            "第 {frame} 帧仍产出滚动器命令：{ops:?}"
+        );
+    }
+}
+
+#[test]
+fn dropping_layer_support_removes_existing_scroller() {
+    let (mut h, pane) = harness();
+    h.tree.take_layer_ops();
+    h.tree.set_layers_supported(false);
+    assert!(!h.tree.is_scroller(pane), "能力撤销时必须撤下已有滚动器标记");
+    let ops = h.tree.take_layer_ops();
+    assert!(
+        ops.iter().any(|o| matches!(o, LayerOp::Remove { id } if *id == pane)),
+        "已建的滚动器图层要发 Remove：{ops:?}"
+    );
+    h.frame();
+    let ops = h.tree.take_layer_ops();
+    assert!(
+        !ops.iter().any(|o| matches!(o, LayerOp::ScrollerCreate { .. })),
+        "撤下后不得再建：{ops:?}"
+    );
+}

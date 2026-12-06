@@ -19,7 +19,9 @@ pub struct Capabilities {
     pub server_decorations: bool,
     /// 有 Ether 私有全局（`ether_composition_manager_v1`）。
     pub ether: bool,
-    /// 有 `ether_composition_manager_v1`（合成图层 / 合成器侧动画）。
+    /// 合成图层 / 合成器侧动画是否可用（`ether_composition_manager_v1`）。
+    /// 全局在**且**实际绑定成功才为 true：`Shell::new` 建好管理器后按 `manager.is_some()`
+    /// 修正这一位，避免「全局在、bind 失败」时树侧仍去建层。参 perf-1206 §做什么-2。
     pub composition_layers: bool,
     /// 有 `ether_backdrop_v1`（合成器侧背板模糊 / 着色）。
     pub backdrop: bool,
