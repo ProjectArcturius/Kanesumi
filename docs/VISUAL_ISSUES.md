@@ -245,3 +245,12 @@ Switch 胶囊在 Plasma 2× 下边缘 staircase 明显。根因：`kanesumi-harn
 | V27 | 🟡 | `StatusItem` 只有 label / active，没有图标字段；V5 要求的状态栏 `Symbol` 项无法实现 | `kanesumi-controls/src/status_bar.rs`；`~/.local/state/kanesumi/dg-3/status-bar-*-2x.png` |
 | V28 | ✅（vi-1） | `MetroExpander` 展开箭头改为 12 px 线形 chevron（CONTROL_SPEC §13 glyph 12） | `kanesumi-canvas/src/glyph.rs` `expander_chevron`；`reports/vi-1.md` |
 | V29 | 🟡 | `MetroDialog` 作为独立 Widget 只画标题 / 正文，按钮只在 `DialogButtons` + `show_modal` 路径生成 | `kanesumi-controls/src/dialog.rs`；`content-dialog-*-2x.png` |
+
+## dg-5a 新发现（未修，登记备查）
+
+| 编号 | 状态 | 现象 | 位置 / 截图 |
+|---|---|---|---|
+| V30 | 🟡 | `MetroColorPicker` 未覆写 `default_align`：Auto 解析为 Stretch，900 宽列 Stack 里被拉成 900×406（自然 312×406）。§29 的 Min 312 / Max 392 未实现；色板恒 200 见方，滑轨 / 预览按槽宽铺开，比例失衡。dg-5a 页面按 §29 显式定宽 312 出图 | `kanesumi-controls/src/color_picker.rs`（无 `default_align`）+ `kanesumi-element/src/widget.rs:186`；`~/.local/state/kanesumi/dg-5a/color-picker-*-2x.png` |
+| V31 | 🟡 | `MetroRatingControl::measure()` 高 24（= 星格），§24 要求控件 Height 32：行内比按钮矮 8 px，点击热区也只有 24 高 | `kanesumi-controls/src/rating_control.rs:66`；`~/.local/state/kanesumi/dg-5a/rating-control-*-2x.png`（逻辑 572×24 @ 140,264） |
+| V32 | 🟠 | `MetroSplitButton::paint` 不看 `ctx.state().disabled`：`tree.set_enabled(false)` 后外观与可用态完全相同（`MetroButton` 会乘 `indication.disabled_opacity`），用户看不出按钮已禁用 | `kanesumi-controls/src/split_button.rs:314`；截图无（离屏快照只出初始态） |
+| V33 | 🟡 | `MetroColorPicker` 的 Spectrum 只是阶梯色带：`channel_at` 只认四条滑轨，点色板无命中、无取值（源码 367–368 行自述）。§29 把 Spectrum 列为可选色板，UWP 里可点选 | `kanesumi-controls/src/color_picker.rs:367`；`~/.local/state/kanesumi/dg-5a/color-picker-*-2x.png`（色板 200×200 @ 140,264） |

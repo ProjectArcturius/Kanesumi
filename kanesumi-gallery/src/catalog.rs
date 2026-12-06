@@ -173,13 +173,25 @@ pub static CONTROLS: &[ControlInfo] = &[
     },
     control!("app-bar-button", BasicInput, More, None),
     control!("check-box", BasicInput, Accept, None),
-    control!("radio-buttons", BasicInput, Target, None),
+    ControlInfo {
+        page: Some(crate::pages::radio_buttons::page),
+        ..control!("radio-buttons", BasicInput, Target, None)
+    },
     control!("toggle-switch", BasicInput, Switch, None),
     control!("slider", BasicInput, TwoPage, None),
-    control!("rating-control", BasicInput, Favorite, None),
+    ControlInfo {
+        page: Some(crate::pages::rating_control::page),
+        ..control!("rating-control", BasicInput, Favorite, None)
+    },
     control!("drop-down-button", BasicInput, Download, None),
-    control!("split-button", BasicInput, TwoPage, None),
-    control!("color-picker", BasicInput, FontColor, None),
+    ControlInfo {
+        page: Some(crate::pages::split_button::page),
+        ..control!("split-button", BasicInput, TwoPage, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::color_picker::page),
+        ..control!("color-picker", BasicInput, FontColor, None)
+    },
     control!("person-picture", BasicInput, Contact, None),
     control!("combo-box", BasicInput, Download, New),
     // ── 集合 ──
@@ -246,9 +258,15 @@ pub static CONTROLS: &[ControlInfo] = &[
 
 /// 控件 id → 建页函数（dg-2 起按控件页，未列的用占位页）。
 pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
-    use crate::pages::{button, migrated};
+    use crate::pages::{
+        button, color_picker, migrated, radio_buttons, rating_control, split_button,
+    };
     Some(match id {
         "button" => button::page,
+        "split-button" => split_button::page,
+        "radio-buttons" => radio_buttons::page,
+        "rating-control" => rating_control::page,
+        "color-picker" => color_picker::page,
         "color" => migrated::color,
         "typography" => migrated::typography,
         "progress-bar" => migrated::progress_bar,

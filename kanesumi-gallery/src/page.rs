@@ -375,6 +375,17 @@ impl ExampleBuilder<'_> {
         self.tree.insert(self.content_col, widget)
     }
 
+    /// 带布局属性的示例区插入：控件需要按规范定宽 / 定高时用（dg-5a 起）。
+    ///
+    /// 不用 `content` + 事后 `update_props`：量测在插入后才发生，先给属性省一次重排。
+    pub fn content_with<W: Widget + 'static>(
+        &mut self,
+        props: LayoutProps,
+        widget: W,
+    ) -> WidgetId {
+        self.tree.insert_with(self.content_col, widget, props)
+    }
+
     /// 文本输入类控件：插入并登记，外壳据此给出 I 形光标。
     pub fn text_input<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
         let id = self.content(widget);
@@ -427,6 +438,26 @@ impl ExampleBuilder<'_> {
         );
         expander
     }
+}
+
+/// 改写 [`ExampleBuilder::output`] 建的行并显示它（页动作回调里用）。
+///
+/// 输出行初值不可见（见 [`ExampleBuilder::output`]），第一次写入才显形；
+/// 传 `None` 时空操作，页面不必为「还没拿到 id」写分支。
+pub fn set_output(tree: &mut Tree, id: Option<WidgetId>, text: impl Into<String>) {
+    let Some(id) = id else { return };
+    let text = text.into();
+    tree.update_props(id, |p| p.visible = true);
+    tree.edit::<Label, _>(id, |label, ctx| {
+        label.text = text;
+        ctx.invalidate_measure();
+    });
+}
+
+/// 隐藏一个输出行（选项把控件恢复原状时用，避免旧提示留在面板里）。
+pub fn hide_output(tree: &mut Tree, id: Option<WidgetId>) {
+    let Some(id) = id else { return };
+    tree.update_props(id, |p| p.visible = false);
 }
 
 /// 选项栏构造句柄。
