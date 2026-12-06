@@ -7,7 +7,7 @@
 - 真机性能复核：12-05「很差」主因是 debug 构建；修 frame 回调停顿（`7acb970`）。报告 `docs/elegance/reports/perf-1206.md`。
 - 立卡：pf-1 / pf-2 / pf-3（性能）、tb-2（Ether 标题栏延伸协议，待派）；tb-1 落实裁定 §3；Office 能力留口记 `DEFAULT_ELEGANCE_PLAN.md` §七。
 
-## 二、进行中（t14p Arch，Saiku `opencode-go/deepseek-v4.1-flash` high，2026-12-06 12:2x 派出）
+## 二、上午派出（已全部完工合入，见 §四 / §五；t14p Arch，Saiku `opencode-go/deepseek-v4.1-flash` high，2026-12-06 12:2x 派出）
 
 | 任务 | 工作树 / 分支 | 任务书 |
 |---|---|---|
@@ -39,6 +39,7 @@
 | ic-1a | `477c234` | 同步幂等、workspace 2631 过、clippy 同基数；含 ether-theme 142 枚补画（`5e93c30`） |
 | tb-1 | `37b5264` | harness 325、workspace、api_surface、clippy 同基数；1×/2× 截图已亲看 |
 
+- 上表 pf 三行的「验收」只是测试与闸门 exit 0（闸门不含阈值）；真机硬指标判门到 §七 才做，结论部分不达标。
 - de-a5 的 `ACCEPTANCE_UNFINISHED` 已由调度者补跑五条全绿（改动本就在 main，仅补验收）。
 - `main` 上 `api_surface` 曾因 `7acb970` 漏快照而红，已重生成（`f2c74e0`）。
 - Ether 子模块指针已抬到 Kanesumi `37b5264` / ether-theme `5e93c30`（Ether `7b782a17`）。
@@ -70,3 +71,33 @@
 5. **ic-1 的 7 枚弱图标**是否重画：`format-text-underline`、`folder-sync`、`system-switch-user`、`edit-comment`、`document-encrypted`、`media-playlist-repeat-song`、`view-calendar-week`。
 6. **目录图标语义**：`下拉框` / `下拉按钮` 同为圆圈下箭头，`状态栏` 用无线信号图，需重选 Symbol。
 7. **卡片尺寸 T86**（320×96 / 步进 332×108）是否转正；dg-5a 的 `status` 口径（日历两项 + table 标 New）是否按「约两个月内算近期」。
+
+## 七、晚间复核与真机判门（21:30~，调度者 Claude，Windows 10 侧）
+
+Windows 侧换成 Win10 LTSC；以太网静态 `10.77.0.2/24` 已设，`ssh ether-arch` 通。
+
+**独立复跑**（t14p，`8e4efbe`，无编译负载；日志 `~/.local/state/kanesumi/review-1206/`）：
+`cargo test --workspace --no-fail-fast` 2729 过 / 0 败；`cargo clippy --workspace --all-targets` exit 0、163 告警（= 基线）。
+
+**真机判门**（报告 `docs/elegance/reports/pf-real-1206.md`）：滚动 / 悬停 CPU p99 0.74 / 1.45 ms ✅，悬停
+`dmg_pct` 7.39% ✅，非 Ether 无 `layer*` ✅；**导航段 CPU p99 33.53 ms、漏帧 35.71%、新页首帧 5/13 超 8.3 ms ❌**
+（瓶颈 scene·paint，首次导航 36.80 ms）；GPU p99 与静置 10 s 未量。
+
+**库代码复核**（harness / element / controls 约 3.4k 行）：无阻塞；三处小缺陷立 rv-1。de-ap2f 改的两条断言
+是任务书 F1 / F2 点名授权的，合规。
+
+**新卡（待派，均未派）**
+
+| 卡 | 任务书 | 要点 |
+|---|---|---|
+| pf-4 | `docs/elegance/tasks/pf-4-nav-first-frame.md` | 导航新页首帧：先逐节点定性，再预热 / 分批，13 页截图逐像素不变 |
+| pf-5 | `docs/elegance/tasks/pf-5-gate-gpu-idle-judge.md` | 帧日志加 `gpu=`、闸门加 idle 段、`--judge` 判门模式 |
+| rv-1 | `docs/elegance/tasks/rv-1-review-fixes-1206.md` | 标题栏松键配对 / 不透明区外扩 1 px / 切回宿主图标清掉推送主题名 |
+
+**清理**：t14p 已删 19 个已合入 `oc/*` 分支与 4 个已合入旧分支（`integration/elegance-1205` / `merge-check` /
+`review-20261010-k3` / `review/c2-default-gate`）；`codex/gallery-win10`（内容已以 `9b0d24d` 进 main）删工作树与分支，
+提交留 `refs/archive/wt/gallery-win10`；`~/kt/targets`（构建缓存，du 28 GB；btrfs 快照仍占，实得约 8 GB）已删。保留未动：`tp/cursor-wip`（12-01 WIP）、
+Ether 仓 12 个旧未合入分支、`~/kt/g1-probe`（非 git，来历不明）。
+
+**Windows 侧注意**：Ether 仓 `assets/ether-theme` 有 11-01 的未提交壁纸改动（13 个文件），检出停在 `2a994a6`、
+落后主仓记录的 `5e93c30`；未提交、未更新子模块，等用户处置。
