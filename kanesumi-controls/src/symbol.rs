@@ -1,9 +1,16 @@
-// symbol.rs —— WinUI 2 `Symbol` 枚举与 `SymbolIcon`（de-a4）。
+// symbol.rs —— WinUI 2 `Symbol` 枚举与 `SymbolIcon`（de-a4 / ic-1a）。
 //
 // 为什么（参 docs/DEFAULT_ELEGANCE_PLAN.md §三-4）：WinUI 应用写 `<SymbolIcon Symbol="Play"/>`
 // 就有图标；Kanesumi 应用此前只能自己找 freedesktop 图标名，移植者干脆不放图标，界面全是
-// 文字按钮（Ncrust 实证）。本文件只做「名字映射」：图标仍由系统 freedesktop 主题提供，
-// 层界参 docs/GLYPH_ASSETS.md §Ⅰ —— 不在 Kanesumi 内画 L1 图标。
+// 文字按钮（Ncrust 实证）。本文件只做「名字映射」。
+//
+// 图标真源是 ether-theme `icons/ether/`（`tools/icons/set_*.py` 生成）；本仓的
+// `symbol_icons/` 是逐字节副本，`BUNDLED` 与 `docs/elegance/symbol_coverage.tsv` 由
+// `scripts/sync_symbol_icons.py <ether-theme 根>` 同步，**不在本仓画或改 SVG**。
+// 运行时默认宿主主题优先；外观包声明 `IconSource::Bundled` 时自带图优先（Gallery 用它钉一致性）。
+// 缺图留在 coverage 的 missing，仍可退回宿主主题。层界参 docs/GLYPH_ASSETS.md §Ⅰ。
+//
+// 真源提交：92dccaf（脚本同步，勿手改）。
 //
 // 映射规则：候选名一律取 freedesktop Icon Naming Specification 的名字，且必须在 Arch 本机
 // `/usr/share/icons/Adwaita` 或 `/usr/share/icons/breeze` 里真实存在（`symbol_names_exist`
@@ -11,7 +18,7 @@
 
 use kanesumi_canvas::Scene;
 use kanesumi_canvas::icon::Icon;
-use kanesumi_core::{Brush, Color, Rect, Size, ThemeColor};
+use kanesumi_core::{Brush, Color, IconSource, Rect, Size, ThemeColor};
 use kanesumi_element::Align;
 
 /// `SymbolIcon` 默认尺寸（WinUI 2 `SymbolIcon` 的 `FontSize` 20）。
@@ -377,17 +384,63 @@ pub(crate) fn draw_symbol(
     false
 }
 
-/// 按（Symbol, 物理像素）缓存的光栅结果；查不到返回 None。
+/// 进程级图标来源偏好。默认宿主优先；Gallery 在启动时钉 `Bundled`。
 ///
-/// 缓存键只含物理像素，不含逻辑 pt：同一张 32px 位图无论是 16pt@2× 还是 32pt@1× 都复用。
+/// `NamedTheme` 由 `IconLookup` 的环境决定，这里不另存主题名，按宿主优先处理。
+/// 用原子量而不是 `Mutex`：每帧每个 Symbol 都可能读一次，取值本身没有复合状态。
+static ICON_SOURCE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+const SOURCE_HOST: u8 = 0;
+const SOURCE_BUNDLE: u8 = 1;
+
+/// 设置图标来源偏好。`Bundled` = 自带图优先；其余 = 宿主主题优先。
+///
+/// 只影响后续查找。缓存键含来源偏好，所以切回宿主不会拿到旧的自带位图。
+pub fn set_icon_source(source: IconSource) {
+    let value = match source {
+        IconSource::Bundled => SOURCE_BUNDLE,
+        _ => SOURCE_HOST,
+    };
+    ICON_SOURCE.store(value, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// 当前图标来源偏好。`NamedTheme` 不在此层保存，统一读回 `HostTheme`。
+pub fn icon_source() -> IconSource {
+    match ICON_SOURCE.load(std::sync::atomic::Ordering::Relaxed) {
+        SOURCE_BUNDLE => IconSource::Bundled,
+        _ => IconSource::HostTheme,
+    }
+}
+
+fn bundle_is_preferred() -> bool {
+    ICON_SOURCE.load(std::sync::atomic::Ordering::Relaxed) == SOURCE_BUNDLE
+}
+
+/// 按偏好顺序取第一个可用结果。拆出来是为了能用轻量哨兵测试顺序，
+/// 不必为「到底来自哪张图」在像素上做文章。
+fn pick_with_source<T>(
+    prefer_bundle: bool,
+    from_bundle: impl FnOnce() -> Option<T>,
+    from_theme: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    if prefer_bundle {
+        from_bundle().or_else(from_theme)
+    } else {
+        from_theme().or_else(from_bundle)
+    }
+}
+
+/// 按（Symbol, 物理像素, 来源偏好）缓存的光栅结果；查不到返回 None。
+///
+/// 缓存键含物理像素但不含逻辑 pt：同一张 32px 位图无论是 16pt@2× 还是 32pt@1× 都复用。
+/// 来源偏好进键，运行时切 `Bundled` / 宿主不必清缓存。
 /// 查找与光栅都在锁外完成（`IconLookup` 自己取锁，持锁递归会死锁）。
 pub(crate) fn icon_for(symbol: Symbol, size_pt: f32, scale: f32) -> Option<Icon> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
 
-    /// （Symbol, 物理像素）→ 光栅位图。`None` 也缓存：查不到同样是稳定结果，
+    /// （Symbol, 物理像素, 自带优先）→ 光栅位图。`None` 也缓存：查不到同样是稳定结果，
     /// 不缓存会每帧重走一遍文件查找。
-    type Cache = HashMap<(Symbol, u32), Option<Icon>>;
+    type Cache = HashMap<(Symbol, u32, bool), Option<Icon>>;
 
     static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 
@@ -398,15 +451,21 @@ pub(crate) fn icon_for(symbol: Symbol, size_pt: f32, scale: f32) -> Option<Icon>
     let size_pt = size_pt.max(1.0);
     let scale = scale.max(1.0);
     let px = (size_pt * scale).round().max(1.0) as u32;
+    let prefer_bundle = bundle_is_preferred();
+    let key = (symbol, px, prefer_bundle);
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(hit) = cache.lock().expect("symbol icon cache").get(&(symbol, px)) {
+    if let Some(hit) = cache.lock().expect("symbol icon cache").get(&key) {
         return hit.clone();
     }
-    let found = icon_from_theme(symbol, size_pt, scale, px).or_else(|| icon_from_bundle(symbol, px));
+    let found = pick_with_source(
+        prefer_bundle,
+        || icon_from_bundle(symbol, px),
+        || icon_from_theme(symbol, size_pt, scale, px),
+    );
     cache
         .lock()
         .expect("symbol icon cache")
-        .insert((symbol, px), found.clone());
+        .insert(key, found.clone());
     found
 }
 
@@ -424,7 +483,7 @@ fn icon_from_theme(_symbol: Symbol, _size_pt: f32, _scale: f32, _px: u32) -> Opt
     None
 }
 
-/// 主题里没有时用自带兜底图（只覆盖 freedesktop 无对应名的 28 枚，参 [`BUNDLED`]）。
+/// 按候选顺序取自带图；没有自带图的名字跳过（可能落到后面的候选）。
 fn icon_from_bundle(symbol: Symbol, px: u32) -> Option<Icon> {
     symbol
         .freedesktop_names()
@@ -433,41 +492,123 @@ fn icon_from_bundle(symbol: Symbol, px: u32) -> Option<Icon> {
         .and_then(|svg| kanesumi_canvas::icon::rasterize_svg_bytes(svg, px))
 }
 
-/// 自带兜底图：freedesktop 没有对应名（或近似名语义不符）的 WinUI Symbol，按 Ether 图标正典
-/// 另画的 28 枚（用户 2026-12-04 裁定「图标全部按 freedesktop，缺的另行设计」）。
+/// 自带图：`Symbol` 的候选名在 ether-theme 里已有画稿的那些，逐字节副本。
 ///
-/// 真源是 ether-theme `tools/icons/set_winui.py`，这里是其 `icons/ether/` 产物的逐字节副本
-/// （ether-theme 提交 36951f5）。改图在 ether-theme 改、跑 `build.py check`，再复制过来；
-/// 不在本仓直接改 SVG。主题里有同名图时主题优先（[`icon_for`]）。
+/// 真源是 ether-theme `icons/ether/`（`tools/icons/set_*.py` 画、`build.py` 生成），
+/// 由 `scripts/sync_symbol_icons.py` 按名字排序重写本表；覆盖清单见
+/// `docs/elegance/symbol_coverage.tsv`。不在本仓直接改 SVG。
+/// 宿主主题优先时它只是兜底（[`icon_for`]）；`IconSource::Bundled` 时它优先。
 pub(crate) const BUNDLED: &[(&str, &[u8])] = &[
+    ("audio-input-microphone", include_bytes!("symbol_icons/audio-input-microphone.svg")),
+    ("audio-volume-high", include_bytes!("symbol_icons/audio-volume-high.svg")),
+    ("audio-volume-muted", include_bytes!("symbol_icons/audio-volume-muted.svg")),
+    ("audio-x-generic", include_bytes!("symbol_icons/audio-x-generic.svg")),
+    ("avatar-default", include_bytes!("symbol_icons/avatar-default.svg")),
     ("calendar-reply", include_bytes!("symbol_icons/calendar-reply.svg")),
     ("camera-attach", include_bytes!("symbol_icons/camera-attach.svg")),
+    ("camera-photo", include_bytes!("symbol_icons/camera-photo.svg")),
     ("camera-rotate", include_bytes!("symbol_icons/camera-rotate.svg")),
     ("chat-leave", include_bytes!("symbol_icons/chat-leave.svg")),
     ("contact-block", include_bytes!("symbol_icons/contact-block.svg")),
     ("crosshairs", include_bytes!("symbol_icons/crosshairs.svg")),
+    ("dialog-ok", include_bytes!("symbol_icons/dialog-ok.svg")),
+    ("dialog-warning", include_bytes!("symbol_icons/dialog-warning.svg")),
     ("display-rotate", include_bytes!("symbol_icons/display-rotate.svg")),
+    ("document-edit", include_bytes!("symbol_icons/document-edit.svg")),
+    ("document-open", include_bytes!("symbol_icons/document-open.svg")),
     ("document-open-with", include_bytes!("symbol_icons/document-open-with.svg")),
+    ("document-preview", include_bytes!("symbol_icons/document-preview.svg")),
+    ("document-print", include_bytes!("symbol_icons/document-print.svg")),
+    ("document-save", include_bytes!("symbol_icons/document-save.svg")),
+    ("document-share", include_bytes!("symbol_icons/document-share.svg")),
     ("document-upload", include_bytes!("symbol_icons/document-upload.svg")),
     ("drive-harddisk-disconnected", include_bytes!("symbol_icons/drive-harddisk-disconnected.svg")),
+    ("edit-clear", include_bytes!("symbol_icons/edit-clear.svg")),
+    ("edit-copy", include_bytes!("symbol_icons/edit-copy.svg")),
+    ("edit-cut", include_bytes!("symbol_icons/edit-cut.svg")),
+    ("edit-delete", include_bytes!("symbol_icons/edit-delete.svg")),
+    ("edit-find", include_bytes!("symbol_icons/edit-find.svg")),
+    ("edit-paste", include_bytes!("symbol_icons/edit-paste.svg")),
+    ("edit-redo", include_bytes!("symbol_icons/edit-redo.svg")),
+    ("edit-rename", include_bytes!("symbol_icons/edit-rename.svg")),
+    ("edit-select-all", include_bytes!("symbol_icons/edit-select-all.svg")),
     ("edit-swap", include_bytes!("symbol_icons/edit-swap.svg")),
+    ("edit-undo", include_bytes!("symbol_icons/edit-undo.svg")),
+    ("emblem-important", include_bytes!("symbol_icons/emblem-important.svg")),
+    ("folder", include_bytes!("symbol_icons/folder.svg")),
+    ("folder-download", include_bytes!("symbol_icons/folder-download.svg")),
+    ("folder-library", include_bytes!("symbol_icons/folder-library.svg")),
+    ("folder-new", include_bytes!("symbol_icons/folder-new.svg")),
+    ("folder-pictures", include_bytes!("symbol_icons/folder-pictures.svg")),
     ("folder-sync-disabled", include_bytes!("symbol_icons/folder-sync-disabled.svg")),
+    ("font-x-generic", include_bytes!("symbol_icons/font-x-generic.svg")),
+    ("go-home", include_bytes!("symbol_icons/go-home.svg")),
+    ("go-next", include_bytes!("symbol_icons/go-next.svg")),
+    ("go-previous", include_bytes!("symbol_icons/go-previous.svg")),
+    ("go-up", include_bytes!("symbol_icons/go-up.svg")),
+    ("help-about", include_bytes!("symbol_icons/help-about.svg")),
+    ("input-keyboard", include_bytes!("symbol_icons/input-keyboard.svg")),
+    ("input-mouse", include_bytes!("symbol_icons/input-mouse.svg")),
     ("input-remote", include_bytes!("symbol_icons/input-remote.svg")),
+    ("insert-link", include_bytes!("symbol_icons/insert-link.svg")),
+    ("list-add", include_bytes!("symbol_icons/list-add.svg")),
+    ("list-remove", include_bytes!("symbol_icons/list-remove.svg")),
+    ("mail-attachment", include_bytes!("symbol_icons/mail-attachment.svg")),
     ("mail-bcc-hide", include_bytes!("symbol_icons/mail-bcc-hide.svg")),
     ("mail-bcc-show", include_bytes!("symbol_icons/mail-bcc-show.svg")),
+    ("media-playback-pause", include_bytes!("symbol_icons/media-playback-pause.svg")),
+    ("media-playback-start", include_bytes!("symbol_icons/media-playback-start.svg")),
+    ("media-playback-stop", include_bytes!("symbol_icons/media-playback-stop.svg")),
+    ("media-playlist-repeat", include_bytes!("symbol_icons/media-playlist-repeat.svg")),
+    ("media-playlist-shuffle", include_bytes!("symbol_icons/media-playlist-shuffle.svg")),
+    ("media-skip-backward", include_bytes!("symbol_icons/media-skip-backward.svg")),
+    ("media-skip-forward", include_bytes!("symbol_icons/media-skip-forward.svg")),
     ("navigation-directions", include_bytes!("symbol_icons/navigation-directions.svg")),
+    ("network-wireless-signal-excellent", include_bytes!("symbol_icons/network-wireless-signal-excellent.svg")),
+    ("network-wireless-signal-good", include_bytes!("symbol_icons/network-wireless-signal-good.svg")),
+    ("network-wireless-signal-none", include_bytes!("symbol_icons/network-wireless-signal-none.svg")),
+    ("network-wireless-signal-ok", include_bytes!("symbol_icons/network-wireless-signal-ok.svg")),
+    ("network-wireless-signal-weak", include_bytes!("symbol_icons/network-wireless-signal-weak.svg")),
+    ("non-starred", include_bytes!("symbol_icons/non-starred.svg")),
+    ("open-menu", include_bytes!("symbol_icons/open-menu.svg")),
+    ("preferences-desktop-font", include_bytes!("symbol_icons/preferences-desktop-font.svg")),
+    ("preferences-system", include_bytes!("symbol_icons/preferences-system.svg")),
+    ("preferences-system-privacy", include_bytes!("symbol_icons/preferences-system-privacy.svg")),
+    ("preferences-system-time", include_bytes!("symbol_icons/preferences-system-time.svg")),
     ("shopping-bag", include_bytes!("symbol_icons/shopping-bag.svg")),
     ("slideshow-stop", include_bytes!("symbol_icons/slideshow-stop.svg")),
+    ("starred", include_bytes!("symbol_icons/starred.svg")),
+    ("system-lock-screen", include_bytes!("symbol_icons/system-lock-screen.svg")),
     ("system-software-update-disabled", include_bytes!("symbol_icons/system-software-update-disabled.svg")),
+    ("text-x-generic", include_bytes!("symbol_icons/text-x-generic.svg")),
     ("thumb-down", include_bytes!("symbol_icons/thumb-down.svg")),
     ("thumb-up", include_bytes!("symbol_icons/thumb-up.svg")),
     ("thumbs-up-down", include_bytes!("symbol_icons/thumbs-up-down.svg")),
     ("tool-wrench", include_bytes!("symbol_icons/tool-wrench.svg")),
     ("video-game-console", include_bytes!("symbol_icons/video-game-console.svg")),
+    ("video-x-generic", include_bytes!("symbol_icons/video-x-generic.svg")),
     ("view-dock-bottom", include_bytes!("symbol_icons/view-dock-bottom.svg")),
+    ("view-filter", include_bytes!("symbol_icons/view-filter.svg")),
+    ("view-fullscreen", include_bytes!("symbol_icons/view-fullscreen.svg")),
+    ("view-grid", include_bytes!("symbol_icons/view-grid.svg")),
+    ("view-list", include_bytes!("symbol_icons/view-list.svg")),
+    ("view-list-bullet", include_bytes!("symbol_icons/view-list-bullet.svg")),
+    ("view-more", include_bytes!("symbol_icons/view-more.svg")),
+    ("view-pin", include_bytes!("symbol_icons/view-pin.svg")),
     ("view-placeholder", include_bytes!("symbol_icons/view-placeholder.svg")),
+    ("view-refresh", include_bytes!("symbol_icons/view-refresh.svg")),
+    ("view-restore", include_bytes!("symbol_icons/view-restore.svg")),
+    ("view-sort-ascending", include_bytes!("symbol_icons/view-sort-ascending.svg")),
     ("view-tile-set", include_bytes!("symbol_icons/view-tile-set.svg")),
     ("view-unpin", include_bytes!("symbol_icons/view-unpin.svg")),
+    ("view-visible", include_bytes!("symbol_icons/view-visible.svg")),
+    ("window-close", include_bytes!("symbol_icons/window-close.svg")),
+    ("window-new", include_bytes!("symbol_icons/window-new.svg")),
+    ("x-office-calendar", include_bytes!("symbol_icons/x-office-calendar.svg")),
+    ("x-office-document", include_bytes!("symbol_icons/x-office-document.svg")),
+    ("zoom-fit-best", include_bytes!("symbol_icons/zoom-fit-best.svg")),
+    ("zoom-in", include_bytes!("symbol_icons/zoom-in.svg")),
+    ("zoom-out", include_bytes!("symbol_icons/zoom-out.svg")),
 ];
 
 /// 按候选名取自带兜底图。
@@ -529,6 +670,24 @@ fn find_engine() -> Option<kanesumi_canvas::text::TextEngine> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 来源偏好是进程级状态；本模块里改它的测试串行，结束时复位。
+    static SOURCE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct SourceScope;
+
+    impl SourceScope {
+        fn set(source: IconSource) -> Self {
+            set_icon_source(source);
+            Self
+        }
+    }
+
+    impl Drop for SourceScope {
+        fn drop(&mut self) {
+            set_icon_source(IconSource::HostTheme);
+        }
+    }
 
     thread_local! {
         static FORCE_MISSING: std::cell::Cell<Option<Symbol>> = const { std::cell::Cell::new(None) };
@@ -941,7 +1100,7 @@ mod tests {
         assert!((group_center - 160.0).abs() < 0.01, "整组中心应在按钮中线：icon={icon:?}");
     }
 
-    /// 197 枚全部有图：候选名无空表；只靠自带图的 28 枚不依赖主题与 feature 也能光栅。
+    /// 197 枚候选名无空表；已有自带图的 Symbol 不依赖主题与 feature 也能光栅。
     #[test]
     fn every_symbol_has_a_design() {
         let empty: Vec<&str> = Symbol::ALL
@@ -950,20 +1109,23 @@ mod tests {
             .map(|s| s.name())
             .collect();
         assert!(empty.is_empty(), "候选名为空：{empty:?}");
-        let mut bundled_only = 0;
+        let mut bundled_symbols = 0;
         for s in Symbol::ALL {
-            if s.freedesktop_names().iter().all(|n| bundled_svg(n).is_some()) {
-                bundled_only += 1;
+            if s.freedesktop_names().iter().any(|n| bundled_svg(n).is_some()) {
+                bundled_symbols += 1;
                 assert!(icon_from_bundle(*s, 32).is_some(), "{} 的自带图光栅失败", s.name());
             }
         }
-        assert_eq!(bundled_only, 28, "自带兜底图覆盖的 Symbol 数");
+        assert!(
+            bundled_symbols >= 90,
+            "ic-1a 至少应自带 90 个 Symbol，实际 {bundled_symbols}"
+        );
     }
 
     /// 自带图每枚都有 Symbol 引用，且是 Ether 正典的 32 母版、2 单位描边单色图。
     #[test]
     fn bundled_icons_are_referenced_and_canonical() {
-        assert_eq!(BUNDLED.len(), 28);
+        assert!(!BUNDLED.is_empty(), "自带图不能是空表");
         for (name, svg) in BUNDLED {
             assert!(
                 Symbol::ALL.iter().any(|s| s.freedesktop_names().contains(name)),
@@ -975,6 +1137,119 @@ mod tests {
                 "{name} 不是正典母版"
             );
         }
+    }
+
+    /// TSV 里每个标 ether 的 Symbol，自带表里都有命中名且能光栅。
+    ///
+    /// 不依赖宿主主题：直接查 [`BUNDLED`] / [`icon_from_bundle`]，并检查来源偏好能钉到
+    /// `Bundled`。宿主上正好也有同名图不会让这条测试变绿或变红。
+    #[test]
+    fn bundled_covers_every_ether_drawn_symbol() {
+        const COVERAGE: &str = include_str!("../../docs/elegance/symbol_coverage.tsv");
+        let _guard = SOURCE_LOCK.lock().expect("icon source test lock");
+        let _scope = SourceScope::set(IconSource::Bundled);
+        assert!(bundle_is_preferred(), "Bundled 应让自带图优先");
+
+        let mut ether = 0;
+        let mut missing = 0;
+        for line in COVERAGE.lines() {
+            if line.starts_with('#') || line.trim().is_empty() {
+                continue;
+            }
+            let mut cols = line.split('\t');
+            let winui = cols.next().expect("TSV 有 Symbol 列");
+            let name = cols.next().expect("TSV 有 freedesktop 名列");
+            let status = cols.next().expect("TSV 有状态列");
+            let symbol = Symbol::ALL
+                .iter()
+                .find(|s| s.name() == winui)
+                .unwrap_or_else(|| panic!("TSV 里的 {winui} 不是 Symbol"));
+            match status {
+                "ether" => {
+                    ether += 1;
+                    assert!(
+                        symbol.freedesktop_names().contains(&name),
+                        "{winui} 的 TSV 名字 {name} 不在候选表"
+                    );
+                    assert!(bundled_svg(name).is_some(), "{winui} 标 ether 但自带表无 {name}");
+                    assert!(
+                        icon_from_bundle(*symbol, 32).is_some(),
+                        "{winui} 标 ether 但自带图光栅失败"
+                    );
+                }
+                "missing" => missing += 1,
+                other => panic!("未知 coverage 状态：{other}"),
+            }
+        }
+        assert_eq!(ether + missing, 197, "覆盖清单应逐 Symbol 一行");
+        assert!(ether >= 90, "ic-1a 同步后至少 90 个 ether，实际 {ether}");
+    }
+
+    /// 自带图与 ether-theme 真源逐字节一致；需显式给路径（`#[ignore]`）。
+    ///
+    /// 跑法：
+    /// `KANESUMI_ETHER_THEME=~/projects/Arcturius/Ether/assets/ether-theme \
+    ///  cargo test -p kanesumi-controls --features theme-icons --lib \
+    ///  bundle_is_byte_identical_to_theme -- --ignored --test-threads=1`
+    #[test]
+    #[ignore = "需要 ether-theme 检出版本；用 KANESUMI_ETHER_THEME 指定"]
+    fn bundle_is_byte_identical_to_theme() {
+        use std::collections::HashMap;
+
+        let root = std::env::var("KANESUMI_ETHER_THEME")
+            .expect("设 KANESUMI_ETHER_THEME 指向 ether-theme 根");
+        let icon_dir = std::path::Path::new(&root).join("icons").join("ether");
+        let aliases_text = std::fs::read_to_string(icon_dir.join("ALIASES"))
+            .expect("读 ether-theme icons/ether/ALIASES");
+        let aliases: HashMap<&str, &str> = aliases_text
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.starts_with('#') && l.contains('='))
+            .filter_map(|l| l.split_once('='))
+            .map(|(a, b)| (a.trim(), b.trim()))
+            .collect();
+
+        for (name, svg) in BUNDLED {
+            let mut canonical = *name;
+            let mut seen = std::collections::HashSet::new();
+            while let Some(next) = aliases.get(canonical) {
+                assert!(seen.insert(canonical), "ALIASES 有环：{name}");
+                canonical = *next;
+            }
+            let path = icon_dir.join(format!("{canonical}.svg"));
+            let source = std::fs::read(&path)
+                .unwrap_or_else(|e| panic!("读 {} 失败：{e}", path.display()));
+            assert_eq!(*svg, source.as_slice(), "{name} 与真源 {canonical}.svg 不一致");
+        }
+    }
+
+    /// 来源偏好切换 + 取图顺序：Bundled 先自带，宿主先主题。
+    #[test]
+    fn icon_source_switches_bundled_preference() {
+        let _guard = SOURCE_LOCK.lock().expect("icon source test lock");
+        let _scope = SourceScope::set(IconSource::HostTheme);
+        assert_eq!(icon_source(), IconSource::HostTheme);
+        assert!(!bundle_is_preferred());
+
+        set_icon_source(IconSource::Bundled);
+        assert_eq!(icon_source(), IconSource::Bundled);
+        assert!(bundle_is_preferred());
+
+        set_icon_source(IconSource::NamedTheme("Adwaita"));
+        assert_eq!(icon_source(), IconSource::HostTheme, "NamedTheme 仍由宿主解析");
+
+        assert_eq!(
+            pick_with_source(true, || Some("bundle"), || Some("theme")),
+            Some("bundle")
+        );
+        assert_eq!(
+            pick_with_source(false, || Some("bundle"), || Some("theme")),
+            Some("theme")
+        );
+        assert_eq!(
+            pick_with_source(true, || None, || Some("theme")),
+            Some("theme"),
+            "自带缺失时回落主题"
+        );
     }
 
     /// 查不到时退回字体 glyph 路径（`icon` = MDL2 码位），位图为空。

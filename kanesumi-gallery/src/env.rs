@@ -1,8 +1,9 @@
 // env.rs —— Gallery 环境钩子（dg-1）。参 docs/elegance/tasks/dg-1-gallery-tree-skeleton.md §5。
 //
-// THEME / PAGE / WINDOW / DRIVE / EDITOR_FOCUS / COPY_AT_START 均已接线；
+// THEME / PAGE / WINDOW / DRIVE / EDITOR_FOCUS / COPY_AT_START / ICON_SOURCE 均已接线；
 // `PAGE` 兼容旧 9 个 id，映射到新 `PageId`。
 
+use kanesumi_core::IconSource;
 use kanesumi_harness::WindowStateRequest;
 
 #[cfg(test)]
@@ -130,6 +131,25 @@ pub fn window_request() -> Option<WindowStateRequest> {
     }
 }
 
+/// `KANESUMI_GALLERY_ICON_SOURCE`：`host` = 宿主 freedesktop 主题；缺省 / `bundled` = 自带 Ether 图。
+///
+/// Gallery 缺省钉自带：截图对照要求 Breeze / Adwaita 下像素一致，宿主主题会把同一界面的
+/// 实心 / 描边两种风格混在一起（参 docs/elegance/GALLERY_GAP_2026-12-04.md §1.3 V8）。
+pub fn icon_source() -> IconSource {
+    parse_icon_source(std::env::var("KANESUMI_GALLERY_ICON_SOURCE").ok().as_deref())
+}
+
+fn parse_icon_source(value: Option<&str>) -> IconSource {
+    match value.map(str::trim) {
+        Some("host") => IconSource::HostTheme,
+        Some("") | None | Some("bundled") => IconSource::Bundled,
+        Some(other) => {
+            log::warn!("KANESUMI_GALLERY_ICON_SOURCE={other:?} 未识别，按 bundled");
+            IconSource::Bundled
+        }
+    }
+}
+
 /// 仍未接线的钩子：设了就打一行 warn。
 /// `SCROLL_SNAPSHOT` 原本只存在于旧测试内部，新外壳没有等价落点。
 pub fn warn_unimplemented() {
@@ -207,6 +227,19 @@ mod tests {
             assert_eq!(parse_page(cat.id()), Some(PageId::Category(cat)));
         }
     }
+    #[test]
+    fn icon_source_defaults_to_bundled_and_host_opts_out() {
+        assert_eq!(parse_icon_source(None), IconSource::Bundled);
+        assert_eq!(parse_icon_source(Some("")), IconSource::Bundled);
+        assert_eq!(parse_icon_source(Some("bundled")), IconSource::Bundled);
+        assert_eq!(parse_icon_source(Some("host")), IconSource::HostTheme);
+        assert_eq!(
+            parse_icon_source(Some("no-such-source")),
+            IconSource::Bundled,
+            "未知值不得静默退回宿主"
+        );
+    }
+
     #[test]
     fn drive_values_are_composable() {
         let cfg = parse_drive(" scroll, hover ,nav,popup ", 4.0).expect("四段都应识别");
