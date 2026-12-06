@@ -406,11 +406,12 @@ pub trait App {
         MetroTheme::ether_dark()
     }
 
-    /// 窗口外观包（装饰 / 标题栏 / 材质）。默认 Win10；应用可覆盖。
+    /// 窗口外观包（装饰 / 标题栏 / 材质）。默认按宿主优先级检测
+    /// （`KANESUMI_APPEARANCE` > 桌面环境 > Win10）；应用可覆盖。
     ///
-    /// 外壳据此派生 `SsdChromeMetrics` 与 CSD / SSD 决策。参 docs/APPEARANCE.md §二。
+    /// 外壳据此派生 `SsdChromeMetrics` 与 CSD / SSD 决策。参 docs/APPEARANCE.md §三。
     fn appearance(&self) -> AppearancePack {
-        AppearancePack::win10()
+        kanesumi_platform::appearance::current()
     }
 
     /// 外壳注入系统主题（Chorus `theme.toml` 的 accent / scheme）。

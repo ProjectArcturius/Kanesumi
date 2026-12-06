@@ -10,7 +10,7 @@ use kanesumi_controls::{
     MetroNavigationView, NavigationBackRequested, NavigationItemInvoked, NavigationPaneMode,
     NavigationSettingsInvoked, NavigationTransition, NavigationViewItem,
 };
-use kanesumi_core::{Color, MetroTheme, Point, Rect, ThemeColor};
+use kanesumi_core::{AppearanceId, AppearancePack, Color, MetroTheme, Point, Rect, ThemeColor};
 use kanesumi_harness::element::widgets::{Border, Grid};
 use kanesumi_harness::layers::{BackdropMaterial, BackdropTarget, LayerCommand, LayerEvent};
 use kanesumi_harness::element::layout::GridLength;
@@ -139,6 +139,13 @@ impl GalleryV2 {
             .ok()
             .and_then(|v| env::parse_page(&v))
             .unwrap_or(PageId::Home)
+    }
+
+    /// `KANESUMI_APPEARANCE` → 外观包；缺省 / 未知一律 Win10（Gallery 不跟随桌面环境）。
+    fn resolve_appearance(raw: Option<&str>) -> AppearancePack {
+        raw.and_then(AppearanceId::parse)
+            .map(AppearancePack::for_id)
+            .unwrap_or_else(AppearancePack::win10)
     }
 
     /// 侧栏项 → 页（侧栏只有 13 个分类；首页是启动页，靠返回键回来）。
@@ -271,6 +278,16 @@ impl TreeApp for GalleryV2 {
 
     fn theme(&self) -> MetroTheme {
         self.theme
+    }
+
+    /// Gallery 的缺省外观钉 Win10（截图 / CI 确定性，参 docs/APPEARANCE.md §四）；
+    /// 显式 `KANESUMI_APPEARANCE` 仍可换包（真机实拍 adwaita / breeze 用），但不读桌面环境。
+    fn appearance(&self) -> AppearancePack {
+        Self::resolve_appearance(
+            std::env::var(kanesumi_platform::appearance::ENV_APPEARANCE)
+                .ok()
+                .as_deref(),
+        )
     }
 
     fn build(&mut self, tree: &mut Tree) {
@@ -643,6 +660,29 @@ mod tests {
         assert_eq!(
             opaque_region(Rect::new(0.0, 0.0, 0.0, 0.0), full, true),
             None
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// F4：Gallery 缺省钉 Win10（不随桌面环境），显式覆盖仍可换包。
+    #[test]
+    fn gallery_appearance_defaults_win10_and_honors_override() {
+        assert_eq!(GalleryV2::resolve_appearance(None).id, AppearanceId::Win10);
+        assert_eq!(
+            GalleryV2::resolve_appearance(Some("win11")).id,
+            AppearanceId::Win11
+        );
+        assert_eq!(
+            GalleryV2::resolve_appearance(Some("adwaita")).id,
+            AppearanceId::Adwaita
+        );
+        assert_eq!(
+            GalleryV2::resolve_appearance(Some("bogus")).id,
+            AppearanceId::Win10
         );
     }
 }
