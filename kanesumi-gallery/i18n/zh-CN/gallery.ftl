@@ -214,3 +214,35 @@ switch-state-off = 关
 acrylic-fallback = fallback（无模糊）
 acrylic-tint = HostBackdrop tint 80%
 acrylic-note = 窗口背后实时模糊由合成器负责；后端不支持时退回 fallback 纯色。
+
+# ── dg-5a：基本输入补齐（split-button / radio-buttons / rating-control / color-picker）──
+
+split-button-example-basic = 基本用法
+split-button-example-submenu = 级联菜单项
+split-button-option-disable = 禁用按钮
+split-button-output-saved = 已保存 { $count } 次
+split-button-output-disabled = 按钮已禁用：主命令与下拉都不响应。
+split-button-output-menu = 已执行：{ $label }
+split-button-submenu-hint = 右侧箭头的「发布到生产环境」带级联子菜单（全量发布 / 灰度 10%）。
+
+radio-buttons-example-basic = 基本用法
+radio-buttons-example-header = 带分组标题
+radio-buttons-example-grid = 多列布局
+radio-buttons-option-two-columns = 两列布局
+radio-buttons-output-selected = 当前选择：{ $item }
+
+rating-control-example-basic = 基本用法
+rating-control-example-half = 小数评分
+rating-control-example-readonly = 只读展示
+rating-control-example-max = 十星评分
+rating-control-option-readonly = 只读
+rating-control-option-clear = 允许清除
+rating-control-output-value = 当前评分：{ $value }
+rating-control-caption-average = 平均 4.2 分 · 128 人评价
+
+color-picker-example-basic = 基本用法
+color-picker-example-sliders = 仅滑轨
+color-picker-example-alpha = 半透明颜色
+color-picker-option-spectrum = 显示色板
+color-picker-output-hex = 当前颜色：{ $hex }
+color-picker-caption-alpha = 品牌蓝 60% 不透明度：预览块与 A 滑轨随透明度变化。
