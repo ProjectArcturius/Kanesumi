@@ -3767,8 +3767,10 @@ impl Shell {
         if !target_valid {
             damage = None;
         }
-        // 零面积 = 这一帧什么都没变（元素树报告）：CPU 表面不光栅、不提交。
-        if self.cpu.is_some() && damage.is_some_and(|d| d.size.width <= 0.0 || d.size.height <= 0.0) {
+        // 零面积 = 这一帧什么都没变（元素树报告）：不光栅、不提交，也不登记 frame 回调。
+        // GPU 路径同样适用：CanvasV2 对零面积损伤不 present，先登记的回调会卡在未提交状态，
+        // 下一帧只能等 100 ms 超时（参 frame_clock::damage_skips_frame）。
+        if crate::frame_clock::damage_skips_frame(damage, size) {
             return;
         }
         self.request_next_frame(qh);

@@ -7,6 +7,7 @@
 
 use std::time::{Duration, Instant};
 use crate::app::InputEvent;
+use kanesumi_core::{Rect, Size};
 
 /// `CLOCK_MONOTONIC` 绝对纳秒采样。`wp_presentation` 的时间戳时间域（clock_id=1）。
 pub fn monotonic_now() -> Duration {
@@ -209,6 +210,21 @@ impl FrameClock {
     }
 }
 
+/// 本帧损伤是否「什么都不用画」：零面积，或整个落在表面之外。`None` = 整幅，要画。
+///
+/// 为什么必须在登记 frame 回调之前判：GPU 画布（CanvasV2）对这种损伤直接返回、不 present，
+/// 若先登记回调，请求就留在未提交的表面状态里永远发不出——节流器只能等 100 ms 超时，
+/// 动画中途凭空多出一次 ≥100 ms 的停顿（2026-12-06 t14p 定位，参 docs/elegance/reports/perf-1206.md）。
+pub fn damage_skips_frame(damage: Option<Rect>, surface: Size) -> bool {
+    let Some(d) = damage else { return false };
+    d.size.width <= 0.0
+        || d.size.height <= 0.0
+        || d.right() <= 0.0
+        || d.bottom() <= 0.0
+        || d.origin.x >= surface.width
+        || d.origin.y >= surface.height
+}
+
 /// 表面出帧节流状态机：一个回调最多出一帧；100ms 超时防冻结；非动画合并等回调。
 #[derive(Debug, Clone)]
 #[non_exhaustive]
@@ -357,6 +373,23 @@ impl InputCoalescer {
 mod tests {
     use super::*;
     use crate::app::{Modifiers, PointerButton};
+
+    #[test]
+    fn damage_skips_frame_only_when_nothing_to_draw() {
+        let surface = Size::new(1536.0, 960.0);
+        // 整幅损伤：必须画（也必须登记回调）。
+        assert!(!damage_skips_frame(None, surface));
+        // 零面积：元素树报告「这一帧什么都没变」——跳过，且不登记回调。
+        assert!(damage_skips_frame(Some(Rect::new(10.0, 10.0, 0.0, 20.0)), surface));
+        assert!(damage_skips_frame(Some(Rect::new(10.0, 10.0, 20.0, 0.0)), surface));
+        // 整个落在表面外：同样无事可画。
+        assert!(damage_skips_frame(Some(Rect::new(-30.0, 10.0, 30.0, 20.0)), surface));
+        assert!(damage_skips_frame(Some(Rect::new(10.0, 960.0, 20.0, 20.0)), surface));
+        assert!(damage_skips_frame(Some(Rect::new(1536.0, 10.0, 20.0, 20.0)), surface));
+        // 部分在内 / 完全在内：要画。
+        assert!(!damage_skips_frame(Some(Rect::new(-10.0, -10.0, 20.0, 20.0)), surface));
+        assert!(!damage_skips_frame(Some(Rect::new(100.0, 100.0, 1.0, 1.0)), surface));
+    }
 
     #[test]
     fn test_frame_clock_dt_sequences() {
