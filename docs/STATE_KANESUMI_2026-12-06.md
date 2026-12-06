@@ -113,7 +113,7 @@ Ether 仓 12 个旧未合入分支、`~/kt/g1-probe`（非 git，来历不明）
 | WinUI 2 Gallery | 1.2.26.0（SDK 2.8，`Version2`） | Win11 | 已卸载（被 1.1.1.0 替换；包仍在本机暂存，可装回） |
 | **XAML Controls Gallery** | **1.1.1.0**（2018，`MaxVersionTested 10.0.17110`，用系统自带控件） | **Win10**：亚克力侧栏、直角卡片、Reveal、细体页标题 | **Win10 真机参照** |
 
-**发现（待用户裁）**：控件正典取自 `*_v1.xaml`（Version1 / Win10），方向没错；但 Gallery 应用本身的结构
+**发现（已裁：Ether `docs/DECISIONS_2026-12-06.md` §4，Gallery 改照 XCG 1.1.1.0）**：控件正典取自 `*_v1.xaml`（Version1 / Win10），方向没错；但 Gallery 应用本身的结构
 （`de-gallery-win10.md:13`、`dg-1` 照 `microsoft/WinUI-Gallery` 的 `winui2` 分支）是 Win11 一代：分类「基本输入 / 集合 /
 日期和时间 / 对话框和浮出控件…」、首页横幅 + 卡片。Win10 一代（XCG 1.1.1.0）分类是 Commanding / Collections / Data Input /
 Indicators / Layout controls / Navigation / Rich Content / Styles / Text controls，首页无横幅。dg 线的目录与首页是否改照
@@ -122,3 +122,12 @@ Indicators / Layout controls / Navigation / Rich Content / Styles / Text control
 取包办法（本机无 Store）：displaycatalog 取 `WuCategoryId` → FE3（GetCookie / SyncUpdates / GetExtendedUpdateInfo2）换 CDN 链接；
 本机 Clash 拦 `*.delivery.mp.microsoft.com` / `download.windowsupdate.com`（502），链接在 Windows 解析、由 t14p 下载后 scp 回来，
 SHA1 与 Store 摘要逐个对过。Store 历史版本中 `.e*` 结尾的是加密包，不能旁加载。
+
+## 九、明天（12-07）先做
+
+1. **Gallery 改照 XCG 1.1.1.0**（裁定 12-06 §4）：先在 Windows 本机逐页对照 1.1.1.0 截图（目录分类、侧栏亚克力、首页、
+   控件页版式），列差异清单，再写任务书重做 `de-gallery-win10` / dg-1 / dg-4 涉及的分类与首页。
+   Windows 侧取图由调度者做（无需 t14p）；新卡与 pf-4 在 `shell.rs` / `catalog.rs` 有交叉，派工前定先后。
+2. 派 pf-4 / pf-5 / rv-1（§七，任务书已写好）。
+3. STATE §六 原有 7 项待裁。
+4. Windows 侧 Ether 仓未提交 / 未跟踪文件由用户处置（§七末）。
