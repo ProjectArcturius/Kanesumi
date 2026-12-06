@@ -160,7 +160,7 @@ def write_coverage(
     missing: list[tuple[str, str, str]],
 ) -> None:
     hits = {variant: candidate for variant, candidate, _, _ in found}
-    misses = {variant: name for variant, name, _ in missing}
+    misses = {variant: candidate for variant, _, candidate in missing}
     lines = [
         "# Symbol\tfreedesktop 名\t状态",
         "# ether = 命中 ether-theme 画稿；missing = 本机宿主主题回退。名字取首个命中 / 首个候选。",
