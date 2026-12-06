@@ -312,8 +312,10 @@ acrylic 区域在无头会话里走 fallback 纯色（本机没有 Ether 合成�
 → `~/.local/state/kanesumi/perf/2026-12-06-pf-3-before/summary.md`，EXIT=0。
 
 > 环境说明：两个 `cargo test` 是在 `CARGO_TARGET_DIR=/tmp/pf3/test-target` 下跑的
-> （`/home` 当时 100% 满，链接器报 `ld terminated with signal 7 [Bus error]`）。
-> 命令行本身与任务书一致，没有改写、没有合并。闸门用默认目标目录，release 增量构建。
+> （`/home` 当时 100% 满，链接器报 `ld terminated with signal 7 [Bus error]`）；gallery
+> 那条另外加了 `CARGO_PROFILE_DEV_DEBUG=0`（tmpfs 只有 16 GiB，30 个 example + 测试
+> 二进制的 debug info 放不下）。**命令行本身与任务书一致，没有改写、没有合并**，只是
+> 环境变量指向了另一个目标目录、关掉调试符号。闸门用默认目标目录，release 增量构建。
 
 ## 九、需要你做的
 
