@@ -40,8 +40,9 @@
 - dc-2 只覆盖 `MetroSelectorFlyout`；Gallery 手绘「菜单」触发器随 dg-3 退役。
 - 侧栏亚克力：Ether `behind` 或 KWin `ext_background_effect` 实时模糊窗口背后，客户端画 80% tint；
   能力不可用回 fallback 纯色。配方见 `docs/ACRYLIC_RECIPE.md`。in-app 亚克力与颗粒未做。
-- **已知问题**：2026-12-05 真机全屏 Gallery + KWin 模糊体感很差（用户报告，未量测）；
-  明天先定位，不把当前状态当成可发布。
+- **已知问题**：2026-12-05 真机全屏 Gallery 体感很差——12-06 复核主因是跑的 debug 构建
+  （release 对 debug：新字形帧 3 ms 对 507 ms）；另修一处 frame 回调停顿。图层 CPU 回退与
+  KWin 整窗模糊的 release 代价未测。见 `docs/elegance/reports/perf-1206.md`。
 - 命令条在 Gallery 是页内条（T85）：浮层弹层会吞掉「点文本清选区」的那次点击。
 - de-a3 / de-a3b 的 NavigationView 尚未进 Gallery 页（dg-1 建骨架后补）；截图由
   `kanesumi-gallery/examples/nav_pane_demo.rs` 与 `tests/nav_hierarchy_snapshot.rs` 生成。
@@ -49,7 +50,8 @@
 
 ## 三、下一批
 
-1. **ac-1 真机性能（优先）**：用户 2026-12-05 实跑反馈很差，先量 Gallery / KWin 模糊帧时间并定位；
+1. **ac-1 真机性能（优先）**：12-06 已定位主因（debug 构建）并修 frame 回调停顿；剩余项见
+   `reports/perf-1206.md` §三（图层 CPU 回退、整窗模糊区域、增量重画、冷启动、滚动驱动）；
    t14p 的 2× 重算、移动连拍、锁屏、Settings 左窗格随后；in-app 亚克力另拆卡；
 2. ic-1 Symbol 补画（4 批），de-ap2f、tb-1 与之并行；
 3. dg-5 分批补页（基准 `winui2_gallery.tsv`：78 页 / 211 个示例），缺的库控件（GAP §五 dn-*）穿插。
