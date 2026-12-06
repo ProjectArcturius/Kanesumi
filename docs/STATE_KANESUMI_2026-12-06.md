@@ -43,16 +43,30 @@
 - `main` 上 `api_surface` 曾因 `7acb970` 漏快照而红，已重生成（`f2c74e0`）。
 - Ether 子模块指针已抬到 Kanesumi `37b5264` / ether-theme `5e93c30`（Ether `7b782a17`）。
 
-## 五、仍在跑 / 队列
+## 五、晚间收口（16:00~21:00，调度者 Claude）
 
-| 卡 | 状态 | 备注 |
+「默认即优雅」这一轮的任务卡至此全部落地，`main` 从 `d97df9d` 推到 `ce382fe`。
+
+| 卡 | 合入 | 验收（调度者复跑） |
 |---|---|---|
-| dg-4 | 运行中 | 首页 / 全部控件 / 分类 / 搜索 / 设置页 |
-| dg-5a | 运行中 | 基本输入四页 |
-| dg-5b~d | 待派 | 每批串行，避免同文件冲突 |
-| ic-1b~e | **已随 ic-1a 一并完成** | 工人一次画完 142 枚，ether-theme 四批报告在 `assets/ether-theme/docs/reports/` |
-| tb-2 | 待派 | 等两个页面卡收口后单独开，需 Ether 工作树与合成器构建 |
+| dg-4 | `dc9732f` | gallery 50、api_surface、clippy 163（基线 167，无新增）；四页快照已看图 |
+| dg-5a | `226b3e9` | gallery 57、clippy 163、8 张快照、`Rect::new` 零命中；拆分按钮 / 颜色选择器已看图 |
+| dg-5b | `1ce8788` | gallery 73、clippy 163、16 张快照；列表 / 网格 / 导航三页已看图 |
+| dg-5c | `6c58df7` | gallery 87、clippy 163、16 张快照；扩展器 / 工具提示已看图 |
+| dg-5d | `ce382fe` | gallery 106、clippy exit 0（163 告警，无新增）、18 张快照；表格 / 头像 / 亚克力已看图 |
+| tb-2 | Kanesumi `d2fd032` + Ether `ac1fbcab` | 合成器 `cargo test -p ether --lib` 603、harness 329、api_surface 全过；Ether 延伸截图与 KWin 未延伸截图已看 |
 
-- 未决（等用户）：ic-1 的 7 枚弱图标（`format-text-underline`、`folder-sync`、`system-switch-user`、
-  `edit-comment`、`document-encrypted`、`media-playlist-repeat-song`、`view-calendar-week`）是否重画；
-  弹层首开 13 ms（renderer 每次重建）是否单开一卡做池化。
+- dg-4 与 pf-1 / pf-3 / ic-1a 在 `shell.rs` 有交叉：合并时保留两边（驱动段 + 建议弹层清理、外观包 apply + 图标来源钉位、共享主题句柄）。
+- tb-2 为验收门 cherry-pick 了 `origin/night/n1113-notify-wire` 的 `635d7b57`（合成器拆 lib 目标）；`lib.rs` 是纯搬移，`main.rs` 只剩 `ether::run()`，合并后复跑 603 项确认。
+- Kanesumi 子模块分支在 Ether 工作树里是独立克隆，合并前需 `git fetch <worktree>/shared/kanesumi oc/tb-2:oc/tb-2`；下次派跨仓件先记这一条。
+- Ether 子模块指针：Kanesumi `d2fd032`、ether-theme `5e93c30`（Ether `ac1fbcab`）；dg-5d 后又抬到 `ce382fe`。
+
+## 六、待用户裁（不阻塞，均已有登记）
+
+1. **V34**：ListView / GridView 的 Entrance 在增量合成下丢首批 realize 项（首帧卡片为空）。dg-5b 页面用 `with_entrance(false)` 规避，控件未修；建议单开 dc 卡。
+2. **V39 / V40 / V41**：Expander 收起态几何、InfoBadge Icon 态超 MaxHeight、InfoBar 操作键无事件。
+3. **V44 / V45**：V45 是 PersonPicture 角标在右上并出圆（WinUI 应在右下），影响所有宿主，建议先修；V44 是 `arrange` 同步 `viewport`。
+4. **弹层首开 13 ms**（每次重建 renderer）是否单开卡做池化。
+5. **ic-1 的 7 枚弱图标**是否重画：`format-text-underline`、`folder-sync`、`system-switch-user`、`edit-comment`、`document-encrypted`、`media-playlist-repeat-song`、`view-calendar-week`。
+6. **目录图标语义**：`下拉框` / `下拉按钮` 同为圆圈下箭头，`状态栏` 用无线信号图，需重选 Symbol。
+7. **卡片尺寸 T86**（320×96 / 步进 332×108）是否转正；dg-5a 的 `status` 口径（日历两项 + table 标 New）是否按「约两个月内算近期」。
