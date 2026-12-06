@@ -178,6 +178,28 @@ fn click_on_child_label_is_delivered_to_interactive_ancestor() {
     assert_eq!(acts, vec![(btn, Clicked)]);
 }
 
+/// tb-1：标题栏拖动区判定 —— 交互控件（含其内文字）算应用地盘，容器空白不算。
+///
+/// 外壳据此把 `title_bar()` 矩形内的空白判给拖动、把控件判给应用；与点击路由用同一条
+/// 「命中链上第一个交互祖先」规则，不能另造一套。
+#[test]
+fn interactive_at_follows_interactive_ancestor() {
+    let mut h = TestHarness::new(200.0, 100.0);
+    let row = h
+        .tree
+        .insert_with(h.root(), Stack::row(), fixed(200.0, 24.0));
+    let btn = h
+        .tree
+        .insert_with(row, TestButton::new(60.0, 24.0), fixed(60.0, 24.0));
+    let label = h.tree.insert(btn, Label::new("返回"));
+    h.frame();
+    assert!(h.tree.interactive_at(h.center(btn)), "按钮本体");
+    assert!(h.tree.interactive_at(h.center(label)), "按钮内文字经祖先算交互");
+    let blank = Point::new(150.0, 12.0);
+    assert_ne!(h.tree.hit(blank), Some(btn), "空白处不命中按钮");
+    assert!(!h.tree.interactive_at(blank), "容器空白落拖动");
+}
+
 #[test]
 fn press_then_release_outside_does_not_click() {
     let mut h = TestHarness::new(200.0, 200.0);

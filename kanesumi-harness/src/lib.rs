@@ -89,8 +89,8 @@ pub use app::{
     AnchorKind, App, AppConfig, CursorKind, FloatingLayer, ImeAction, ImeContentHint, ImeContext,
     InputEvent,
     Key, LayerKind, LockEvent, Modifiers, PendingImeBatch, PointerButton, PopupRequest,
-    ScrollInput, ScrollPhase, ScrollSource, WindowSizeLimits, WindowState, WindowStateRequest,
-    compute_ime_action,
+    ScrollInput, ScrollPhase, ScrollSource, TitleBarInsets, TreeChromeBridge, WindowSizeLimits,
+    WindowState, WindowStateRequest, compute_ime_action,
 };
 #[cfg(target_os = "linux")]
 pub use appmenu::install;

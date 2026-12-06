@@ -93,6 +93,11 @@ pub struct AppConfig {
     pub min_height: f32,
     /// 单实例（tp-b5）：以 `app_id` 占会话总线名，后续实例转参数后退出。
     pub single_instance: bool,
+    /// 内容延伸进标题栏（tb-1，对应 WinUI `ExtendViewIntoTitleBar`）。
+    ///
+    /// 只在客户端装饰（CSD）路径生效：外框仍在，但内容从外框内缘顶边开始，三枚标题
+    /// 按钮叠在内容之上；服务端装饰下不延伸（有意的降级，参 `docs/elegance/reports/tb-1.md`）。
+    pub extends_content_into_titlebar: bool,
 }
 
 impl AppConfig {
@@ -112,6 +117,7 @@ impl AppConfig {
             min_width: width,
             min_height: height,
             single_instance: false,
+            extends_content_into_titlebar: false,
         }
     }
 
@@ -126,6 +132,57 @@ impl AppConfig {
     pub const fn with_single_instance(mut self) -> Self {
         self.single_instance = true;
         self
+    }
+
+    /// 让内容延伸进标题栏（tb-1）。
+    ///
+    /// 声明意图后仍需外壳判定装饰模式：CSD 下才真的延伸（`TitleBarInsets.extended`
+    /// 回报结果）；SSD 下内容照常从标题栏下方开始，应用标成标题栏的那行当普通行显示。
+    /// 配合 [`crate::tree_host::TreeApp::title_bar`] 指定拖动区。
+    pub const fn with_extends_content_into_titlebar(mut self) -> Self {
+        self.extends_content_into_titlebar = true;
+        self
+    }
+}
+
+/// 系统标题栏覆盖区（tb-1，对应 WinUI `CoreApplicationViewTitleBar`）。
+///
+/// 外壳在窗口尺寸 / 外观包 / 最大化状态变化时经
+/// [`crate::tree_host::TreeApp::on_title_bar_insets`] 重新回报。
+/// 延伸时应用据此给自绘标题栏行留位（`left` / `right` 是系统占去的左右两端）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct TitleBarInsets {
+    /// 左侧系统覆盖宽（外框边线；未延伸时为 0）。
+    pub left: f32,
+    /// 右侧系统覆盖宽 = 三个标题按钮总宽（Win10 包 3 × 44；未延伸 / 全屏时为 0）。
+    pub right: f32,
+    /// 标题栏高（Win10 28 / Win11 32；SSD 下取外观包值，可能为 0）。
+    pub height: f32,
+    /// 本次是否真的延伸（SSD / 全屏按钮隐藏时 `right` 归零，但仍可为 true）。
+    pub extended: bool,
+}
+
+impl TitleBarInsets {
+    /// 未延伸、无覆盖：外壳未接入或没有标题栏时的缺省。
+    pub const NONE: Self = Self {
+        left: 0.0,
+        right: 0.0,
+        height: 0.0,
+        extended: false,
+    };
+
+    /// 服务端装饰 / 未请求延伸：内容照常从标题栏下方开始，左右覆盖为 0。
+    ///
+    /// `height` 取外观包的标题栏高（应用若想在自绘行里对齐系统行，可参考它）；
+    /// 委托装饰包（Adwaita / Breeze）没有几何数据时为 0。
+    pub(crate) const fn not_extended(height: f32) -> Self {
+        Self {
+            left: 0.0,
+            right: 0.0,
+            height,
+            extended: false,
+        }
     }
 }
 
@@ -376,6 +433,28 @@ pub struct PopupRequest {
     pub exit: Option<kanesumi_element::VisualAnim>,
     /// 帧节拍日志名（`弹层:<锚点角色>`），入场 / 退场各追加「入场」「退场」后缀。
     pub motion_name: String,
+}
+
+/// 外壳 ↔ 树宿主的内部桥（tb-1，`#[doc(hidden)]` —— **不是应用 API**）。
+///
+/// 为什么需要它：外壳只持有 `&mut dyn App`，具体类型 `TreeHost<A>` 在 `run` 入口已被
+/// 擦除，外壳无法直接调 [`crate::tree_host::TreeApp::title_bar`] / `on_title_bar_insets`。
+/// 而标题栏延伸的命中（空白处拖动 vs 交互子元素）必须在**同一次指针事件**里问清，
+/// 不能等一帧，所以这条桥是同步的。
+///
+/// 应用作者不该实现本 trait：`TreeApp::title_bar` / `on_title_bar_insets` 是唯一入口。
+/// 旧 `App` 实现者的缺省桥为 `None`，行为与 tb-1 之前完全一致。
+#[doc(hidden)]
+pub trait TreeChromeBridge {
+    /// 标题栏元素（`TreeApp::title_bar`）在**内容坐标**的矩形；未声明为 `None`。
+    fn title_bar_rect(&self) -> Option<Rect>;
+
+    /// 内容坐标点是否命中元素树上的交互元素（可聚焦 / 可点 / 可拖）。参
+    /// `kanesumi_element::Tree::interactive_at`。
+    fn interactive_at(&self, pos: Point) -> bool;
+
+    /// 外壳回报系统标题栏覆盖区。
+    fn set_title_bar_insets(&mut self, insets: TitleBarInsets);
 }
 
 /// Kanesumi 应用入口 trait —— 把 Kanesumi 变成应用 SDK 的契约。
@@ -879,6 +958,14 @@ pub trait App {
     /// 坐标的通道（目前是无障碍快照的 bounds）要自己补这个偏移。服务端装饰与浮层表面
     /// 偏移恒为 (0,0)，默认实现即空操作（tp-a2d §设计 3–4）。
     fn set_content_origin(&mut self, _origin: Point) {}
+
+    /// 外壳内部：树宿主的标题栏桥（tb-1）。**不是应用 API**，应用不要实现。
+    ///
+    /// 缺省 `None` = 不参与标题栏延伸（旧 `App` 行为不变）。参 [`TreeChromeBridge`]。
+    #[doc(hidden)]
+    fn tree_chrome_bridge(&mut self) -> Option<&mut dyn TreeChromeBridge> {
+        None
+    }
 
     /// IME 焦点上下文。返回 `Some(ImeContext)` = 当前有文本输入焦点（TextBox/PasswordBox 等），
     /// 外壳据此 enable text-input 并灌周边文本/光标矩形；`None` = 无 IME（默认）。

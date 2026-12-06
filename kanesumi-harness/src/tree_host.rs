@@ -30,7 +30,7 @@ use kanesumi_element::PointerButton;
 
 use crate::app::{
     App, AppConfig, CursorKind, FloatingLayer, ImeContext, InputEvent, LockEvent, PopupRequest,
-    WindowSizeLimits, WindowState, WindowStateRequest,
+    TitleBarInsets, TreeChromeBridge, WindowSizeLimits, WindowState, WindowStateRequest,
 };
 use crate::appmenu::{AppMenuHandle, MenuTree};
 
@@ -94,6 +94,23 @@ pub trait TreeApp {
     fn appearance(&self) -> AppearancePack {
         kanesumi_platform::appearance::current()
     }
+
+    /// 标成标题栏的元素（WinUI 2 `Window.SetTitleBar`，tb-1）：它的矩形就是拖动区。
+    ///
+    /// 只在客户端装饰 + [`AppConfig::with_extends_content_into_titlebar`] 时生效。
+    /// 矩形内的**交互子元素**（返回键、搜索框）照常收输入、不算拖动区 —— WinUI 2 同：
+    /// 交互控件盖住拖动；空白处由外壳发起 `xdg_toplevel.move`，双击切最大化。未声明时
+    /// 外壳退回「顶部条整幅可拖」，否则窗口挪不动。
+    fn title_bar(&self) -> Option<WidgetId> {
+        None
+    }
+
+    /// 系统标题栏覆盖区回报（tb-1）：窗口尺寸 / 外观包 / 最大化状态变化时调用。
+    ///
+    /// `insets.extended == false` = 本次没有延伸（服务端装饰，或应用未声明意图），内容
+    /// 照常从标题栏下方开始，应用把标题栏那行当普通行。延伸时 `insets.right` 是右侧三枚
+    /// 按钮占去的宽，应用据此在自绘标题栏里留出空位。
+    fn on_title_bar_insets(&mut self, _tree: &mut Tree, _insets: TitleBarInsets) {}
 
     /// 系统主题变更通知（树已自行重排重画；App 只在自持颜色时需要处理）。
     fn on_theme(&mut self, _theme: MetroTheme) {}
@@ -1260,9 +1277,34 @@ impl<A: TreeApp> TreeHost<A> {
     }
 }
 
+/// tb-1：外壳 ↔ 树宿主的标题栏桥。
+///
+/// `App` 在 `run` 入口已类型擦除成 `&mut dyn App`，外壳无法直接调 `TreeApp::title_bar` /
+/// `on_title_bar_insets`；这条桥让具体 `TreeHost<A>` 回答「标题栏元素在哪」「这点是不是
+/// 交互元素」「覆盖区是多少」。`title_bar_rect` 返回**内容坐标**（树的坐标系），外壳负责
+/// 按 `ChromeInsets` 换到主表面空间。
+impl<A: TreeApp> TreeChromeBridge for TreeHost<A> {
+    fn title_bar_rect(&self) -> Option<Rect> {
+        self.app.title_bar().and_then(|id| self.tree.rect(id))
+    }
+
+    fn interactive_at(&self, pos: Point) -> bool {
+        self.tree.interactive_at(pos)
+    }
+
+    fn set_title_bar_insets(&mut self, insets: TitleBarInsets) {
+        self.app.on_title_bar_insets(&mut self.tree, insets);
+    }
+}
+
 impl<A: TreeApp> App for TreeHost<A> {
     fn config(&self) -> &AppConfig {
         self.app.config()
+    }
+
+    /// tb-1：标题栏延伸的内部桥（外壳用；应用不要实现）。
+    fn tree_chrome_bridge(&mut self) -> Option<&mut dyn TreeChromeBridge> {
+        Some(self)
     }
 
     /// 外壳告知外框内缩：无障碍快照的 bounds 从内容坐标补到主表面坐标。
@@ -2966,6 +3008,99 @@ mod tests {
         frame(&mut h, &e);
         h.render_floating(&e, 0, Size::new(400.0, 300.0));
         assert_eq!(h.app.seen, [75.0, 90.0]);
+    }
+
+    /// tb-1：`title_bar()` / `on_title_bar_insets` 经宿主桥往返 —— 外壳只拿
+    /// `&mut dyn App`，拖动区矩形与覆盖区回报都必须过这条桥。
+    struct TitleBarProbe {
+        config: AppConfig,
+        bar: Option<WidgetId>,
+        button: Option<WidgetId>,
+        spacer: Option<WidgetId>,
+        seen: Vec<TitleBarInsets>,
+    }
+
+    impl TreeApp for TitleBarProbe {
+        fn config(&self) -> &AppConfig {
+            &self.config
+        }
+        fn build(&mut self, tree: &mut Tree) {
+            let bar = tree.insert_with(
+                tree.root(),
+                Stack::row(),
+                LayoutProps::default()
+                    .with_height(Some(40.0))
+                    .with_h_align(Align::Stretch)
+                    .with_v_align(Align::Start),
+            );
+            self.button = Some(tree.insert_with(
+                bar,
+                MetroButton::new("返回"),
+                LayoutProps::default().with_h_align(Align::Start),
+            ));
+            self.spacer = Some(tree.insert_with(
+                bar,
+                kanesumi_element::widgets::Border::new(),
+                LayoutProps::default()
+                    .with_h_align(Align::End)
+                    .with_v_align(Align::Stretch),
+            ));
+            self.bar = Some(bar);
+        }
+        fn on_action(&mut self, _: &mut Tree, _: WidgetId, _: Action) {}
+        fn title_bar(&self) -> Option<WidgetId> {
+            self.bar
+        }
+        fn on_title_bar_insets(&mut self, tree: &mut Tree, insets: TitleBarInsets) {
+            self.seen.push(insets);
+            if let Some(id) = self.spacer {
+                tree.update_props(id, |p| p.width = Some(insets.right));
+            }
+        }
+    }
+
+    #[test]
+    fn title_bar_bridge_round_trips_rect_and_insets() {
+        let mut h = TreeHost::new(TitleBarProbe {
+            config: AppConfig::new("org.ether.test", "bar", EtherRole::Browser, 400.0, 300.0),
+            bar: None,
+            button: None,
+            spacer: None,
+            seen: Vec::new(),
+        });
+        let e = test_engine();
+        frame(&mut h, &e);
+        let bar = h.app.bar.unwrap();
+        let button = h.app.button.unwrap();
+        let bar_rect = h.tree.rect(bar).unwrap();
+        let btn_rect = h.tree.rect(button).unwrap();
+        assert_eq!(bar_rect.origin.y, 0.0, "标题栏行贴顶（内容坐标）");
+        assert_eq!(bar_rect.size.height, 40.0);
+        assert!(bar_rect.size.width > 300.0, "拉伸到内容宽：{bar_rect:?}");
+
+        let insets = TitleBarInsets {
+            left: 1.0,
+            right: 132.0,
+            height: 28.0,
+            extended: true,
+        };
+        let blank = Point::new(bar_rect.right() - 2.0, bar_rect.origin.y + 20.0);
+        {
+            let bridge = crate::app::App::tree_chrome_bridge(&mut h).expect("树宿主必须提供桥");
+            assert_eq!(bridge.title_bar_rect(), Some(bar_rect));
+            assert!(
+                bridge.interactive_at(Point::new(btn_rect.origin.x + 2.0, btn_rect.origin.y + 2.0)),
+                "返回键是交互元素"
+            );
+            assert!(!bridge.interactive_at(blank), "行内空白不是交互元素");
+            bridge.set_title_bar_insets(insets);
+        }
+        assert_eq!(h.app.seen, vec![insets]);
+        assert_eq!(
+            h.tree.props(h.app.spacer.unwrap()).unwrap().width,
+            Some(132.0),
+            "应用据 right 给按钮群留位"
+        );
     }
 
     /// 外壳侧分段（K1 续）：关着开关时没有取时（取不到分段，字段只能是 0）；打开后
