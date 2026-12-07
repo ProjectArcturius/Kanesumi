@@ -6,7 +6,7 @@
 // 合成器不提供 `ether_composition_v1` 时回落：偏移用 set_position 模拟，不透明度忽略，动画直接跳终值并回报 Done。
 
 use kanesumi_canvas::Scene;
-use kanesumi_core::Rect;
+use kanesumi_core::{Point, Rect};
 use smithay_client_toolkit::subcompositor::SubcompositorState;
 use wayland_client::protocol::{wl_subsurface::WlSubsurface, wl_surface};
 use wayland_client::{Connection, Dispatch, QueueHandle};
@@ -129,6 +129,25 @@ impl Composition {
     }
 }
 
+/// 内容坐标的不透明区域 → 表面整数像素矩形（向内取整）。
+///
+/// 起点 ceil、终点 floor：`set_opaque_region` 是「这块可以跳过读回」的承诺，
+/// 四舍五入会把边界上的半透明像素也声明成不透明，合成器照声明跳过混合就会露底
+/// （2026-12-06 复核 rv-1：0.4 起、10.6 宽被 round 成 0 起、11 宽，外扩 1 px）。
+/// 返回 None = 取整后没有整像素，调用方撤销声明（不是「整表面」）。
+fn opaque_region_rect(content_origin: Point, region: Rect) -> Option<(i32, i32, i32, i32)> {
+    let left = region.origin.x + content_origin.x;
+    let top = region.origin.y + content_origin.y;
+    let x = left.ceil();
+    let y = top.ceil();
+    let w = (left + region.size.width).floor() - x;
+    let h = (top + region.size.height).floor() - y;
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    Some((x as i32, y as i32, w as i32, h as i32))
+}
+
 impl Shell {
     /// 外框内缩变化（CSD 开关 / 最大化 / 全屏）后，主表面图层的坐标系原点跟着变：
     /// 图层矩形来自元素树（内容坐标），子表面位置与滚动器视口要主表面坐标，
@@ -206,20 +225,22 @@ impl Shell {
             self.surface.set_opaque_region(None);
             return;
         };
-        let compositor = self.compositor_state.wl_compositor();
-        let wl_region = compositor.create_region(qh, ());
-        // 区域网点是表面局部坐标，四舍五入到整像素；负宽高会被协议当非法区域。
-        let x = (region.origin.x + content_origin.x).round() as i32;
-        let y = (region.origin.y + content_origin.y).round() as i32;
-        let w = region.size.width.round() as i32;
-        let h = region.size.height.round() as i32;
-        if w > 0 && h > 0 {
-            wl_region.add(x, y, w, h);
-            self.surface.set_opaque_region(Some(&wl_region));
-        } else {
+        let Some((x, y, w, h)) = opaque_region_rect(content_origin, region) else {
             // 零面积 = 没有不透明区（不是「整表面」）：传 None 撤销，别造空区域。
             self.surface.set_opaque_region(None);
-        }
+            log::info!(
+                "主表面不透明区域：内容 {:.0},{:.0} {:.0}x{:.0} → 取整后无整像素，撤销声明",
+                region.origin.x,
+                region.origin.y,
+                region.size.width,
+                region.size.height,
+            );
+            return;
+        };
+        let compositor = self.compositor_state.wl_compositor();
+        let wl_region = compositor.create_region(qh, ());
+        wl_region.add(x, y, w, h);
+        self.surface.set_opaque_region(Some(&wl_region));
         wl_region.destroy();
         log::info!(
             "主表面不透明区域：内容 {:.0},{:.0} {:.0}x{:.0} → 表面 {x},{y} {w}x{h}（scale {:.2}）",
@@ -1047,6 +1068,36 @@ mod tests {
         let mut clip = prev.clone();
         clip.commands[0] = SceneCommand::PushClip { rect: Rect::new(0.0, 0.0, 5.0, 5.0) };
         assert_eq!(scene_damage(Some(&prev), &clip, size), None, "裁剪变化 → 整幅");
+    }
+
+    #[test]
+    fn opaque_region_never_declares_partial_edge_pixels() {
+        // 真实不透明区 0.4..11.0：像素 0 只含半透明部分，声明必须从 1 开始；
+        // 右缘不得越过 11.0。
+        let r = opaque_region_rect(Point::new(0.0, 0.0), Rect::new(0.4, 0.4, 10.6, 10.6))
+            .expect("有整像素");
+        assert!(r.0 >= 1 && r.1 >= 1, "不得覆盖 [0, 0.4)：{r:?}");
+        assert!(
+            r.0 + r.2 <= 11 && r.1 + r.3 <= 11,
+            "不得越过真实右 / 下缘：{r:?}"
+        );
+    }
+
+    #[test]
+    fn opaque_region_integer_coords_unchanged() {
+        assert_eq!(
+            opaque_region_rect(Point::new(1.0, 2.0), Rect::new(10.0, 20.0, 30.0, 40.0)),
+            Some((11, 22, 30, 40))
+        );
+    }
+
+    #[test]
+    fn opaque_region_without_area_is_none() {
+        let o = Point::new(0.0, 0.0);
+        assert_eq!(opaque_region_rect(o, Rect::new(0.0, 0.0, 0.0, 10.0)), None);
+        assert_eq!(opaque_region_rect(o, Rect::new(0.0, 0.0, 10.0, -1.0)), None);
+        // 不足一格：取整后没有整像素，撤销声明而不是补成 1 px。
+        assert_eq!(opaque_region_rect(o, Rect::new(0.2, 0.2, 0.3, 0.3)), None);
     }
 
     #[test]

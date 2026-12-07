@@ -101,6 +101,83 @@ pub(super) fn caption_point(
     }
 }
 
+/// 标题栏消费的左 / 右键（Linux input-event-codes）。
+const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
+
+/// 一次指针事件在服务端标题栏里的处置。抽成纯函数：配对顺序与延伸态是 tb-2 的
+/// 回归点，不依赖 Wayland 对象就能锁住。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CaptionDecision {
+    /// true = 事件已被标题栏消费，调用方不要再交给应用。
+    consume: bool,
+    /// 判定后的按下态（配对松开 / 离开表面时清空）。
+    pressed: Option<u32>,
+    /// true = 拖动区按下，调用方代发 move / 最大化 / 窗口菜单。
+    caption_press: bool,
+    /// true = 清双击历史（离开表面前后的两次按下不能凑成双击）。
+    reset_double_click: bool,
+}
+
+/// 服务端标题栏指针判定。
+///
+/// 顺序即契约：延伸态 → 配对（Release / Leave）→ 命中（拖动区且非交互元素）→ 按下。
+/// 配对排在命中之前，是因为按下被标题栏消费后指针可能已经移出拖动区：若先判命中，
+/// 松开不消费，应用就收到「只松没按」的半截手势（2026-12-06 复核 rv-1）。
+fn caption_decision(
+    insets: TitleBarInsets,
+    over: bool,
+    interactive: bool,
+    kind: &PointerEventKind,
+    pressed: Option<u32>,
+) -> CaptionDecision {
+    let pass = CaptionDecision {
+        consume: false,
+        pressed,
+        caption_press: false,
+        reset_double_click: false,
+    };
+    // 未延伸：insets 只是布局信息（绑定后合成器先发一次 extended=false 的按钮区），
+    // 顶部条不是拖动区。遗留按下态一并清掉，免得延伸态关闭后一次无关松开被误配对。
+    if !insets.extended {
+        return CaptionDecision {
+            pressed: None,
+            ..pass
+        };
+    }
+    match kind {
+        PointerEventKind::Release { button, .. } if pressed == Some(*button) => {
+            return CaptionDecision {
+                consume: true,
+                pressed: None,
+                ..pass
+            };
+        }
+        PointerEventKind::Leave { .. } => {
+            return CaptionDecision {
+                pressed: None,
+                reset_double_click: true,
+                ..pass
+            };
+        }
+        _ => {}
+    }
+    if !over || interactive {
+        return pass;
+    }
+    match kind {
+        PointerEventKind::Press { button, .. } if matches!(*button, BTN_LEFT | BTN_RIGHT) => {
+            CaptionDecision {
+                consume: true,
+                pressed: Some(*button),
+                caption_press: true,
+                ..pass
+            }
+        }
+        _ => pass,
+    }
+}
+
 /// 双击判定（时间用事件时间戳，阈值取交互正典，与 tb-1 的 ClientChrome 同源）。
 pub(super) fn is_double_click(last: Option<(u32, Point)>, time: u32, p: Point) -> bool {
     last.is_some_and(|(t, at)| {
@@ -186,9 +263,6 @@ impl Shell {
                 .app
                 .tree_chrome_bridge()
                 .is_some_and(|bridge| bridge.interactive_at(content));
-        if !over || interactive {
-            return false;
-        }
         let maximized = self
             .last_chrome_configure
             .map(|(_, maximized, ..)| maximized)
@@ -196,50 +270,50 @@ impl Shell {
         let Some(tb) = self.server_titlebar.as_mut() else {
             return false;
         };
-        match kind {
-            PointerEventKind::Press { time, button, .. } => {
-                match *button {
-                    0x110 => {
-                        // BTN_LEFT：双击切换最大化，单击立即开始拖动（与 tb-1 / Win10 同）。
-                        if is_double_click(tb.last_caption_down, *time, content) {
-                            tb.last_caption_down = None;
-                            if let Some(w) = window {
-                                if maximized {
-                                    w.unset_maximized();
-                                } else {
-                                    w.set_maximized();
-                                }
-                            }
-                        } else {
-                            tb.last_caption_down = Some((*time, content));
-                            if let (Some(w), Some(s), Some(sr)) = (window, seat, serial) {
-                                w.move_(s, sr);
-                            }
-                        }
-                    }
-                    0x111 => {
-                        // BTN_RIGHT：窗口菜单，坐标用表面局部逻辑坐标。
-                        if let (Some(w), Some(s), Some(sr)) = (window, seat, serial) {
-                            w.show_window_menu(s, sr, (pos.0.round() as i32, pos.1.round() as i32));
-                        }
-                    }
-                    _ => return false,
-                }
-                tb.pressed = Some(*button);
-                true
-            }
-            PointerEventKind::Release { button, .. } if tb.pressed == Some(*button) => {
-                tb.pressed = None;
-                true
-            }
-            PointerEventKind::Leave { .. } => {
-                // 拖出表面再松开时不会收到配对的 Release：清掉按下态，避免下次误消费。
-                tb.pressed = None;
-                tb.last_caption_down = None;
-                false
-            }
-            _ => false,
+        let decision = caption_decision(insets, over, interactive, kind, tb.pressed);
+        if decision.reset_double_click {
+            // 拖出表面再松开时不会收到配对的 Release：清掉双击历史，
+            // 免得离开前后的两次按下被凑成双击。
+            tb.last_caption_down = None;
         }
+        tb.pressed = decision.pressed;
+        if !decision.consume {
+            return false;
+        }
+        if !decision.caption_press {
+            return true;
+        }
+        let PointerEventKind::Press { time, button, .. } = kind else {
+            return true;
+        };
+        match *button {
+            BTN_LEFT => {
+                // 左键：双击切换最大化，单击立即开始拖动（与 tb-1 / Win10 同）。
+                if is_double_click(tb.last_caption_down, *time, content) {
+                    tb.last_caption_down = None;
+                    if let Some(w) = window {
+                        if maximized {
+                            w.unset_maximized();
+                        } else {
+                            w.set_maximized();
+                        }
+                    }
+                } else {
+                    tb.last_caption_down = Some((*time, content));
+                    if let (Some(w), Some(s), Some(sr)) = (window, seat, serial) {
+                        w.move_(s, sr);
+                    }
+                }
+            }
+            BTN_RIGHT => {
+                // 右键：窗口菜单，坐标用表面局部逻辑坐标。
+                if let (Some(w), Some(s), Some(sr)) = (window, seat, serial) {
+                    w.show_window_menu(s, sr, (pos.0.round() as i32, pos.1.round() as i32));
+                }
+            }
+            _ => {}
+        }
+        true
     }
 }
 
@@ -288,6 +362,84 @@ mod tests {
         // 未声明 title_bar：退回顶部条整幅（宽 = 表面宽，高 = insets.height）。
         assert!(caption_point(None, 800.0, 28.0, Point::new(700.0, 10.0)));
         assert!(!caption_point(None, 800.0, 28.0, Point::new(700.0, 40.0)));
+    }
+
+    fn extended_insets() -> TitleBarInsets {
+        TitleBarInsets {
+            left: 0.0,
+            right: 132.0,
+            height: 28.0,
+            extended: true,
+        }
+    }
+
+    fn press(button: u32) -> PointerEventKind {
+        PointerEventKind::Press {
+            time: 10,
+            button,
+            serial: 1,
+        }
+    }
+
+    fn release(button: u32) -> PointerEventKind {
+        PointerEventKind::Release {
+            time: 20,
+            button,
+            serial: 2,
+        }
+    }
+
+    /// 拖动区按下后移到区外松开：配对必须先于命中判定。
+    #[test]
+    fn release_outside_caption_still_pairs_with_consumed_press() {
+        let down = caption_decision(extended_insets(), true, false, &press(BTN_LEFT), None);
+        assert!(down.consume && down.caption_press);
+        assert_eq!(
+            down.pressed,
+            Some(BTN_LEFT),
+            "按下要记进 pressed 供松开配对"
+        );
+
+        let up = caption_decision(
+            extended_insets(),
+            false,
+            false,
+            &release(BTN_LEFT),
+            down.pressed,
+        );
+        assert!(up.consume, "区外松开必须被消费，应用不得收到半截手势");
+        assert_eq!(up.pressed, None);
+    }
+
+    /// 绑定后、`set_extended(1)` 生效前的那次 insets 不得让顶部条拦截。
+    #[test]
+    fn not_extended_insets_do_not_intercept_top_strip() {
+        let insets = TitleBarInsets {
+            extended: false,
+            ..extended_insets()
+        };
+        let d = caption_decision(insets, true, false, &press(BTN_LEFT), None);
+        assert!(!d.consume, "extended=false 时整段不拦截");
+        assert!(!d.caption_press);
+        assert_eq!(d.pressed, None);
+    }
+
+    /// 拖动中移出表面：没有配对的 Release，Leave 必须清掉按下态与双击历史。
+    #[test]
+    fn leave_clears_pointer_state_even_outside_caption() {
+        let leave = PointerEventKind::Leave { serial: 3 };
+        let d = caption_decision(extended_insets(), false, false, &leave, Some(BTN_LEFT));
+        assert!(!d.consume, "Leave 仍要交给应用");
+        assert_eq!(d.pressed, None, "离开后不得留着按下态");
+        assert!(d.reset_double_click, "离开后不得与下一次按下凑成双击");
+    }
+
+    /// 拖动区里的交互元素（返回键等）原样交给应用。
+    #[test]
+    fn interactive_element_inside_title_bar_is_passed_through() {
+        let d = caption_decision(extended_insets(), true, true, &press(BTN_LEFT), None);
+        assert!(!d.consume && !d.caption_press);
+        assert_eq!(d.pressed, None);
     }
 
     #[test]
