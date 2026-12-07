@@ -2,7 +2,7 @@
 //
 // 四例照 XCG 1.1.1.0 `TextBlockPage.xaml`：简单文本、应用样式、各种属性（对齐 / 换行 /
 // 最大行数，选项栏即时改）、内联元素。Kanesumi 的 `Label` 暂无 XAML 的 `Inlines`，
-// 内联混排由 `MetroRichTextBlock` + `TextRun` 承担（公开能力；缺口登记 VISUAL_ISSUES V46）。
+// 内联混排由 `MetroRichTextBlock` + `TextRun` 承担（公开能力；缺口登记 VISUAL_ISSUES V48）。
 //
 // 示例代码用 `// [example:<id>]` 标记，页面「源代码」块由 `source::snippet` 截取。
 
