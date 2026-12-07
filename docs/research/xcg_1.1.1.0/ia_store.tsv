@@ -1,0 +1,65 @@
+# XAML Controls Gallery 1.1.1.0 目录（源：Store 包 Microsoft.XAMLControlsGallery_1.1.1.0_x64 安装目录 DataModel/ControlInfoData.json，Windows 10 LTSC 真机，2026-12-07）
+# 侧栏顺序 = 本文件分组顺序（真机截图核对）；flags: N=IsNew U=IsUpdated P=IsPreview。
+group_id	group_title	unique_id	flags
+AllControls	All controls	(shell page)	
+NewControls	What's New	(shell page)	
+Commanding	Commanding	AppBarButton	
+Commanding	Commanding	AppBarSeparator	
+Commanding	Commanding	AppBarToggleButton	
+Commanding	Commanding	Button	
+Commanding	Commanding	CommandBar	
+Commanding	Commanding	ContentDialog	
+Commanding	Commanding	HyperlinkButton	
+Commanding	Commanding	MenuFlyout	
+Commanding	Commanding	RepeatButton	
+Commanding	Commanding	SwipeControl	N
+Commanding	Commanding	ToggleButton	
+Collections	Collections	ComboBox	
+Collections	Collections	FlipView	
+Collections	Collections	GridView	
+Collections	Collections	ListBox	
+Collections	Collections	ListView	
+Collections	Collections	PullToRefresh	N
+Collections	Collections	TreeView	N
+Collections	Collections	SemanticZoom	
+DataInput	Data Input	CalendarDatePicker	
+DataInput	Data Input	CalendarView	
+DataInput	Data Input	CheckBox	
+DataInput	Data Input	ColorPicker	N
+DataInput	Data Input	DatePicker	
+DataInput	Data Input	RadioButton	
+DataInput	Data Input	RatingControl	N
+DataInput	Data Input	Slider	
+DataInput	Data Input	TimePicker	
+DataInput	Data Input	ToggleSwitch	
+Indicators	Indicators	ProgressBar	
+Indicators	Indicators	ProgressRing	
+Layout	Layout controls	Border	
+Layout	Layout controls	Canvas	
+Layout	Layout controls	Flyout	
+Layout	Layout controls	Grid	
+Layout	Layout controls	ParallaxView	N
+Layout	Layout controls	RelativePanel	
+Layout	Layout controls	ScrollViewer	
+Layout	Layout controls	SplitView	
+Layout	Layout controls	StackPanel	
+Layout	Layout controls	ToolTip	
+Layout	Layout controls	VariableSizedWrapGrid	
+Layout	Layout controls	ViewBox	
+Navigation	Navigation	Hub	
+Navigation	Navigation	NavigationView	N
+Navigation	Navigation	Pivot	
+RichContent	Rich Content	Image	
+RichContent	Rich Content	InkCanvas	
+RichContent	Rich Content	MediaElement	
+RichContent	Rich Content	MediaPlayerElement	
+RichContent	Rich Content	PersonPicture	N
+Styles	Styles	Acrylic	N
+Styles	Styles	Reveal	N
+Styles	Styles	RevealFocus	N
+Text	Text controls	AutoSuggestBox	
+Text	Text controls	PasswordBox	
+Text	Text controls	RichEditBox	
+Text	Text controls	RichTextBlock	
+Text	Text controls	TextBlock	
+Text	Text controls	TextBox	

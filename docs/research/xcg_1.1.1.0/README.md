@@ -1,5 +1,9 @@
 # XAML Controls Gallery 1.1.1.0：信息架构（源核对，2026-12-07）
 
+> **2026-12-07 晚 · 已被真机推翻**：Store 包 1.1.1.0 的目录是 9 组（Commanding / Collections / Data Input / Indicators /
+> Layout controls / Navigation / Rich Content / Styles / Text controls），落地页是 All controls；本文 §〇~§二、§四 的
+> 源码结论（13 组、字母序、分隔线、首页三段）不适用于真机版本。以 `SAMPLING_2026-12-07.md` 与 `ia_store.tsv` 为准。
+
 上位：Ether `docs/DECISIONS_2026-12-06.md` §4「Kanesumi Gallery 以 XAML Controls Gallery 1.1.1.0 为标准」。
 
 ## 〇、为什么是源核对，不是截图
