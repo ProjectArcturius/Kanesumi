@@ -12,6 +12,8 @@
 | pf-4 | `b6eccc5` | element / harness / gallery 全过；`gate.sh pf-4` exit 0：nav scene p99 **151.37 → 0.23 ms**，13 页截图逐字节一致；真机未判 |
 | pf-5 | `17c819d` + `148358f` | harness 331、gallery、`summarize --self-test` 全过；`--judge` headless 3 ✅ / 11 ❌、退出码与表一致；api_surface 快照补 `GpuSampleQueue` |
 | dg-6 | `d90f7c6` | gallery 120+36、element 177、api_surface、clippy 163；home / image / media / wide-nav 截图已亲看 |
+| dc-4 | `8e8971b` 前 | controls / gallery / clippy 163、6 张快照；PersonPicture 角标回圆缘、AnimatedIcon 居中 |
+| dg-8 | `8e8971b` | gallery / api_surface / clippy 163、8 张快照；Border 页已亲看 |
 
 - **dg-6 内容**：目录加 Media（Image 页四例：本地文件 / 按渲染尺寸解码 / Stretch 四值 / NineGrid），
   PersonPicture 迁入 Media；侧栏顶部 What's New / All controls + 分隔线；首页 250 px 元素树横幅 +
@@ -63,3 +65,33 @@
 - 已删工作树 `~/kt/{pf-4,pf-5,rv-1,dg-6}` 与 `oc/*` 分支（均已合入）。
 - 已删构建目录 `~/kt/targets/{pf-4,pf-5,rv-1,dg-6,main-gate}`；磁盘 110 G 可用。
 - `ad.py status --all` 无 running；本轮工人均只提交未推送（守规）。
+
+## 六、下午续作：真机判门 + 第二批（用户离手两小时）
+
+**真机判门已跑**（`docs/elegance/reports/pf-real-1207.md`，KDE Wayland、120 Hz、无编译负载）：
+12 ✅ / 2 ❌ —— pf-4 的导航 CPU p99 **3.78 ms**、16/16 首帧 ≤ 8.3 ms（最大 4.02）**已达标**；
+未过两项是导航 GPU p99 **6.23 ms**（> 4）与静置 CPU **0.116%**（> 0.1%），都是 12-06 的「未量」，
+不是回归。pf-6（导航 GPU）任务书已写好，待派。
+
+**第二批（五张卡）**
+
+| 卡 | 内容 | 状态 |
+|---|---|---|
+| dc-4 | V45 固定尺寸控件横向居中 | **已合入**（PersonPicture 角标回圆缘、AnimatedIcon 回自身中点、CalendarView 列对齐） |
+| dg-8 | 布局四页（Border / Grid / StackPanel / VariableSizedWrapGrid） | **已合入**；新增 Gallery 内 `wrap.rs` 兜底，登记 V46（Border 无圆角）/ V47（元素树无 Wrap） |
+| dc-5 | V39 / V40 / V41 | 工人运行中被执行层限流拖延，未交件 |
+| dc-6 | V34 入场丢首批项 | 首轮被 429 限流中断（无提交），需重派 |
+| dg-7 | 七个无独立页控件补页 | 运行中，七页文件已写，未提交 |
+
+**其它落盘**
+- `docs/elegance/COVERAGE_2026-12-07.md`：0.2.0 基准 77 页盘点，51 页有实现、26 页缺；
+  建议顺序 dg-8（已做）→ 四个基础按钮 → CommandBar → 通用 Flyout → 过渡四页 → 其余。
+- `docs/elegance/tasks/pf-6-nav-gpu.md`（导航 GPU）、`dc-7-v35-44-small-fixes.md`、
+  `dc-9-icon-source-owner.md`（应用钉的 `Bundled` 被外壳 `HostTheme` 覆盖，待裁）。
+
+## 七、明日优先
+
+1. 收 dc-5 / dc-6（重派）/ dg-7；三张都到终态才继续下一批。
+2. pf-6（导航 GPU 6.23 → ≤ 4）。
+3. 用户裁定：Sound 范围、静置 CPU 阈值、`Rect::new` 判据、图标来源归属、横幅位图 vs 拼贴。
+4. 0.2.0 覆盖继续按 `COVERAGE_2026-12-07.md` §二 排。
