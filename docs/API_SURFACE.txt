@@ -4811,6 +4811,8 @@ SurfacePerf.encode: Ring [NE]
 SurfacePerf.frame: Ring [NE]
 SurfacePerf.frames: u64 [NE]
 SurfacePerf.gpu: Ring [NE]
+SurfacePerf.gpu_present: Ring [NE]
+SurfacePerf.gpu_target: Ring [NE]
 SurfacePerf.inc: Ring [NE]
 SurfacePerf.insts: Ring [NE]
 SurfacePerf.present: Ring [NE]
@@ -4845,6 +4847,7 @@ pub const FRAME_DT: f64 = 1.0 / 60.0; [hidden]
 pub const FRAME_FALLBACK: Duration = Duration::from_millis(16);
 pub const GPU_MIN_AREA_PX2: u64 = 1_000_000;
 pub const GPU_MIN_WORK_PX2_HZ: f32 = 5_000_000.0;
+pub const GPU_PASSES_LOG: &str = "ether-harness-gpu-passes.log";
 pub const IDLE_MAX: Duration = Duration::from_millis(50);
 pub const IMAGE_MIMES: [&str; 1] = ["image/png"];
 pub const LOG_ENV: &str = "KANESUMI_ERROR_LOG";
@@ -4945,7 +4948,7 @@ pub fn dispatch_action(&mut self, action: HostAction) -> bool {
 pub fn dmabuf_probe_entry() {
 pub fn double_click(&mut self, label: &str, surface: Surface, at: Point) { [hidden]
 pub fn drain(&mut self) -> Vec<(Option<usize>, InputEvent)> {
-pub fn drain_gpu_samples(&mut self) -> Vec<f32> {
+pub fn drain_gpu_samples(&mut self) -> Vec<kanesumi_render::GpuSample> {
 pub fn each_frame(mut self, f: impl FnMut(&mut A) + 'static) -> Self { [hidden]
 pub fn enable_a11y(&mut self) {
 pub fn enable_platform(&mut self) {
@@ -5008,6 +5011,7 @@ pub fn load_wallpaper_from(backdrop: &Backdrop) -> Option<kanesumi_canvas::Icon>
 pub fn log_path() -> Option<PathBuf> {
 pub fn mark(
 pub fn max(&self) -> f32 {
+pub fn maybe_log_gpu_passes(surface: &str, samples: &[kanesumi_render::GpuSample]) {
 pub fn maybe_spike(proc: &str, role: &str, surface: &str, t: &FrameTiming) -> bool {
 pub fn maybe_spike_with_gpu(
 pub fn mimes(&self) -> Vec<String> {
@@ -5086,6 +5090,7 @@ pub fn record_c15(&mut self, inc: bool, dmg_pct: f32, insts: u32) {
 pub fn record_draws(&mut self, n: u32) {
 pub fn record_feedback(&mut self, name: &str, err_us: f32) {
 pub fn record_gpu(&mut self, gpu_ms: f32) {
+pub fn record_gpu_sample(&mut self, s: &kanesumi_render::GpuSample) {
 pub fn record_phases(&mut self, t: &FrameTiming) {
 pub fn record_present(
 pub fn refresh_period_ms() -> f32 {
