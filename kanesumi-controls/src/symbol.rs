@@ -870,8 +870,17 @@ mod tests {
                 assert_eq!(with_icon, plain);
             }
         }
+        // 未开 theme-icons 时看不出宿主图，但 ic-1 已把 197 枚 Symbol 的内置图随包
+        // 编入（BUNDLED），`Play` 一定查得到 —— 这里断言「有内置图就不退化」。
+        // 旧断言「退化为纯文字」是 ic-1 之前的契约，留着会让本 crate 单独跑永远红。
         #[cfg(not(feature = "theme-icons"))]
-        assert_eq!(with_icon, plain, "未开 theme-icons 时退化为纯文字");
+        {
+            assert!(
+                with_icon.width > plain.width,
+                "内置图存在时按钮应比纯文字宽：plain={plain:?} with={with_icon:?}"
+            );
+            assert_eq!(with_icon.height, plain.height, "图标不改变按钮高度");
+        }
     }
 
     #[cfg(feature = "theme-icons")]
