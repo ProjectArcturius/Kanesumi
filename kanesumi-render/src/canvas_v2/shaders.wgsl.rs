@@ -201,10 +201,13 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         // 圆弧环（中心在 p.xy、中心线半径 p.z、厚 p.w；起止角 q.xy 弧度）。
         cov = clamp(0.5 - sd_arc(in.pos.xy - in.p.xy, in.q.x, in.q.y, in.p.z, in.p.w), 0.0, 1.0);
     } else if (kind == 6u) {
-        // C1.5 增量清除实例：覆盖损伤矩形 D，片元恒输出 0。
-        // 该 kind 走 `pipeline_replace`（blend: None）——直接写入 vec4(0) 而不与旧值混合，
+        // C1.5 增量清除实例：覆盖损伤矩形 D，写入实例色（背景色；无背景时为透明）。
+        // 该 kind 走 `pipeline_replace`（blend: None）——直接写入而不与旧值混合，
         // 等价于「只在 D 内做 LoadOp::Clear」；scissor 已限到 D，故只清 D。
-        return vec4<f32>(0.0);
+        // pf-6：旧实现写死 vec4(0)，把「清成背景色」也清成透明黑 —— 整面背景改清屏色后
+        // 增量帧的边距会变黑（隔离 sway 截图实测）。
+        // 与普通填充同一条色彩路径：Scene 颜色是 sRGB，先解码成线性（目标格式是 sRGB）。
+        return vec4<f32>(srgb_to_linear(in.color.rgb) * in.color.a, in.color.a);
     } else if (kind == 7u) {
         // 软投影。rect = 形状 + 过渡半宽的外框（中心与形状同心），
         // p = (圆角半径, 过渡总宽, 形状宽, 形状高)，全部物理像素。

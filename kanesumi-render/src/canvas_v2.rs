@@ -18,7 +18,7 @@ use kanesumi_core::{Color, Rect, TextStyle};
 
 use crate::glyph_layout::{GlyphKey, TextRenderTuning, layout_text_glyphs_tuned};
 use crate::context::{GpuContext, RendererError};
-use crate::util::{choose_present_mode, intersect, scissor_rect, GpuTimer};
+use crate::util::{choose_present_mode, intersect, scissor_rect, GpuSample, GpuTimer};
 use crate::canvas_v2::atlas::ShelfAtlas;
 use crate::canvas_v2::text_cache::{LayoutKey, RelGlyph, TextLayoutCache, layout_key};
 use crate::canvas_v2::shaders::CANVAS2_SHADER;
@@ -349,6 +349,63 @@ pub struct CanvasV2 {
     height: f32,
 }
 
+/// sRGB 分量 → 线性。与 WGSL `srgb_to_linear` 同公式。
+/// CanvasV2 的着色器把 Scene 的 sRGB 颜色解码成线性再写 sRGB 目标；清屏色也必须走同一条
+/// 变换，否则 `LoadOp::Clear` 会把 sRGB 值当线性值再编码一次（0.05 → 0.24，金样实测差 62）。
+fn srgb_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// 全透明填充不产出像素（页面根为过「内容就绪」门控而画的透明命令）。
+/// 编码期跳过它只省光栅，不改观感；Scene 仍保留该命令供门控 / 损伤判定使用。
+fn fill_is_visible(color: &Color) -> bool {
+    color.a > 0.0
+}
+
+/// 首个绘制命令若是覆盖整表面、直角、完全不透明的 `FillRect`，返回它的颜色。
+///
+/// 用途：把它当清屏色（`LoadOp::Clear` / 增量清除色）并跳过这条命令，省掉一次整面填充。
+/// 离屏 Scene 统计：分类页全幅帧的填充面积 3.09× 表面，其中这条背景占 1.00×；
+/// 换成硬件清屏后真机 nav 的 target pass 从 2.49 ms 降到 0.99 ms（pf-6 报告 §拆段）。
+///
+/// 只接受「此前的命令全是覆盖整表面的 PushClip / PopClip」这一种形态；任何裁剪、圆角、
+/// 半透明或别的绘制命令在前都返回 `None`。检测失败只是不优化，不会改变像素。
+fn background_fill_color(scene: &Scene, width: f32, height: f32) -> Option<Color> {
+    let covers = |r: &Rect| {
+        r.origin.x <= 0.0
+            && r.origin.y <= 0.0
+            && r.right() >= width
+            && r.bottom() >= height
+    };
+    for cmd in &scene.commands {
+        match cmd {
+            SceneCommand::PushClip { rect } => {
+                // 裁剪比表面小：这条 FillRect 不是整面背景（清屏会画到裁剪外）。
+                if !covers(rect) {
+                    return None;
+                }
+            }
+            SceneCommand::PopClip => {}
+            SceneCommand::FillRect {
+                color,
+                rect,
+                corner_radius,
+            } => {
+                if *corner_radius > 0.001 || color.a < 0.999 || !covers(rect) {
+                    return None;
+                }
+                return Some(*color);
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
 impl CanvasV2 {
 
 /// 编码一帧 Scene → 实例流。顺序 = Scene 命令顺序（painter's algorithm 天然保持）。
@@ -361,17 +418,29 @@ fn encode_scene(
     cull: Option<[f32; 4]>,
     insts: &mut Vec<Inst>,
     own: &mut Vec<(u32, u32)>,
+    skip_background: bool,
 ) {
     let s = self.scale;
     let mut clips = ClipStack::new(Rect::new(0.0, 0.0, self.width, self.height), s);
     let color = |c: &Color| [c.r, c.g, c.b, c.a];
+    // 背景填充已由清屏色承担（`background_fill_color`）；跳过第一条 FillRect，避免二次整面填充。
+    let mut background_skipped = !skip_background;
     for cmd in &scene.commands {
+        if !background_skipped && matches!(cmd, SceneCommand::FillRect { .. }) {
+            background_skipped = true;
+            continue;
+        }
         match cmd {
             SceneCommand::PushClip { rect } => clips.push(*rect),
             SceneCommand::PopClip => clips.pop(),
             SceneCommand::FillRect { color: c, rect, corner_radius } => {
                 let Some(clip) = clips.current() else { continue };
                 if rect.is_empty() {
+                    continue;
+                }
+                // 全透明填充不产出像素（页面根为过「内容就绪」门控而画的透明命令）。
+                // 跳过只省光栅，不改观感；Scene 仍保留该命令供门控 / 损伤判定使用。
+                if !fill_is_visible(c) {
                     continue;
                 }
                 push_inst(insts, Inst {
@@ -1932,13 +2001,29 @@ impl CanvasV2 {
         let glyph_epoch0 = self.glyphs.epoch;
         let image_epoch0 = self.images.epoch;
         let cull_rect = if is_incremental { phys_d } else { None };
-        self.encode_scene(engine, scene, cull_rect, &mut insts, &mut own);
+        // 整面背景改由清屏色承担：省掉一次 1.0× 表面的填充（见 background_fill_color）。
+        let clear_bg = background_fill_color(scene, self.width, self.height);
+        self.encode_scene(
+            engine,
+            scene,
+            cull_rect,
+            &mut insts,
+            &mut own,
+            clear_bg.is_some(),
+        );
         if self.glyphs.epoch != glyph_epoch0 || self.images.epoch != image_epoch0 {
             insts.clear();
             own.clear();
             let glyph_epoch1 = self.glyphs.epoch;
             let image_epoch1 = self.images.epoch;
-            self.encode_scene(engine, scene, None, &mut insts, &mut own);
+            self.encode_scene(
+                engine,
+                scene,
+                None,
+                &mut insts,
+                &mut own,
+                clear_bg.is_some(),
+            );
             if self.glyphs.epoch != glyph_epoch1 || self.images.epoch != image_epoch1 {
                 // 第二次编码仍换代（不应发生）：照全幅绘制并记警告，不得循环。
                 log::warn!(
@@ -1996,10 +2081,10 @@ impl CanvasV2 {
                     return;
                 }
             };
-            self.draw_and_present(is_incremental, phys_d, Some(surface_texture));
+            self.draw_and_present(is_incremental, phys_d, Some(surface_texture), clear_bg);
         } else {
             self.last_acquire_ms = None;
-            self.draw_and_present(is_incremental, phys_d, None);
+            self.draw_and_present(is_incremental, phys_d, None, clear_bg);
         }
         self.last_phases.upload_bytes = self.upload_bytes;
         self.last_phases.upload_images = self.upload_images;
@@ -2017,6 +2102,7 @@ impl CanvasV2 {
         is_incremental: bool,
         phys_d: Option<[f32; 4]>,
         surface_texture: Option<wgpu::SurfaceTexture>,
+        clear_bg: Option<Color>,
     ) {
         let (pw, ph) = (self.config.width, self.config.height);
         let t_submit = std::time::Instant::now();
@@ -2031,6 +2117,15 @@ impl CanvasV2 {
         if let (Some(t), Some(slot)) = (self.gpu_timer.as_ref(), timer_slot) {
             t.write_first(&mut encoder, slot);
         }
+        // 分段诊断缺省关：只写首尾两枚时间戳，正常闸门不多付 GPU / CPU。
+        let passes = crate::util::gpu_passes_enabled();
+        let clear_color = clear_bg.map_or([0.0; 4], |c| [c.r, c.g, c.b, c.a]);
+        let wgpu_clear = clear_bg.map_or(wgpu::Color::TRANSPARENT, |c| wgpu::Color {
+            r: f64::from(srgb_to_linear(c.r)),
+            g: f64::from(srgb_to_linear(c.g)),
+            b: f64::from(srgb_to_linear(c.b)),
+            a: f64::from(c.a),
+        });
 
         // 1. 准备上传数据（在 render pass 之前完成）
         if is_incremental {
@@ -2041,7 +2136,7 @@ impl CanvasV2 {
                 rect: [pd[0], pd[1], pd[2] - pd[0], pd[3] - pd[1]],
                 p: [0.0; 4],
                 q: [0.0; 4],
-                color: [0.0; 4],
+                color: clear_color,
                 clip: pd,
                 _pad: [0.0; 2],
             };
@@ -2064,7 +2159,7 @@ impl CanvasV2 {
             let load_op = if is_incremental {
                 wgpu::LoadOp::Load
             } else {
-                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                wgpu::LoadOp::Clear(wgpu_clear)
             };
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("kanesumi-c2-target-pass"),
@@ -2113,8 +2208,20 @@ impl CanvasV2 {
         if !is_incremental {
             self.target_valid = true;
         }
+        // 分段标记 1：目标 pass（全幅清 / 增量清除 + 实例绘制）到此结束。
+        if passes
+            && let (Some(t), Some(slot)) = (self.gpu_timer.as_ref(), timer_slot)
+        {
+            t.write_mark(&mut encoder, slot, 1);
+        }
 
         // 3. target 呈现上屏（copy 或 blit，仅在存在交换链表面时执行）
+        // 分段标记 2：上屏开始。1→2 之间是命令缓冲的收尾开销，不计入任何一段。
+        if passes
+            && let (Some(t), Some(slot)) = (self.gpu_timer.as_ref(), timer_slot)
+        {
+            t.write_mark(&mut encoder, slot, 2);
+        }
         if let Some(surface_texture) = &surface_texture {
             if self.present_copy {
                 encoder.copy_texture_to_texture(
@@ -2162,12 +2269,16 @@ impl CanvasV2 {
         }
 
         if let (Some(t), Some(slot)) = (self.gpu_timer.as_ref(), timer_slot) {
-            t.write_last(&mut encoder, slot);
-            t.encode_readback(&mut encoder, slot);
+            t.write_last(&mut encoder, slot, passes);
+            t.encode_readback(&mut encoder, slot, passes);
         }
         self.ctx.queue.submit(Some(encoder.finish()));
         if let Some(t) = self.gpu_timer.as_mut() {
-            t.end(&self.ctx.device, true);
+            if passes {
+                t.end_with_passes(&self.ctx.device, true);
+            } else {
+                t.end(&self.ctx.device, true);
+            }
         }
         self.last_phases.submit_ms = t_submit.elapsed().as_secs_f32() * 1000.0;
         if let Some(surface_texture) = surface_texture {
@@ -2216,7 +2327,16 @@ impl CanvasV2 {
         let mut verify_insts = std::mem::take(&mut self.verify_insts);
         verify_insts.clear();
         let mut verify_own = Vec::new();
-        self.encode_scene(engine, scene, None, &mut verify_insts, &mut verify_own);
+        // 与主路径同一条背景清屏语义：自检要比较的是「增量累积」与「同语义整幅」。
+        let clear_bg = background_fill_color(scene, self.width, self.height);
+        self.encode_scene(
+            engine,
+            scene,
+            None,
+            &mut verify_insts,
+            &mut verify_own,
+            clear_bg.is_some(),
+        );
 
         let verify_tex = self.verify_tex.as_ref().unwrap();
         let verify_view = verify_tex.create_view(&wgpu::TextureViewDescriptor::default());
@@ -2248,7 +2368,15 @@ impl CanvasV2 {
                     view: &verify_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        load: wgpu::LoadOp::Clear(clear_bg.map_or(
+                            wgpu::Color::TRANSPARENT,
+                            |c| wgpu::Color {
+                                r: f64::from(c.r),
+                                g: f64::from(c.g),
+                                b: f64::from(c.b),
+                                a: f64::from(c.a),
+                            },
+                        )),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -2501,7 +2629,8 @@ impl CanvasV2 {
         self.last_draws
     }
 
-    pub fn drain_gpu_samples(&mut self) -> Vec<f32> {
+    /// 取走已回读的 GPU 样本（总时长 + target / present 两段；V2 写四枚时间戳）。
+    pub fn drain_gpu_samples(&mut self) -> Vec<GpuSample> {
         self.gpu_timer
             .as_mut()
             .map(GpuTimer::drain)
@@ -2664,6 +2793,93 @@ fn record_draw_insts<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn full_bg(color: Color) -> Scene {
+        let mut scene = Scene::default();
+        scene.push_clip(Rect::new(0.0, 0.0, 100.0, 80.0));
+        scene.fill_rect(color, Rect::new(0.0, 0.0, 100.0, 80.0));
+        scene
+    }
+
+    /// 背景清屏只认「整表面、直角、不透明、且前面没有别的绘制」的 FillRect；
+    /// 识别失败返回 None（不优化，不改变像素）。
+    #[test]
+    fn background_fill_color_识别规则() {
+        let c = Color::new(0.1, 0.2, 0.3, 1.0);
+        assert_eq!(
+            background_fill_color(&full_bg(c), 100.0, 80.0),
+            Some(c),
+            "整面不透明背景应被识别"
+        );
+        assert_eq!(background_fill_color(&Scene::default(), 100.0, 80.0), None);
+
+        let mut clipped = Scene::default();
+        clipped.push_clip(Rect::new(0.0, 0.0, 50.0, 40.0));
+        clipped.fill_rect(c, Rect::new(0.0, 0.0, 100.0, 80.0));
+        assert_eq!(
+            background_fill_color(&clipped, 100.0, 80.0),
+            None,
+            "更小的裁剪在前：不能当清屏色（会画到裁剪外）"
+        );
+
+        assert_eq!(
+            background_fill_color(&full_bg(c.with_alpha(0.5)), 100.0, 80.0),
+            None,
+            "半透明背景不能当清屏色"
+        );
+
+        let mut rounded = Scene::default();
+        rounded.commands.push(SceneCommand::FillRect {
+            color: c,
+            rect: Rect::new(0.0, 0.0, 100.0, 80.0),
+            corner_radius: 4.0,
+        });
+        assert_eq!(
+            background_fill_color(&rounded, 100.0, 80.0),
+            None,
+            "圆角填充不能当清屏色"
+        );
+
+        let mut prefixed = Scene::default();
+        prefixed.fill_rect(c, Rect::new(0.0, 0.0, 10.0, 10.0));
+        prefixed.fill_rect(c, Rect::new(0.0, 0.0, 100.0, 80.0));
+        assert_eq!(
+            background_fill_color(&prefixed, 100.0, 80.0),
+            None,
+            "前面已有别的绘制：第一条不是背景"
+        );
+    }
+
+    #[test]
+    fn transparent_fill_is_not_drawn() {
+        assert!(!fill_is_visible(&Color::TRANSPARENT));
+        assert!(fill_is_visible(&Color::BLACK));
+        // 极小但非零的 alpha 仍可能可见：只有严格 0 才跳过。
+        assert!(fill_is_visible(&Color::TRANSPARENT.with_alpha(0.001)));
+    }
+
+    /// 增量清除实例必须写**实例色**（背景色），不能写死透明黑：整面背景改清屏色后，
+    /// 写死 0 会让增量帧的未覆盖边距变黑（pf-6 真机截图实测）。参 `background_fill_color`。
+    #[test]
+    fn clear_instance_writes_its_color() {
+        let shader = shaders::CANVAS2_SHADER;
+        let branch = shader
+            .split("kind == 6u")
+            .nth(1)
+            .expect("C1.5 清除实例分支应存在");
+        let body = branch
+            .split("} else if")
+            .next()
+            .expect("清除分支应有结束");
+        assert!(
+            body.contains("srgb_to_linear(in.color.rgb) * in.color.a"),
+            "清除实例必须写入实例色（与填充同一条 sRGB→线性路径）：{body}"
+        );
+        assert!(
+            !body.contains("vec4<f32>(0.0)"),
+            "清除实例不得写死透明黑：{body}"
+        );
+    }
 
     /// WGSL 写死的减薄倍数必须与 CPU 常量同值（方案 B，DECISIONS_2026-12-04 §2）。
     #[test]

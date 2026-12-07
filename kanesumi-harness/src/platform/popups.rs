@@ -751,9 +751,10 @@ impl Shell {
             if let Some(ms) = acquire_ms {
                 self.perf_popup.record_acquire(ms);
             }
-            for ms in gpu_samples {
-                self.perf_popup.record_gpu(ms);
+            for sample in &gpu_samples {
+                self.perf_popup.record_gpu_sample(sample);
             }
+            crate::perf::maybe_log_gpu_passes("popup", &gpu_samples);
             if let Some((inc, dmg_pct, insts)) = c15_stats {
                 self.perf_popup.record_c15(inc, dmg_pct, insts);
             }

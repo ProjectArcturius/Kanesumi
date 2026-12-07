@@ -209,6 +209,10 @@ pub struct SurfacePerf {
     pub dmg_pct: Ring,
     /// C1.5：最近一窗实际画出的实例数（空环 → `insts=n/a`）。
     pub insts: Ring,
+    /// V2 GPU 分段：目标 pass（清 + 绘制）与上屏（copy / blit）的毫秒数。
+    /// 空环 = V1 / 无时间戳样本 → 日志写 `n/a`。
+    pub gpu_target: Ring,
+    pub gpu_present: Ring,
     pub frames: u64,
 }
 
@@ -235,6 +239,8 @@ impl SurfacePerf {
             inc: Ring::new(),
             dmg_pct: Ring::new(),
             insts: Ring::new(),
+            gpu_target: Ring::new(),
+            gpu_present: Ring::new(),
             frames: 0,
         }
     }
@@ -267,6 +273,17 @@ impl SurfacePerf {
     /// 记一个已回读到的 GPU 帧耗时（异步、滞后数帧，故与 `record` 分开调用）。
     pub fn record_gpu(&mut self, gpu_ms: f32) {
         self.gpu.record(gpu_ms);
+    }
+
+    /// 记一个 GPU 样本：总时长进 `gpu`，V2 的两段（target / present）进各自环。
+    pub fn record_gpu_sample(&mut self, s: &kanesumi_render::GpuSample) {
+        self.record_gpu(s.total_ms);
+        if let Some(ms) = s.target_ms {
+            self.gpu_target.record(ms);
+        }
+        if let Some(ms) = s.present_ms {
+            self.gpu_present.record(ms);
+        }
     }
 
     /// 记一帧取交换链纹理的阻塞时长。
@@ -327,12 +344,15 @@ pub fn format_line(proc: &str, role: &str, surface: &str, p: &SurfacePerf) -> St
     let acquire = if p.acquire.is_empty() { "n/a".to_string() } else { seg(&p.acquire) };
     // dk3-perf 分段：全部追加在 acquire 之后，老字段的位置与含义不变。
     let phase = |r: &Ring| if r.is_empty() { "n/a".to_string() } else { seg(r) };
+    // V2 分段：只有写四枚时间戳的样本才有；V1 / CPU 写 `n/a`（不编 0）。
+    let gpu_target = phase(&p.gpu_target);
+    let gpu_present = phase(&p.gpu_present);
     let cmds = phase(&p.cmds);
     let up = format!("{}/{}", p.upload_bytes, p.upload_images);
     // p99 单列：性能门按 p99 判（p95 掩盖尾部，max 又太受单帧噪声影响）。
     let p99 = |r: &Ring| if r.is_empty() { 0.0 } else { r.percentile(0.99) };
     format!(
-        "{proc} {role} t={secs} surface={surface} frames={} render={} raster={} commit={} gpu={gpu} draws={draws} inc={inc} dmg_pct={dmg_pct} insts={insts} acquire={acquire} tick={} scene={} encode={} submit={} present={} frame={} cmds={cmds} up={up} up_glyphs={} raster_p99={:.2} frame_p99={:.2} content_p99={:.2}\n",
+        "{proc} {role} t={secs} surface={surface} frames={} render={} raster={} commit={} gpu={gpu} gpu_target={gpu_target} gpu_present={gpu_present} draws={draws} inc={inc} dmg_pct={dmg_pct} insts={insts} acquire={acquire} tick={} scene={} encode={} submit={} present={} frame={} cmds={cmds} up={up} up_glyphs={} raster_p99={:.2} frame_p99={:.2} content_p99={:.2}\n",
         p.frames,
         seg(&p.render),
         seg(&p.raster),
@@ -354,6 +374,34 @@ pub fn format_line(proc: &str, role: &str, surface: &str, p: &SurfacePerf) -> St
 pub const SPIKE_MS: f32 = 8.0;
 /// 尖峰日志名（`$HOME/.local/state/ether/`）。
 pub const SPIKE_LOG: &str = "ether-harness-spike.log";
+/// GPU 分段诊断日志名（`KANESUMI_GPU_PASSES=1` 时逐帧写）。
+pub const GPU_PASSES_LOG: &str = "ether-harness-gpu-passes.log";
+
+/// 逐帧 GPU 分段（target pass / 上屏）诊断。缺省关：只有 `KANESUMI_GPU_PASSES=1` 才落盘，
+/// 避免给正常闸门多写一份日志。样本与帧行同口径（异步回读，滞后 1 个已渲染帧），
+/// 所以数值用于**同一帧内两段的比例**，不跨帧配对。
+pub fn maybe_log_gpu_passes(surface: &str, samples: &[kanesumi_render::GpuSample]) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var("KANESUMI_GPU_PASSES").as_deref() == Ok("1")) {
+        return;
+    }
+    let Some(path) = state_log_path(GPU_PASSES_LOG) else {
+        return;
+    };
+    let mut buf = String::new();
+    for s in samples {
+        let (Some(target), Some(present)) = (s.target_ms, s.present_ms) else {
+            continue;
+        };
+        buf.push_str(&format!(
+            "surface={surface} gpu={:.2} gpu_target={:.2} gpu_present={:.2}\n",
+            s.total_ms, target, present
+        ));
+    }
+    if !buf.is_empty() {
+        write_log(&path, &buf);
+    }
+}
 
 /// 一帧尖峰日志行：表面名、各段毫秒、上传字节、场景命令数、是否新建表面。
 ///

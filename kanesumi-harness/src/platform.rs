@@ -205,7 +205,7 @@ impl SurfaceRenderer {
         }
     }
 
-    pub fn drain_gpu_samples(&mut self) -> Vec<f32> {
+    pub fn drain_gpu_samples(&mut self) -> Vec<kanesumi_render::GpuSample> {
         match self {
             SurfaceRenderer::V1(r) => r.drain_gpu_samples(),
             SurfaceRenderer::V2(r) => r.drain_gpu_samples(),
@@ -2468,7 +2468,7 @@ impl Shell {
         let s = f.surface.clone();
         let mut raster_ms = 0.0f32;
         let mut commit_ms = 0.0f32;
-        let mut gpu_samples: Vec<f32> = Vec::new();
+        let mut gpu_samples: Vec<kanesumi_render::GpuSample> = Vec::new();
         let mut draws: Option<u32> = None;
         let mut acquire_ms: Option<f32> = None;
         let mut c15_stats: Option<(bool, f32, u32)> = None;
@@ -2566,16 +2566,17 @@ impl Shell {
             if let Some(ms) = acquire_ms {
                 p.record_acquire(ms);
             }
-            for ms in &gpu_samples {
-                p.record_gpu(*ms);
+            for sample in &gpu_samples {
+                p.record_gpu_sample(sample);
             }
             if let Some((inc, dmg_pct, insts)) = c15_stats {
                 p.record_c15(inc, dmg_pct, insts);
             }
         }
         if let Some(q) = self.gpu_log_floating.get_mut(idx) {
-            q.push_samples(gpu_samples);
+            q.push_samples(gpu_samples.iter().map(|s| s.total_ms));
         }
+        crate::perf::maybe_log_gpu_passes(&format!("floating{idx}"), &gpu_samples);
         // dk3-perf：分段耗时 + 尖峰日志（浮层同样逐帧记，>8 ms 一行）。
         let cpu_path = gpu_timing.is_none();
         let mut timing = gpu_timing.unwrap_or_default();
@@ -3862,7 +3863,7 @@ impl Shell {
         self.apply_main_opaque_region(content_origin, qh);
         let mut raster_ms = 0.0f32;
         let mut commit_ms = 0.0f32;
-        let mut gpu_samples: Vec<f32> = Vec::new();
+        let mut gpu_samples: Vec<kanesumi_render::GpuSample> = Vec::new();
         let mut acquire_ms: Option<f32> = None;
         let mut draws: Option<u32> = None;
         // dk3-perf：GPU 路径的分段由渲染器记（encode / submit / present / 上传），
@@ -3950,10 +3951,12 @@ impl Shell {
         if let Some(ms) = acquire_ms {
             self.perf_main.record_acquire(ms);
         }
-        for ms in &gpu_samples {
-            self.perf_main.record_gpu(*ms);
+        for sample in &gpu_samples {
+            self.perf_main.record_gpu_sample(sample);
         }
-        self.gpu_log_main.push_samples(gpu_samples);
+        self.gpu_log_main
+            .push_samples(gpu_samples.iter().map(|s| s.total_ms));
+        crate::perf::maybe_log_gpu_passes("main", &gpu_samples);
         // dk3-perf：分段耗时 + 尖峰日志（>8 ms 一帧一行，含新建表面标记）。
         let cpu_path = gpu_timing.is_none();
         let mut timing = gpu_timing.unwrap_or_default();
@@ -7209,7 +7212,7 @@ impl Shell {
         let render_ms = t_render.elapsed().as_secs_f32() * 1000.0;
         let mut raster_ms = 0.0f32;
         let mut commit_ms = 0.0f32;
-        let mut gpu_samples = Vec::new();
+        let mut gpu_samples: Vec<kanesumi_render::GpuSample> = Vec::new();
         let mut draws = None;
         let mut acquire_ms = None;
         let mut c15_stats = None;
@@ -7258,10 +7261,12 @@ impl Shell {
         if let Some(ms) = acquire_ms {
             self.perf_im_popup.record_acquire(ms);
         }
-        for ms in &gpu_samples {
-            self.perf_im_popup.record_gpu(*ms);
+        for sample in &gpu_samples {
+            self.perf_im_popup.record_gpu_sample(sample);
         }
-        self.gpu_log_im_popup.push_samples(gpu_samples);
+        self.gpu_log_im_popup
+            .push_samples(gpu_samples.iter().map(|s| s.total_ms));
+        crate::perf::maybe_log_gpu_passes("im_popup", &gpu_samples);
         if let Some((inc, dmg_pct, insts)) = c15_stats {
             self.perf_im_popup.record_c15(inc, dmg_pct, insts);
         }

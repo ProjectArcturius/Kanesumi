@@ -195,8 +195,9 @@ APP_ENV=(
 )
 # 诊断开关按需透传：headless 用 `env -i` 起应用，外层环境变量不会自动进子进程。
 # 排查首帧 / 交互尖峰时用 `KANESUMI_PAINT_TRACE=1 bash scripts/perf/gate.sh …`。
-# `KANESUMI_LAYOUT_TRACE` / `KANESUMI_ICON_TRACE` 同理（pf-4 的逐节点量测）。
-for _var in KANESUMI_PAINT_TRACE KANESUMI_DAMAGE_TRACE KANESUMI_LAYOUT_TRACE KANESUMI_ICON_TRACE; do
+# `KANESUMI_LAYOUT_TRACE` / `KANESUMI_ICON_TRACE` 同理（pf-4 的逐节点量测）；
+# `KANESUMI_GPU_PASSES` 写 GPU 分段日志（pf-6 的 target / 上屏拆段）。
+for _var in KANESUMI_PAINT_TRACE KANESUMI_DAMAGE_TRACE KANESUMI_LAYOUT_TRACE KANESUMI_ICON_TRACE KANESUMI_GPU_PASSES; do
     _val="${!_var:-}"
     if [ -n "$_val" ]; then
         APP_ENV+=("$_var=$_val")
@@ -254,6 +255,7 @@ copy_state_log ether-harness-frames.log || die "没有 frames 日志（应用没
 copy_state_log ether-harness-pacing.log || die "没有 pacing 日志，漏帧率无法判"
 copy_state_log ether-harness-perf.log || true
 copy_state_log ether-harness-spike.log || true
+copy_state_log ether-harness-gpu-passes.log || true
 copy_state_log ether-harness-trace.log || true
 copy_state_log launch-timeline.log || true
 
