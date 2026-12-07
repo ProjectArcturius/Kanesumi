@@ -416,12 +416,12 @@ mod tree_tests {
         h.click_at(part_center(&h, id, SplitButtonPart::Primary));
         let acts = h.take::<ToggleSplitButtonToggled>();
         assert_eq!(acts.len(), 1);
-        assert_eq!(acts[0].1.checked, true);
+        assert!(acts[0].1.checked);
         assert!(h.tree.popups().next().is_none(), "主区不弹菜单");
         assert!(h.tree.get::<MetroToggleSplitButton>(id).unwrap().checked);
 
         h.click_at(part_center(&h, id, SplitButtonPart::Primary));
-        assert_eq!(h.take::<ToggleSplitButtonToggled>()[0].1.checked, false);
+        assert!(!h.take::<ToggleSplitButtonToggled>()[0].1.checked);
         assert!(!h.tree.get::<MetroToggleSplitButton>(id).unwrap().checked);
     }
 
@@ -453,7 +453,7 @@ mod tree_tests {
         let (mut h, id) = harness(false);
         h.tab();
         h.key(Key::Enter);
-        assert_eq!(h.take::<ToggleSplitButtonToggled>()[0].1.checked, true);
+        assert!(h.take::<ToggleSplitButtonToggled>()[0].1.checked);
         h.key(Key::Down);
         let p = h.tree.popups().next().expect("Down 开菜单");
         h.key(Key::Escape);
