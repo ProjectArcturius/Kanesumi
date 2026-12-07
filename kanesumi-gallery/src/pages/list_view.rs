@@ -2,8 +2,8 @@
 //
 // 三个示例取规范里的主要变体：单行文件列表、两行项（标题 + 副标题）、多选联系人。
 // 选项栏的「只显示 3 项」改第一个示例的数据条数，验证 `set_count` 后虚拟化窗口随之重建。
-// 静态示例统一关掉 Entrance（`with_entrance(false)`）：首批项 realize 后，增量合成路径
-// 不把新壳算进 damage，离屏快照得到空卡片（V34）；入场动画不是本页要演示的变体。
+// 示例保留控件默认 Entrance（V34 修复后不再需要 `with_entrance(false)`）：在线合成器
+// 播放入场，离屏快照由 `snapshot::render_png` 的合成器替身等动画走完再取稳态。
 // 示例代码用 `// [example:<id>]` 标记，页面「源代码」块由 `source::snippet` 截取。
 
 use std::cell::RefCell;
@@ -72,8 +72,7 @@ fn basic_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
                 .with_color(ThemeColor::Primary),
         );
         b.push(Label::new(name).style(body));
-    })
-    .with_entrance(false);
+    });
     ex.content_with(
         LayoutProps::default()
             .with_width(Some(520.0))
@@ -103,8 +102,7 @@ fn two_line_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
                 .color(ThemeColor::OnSurfaceVariant),
         );
     })
-    .with_item_height(56.0)
-    .with_entrance(false);
+    .with_item_height(56.0);
     ex.content_with(
         LayoutProps::default()
             .with_width(Some(520.0))
@@ -135,8 +133,7 @@ fn multiple_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
         );
     })
     .with_item_height(56.0)
-    .with_selection_mode(SelectionMode::Multiple)
-    .with_entrance(false);
+    .with_selection_mode(SelectionMode::Multiple);
     ex.content_with(
         LayoutProps::default()
             .with_width(Some(520.0))
