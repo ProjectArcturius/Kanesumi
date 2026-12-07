@@ -2142,6 +2142,7 @@ FormExpander.expander: WidgetId [NE]
 FormLinkClicked.target: Arc<str> [NE]
 FrameNavigated.back: bool
 FrameNavigated.key_index: usize
+HyperlinkInvoked.uri: Option<String>
 KeyOutcome.changed: bool [NE]
 KeyOutcome.handled: bool [NE]
 ListRowMeta.cells: Vec<String> [NE]
@@ -2256,6 +2257,9 @@ MetroExpander.header: String [NE]
 MetroExpander.state: ControlState [NE]
 MetroFormLink.target: Arc<str> [NE]
 MetroFormLink.text: String [NE]
+MetroHyperlinkButton.label: String [NE]
+MetroHyperlinkButton.state: ControlState [NE]
+MetroHyperlinkButton.uri: Option<String> [NE]
 MetroIconButton.icon: String [NE]
 MetroIconButton.icon_bitmap: Option<Icon> [NE]
 MetroIconButton.icon_tint: Option<kanesumi_core::Color> [NE]
@@ -4178,6 +4182,7 @@ pub struct FormExpander { [NE]
 pub struct FormLinkClicked { [NE]
 pub struct FrameNavigated {
 pub struct GridView {
+pub struct HyperlinkInvoked {
 pub struct IconButtonClicked;
 pub struct InfoBarAction(pub InfoBarClick);
 pub struct InfoBarClosed;
@@ -4217,6 +4222,7 @@ pub struct MetroDropdownMenu { [NE]
 pub struct MetroExpander { [NE]
 pub struct MetroFormLink { [NE]
 pub struct MetroFrame<K> {
+pub struct MetroHyperlinkButton { [NE]
 pub struct MetroIconButton { [NE]
 pub struct MetroIconSlot { [NE]
 pub struct MetroInfoBadge { [NE]
@@ -4401,6 +4407,7 @@ pub use expander::{ExpandDirection, ExpanderToggled, MetroExpander};
 pub use file_views::{
 pub use form::{Form, FormLinkClicked, MetroFormLink, MetroRowButton, RowButtonClicked};
 pub use frame::{
+pub use hyperlink_button::{HyperlinkInvoked, MetroHyperlinkButton};
 pub use icon_button::{IconButtonClicked, MetroIconButton};
 pub use ime::{ImeContentHint, ImeContext};
 pub use info_badge::{InfoBadgeKind, MetroInfoBadge};

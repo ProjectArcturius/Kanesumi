@@ -29,6 +29,7 @@ pub mod frame;
 pub mod focus;
 pub mod form;
 mod hc;
+pub mod hyperlink_button;
 pub mod icon_button;
 pub mod icon_slot;
 pub mod ime;
@@ -149,6 +150,7 @@ pub use expander::{ExpandDirection, ExpanderToggled, MetroExpander};
 pub use frame::{
     FrameNavigated, MetroFrame, NavigationTransition, PageFactory, go_back, navigate,
 };
+pub use hyperlink_button::{HyperlinkInvoked, MetroHyperlinkButton};
 pub use icon_button::{IconButtonClicked, MetroIconButton};
 pub use ime::{ImeContentHint, ImeContext};
 pub use info_badge::{InfoBadgeKind, MetroInfoBadge};

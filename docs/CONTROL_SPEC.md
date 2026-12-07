@@ -2876,3 +2876,42 @@ MetroSsdChrome::new() / ::with_metrics(m)
 - 每次切换发 `ToggleChanged { checked: Option<bool> }`，`None` 表示不确定态；
 - 无障碍：`AccessRole::Button`，名字 = 标签，`checked` 上报当前选中态。
 - 键盘按住连发（`repeat=true`）不重复切换（参任务 k-key-repeat §设计 4）。
+
+## 61 · HyperlinkButton（HyperlinkButton 参考）
+
+> 数据源：OS UWP `themeresources.xaml` 的 `HyperlinkButton*` 几何常量（经
+> `docs/research/2026-09-22_uwp_constants.md` §3.17 / §3.32 转录）：
+> `HyperlinkButtonBorderThemeThickness = 0`、`HyperlinkButtonPadding = 0,6,0,7`。
+> Win10 的 `HyperlinkButtonForeground*` 笔刷在 `UWP_PRIMARY_SOURCES.md` 的 OS 字典表里
+> 无条目；WinUI 2 仓内只有非 v1（Win11 一代）字典。故前景按 Button v1 的状态逻辑取
+> accent 派生档，登记 `CANON_VS_TEMPORARY` T89。
+
+### 结构与尺寸
+
+```
+项目主页   ← 只有文字：无底、无框、无内衬
+```
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 高度 | **32**（de-a2 统一高度；UWP `Padding 0,6,0,7` 的高 35 被统一值覆盖，纵向改居中） | 本库 `sizes::CONTROL_HEIGHT` |
+| 水平内边距 | **0** | `HyperlinkButtonPadding` 的左右值 |
+| 边框 | **0**（不画） | `HyperlinkButtonBorderThemeThickness` |
+| 前景 | 常态强调色；悬停 `primary_hover`、按下 `primary_pressed`；禁用 × `disabled_opacity` | T89（临时：无 Win10 前景一手源） |
+| 圆角 | 不适用（无底） | — |
+
+### 视觉状态
+
+| 态 | 底 | 前景 |
+|---|---|---|
+| Normal | 无 | 强调色（`colors.primary`） |
+| PointerOver | 无 | `colors.primary_hover` |
+| Pressed | 无 | `colors.primary_pressed` |
+| Disabled | 无 | `on_surface` × `disabled_opacity` |
+| HighContrast | 无 | `hc::item` 的按钮文字 / Highlight / GrayText |
+
+### 交互与事件
+
+- 点击或 **Enter / Space**（`repeat=false`）发 `HyperlinkInvoked { uri: Option<String> }`；
+- **控件不打开 URI、不启动外部程序**：`uri` 原样交给宿主，由宿主决定是否调用系统浏览器；
+- 无障碍：`AccessRole::Button`，名字 = 标签，`value` = URI（可为空）。

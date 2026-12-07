@@ -93,6 +93,8 @@
 | T83 | 导航展开箭头的旋转动画 | 收起 `ChevronDown` / 展开 `ChevronUp` 状态切换，无过渡 | rs1 L568–574：100 ms，角度 0→180° | `NavigationView_rs1_themeresources_v1.xaml`：`ExpandCollapseRotateExpandedStoryboard` Duration 0:0:0.1；`Scene` 无旋转变换，几何 glyph 只能整枚切换 | 临时（de-a3b 登记）：补 Scene 旋转或按角度自绘三角后照抄 100 ms |
 | T84 | Gallery 页边距 | 宽 / 中档左右 24（`PAGE_PAD` / `PAGE_PAD_WIDE`）；窄档 14（`PAGE_PAD_NARROW`） | `kanesumi-gallery/src/page.rs` | XCG 1.1.1.0 真机：宽 / 中档 24、窄档 ≈ 14（125% 下 UIA 18 物理 ÷ 1.25） | 2026-12-07 真机采样 `docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §二；UIA 盒子见同目录 `L-wide-cat-commanding.uia.tsv` / `L-mid-allcontrols.uia.tsv` | **真机采样值**（dg-9 改写出处）：原值「宽档 56」来自 Win11 一代 WinUI Gallery，作废；采样只有 125% 一档缩放 |
 
+| T89 | HyperlinkButton 的前景档 | 常态 `colors.primary`、悬停 `colors.primary_hover`、按下 `colors.primary_pressed` | `kanesumi-controls/src/hyperlink_button.rs` `foreground` | Win10 `HyperlinkButtonForeground*` 的 OS 字典真值 | `docs/UWP_PRIMARY_SOURCES.md` 的 OS 字典表只有 `HyperlinkButtonBorderThemeThickness = 0` 与 `HyperlinkButtonPadding = 0,6,0,7`，无前景键；WinUI 2 仓内只有非 v1（Win11 一代）字典 | 临时（dn-2 登记）：按 Button v1 状态逻辑取 accent 派生档；取到 Win10 字典后复核或转正 |
+
 > **已消除的临时项**（保留在此作为历史，避免再次被误认）：
 > - 「省略号未启用、超长文本硬裁切」——2026-09-22 已改默认 `Ellipsis` 并补 `label/paragraph`。
 > - 「强调色无法派生 Light/Dark 档、控件 hover 不变色」——2026-09-22 已由 `Accent` 补齐。
