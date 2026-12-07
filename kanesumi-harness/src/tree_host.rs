@@ -1917,6 +1917,14 @@ impl<A: TreeApp> App for TreeHost<A> {
                 LayerEvent::ScrollerState { phase, serial, .. } => {
                     tree.deliver_scroller_state(wid, *phase, *serial);
                 }
+                // 转场图层的完成 / 打断必须回到树：`Tree::on_layer_event` 负责撤层并整幅重拼，
+                // 不转则节点永远留在合成图层里、主场景不再绘制它（V34：离屏快照 20 帧后卡片空白）。
+                LayerEvent::Done { serial, .. } => {
+                    tree.on_layer_event(wid, *serial, kanesumi_element::LayerOutcome::Done);
+                }
+                LayerEvent::Cancelled { serial, .. } => {
+                    tree.on_layer_event(wid, *serial, kanesumi_element::LayerOutcome::Cancelled);
+                }
                 _ => {}
             }
         }
@@ -3940,5 +3948,89 @@ mod tests {
         let app = host.app();
         assert!(app.commands.is_empty(), "Esc 不得回调命令");
         assert!(host.context_popup.is_none(), "关闭后清跟踪");
+    }
+
+    /// 启动后手动播 Entrance 的单块（验证图层完成回报的转发）。
+    struct LayerTransitionApp {
+        config: AppConfig,
+        id: Option<WidgetId>,
+    }
+
+    impl TreeApp for LayerTransitionApp {
+        fn config(&self) -> &AppConfig {
+            &self.config
+        }
+        fn build(&mut self, tree: &mut Tree) {
+            self.id = Some(
+                tree.insert_with(
+                    tree.root(),
+                    kanesumi_element::widgets::Border::new()
+                        .background(kanesumi_core::ThemeColor::Primary),
+                    LayoutProps::default()
+                        .with_width(Some(80.0))
+                        .with_height(Some(40.0)),
+                ),
+            );
+        }
+        fn on_action(&mut self, _: &mut Tree, _: WidgetId, _: Action) {}
+    }
+
+    /// V34：合成器的 `Done` 必须回到树，撤层并整幅重拼；只转发给 App 会让节点永远留在
+    /// 图层里，主 Scene 不再绘制它（离屏快照因此空白）。
+    #[test]
+    fn compositor_done_releases_transition_layer() {
+        use crate::layers::{LayerCommand, LayerEvent};
+        use kanesumi_canvas::SceneCommand;
+        use kanesumi_element::{Transition, TransitionParams};
+
+        let mut host = TreeHost::new(LayerTransitionApp {
+            config: AppConfig::new(
+                "org.ether.test",
+                "layer-done",
+                EtherRole::Browser,
+                200.0,
+                120.0,
+            ),
+            id: None,
+        });
+        let engine = test_engine();
+        let border_rect = |scene: &Scene| {
+            scene.commands.iter().any(|c| {
+                matches!(c, SceneCommand::FillRect { rect, .. }
+                    if rect.size == Size::new(80.0, 40.0))
+            })
+        };
+
+        let scene = frame(&mut host, &engine);
+        assert!(border_rect(&scene), "首帧主 Scene 应画单块");
+        let node = host.app.id.expect("单块已建");
+        host.parts_mut().1.play_transition(
+            node,
+            Transition::Entrance { stagger: false },
+            TransitionParams::ENTRANCE,
+        );
+        let scene = frame(&mut host, &engine);
+        let mut commands = Vec::new();
+        host.drain_tree_layers(&mut commands);
+        let (layer, serial) = commands
+            .iter()
+            .find_map(|c| match c {
+                LayerCommand::Animate { id, anim } => Some((*id, anim.serial)),
+                _ => None,
+            })
+            .expect("应发出图层动画");
+        assert!(host.tree().is_layer(node), "转场应把单块标成图层");
+        assert!(
+            !border_rect(&scene),
+            "图层子树不进主 Scene —— 不转发 Done 就会永久空白"
+        );
+
+        App::on_layer_event(&mut host, LayerEvent::Done { id: layer, serial });
+        assert!(!host.tree().is_layer(node), "Done 必须撤层");
+        let scene = frame(&mut host, &engine);
+        assert!(
+            border_rect(&scene),
+            "撤层后的整幅重拼应让单块回到主 Scene"
+        );
     }
 }

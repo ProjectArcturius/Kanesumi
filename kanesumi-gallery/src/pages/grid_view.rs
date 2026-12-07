@@ -2,8 +2,8 @@
 //
 // 三个示例取规范里的主要变体：应用磁贴（单选取）、多选照片墙（item margin 4 + spacing 8）、
 // 大磁贴（cell 160×112）。选项栏的「只显示 4 项」改第一个示例的数据条数。
-// 静态示例统一关掉 Entrance（`with_entrance(false)`）：同 ListView 的 realize / damage
-// 问题（V34），否则离屏快照里的磁贴不出现；入场动画不是本页要演示的变体。
+// 示例保留控件默认 Entrance（V34 修复后不再需要 `with_entrance(false)`）：在线合成器
+// 播放入场，离屏快照由 `snapshot::render_png` 的合成器替身等动画走完再取稳态。
 // 示例代码用 `// [example:<id>]` 标记，页面「源代码」块由 `source::snippet` 截取。
 
 use std::cell::RefCell;
@@ -75,8 +75,7 @@ fn basic_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
                 .with_color(ThemeColor::Primary),
         );
         b.push(Label::new(name).style(body));
-    })
-    .with_entrance(false);
+    });
     ex.content_with(
         LayoutProps::default()
             .with_width(Some(520.0))
@@ -100,8 +99,7 @@ fn multiple_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
         b.push(Label::new(name).style(small));
     })
     .with_spacing(8.0)
-    .with_selection_mode(SelectionMode::Multiple)
-    .with_entrance(false);
+    .with_selection_mode(SelectionMode::Multiple);
     ex.content_with(
         LayoutProps::default()
             .with_width(Some(520.0))
@@ -123,8 +121,7 @@ fn large_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
                 .with_color(ThemeColor::Primary),
         );
         b.push(Label::new(name).style(body));
-    })
-    .with_entrance(false);
+    });
     ex.content_with(
         LayoutProps::default()
             .with_width(Some(520.0))
