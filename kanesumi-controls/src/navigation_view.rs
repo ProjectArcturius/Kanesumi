@@ -36,10 +36,11 @@ pub const NAV_SEPARATOR_INSET: f32 = nav_sizes::SEPARATOR_INSET;
 pub const NAV_SEARCH_H: f32 = nav_sizes::SEARCH_H;
 /// 搜索框左右边距（左, 右）。
 ///
-/// 一手源 `NavigationViewAutoSuggestBoxMargin = 10,0,16,0` 是 WinUI 2 后期模板；XAML Controls
-/// Gallery 1.1.1.0 真机（2026-12-07 采样）在 320 宽 pane 里量到搜索框左 16、宽 288，即左右
-/// 各 16。此处按真机取 16/16（`docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §二）。
-pub const NAV_SEARCH_MARGIN: (f32, f32) = (16.0, 16.0);
+/// 取 v1 正典 `NavigationView_rs1_themeresources_v1.xaml` 的 `NavigationViewAutoSuggestBoxMargin =
+/// 10,0,16,0`。XAML Controls Gallery 1.1.1.0 真机（系统 NavigationView，2026-12-07 采样）量到左 16；
+/// 裁定 DECISIONS_2026-12-06 §4 定「控件正典仍取 `*_v1.xaml`」，故保留 v1 值，差异登记待用户裁
+/// （`docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §二，dg-9 报告）。
+pub const NAV_SEARCH_MARGIN: (f32, f32) = (10.0, 16.0);
 /// 图标列到文字的间距：左 pane 图标 16 起、文字 48 起（XCG 1.1.1.0 真机侧栏）。
 ///
 /// WinUI 2 后期模板是 12（`x += 16 + 12` → 文字 44）；真机 1.1.1.0 量到 48，故取 16。
@@ -703,7 +704,7 @@ impl MetroNavigationView {
         )
     }
 
-    /// 展开态搜索框 rect：行内扣 [`NAV_SEARCH_MARGIN`]（XCG 1.1.1.0 真机 16/16）。
+    /// 展开态搜索框 rect：行内扣 [`NAV_SEARCH_MARGIN`]（v1 正典 10,0,16,0）。
     fn search_child_rect(&self, rect: Rect) -> Rect {
         let row = self.search_row(rect);
         Rect::new(
