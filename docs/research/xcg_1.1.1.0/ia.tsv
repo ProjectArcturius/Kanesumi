@@ -1,0 +1,84 @@
+# XAML Controls Gallery 1.1.1.0 目录（源：microsoft/WinUI-Gallery dcab2d0 DataModel/ControlInfoData.json）
+# 版本证据：XamlControlsGallery/Package.appxmanifest Version="1.1.1.0"。
+group	title	unique_id
+What's New	(shell page)	NewControls
+All controls	(shell page)	AllControls
+Menus and Toolbars	XamlUICommand	UICommand
+Menus and Toolbars	AppBarButton	AppBarButton
+Menus and Toolbars	AppBarSeparator	AppBarSeparator
+Menus and Toolbars	AppBarToggleButton	AppBarToggleButton
+Menus and Toolbars	CommandBar	CommandBar
+Menus and Toolbars	MenuBar	MenuBar
+Menus and Toolbars	CommandBarFlyout	CommandBarFlyout
+Menus and Toolbars	MenuFlyout	MenuFlyout
+Menus and Toolbars	SwipeControl	SwipeControl
+Collections	FlipView	FlipView
+Collections	GridView	GridView
+Collections	ListBox	ListBox
+Collections	ListView	ListView
+Collections	PullToRefresh	PullToRefresh
+Collections	TreeView	TreeView
+Collections	DataGrid	DataGrid
+Date and Time	CalendarDatePicker	CalendarDatePicker
+Date and Time	CalendarView	CalendarView
+Date and Time	DatePicker	DatePicker
+Date and Time	TimePicker	TimePicker
+Basic Input	Button	Button
+Basic Input	DropDownButton	DropDownButton
+Basic Input	HyperlinkButton	HyperlinkButton
+Basic Input	RepeatButton	RepeatButton
+Basic Input	ToggleButton	ToggleButton
+Basic Input	SplitButton	SplitButton
+Basic Input	ToggleSplitButton	ToggleSplitButton
+Basic Input	CheckBox	CheckBox
+Basic Input	ColorPicker	ColorPicker
+Basic Input	ComboBox	ComboBox
+Basic Input	RadioButton	RadioButton
+Basic Input	RatingControl	RatingControl
+Basic Input	Slider	Slider
+Basic Input	ToggleSwitch	ToggleSwitch
+Status and Info	ProgressBar	ProgressBar
+Status and Info	ProgressRing	ProgressRing
+Status and Info	ToolTip	ToolTip
+Dialogs and Flyouts	ContentDialog	ContentDialog
+Dialogs and Flyouts	Flyout	Flyout
+Scrolling	ScrollViewer	ScrollViewer
+Scrolling	SemanticZoom	SemanticZoom
+Layout	Border	Border
+Layout	Canvas	Canvas
+Layout	ItemsRepeater	ItemsRepeater
+Layout	Grid	Grid
+Layout	RelativePanel	RelativePanel
+Layout	SplitView	SplitView
+Layout	StackPanel	StackPanel
+Layout	VariableSizedWrapGrid	VariableSizedWrapGrid
+Layout	ViewBox	ViewBox
+Navigation	Hub	Hub
+Navigation	NavigationView	NavigationView
+Navigation	Pivot	Pivot
+Media	AnimatedVisualPlayer	AnimatedVisualPlayer
+Media	Image	Image
+Media	InkCanvas	InkCanvas
+Media	MediaElement	MediaElement
+Media	MediaPlayerElement	MediaPlayerElement
+Media	PersonPicture	PersonPicture
+Media	Sound	Sound
+Media	WebView	WebView
+Styles	Acrylic	Acrylic
+Styles	Reveal	Reveal
+Styles	Reveal Focus	RevealFocus
+Styles	ColorPaletteResources	ColorPaletteResources
+Styles	Compact Sizing	CompactSizing
+Text	AutoSuggestBox	AutoSuggestBox
+Text	PasswordBox	PasswordBox
+Text	RichEditBox	RichEditBox
+Text	RichTextBlock	RichTextBlock
+Text	TextBlock	TextBlock
+Text	TextBox	TextBox
+Motion	Connected Animation	ConnectedAnimation
+Motion	Easing Functions	EasingFunction
+Motion	Page Transitions	PageTransition
+Motion	Theme Transitions	ThemeTransition
+Motion	Animation interop	XamlCompInterop
+Motion	Implicit Transitions	ImplicitTransition
+Motion	ParallaxView	ParallaxView
