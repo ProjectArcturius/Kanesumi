@@ -472,3 +472,58 @@ image-basic-caption = 480 × 270 的本地 SVG
 image-decode-caption = 同一文件 96 px 与 288 px 两档解码宽度
 image-nine-grid-caption = 96 × 96 · 边框 12 · 拉伸到 288 × 144
 image-output-stretch = 当前：{ $name }
+
+# dg-8 布局四页（Border / Grid / StackPanel / VariableSizedWrapGrid）。
+control-border = 边框
+control-border-summary = 背景、描边与内边距的内容容器。
+control-grid = 网格
+control-grid-summary = 行列定义、固定 / 比例轨道与跨行跨列。
+control-stack-panel = 堆叠面板
+control-stack-panel-summary = 横排 / 竖排容器与子项间距。
+control-variable-sized-wrap-grid = 可变尺寸换行网格
+control-variable-sized-wrap-grid-summary = 宽高不等的子项按可用宽自动换行。
+
+border-example-basic = 内容、描边与内边距
+border-sample-plain = 仅内边距
+border-sample-stroke = 背景 + 描边
+border-sample-accent = 强调描边
+border-sample-content = 内容
+border-option-stroke = 描边加粗至 3 px
+border-option-padding = 内边距加倍至 24 px
+border-output = 当前：描边 { $stroke } px · 内边距 { $padding } px
+border-note = 圆角（CornerRadius）尚未在元素树 Border 上提供；本页只对照背景、描边与内边距。
+
+grid-example-basic = 行列定义与跨行跨列
+grid-pane-header = 页头 · 跨 3 列
+grid-pane-sidebar = 侧栏 · 跨 2 行
+grid-pane-content = 内容 · 跨 2 列
+grid-pane-footer = 页脚 · 跨 3 列
+grid-option-gap = 单元格间距 8 px
+grid-option-span = 侧栏跨两行
+grid-output = 当前：间距 { $gap } px · 侧栏跨 { $rows } 行
+grid-note = 对应 XAML 的 Grid.Row / Grid.Column / Grid.RowSpan / Grid.ColumnSpan。
+
+stack-panel-example-basic = 横排、竖排与间距
+stack-panel-heading-horizontal = 横排
+stack-panel-heading-vertical = 竖排
+stack-panel-item-one = 一
+stack-panel-item-two = 二
+stack-panel-item-three = 三
+stack-panel-option-axis = 首行改为竖排
+stack-panel-option-spacing = 间距 16 px
+stack-panel-output-row = 当前：首行横排 · 间距 { $spacing } px
+stack-panel-output-column = 当前：首行竖排 · 间距 { $spacing } px
+
+variable-sized-wrap-grid-example-basic = 不等尺寸瓷砖换行
+variable-sized-wrap-grid-tile-gallery = 图库
+variable-sized-wrap-grid-tile-calendar = 日历
+variable-sized-wrap-grid-tile-mail = 邮件
+variable-sized-wrap-grid-tile-weather = 天气
+variable-sized-wrap-grid-tile-music = 音乐
+variable-sized-wrap-grid-tile-settings = 设置
+variable-sized-wrap-grid-tile-camera = 相机
+variable-sized-wrap-grid-option-wide = 宽瓷砖（240 px）
+variable-sized-wrap-grid-option-spacing = 间距 16 px
+variable-sized-wrap-grid-output = 当前：{ $count } 块 · 间距 { $gap } px
+variable-sized-wrap-grid-note = 子项宽高不等；当前行放不下时整块换到下一行。
+

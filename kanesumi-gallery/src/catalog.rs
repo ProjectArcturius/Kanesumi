@@ -277,13 +277,29 @@ pub static CONTROLS: &[ControlInfo] = &[
     },
     // ── 布局 ──
     ControlInfo {
+        page: Some(crate::pages::border::page),
+        ..control!("border", Layout, View, None)
+    },
+    ControlInfo {
         page: Some(crate::pages::expander::page),
         ..control!("expander", Layout, OpenPane, None)
     },
+    ControlInfo {
+        page: Some(crate::pages::grid::page),
+        ..control!("grid", Layout, ViewAll, None)
+    },
     control!("split-view", Layout, DockLeft, None),
+    ControlInfo {
+        page: Some(crate::pages::stack_panel::page),
+        ..control!("stack-panel", Layout, Orientation, None)
+    },
     ControlInfo {
         page: Some(crate::pages::two_pane_view::page),
         ..control!("two-pane-view", Layout, DockRight, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::variable_sized_wrap_grid::page),
+        ..control!("variable-sized-wrap-grid", Layout, SetTile, None)
     },
     // ── 媒体 ──
     // 1.1.1.0 的 ControlInfoData.json 把 Image / PersonPicture 归在 Media（PersonPicture
@@ -385,15 +401,19 @@ pub static CONTROLS: &[ControlInfo] = &[
 /// 控件 id → 建页函数（dg-2 起按控件页，未列的用占位页）。
 pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
     use crate::pages::{
-        acrylic, animated_icon, breadcrumb_bar, button, calendar_date_picker, calendar_view,
-        color_picker, command_bar_flyout, expander, grid_view, image, info_badge, info_bar,
-        list_view,
-        menu_bar, menu_flyout, migrated, navigation_view, pager_control, parallax_view,
-        person_picture, pips_pager, radio_buttons, rating_control, split_button, swipe_control,
-        table, tab_view, teaching_tip, tooltip, tree_view, two_pane_view,
+        acrylic, animated_icon, border, breadcrumb_bar, button, calendar_date_picker,
+        calendar_view, color_picker, command_bar_flyout, expander, grid, grid_view, image,
+        info_badge, info_bar, list_view, menu_bar, menu_flyout, migrated, navigation_view,
+        pager_control, parallax_view, person_picture, pips_pager, radio_buttons, rating_control,
+        split_button, stack_panel, swipe_control, tab_view, table, teaching_tip, tooltip,
+        tree_view, two_pane_view, variable_sized_wrap_grid,
     };
     Some(match id {
         "button" => button::page,
+        "border" => border::page,
+        "grid" => grid::page,
+        "stack-panel" => stack_panel::page,
+        "variable-sized-wrap-grid" => variable_sized_wrap_grid::page,
         "command-bar-flyout" => command_bar_flyout::page,
         "image" => image::page,
         "expander" => expander::page,
@@ -574,6 +594,23 @@ mod tests {
                 "分类 {:?} 没有控件",
                 cat
             );
+        }
+    }
+
+    /// dg-8 的四个布局页在目录里、在 Layout 分类、且都接到真实页面（不是占位页）。
+    #[test]
+    fn dg8_layout_pages_are_wired() {
+        for id in [
+            "border",
+            "grid",
+            "stack-panel",
+            "variable-sized-wrap-grid",
+        ] {
+            let info = control(id).unwrap_or_else(|| panic!("缺目录项 {id}"));
+            assert_eq!(info.category, Category::Layout, "{id} 应在 Layout");
+            assert_eq!(info.status, Status::None, "{id} 的 Status 口径未裁");
+            assert!(info.page.is_some(), "{id} 缺 page_fn");
+            assert!(page_fn(id).is_some(), "{id} 的 page_fn 未接");
         }
     }
 
