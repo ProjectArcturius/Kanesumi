@@ -432,8 +432,22 @@ impl MetroNavigationView {
     }
 
     /// 链式设置显示模式（`Auto` 为缺省）。
+    ///
+    /// 构造期同时落位 pane 展开态（V36）：`Left` 展开、`LeftCompact` / `LeftMinimal`
+    /// 收起；`Auto` 不抢跑，交给 `resolve_auto` 在首次 arrange 按宽度决定。进度直接
+    /// 跳变 —— 这是初始态，不该先画 320 宽的展开 pane 再动画收到 48。
     pub fn with_mode(mut self, mode: NavigationPaneMode) -> Self {
         self.mode = mode;
+        let expanded = match mode {
+            NavigationPaneMode::Left => Some(true),
+            NavigationPaneMode::LeftCompact | NavigationPaneMode::LeftMinimal => Some(false),
+            // Top 没有左侧 pane；Auto 由 resolve_auto 解析。
+            NavigationPaneMode::Auto | NavigationPaneMode::Top => None,
+        };
+        if let Some(expanded) = expanded {
+            self.pane_expanded = expanded;
+            self.pane.jump_to(if expanded { 1.0 } else { 0.0 });
+        }
         self
     }
 
@@ -2648,6 +2662,31 @@ mod tests {
         };
         // pane_expanded 仅为逻辑目标；宽度由 pane 动画进度决定（未推进 = 仍展开）。
         assert_eq!(compact.pane_width(), NAV_PANE_EXPANDED);
+    }
+
+    /// V36：`with_mode` 必须同步 pane 展开态 —— 否则 LeftCompact 初始仍是 320 宽的
+    /// 展开 pane（覆盖内容），直到调用方手动 `set_pane_expanded(false)`。
+    #[test]
+    fn with_mode_syncs_pane_expansion() {
+        let compact = nav().with_mode(NavigationPaneMode::LeftCompact);
+        assert!(!compact.pane_expanded, "LeftCompact 初始应收起");
+        assert_eq!(compact.pane_progress(), 0.0);
+        assert_eq!(compact.pane_width(), NAV_PANE_COMPACT, "初始宽 = 图标栏 48");
+        assert_eq!(compact.display_mode(), NavigationPaneMode::LeftCompact);
+
+        let minimal = nav().with_mode(NavigationPaneMode::LeftMinimal);
+        assert!(!minimal.pane_expanded, "LeftMinimal 无图标栏，pane 收起");
+        assert_eq!(minimal.pane_width(), 0.0);
+
+        let expanded = nav().with_mode(NavigationPaneMode::Left);
+        assert!(expanded.pane_expanded, "Left 初始展开");
+        assert_eq!(expanded.pane_progress(), 1.0);
+        assert_eq!(expanded.pane_width(), NAV_PANE_EXPANDED);
+
+        // Auto：由 resolve_auto 在首次 arrange 按宽度落位，`with_mode` 不抢跑。
+        let auto = nav().with_mode(NavigationPaneMode::Auto);
+        assert!(auto.pane_expanded, "Auto 保留缺省，交给 resolve_auto");
+        assert_eq!(auto.pane_progress(), 1.0);
     }
 
     #[test]

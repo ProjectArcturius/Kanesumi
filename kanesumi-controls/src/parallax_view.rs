@@ -119,6 +119,10 @@ impl kanesumi_element::Widget for MetroParallaxView {
     }
 
     fn arrange(&mut self, ctx: &mut kanesumi_element::ArrangeCtx, rect: Rect) {
+        // V44：视口宽 = 自身矩形宽。`max_shift()` = `max_shift_ratio × viewport`，若不同步，
+        // 宿主只调 `set_scroll_offset`（运行时入口）时夹紧上限恒 0、位移恒 0；响应式宿主
+        // 也无法在构建期知道最终宽度。
+        self.viewport = rect.size.width.max(0.0);
         let slot = self.content_rect(rect, self.scroll);
         for c in ctx.children() {
             // 先量测再排版：非拉伸子节点要靠期望尺寸定位。
@@ -182,6 +186,57 @@ mod tree_tests {
             50.0,
             "ratio 0.5 × offset 100 = 平移 50"
         );
+    }
+
+    /// V44：`arrange` 把自身矩形宽写回 `viewport` —— 宿主只调 `set_scroll_offset` 时
+    /// 位移非 0，夹紧上限 = `max_shift_ratio × 视口宽`（旧实现恒 0，位移恒 0）。
+    #[test]
+    fn arrange_syncs_viewport_for_clamping() {
+        let mut h = TestHarness::new(700.0, 300.0);
+        let id = h.tree.insert_with(
+            h.root(),
+            MetroParallaxView::default(),
+            LayoutProps::default()
+                .with_width(Some(520.0))
+                .with_height(Some(140.0))
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
+        );
+        let child = h.tree.insert_with(
+            id,
+            Label::new("内容"),
+            LayoutProps::default()
+                .with_width(Some(520.0))
+                .with_height(Some(140.0)),
+        );
+        h.frame();
+        assert_eq!(
+            h.tree.get::<MetroParallaxView>(id).unwrap().viewport,
+            520.0,
+            "arrange 后 viewport = 自身矩形宽"
+        );
+
+        let before = h.rect(child).origin.x;
+        h.tree.edit::<MetroParallaxView, _>(id, |p, ctx| {
+            p.set_scroll_offset(240.0);
+            ctx.invalidate_arrange();
+        });
+        h.frame();
+        let shift = h.rect(child).origin.x - before;
+        assert_eq!(shift, 120.0, "240 × 0.5 = 120，旧实现被夹成 0");
+        let view = h.tree.get::<MetroParallaxView>(id).unwrap();
+        assert!(shift > 0.0 && shift <= view.max_shift(), "不得超夹紧上限");
+
+        // 超大偏移：5000 被夹到 max_shift = 1.0 × 520。
+        h.tree.edit::<MetroParallaxView, _>(id, |p, ctx| {
+            p.set_scroll_offset(10_000.0);
+            ctx.invalidate_arrange();
+        });
+        h.frame();
+        let shift = h.rect(child).origin.x - before;
+        let view = h.tree.get::<MetroParallaxView>(id).unwrap();
+        assert_eq!(view.max_shift(), 520.0);
+        assert_eq!(shift, 520.0, "夹到 max_shift_ratio × viewport");
     }
 
     #[test]

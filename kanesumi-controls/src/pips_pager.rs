@@ -28,6 +28,8 @@ const PIP_NORMAL_BAR: f32 = 4.0;
 const PIP_SELECTED_BAR: f32 = 6.0;
 /// Nav 按钮边长（20）。
 const NAV_SIZE: f32 = 20.0;
+/// Nav 按钮与圆点段的间距（取值统一引用 `kanesumi_core::sizes`）。
+const NAV_GAP: f32 = kanesumi_core::sizes::PIPS_NAV_GAP;
 
 /// 分页点击结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,8 +132,26 @@ impl MetroPipsPager {
         target.clamp(0.0, max_offset)
     }
 
-    /// 主轴向总量尺寸（pips 段）。
+    /// 主轴向总量尺寸（pips 段 + 常显翻页按钮）。
+    ///
+    /// V37：旧实现只算圆点段，宿主按自然宽排版时两侧 20×20 按钮会被 `paint` 的自身裁剪切掉。
+    /// 只在 `show_nav`（按钮常显）时预留两侧；hover-only 不预留 —— 否则指针进入就改布局，
+    /// 违反「动画只动视觉属性」。首 / 尾即使只显示单侧按钮也按两侧预留，翻页时宽度不跳。
     pub fn measure(&self) -> (f32, f32) {
+        let (pips_w, pips_h) = self.pips_size();
+        if !(self.show_nav && self.number_of_pages > 0) {
+            return (pips_w, pips_h);
+        }
+        let nav = 2.0 * (NAV_SIZE + NAV_GAP);
+        match self.orientation {
+            PipsOrientation::Horizontal => (pips_w + nav, pips_h),
+            // 纵排时圆点段只有 12 宽，而 Nav 按钮 20 宽 —— 交叉轴也要让到按钮宽。
+            PipsOrientation::Vertical => (pips_w.max(NAV_SIZE), pips_h + nav),
+        }
+    }
+
+    /// 圆点段尺寸（不含两侧按钮；按钮定位 / 圆点居中都以它为准，不能再叠加按钮让位）。
+    fn pips_size(&self) -> (f32, f32) {
         let (w, h) = self.pip_hit_size();
         let count = self.visible_count();
         match self.orientation {
@@ -145,7 +165,7 @@ impl MetroPipsPager {
         let (w, h) = self.pip_hit_size();
         let view = self.visible_count();
         let start = self.first_visible_index();
-        let (total_w, total_h) = self.measure();
+        let (total_w, total_h) = self.pips_size();
         let origin = match self.orientation {
             PipsOrientation::Horizontal => (
                 rect.origin.x + (rect.size.width - total_w) / 2.0,
@@ -234,23 +254,23 @@ impl MetroPipsPager {
     fn nav_rect_for(&self, rect: Rect, is_prev: bool) -> Rect {
         match self.orientation {
             PipsOrientation::Horizontal => {
-                let (total_w, _) = self.measure();
+                let (total_w, _) = self.pips_size();
                 let center = rect.origin.x + (rect.size.width - total_w) / 2.0;
                 let y = rect.origin.y + (rect.size.height - NAV_SIZE) / 2.0;
                 if is_prev {
-                    Rect::new(center - NAV_SIZE - 4.0, y, NAV_SIZE, NAV_SIZE)
+                    Rect::new(center - NAV_SIZE - NAV_GAP, y, NAV_SIZE, NAV_SIZE)
                 } else {
-                    Rect::new(center + total_w + 4.0, y, NAV_SIZE, NAV_SIZE)
+                    Rect::new(center + total_w + NAV_GAP, y, NAV_SIZE, NAV_SIZE)
                 }
             }
             PipsOrientation::Vertical => {
-                let (_, total_h) = self.measure();
+                let (_, total_h) = self.pips_size();
                 let center = rect.origin.y + (rect.size.height - total_h) / 2.0;
                 let x = rect.origin.x + (rect.size.width - NAV_SIZE) / 2.0;
                 if is_prev {
-                    Rect::new(x, center - NAV_SIZE - 4.0, NAV_SIZE, NAV_SIZE)
+                    Rect::new(x, center - NAV_SIZE - NAV_GAP, NAV_SIZE, NAV_SIZE)
                 } else {
-                    Rect::new(x, center + total_h + 4.0, NAV_SIZE, NAV_SIZE)
+                    Rect::new(x, center + total_h + NAV_GAP, NAV_SIZE, NAV_SIZE)
                 }
             }
         }
@@ -367,9 +387,10 @@ impl MetroPipsPager {
 
 // ── 元素树接入（参 docs/ELEMENT_TREE.md §Ⅹ E3）─────────────────────────────────
 //
-// 圆点分页：点 pip 选中，两侧 Nav 翻页。盘点：Nav 按钮在窄 rect 会外扩（旧 `measure` 只算
-// pips 段宽），故在 `Widget::paint` 里把自身绘制夹进 rect（§6）。指针 hover 维护
-// `pointer_over` / `hovered_pip` / `nav_*_hovered`（Nav 仅 hover 显示）。
+// 圆点分页：点 pip 选中，两侧 Nav 翻页。`measure` 已为常显按钮预留两侧（V37），
+// 但宿主仍可能把控件压得比内容窄（显式 width / 挤压），故 `Widget::paint` 照旧成对
+// 把自身绘制夹进 rect（§6）。指针 hover 维护 `pointer_over` / `hovered_pip` /
+// `nav_*_hovered`（Nav 仅 hover 显示）。
 
 /// 元素树动作：当前页被用户改变。携带新的选中页（0 基）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -519,7 +540,7 @@ mod tree_tests {
 
     #[test]
     fn nav_buttons_change_page_on_hover() {
-        // Nav 在 pips 段两侧 —— 需宿主给足宽度（窄 rect 下按 §6 裁掉，不可达）。
+        // Nav 在 pips 段两侧；宿主显式给宽（自然宽见 `natural_width_reserves_nav_buttons`）。
         let (mut h, id) = harness(LayoutProps::default().with_width(Some(400.0)));
         h.move_to(h.center(id));
         h.frame();
@@ -533,6 +554,36 @@ mod tree_tests {
             h.take::<PipsPageChanged>(),
             vec![(id, PipsPageChanged(1))]
         );
+    }
+
+    /// V37：宿主按自然宽排版时，两侧翻页按钮必须落在控件矩形内（旧 measure 只算圆点段，
+    /// 按钮被 `paint` 的自身裁剪切掉）。
+    #[test]
+    fn natural_width_reserves_nav_buttons() {
+        let mut h = TestHarness::new(400.0, 200.0);
+        let id = h.tree.insert_with(
+            h.root(),
+            MetroPipsPager {
+                number_of_pages: 6,
+                selected_index: 2,
+                show_nav: true,
+                ..MetroPipsPager::default()
+            },
+            LayoutProps::default()
+                .with_h_align(Align::Start)
+                .with_v_align(Align::Start),
+        );
+        h.frame();
+        let rect = h.rect(id);
+        assert_eq!(rect.size.width, 120.0, "自然宽 = 圆点 72 + 两侧按钮 48");
+        let p = h.tree.get::<MetroPipsPager>(id).unwrap();
+        for nav in [p.prev_rect(rect).unwrap(), p.next_rect(rect).unwrap()] {
+            assert!(
+                rect.contains(nav.center()),
+                "翻页按钮应完整落在控件矩形内：{nav:?} ⊄ {rect:?}"
+            );
+        }
+        h.assert_paint_within(id, Insets::ZERO);
     }
 
     #[test]
@@ -648,6 +699,29 @@ mod tests {
             ..pager()
         };
         assert_eq!(p2.visible_count(), 3);
+    }
+
+    /// V37：自然宽必须含两侧翻页按钮（每侧 20 按钮 + 4 间距），无按钮态不变。
+    #[test]
+    fn measure_includes_nav_buttons() {
+        // 6 页横排：圆点段 6×12 = 72；两侧各 24 → 自然宽 120。
+        let mut p = MetroPipsPager {
+            number_of_pages: 6,
+            selected_index: 2,
+            ..MetroPipsPager::default()
+        };
+        assert_eq!(p.measure(), (72.0, 20.0), "无按钮态保持原尺寸");
+        p.show_nav = true;
+        assert_eq!(p.measure(), (120.0, 20.0), "6 页自然宽 = 72 + 两侧按钮 48");
+        // 首 / 尾只显示单侧按钮，但仍为两侧预留：翻页时宽度不跳。
+        p.selected_index = 0;
+        assert_eq!(p.measure(), (120.0, 20.0));
+
+        // 纵排同理：主轴换成高；交叉轴让到 20 宽的按钮。
+        p.orientation = PipsOrientation::Vertical;
+        assert_eq!(p.measure(), (20.0, 168.0));
+        p.show_nav = false;
+        assert_eq!(p.measure(), (12.0, 120.0));
     }
 
     #[test]

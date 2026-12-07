@@ -169,6 +169,10 @@ pub const GRID_ITEM_MIN_HEIGHT: f32 = 44.0;
 /// GridView 磁贴内容的纵向间距 8：方图 / 标题 / 说明之间同一档。
 pub const GRID_ITEM_CONTENT_GAP: f32 = 8.0;
 
+/// PipsPager 翻页按钮与圆点段之间的间距 4。来源：`docs/CONTROL_SPEC.md` §15
+/// 的按钮几何（`nav_rect_for` 在圆点段两侧各让 20 按钮 + 4 间距）。
+pub const PIPS_NAV_GAP: f32 = 4.0;
+
 /// 滚动条让位间距 4：滚动条轨道宽 8 之外再留 4，内容右缘与拇指之间不贴死。
 /// 消费方：`MetroScrollView` 的 arrange 与 `ListView` / `GridView` 的行宽收窄。
 pub const SCROLLBAR_CONTENT_GAP: f32 = 4.0;

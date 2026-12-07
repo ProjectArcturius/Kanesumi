@@ -241,10 +241,80 @@ impl MetroTreeView {
             node = &mut node.children[i];
         }
         node.expanded = !node.expanded;
+        self.restart_toggle_anim(path);
+        true
+    }
+
+    /// 记下最近翻转行并重启 chevron 翻转动画（点击与 `expand_path` 共用）。
+    fn restart_toggle_anim(&mut self, path: &[usize]) {
         self.toggled = Some(path.to_vec());
         self.toggle_anim = MetroAnim::new(0.1, UwpEasing::Quadratic, EasingMode::EaseOut);
         self.toggle_anim.set_target(1.0);
-        true
+    }
+
+    /// 编程式展开一条路径：逐级展开祖先与目标，等价于依次点开各层 chevron。
+    ///
+    /// 返回展开态是否变化；路径越界时**整条路径不改动**（不留半截展开）。叶子没有
+    /// 展开态，只展开其祖先。展开会改变可见行数 —— 调用方须经 `Tree::edit` 置量测
+    /// 失效（参 `ListView::set_count` 的失效契约）。
+    pub fn expand_path(&mut self, path: &[usize]) -> bool {
+        if path.is_empty() {
+            return false;
+        }
+        // 先核验整条路径：坏路径不能留下「祖先已展开」的半截副作用。
+        {
+            let mut node = &self.root;
+            for &i in path {
+                let Some(child) = node.children.get(i) else {
+                    return false;
+                };
+                node = child;
+            }
+        }
+        let mut changed = false;
+        {
+            let mut node = &mut self.root;
+            for &i in path {
+                node = &mut node.children[i];
+                if !node.children.is_empty() && !node.expanded {
+                    node.expanded = true;
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.restart_toggle_anim(path);
+        }
+        changed
+    }
+
+    /// 全部展开（只改有子节点的节点；返回是否有变化）。
+    pub fn expand_all(&mut self) -> bool {
+        self.set_all_expanded(true)
+    }
+
+    /// 全部收起（返回是否有变化）。
+    pub fn collapse_all(&mut self) -> bool {
+        self.set_all_expanded(false)
+    }
+
+    fn set_all_expanded(&mut self, expanded: bool) -> bool {
+        fn walk(node: &mut TreeViewNode, expanded: bool) -> bool {
+            // 叶子没有展开态：展开时不动它，收起时顺手归零（状态卫生）。
+            let want = expanded && !node.children.is_empty();
+            let mut changed = node.expanded != want;
+            node.expanded = want;
+            for child in &mut node.children {
+                changed |= walk(child, expanded);
+            }
+            changed
+        }
+        let changed = walk(&mut self.root, expanded);
+        if changed {
+            // 全量展开 / 收起不是一个节点的翻转：别让旧 chevron 动画继续指向某一行。
+            self.toggled = None;
+        }
+        changed
     }
 
     /// 应用点击。
@@ -899,6 +969,46 @@ mod tests {
         assert_eq!(rows.len(), 4, "展开后 +2 子项");
         assert_eq!(rows[1].label, "项目");
         assert_eq!(rows[1].depth, 1);
+    }
+
+    /// V38：编程式展开 API —— 路径展开（含祖先）、全部展开 / 收起，语义与点击一致。
+    #[test]
+    fn programmatic_expand_path_and_all() {
+        let mut t = MetroTreeView::new(TreeViewNode::with_children(
+            "",
+            vec![
+                TreeViewNode::with_children(
+                    "文档",
+                    vec![TreeViewNode::with_children(
+                        "项目",
+                        vec![TreeViewNode::new("源码")],
+                    )],
+                ),
+                TreeViewNode::new("图片"),
+            ],
+        ));
+
+        // 坏路径不做半截展开。
+        assert!(!t.expand_path(&[0, 9]), "越界路径应拒绝");
+        assert!(!t.root.children[0].expanded, "拒绝时不得改动祖先");
+
+        // 深层路径：祖先与目标一起展开（等价于逐级点 chevron）。
+        assert!(t.expand_path(&[0, 0]));
+        assert!(t.root.children[0].expanded, "祖先展开");
+        assert!(t.root.children[0].children[0].expanded, "目标展开");
+        let rows = t.compute_visible_rows();
+        let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(labels, ["文档", "项目", "源码", "图片"]);
+        assert_eq!(t.toggled.as_deref(), Some([0, 0].as_slice()), "记下翻转行");
+        assert!(!t.expand_path(&[0, 0]), "已展开时幂等");
+
+        // 全部收起 / 展开。
+        assert!(t.collapse_all());
+        assert_eq!(t.compute_visible_rows().len(), 2, "收起后只剩两个顶级行");
+        assert!(!t.collapse_all(), "已全收起时幂等");
+        assert!(t.expand_all());
+        assert_eq!(t.compute_visible_rows().len(), 4, "全展开后所有节点可见");
+        assert!(!t.expand_all(), "已全展开时幂等");
     }
 
     #[test]

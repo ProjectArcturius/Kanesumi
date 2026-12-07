@@ -280,6 +280,7 @@ pub const PATH_BAR_GAP: f32 = 4.0;
 pub const PATH_BAR_H: f32 = 28.0;
 pub const PATH_BAR_MIN_SEGMENT_W: f32 = 24.0;
 pub const PATH_BAR_PAD_H: f32 = 12.0;
+pub const PIPS_NAV_GAP: f32 = 4.0;
 pub const PRESETS: [Self; 4] = [Self::HC_BLACK, Self::HC_WHITE, Self::HC_1, Self::HC_2];
 pub const SCROLLBAR_CONTENT_GAP: f32 = 4.0;
 pub const SCROLL_BY_BASELINE_VELOCITY: f64 = 30.0;
@@ -3187,6 +3188,7 @@ pub fn close_rect(rect: Rect) -> Rect {
 pub fn close_submenu(&mut self) {
 pub fn close_visible(&self) -> bool {
 pub fn cluster_boundaries(&self) -> Vec<usize> {
+pub fn collapse_all(&mut self) -> bool {
 pub fn collect_hits(
 pub fn color(self, theme: &MetroTheme) -> Color {
 pub fn cols(&self) -> usize {
@@ -3272,6 +3274,8 @@ pub fn epoch_days(self) -> i64 {
 pub fn error(title: impl Into<String>, message: impl Into<String>) -> Self {
 pub fn estimated_velocity(&self) -> f32 {
 pub fn event(&mut self, ctx: &mut EventCtx, event: &Event, has_media: bool) {
+pub fn expand_all(&mut self) -> bool {
+pub fn expand_path(&mut self, path: &[usize]) -> bool {
 pub fn expandable(mut self, on: bool) -> Self {
 pub fn expander(
 pub fn factory(&self) -> Option<&dyn ItemFactory> {
@@ -3870,6 +3874,7 @@ pub fn set_scroll(&mut self, scroll: f32) {
 pub fn set_scroll_offset(&mut self, v: f32) {
 pub fn set_selected(&mut self, date: Date) {
 pub fn set_selected(&mut self, selected: bool) {
+pub fn set_selection_mode(&mut self, mode: SelectionMode) {
 pub fn set_session(&mut self, session: SpellSession) {
 pub fn set_show_entry(&mut self, on: bool) {
 pub fn set_sort(&mut self, column: usize, ascending: bool) {

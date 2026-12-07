@@ -1,7 +1,7 @@
 // tree_view.rs —— TreeView 页（dg-5b）。参 CONTROL_SPEC §27。
 //
 // 三个示例取规范里的主要变体：默认折叠的文件夹树、预展开到第二层的项目树、带选中项的个人目录。
-// 选项栏的「全部展开」递归改 `root` 的 `expanded`，可见行数随之变化。
+// 选项栏的「全部展开」调用 V38 的 `expand_all` / `collapse_all`，可见行数随之变化。
 // 示例代码用 `// [example:<id>]` 标记，页面「源代码」块由 `source::snippet` 截取。
 
 use std::cell::RefCell;
@@ -35,14 +35,6 @@ fn folder(label: &str, children: Vec<TreeViewNode>, expanded: bool) -> TreeViewN
     let mut node = TreeViewNode::with_children(label, children);
     node.expanded = expanded;
     node
-}
-
-/// 递归设置全部节点的展开态（公开 `root` 字段；控件没有 `expand_all` API）。
-fn set_all_expanded(node: &mut TreeViewNode, expanded: bool) {
-    for child in &mut node.children {
-        child.expanded = expanded;
-        set_all_expanded(child, expanded);
-    }
 }
 
 /// 基本示例：默认只展开「工作」，其余折叠（可见 5 行）。
@@ -194,7 +186,11 @@ pub fn install(p: &mut PageBuilder<'_>, demo: SharedDemo) {
         {
             let expand = toggled.0 == CheckState::Checked;
             tree.edit::<MetroTreeView, _>(tree_id, |view, ctx| {
-                set_all_expanded(&mut view.root, expand);
+                if expand {
+                    view.expand_all();
+                } else {
+                    view.collapse_all();
+                }
                 ctx.invalidate_measure();
                 ctx.invalidate_paint();
             });
@@ -286,6 +282,20 @@ mod tests {
                 .len(),
             12,
             "全部展开后所有节点可见"
+        );
+
+        // 再点一次：全部收起 → 只剩三个顶级文件夹。
+        h.click_at(h.rect(option).center());
+        test_support::dispatch(&mut h, &shared);
+        h.frame();
+        assert_eq!(
+            h.tree
+                .get::<MetroTreeView>(tree)
+                .unwrap()
+                .compute_visible_rows()
+                .len(),
+            3,
+            "全部收起后只剩顶级行"
         );
     }
 

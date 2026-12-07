@@ -1,7 +1,8 @@
 // list_view.rs —— ListView 页（dg-5b）。参 CONTROL_SPEC §7（含 de-a5「元素树 ListView / GridView」）。
 //
 // 三个示例取规范里的主要变体：单行文件列表、两行项（标题 + 副标题）、多选联系人。
-// 选项栏的「只显示 3 项」改第一个示例的数据条数，验证 `set_count` 后虚拟化窗口随之重建。
+// 选项栏的「只显示 3 项」改第一个示例的数据条数，验证 `set_count` 后虚拟化窗口随之重建；
+// 「选中模式」经 `set_selection_mode` 现场切换无 / 单选 / 多选，验证 V35 的运行时入口。
 // 示例保留控件默认 Entrance（V34 修复后不再需要 `with_entrance(false)`）：在线合成器
 // 播放入场，离屏快照由 `snapshot::render_png` 的合成器替身等动画走完再取稳态。
 // 示例代码用 `// [example:<id>]` 标记，页面「源代码」块由 `source::snippet` 截取。
@@ -10,8 +11,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use kanesumi_controls::{
-    CheckState, CheckToggled, ListItemInvoked, ListView, MetroCheckBox, SelectionMode, Symbol,
-    SymbolIcon,
+    CheckState, CheckToggled, ListItemInvoked, ListView, MetroCheckBox, MetroRadioButtons,
+    RadioSelectionChanged, SelectionMode, Symbol, SymbolIcon,
 };
 use kanesumi_core::ThemeColor;
 use kanesumi_harness::element::widgets::{Label, Stack};
@@ -54,6 +55,8 @@ pub struct ListViewDemo {
     pub list: Option<WidgetId>,
     /// 「只显示 3 项」选项。
     pub short: Option<WidgetId>,
+    /// 「选中模式」单选组（运行时切换 `set_selection_mode`）。
+    pub mode: Option<WidgetId>,
     /// 第一个示例的输出行。
     pub output: Option<WidgetId>,
 }
@@ -163,6 +166,15 @@ pub fn install(p: &mut PageBuilder<'_>, demo: SharedDemo) {
                 "list-view-option-short",
             )));
             d.borrow_mut().short = Some(cb);
+            let mut modes = MetroRadioButtons::new(vec![
+                kanesumi_i18n::tr("selection-mode-none"),
+                kanesumi_i18n::tr("selection-mode-single"),
+                kanesumi_i18n::tr("selection-mode-multiple"),
+            ]);
+            modes.header = kanesumi_i18n::tr("selection-mode");
+            modes.select(1);
+            let mode = o.add(modes);
+            d.borrow_mut().mode = Some(mode);
         });
         ex.source(snippet(include_str!("list_view.rs"), "list-view-basic"));
     });
@@ -180,7 +192,20 @@ pub fn install(p: &mut PageBuilder<'_>, demo: SharedDemo) {
     let d = demo;
     p.on_action(move |tree, from, action| {
         let state = d.borrow_mut();
-        if let Some(toggled) = action.downcast_ref::<CheckToggled>()
+        if let Some(RadioSelectionChanged(index)) = action.downcast_ref::<RadioSelectionChanged>()
+            && Some(from) == state.mode
+            && let Some(list) = state.list
+        {
+            let mode = [
+                SelectionMode::None,
+                SelectionMode::Single,
+                SelectionMode::Multiple,
+            ][(*index).min(2)];
+            tree.edit::<ListView, _>(list, |list, ctx| {
+                list.set_selection_mode(mode);
+                ctx.invalidate_measure();
+            });
+        } else if let Some(toggled) = action.downcast_ref::<CheckToggled>()
             && Some(from) == state.short
         {
             let short = toggled.0 == CheckState::Checked;
@@ -264,6 +289,76 @@ mod tests {
             h.tree.get::<ListView>(list).unwrap().selected_indices(),
             &[0],
             "缩短数据后原选中项仍在范围内"
+        );
+    }
+
+    /// V35：选项栏的「选中模式」现场切换 —— 无 / 单选 / 多选三档即时生效。
+    #[test]
+    fn selection_mode_option_switches_live() {
+        let (mut h, demo, shared) = harness();
+        let (list, mode) = {
+            let d = demo.borrow();
+            (d.list.unwrap(), d.mode.unwrap())
+        };
+        let radio_center = |h: &TestHarness, index: usize| {
+            h.tree
+                .get::<MetroRadioButtons>(mode)
+                .unwrap()
+                .layout(&h.engine, h.rect(mode))
+                .1[index]
+                .center()
+        };
+        let rect = h.rect(list);
+        let row =
+            |i: usize| Point::new(rect.origin.x + 60.0, rect.origin.y + i as f32 * 40.0 + 20.0);
+
+        // 默认单选：点首行。
+        h.click_at(row(0));
+        test_support::dispatch(&mut h, &shared);
+        h.frame();
+        assert_eq!(
+            h.tree.get::<ListView>(list).unwrap().selected_indices(),
+            &[0]
+        );
+
+        // 切多选后再点第 3 行 → 两行同时选中。
+        h.click_at(radio_center(&h, 2));
+        test_support::dispatch(&mut h, &shared);
+        h.frame();
+        assert_eq!(
+            h.tree.get::<ListView>(list).unwrap().selection_mode(),
+            SelectionMode::Multiple
+        );
+        h.click_at(row(2));
+        test_support::dispatch(&mut h, &shared);
+        h.frame();
+        assert_eq!(
+            h.tree.get::<ListView>(list).unwrap().selected_indices(),
+            &[0, 2],
+            "多选下第二行加入选中"
+        );
+
+        // 切单选 → 收窄到焦点行。
+        h.click_at(radio_center(&h, 1));
+        test_support::dispatch(&mut h, &shared);
+        h.frame();
+        assert_eq!(
+            h.tree.get::<ListView>(list).unwrap().selected_indices(),
+            &[2],
+            "单选收窄到焦点行"
+        );
+
+        // 切无 → 清空选中。
+        h.click_at(radio_center(&h, 0));
+        test_support::dispatch(&mut h, &shared);
+        h.frame();
+        assert!(
+            h.tree
+                .get::<ListView>(list)
+                .unwrap()
+                .selected_indices()
+                .is_empty(),
+            "无选中模式应清空"
         );
     }
 

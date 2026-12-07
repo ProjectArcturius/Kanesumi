@@ -240,6 +240,11 @@ color-picker-option-spectrum = 显示色板
 color-picker-output-hex = 当前颜色：{ $hex }
 color-picker-caption-alpha = 品牌蓝 60% 不透明度：预览块与 A 滑轨随透明度变化。
 
+selection-mode = 选中模式
+selection-mode-none = 无
+selection-mode-single = 单选
+selection-mode-multiple = 多选
+
 list-view-example-basic = 基本用法
 list-view-example-two-line = 两行项
 list-view-example-multiple = 多选
