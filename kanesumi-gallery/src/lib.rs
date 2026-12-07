@@ -12,6 +12,7 @@ pub mod env;
 pub mod frame;
 pub mod page;
 pub mod pages;
+pub mod prefetch;
 pub mod search;
 pub mod shell;
 pub mod source;
