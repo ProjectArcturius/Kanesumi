@@ -61,6 +61,15 @@ pub struct GalleryV2 {
     page: SharedPage,
     /// 首帧前图标预热的后台线程（`TreeApp::prewarm` 汇合；汇合后为 None）。
     prewarm_icons: Option<std::thread::JoinHandle<()>>,
+    /// 页级文字预热线程（`crate::prefetch`）；只在前一次跑完后才按新宽度再起。
+    prefetch_text: Option<std::thread::JoinHandle<()>>,
+    /// 已按哪个内容宽预热过文字（`0.0` = 还没做）。
+    prefetch_width: f32,
+    /// 布局给出了新宽度、等上一次预热跑完后再补（防 resize 期间堆线程）。
+    prefetch_pending_width: Option<f32>,
+    /// 图标预热已按哪个表面缩放做过（`0.0` = 还没做）。缩放在拿到 configure 后才可信，
+    /// 首帧可能是 1.0，故按值比较、变化即补一次。
+    prefetch_scale: f32,
     /// `KANESUMI_GALLERY_DRIVE` 的帧时钟驱动（未设置 = None）。
     driver: Option<Driver>,
     /// `EDITOR_FOCUS` / `COPY_AT_START`。
@@ -141,6 +150,10 @@ impl GalleryV2 {
             pages_theme,
             page,
             prewarm_icons: Some(prewarm_icons),
+            prefetch_text: None,
+            prefetch_width: 0.0,
+            prefetch_pending_width: None,
+            prefetch_scale: 0.0,
             driver: env::drive_config().map(Driver::new),
             editor_focus: env::editor_focus(),
             focus_applied: false,
@@ -470,6 +483,37 @@ impl GalleryV2 {
                 .map(|hit| PageId::Control(hit.info.id));
         }
         None
+    }
+
+    /// 首帧布局完成后起页级预热线程：文字一次，图标按表面缩放各一次。
+    ///
+    /// 时机是「布局完成」而不是「首帧前」：宽度要等布局才可信（页头说明按内容宽换行），
+    /// 而预热本身不进任何帧计时，早一点只会跟冷启动抢 CPU（参 `crate::prefetch`）。
+    pub(crate) fn start_prefetch(&mut self, tree: &mut Tree) {
+        let Some(root) = self.root_rect else { return };
+        let scale = kanesumi_canvas::surface_scale();
+        if scale != self.prefetch_scale {
+            self.prefetch_scale = scale;
+            crate::prefetch::spawn_icons(scale);
+        }
+        let pane_w = self.pane_rect.map_or(0.0, |r| r.size.width);
+        let content_width = (root.size.width - pane_w).max(1.0);
+        // 宽度变了才需要重排（说明段按内容宽折行；卡片文字是定宽，重排一遍也是缓存命中）。
+        if (content_width - self.prefetch_width).abs() < 1.0 {
+            return;
+        }
+        // 上一次还在跑就先记下，下一帧再看 —— resize 会逐帧给宽度，不能每帧起一个线程。
+        if self.prefetch_text.as_ref().is_some_and(|h| !h.is_finished()) {
+            self.prefetch_pending_width = Some(content_width);
+            return;
+        }
+        // 补上「跑的过程中又变了宽度」的那一档（只补最新值）。
+        let width = self.prefetch_pending_width.take().unwrap_or(content_width);
+        let Some(engine) = tree.engine() else { return };
+        // 引擎是 Arc 共享的（字形栈 + 三个缓存都在 `Arc` 里），克隆只 bump 引用计数：
+        // 预热线程写的就是绘制线程读的那几份缓存。
+        self.prefetch_width = width;
+        self.prefetch_text = Some(crate::prefetch::spawn_text(engine.clone(), self.theme, width));
     }
 }
 
@@ -801,6 +845,7 @@ impl TreeApp for GalleryV2 {
         // 外壳负责加外框内缩换算到表面坐标。窗口尺寸与 Auto 三档都经重排落到这两个矩形。
         self.pane_rect = self.pane.and_then(|p| tree.rect(p));
         self.root_rect = tree.rect(tree.root());
+        self.start_prefetch(tree);
         let ids = self.page.borrow().text_inputs.clone();
         self.text_rects.clear();
         for id in ids {

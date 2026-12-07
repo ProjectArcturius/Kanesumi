@@ -354,6 +354,36 @@ impl<'a> PageBuilder<'a> {
     }
 }
 
+/// 运行时预热：把 13 个分类页的标题与说明按给定内容宽先排一遍（pf-4）。
+///
+/// 说明段是长文本、宽度随窗口变，所以宽度由外壳在布局后传入（内容区宽 − 两侧页边距）。
+/// 与 [`PageBuilder::title`] / [`PageBuilder::summary`]（都落到 `Label`）走同一组实参：
+/// 标题 `subheader`、说明 `body`，换行宽度 = 内容宽 − 2×页边距。
+pub fn prewarm_text(engine: &kanesumi_canvas::text::TextEngine, theme: &MetroTheme, content_width: f32) {
+    let width = (content_width - 2.0 * PAGE_PAD).max(1.0);
+    for cat in crate::catalog::Category::ALL {
+        for (key, style) in [
+            (cat.title_key(), theme.typography.subheader),
+            (cat.summary_key(), theme.typography.body),
+        ] {
+            let text = kanesumi_i18n::tr(key);
+            engine.measure_with_spacing_weighted(
+                &text,
+                style.size,
+                style.letter_spacing_em,
+                style.weight,
+            );
+            engine.layout_with_spacing_weighted(
+                &text,
+                style.size,
+                style.letter_spacing_em,
+                width,
+                style.weight,
+            );
+        }
+    }
+}
+
 /// 单个示例卡的构造句柄。
 pub struct ExampleBuilder<'a> {
     tree: &'a mut Tree,

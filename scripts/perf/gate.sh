@@ -181,6 +181,15 @@ APP_ENV=(
     KANESUMI_FRAME_PHASES=1
     RUST_LOG=info
 )
+# 诊断开关按需透传：headless 用 `env -i` 起应用，外层环境变量不会自动进子进程。
+# 排查首帧 / 交互尖峰时用 `KANESUMI_PAINT_TRACE=1 bash scripts/perf/gate.sh …`。
+# `KANESUMI_LAYOUT_TRACE` / `KANESUMI_ICON_TRACE` 同理（pf-4 的逐节点量测）。
+for _var in KANESUMI_PAINT_TRACE KANESUMI_DAMAGE_TRACE KANESUMI_LAYOUT_TRACE KANESUMI_ICON_TRACE; do
+    _val="${!_var:-}"
+    if [ -n "$_val" ]; then
+        APP_ENV+=("$_var=$_val")
+    fi
+done
 
 set +e
 if [ "$HEADLESS" = 1 ]; then

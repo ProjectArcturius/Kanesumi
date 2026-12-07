@@ -9,7 +9,7 @@
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign, TextOverflow};
 use kanesumi_controls::{InfoBadgeKind, ItemBuilder, MetroInfoBadge, SymbolIcon};
-use kanesumi_core::{Size, TextStyle, ThemeColor};
+use kanesumi_core::{MetroTheme, Size, TextStyle, ThemeColor};
 use kanesumi_harness::element::widgets::{Border, Label, Stack};
 use kanesumi_harness::element::{
     AccessInfo, AccessRole, Align, Insets, LayoutProps, MeasureCtx, PaintCtx, Widget,
@@ -49,9 +49,7 @@ pub fn control_card(b: &mut ItemBuilder<'_, '_>, info: &'static ControlInfo) {
         badge.kind = badge_kind(info.status);
         badge
     });
-    let badge_w = badge
-        .as_ref()
-        .map_or(0.0, |badge| badge.measure(b.engine()).width);
+    let text_w = text_width(info, b.engine());
 
     let card = b.push_with(
         Border::new().padding(Insets::all(CARD_PAD)),
@@ -68,14 +66,7 @@ pub fn control_card(b: &mut ItemBuilder<'_, '_>, info: &'static ControlInfo) {
         LayoutProps::default().with_v_align(Align::Center),
     );
 
-    // 文字列宽显式算出来：Stack 的子项按主轴无界量测，不给宽度的话说明不会在
-    // 卡内换行，也不会给右上角徽标让位。
-    let text_w = CARD_W
-        - 2.0 * CARD_PAD
-        - ICON_SIZE
-        - ICON_TEXT_GAP
-        - badge_w
-        - if badge_w > 0.0 { BADGE_GAP } else { 0.0 };
+    // 文字列宽由 `text_width` 统一算（预热也要同一个数，见 [`prewarm_text`]）。
     let text = b.push_into_with(
         row,
         Stack::column().with_spacing(TEXT_GAP),
@@ -123,7 +114,7 @@ pub fn category_card(b: &mut ItemBuilder<'_, '_>, cat: Category, count: usize) {
             .with_color(ThemeColor::OnSurfaceVariant),
         LayoutProps::default().with_v_align(Align::Center),
     );
-    let text_w = CARD_W - 2.0 * CARD_PAD - ICON_SIZE - ICON_TEXT_GAP;
+    let text_w = category_text_width();
     let text = b.push_into_with(
         row,
         Stack::column().with_spacing(TEXT_GAP),
@@ -150,6 +141,76 @@ pub fn category_count_text(count: usize) -> String {
     let mut args = kanesumi_i18n::FluentArgs::new();
     args.set("count", count as i64);
     kanesumi_i18n::tr_args("gallery-category-count", &args)
+}
+
+/// 控件卡「文字列」的宽度：卡的固定宽减去内边距 / 图标 / 间距 / 右上角徽标。
+///
+/// 卡在 `Stack::row` 里、文字列宽度又被显式钉死，所以这个数与窗口尺寸无关 ——
+/// 运行时预热（[`prewarm_text`]）可以照同一个数先把文字排好。
+fn text_width(info: &ControlInfo, engine: &TextEngine) -> f32 {
+    let badge_w = (info.status != Status::None).then(|| {
+        let mut badge = MetroInfoBadge::icon(catalog::status_text(info.status));
+        badge.kind = badge_kind(info.status);
+        badge.measure(engine).width
+    });
+    let badge_w = badge_w.unwrap_or(0.0);
+    CARD_W
+        - 2.0 * CARD_PAD
+        - ICON_SIZE
+        - ICON_TEXT_GAP
+        - badge_w
+        - if badge_w > 0.0 { BADGE_GAP } else { 0.0 }
+}
+
+/// 分类卡「文字列」的宽度（分类卡没有徽标）。
+fn category_text_width() -> f32 {
+    CARD_W - 2.0 * CARD_PAD - ICON_SIZE - ICON_TEXT_GAP
+}
+
+/// 运行时预热：把目录里每张卡的标题 / 说明按真实宽度先排一遍（pf-4）。
+///
+/// 为什么要有：`Label` 与 `SummaryText` 的量测走 `measure_with_spacing_weighted` /
+/// `layout_with_spacing_weighted`，换行是**逐折行点量前缀**的（O(n²) 次塑形）。
+/// 冷缓存实测一段 30 字说明 1.1~1.5 ms，一页 12 张卡就是 7 ms 量级，全落在
+/// 「点侧栏 → 新页首帧」的量测段。这里用**同一组实参**先调一遍，塑形缓存热了之后
+/// 真实首帧的同一调用只要 0.02 ms（实测 100× 差）。
+///
+/// 参数必须与控件逐字一致（函数 / 字号 / 字距 / 字重 / 宽度），否则缓存键不同、
+/// 预热等于白做；因此宽度取自 [`text_width`] 而不是另写一份。
+pub fn prewarm_text(engine: &TextEngine, theme: &MetroTheme) {
+    let base = theme.typography.base;
+    let caption = theme.typography.caption;
+    for info in catalog::CONTROLS {
+        let width = text_width(info, engine).max(0.0);
+        let title = kanesumi_i18n::tr(info.title_key);
+        engine.measure_with_spacing_weighted(&title, base.size, base.letter_spacing_em, base.weight);
+        engine.layout_with_spacing_weighted(
+            &title,
+            base.size,
+            base.letter_spacing_em,
+            width,
+            base.weight,
+        );
+        let summary = kanesumi_i18n::tr(info.summary_key);
+        engine.layout_with_spacing_weighted(
+            &summary,
+            caption.size,
+            caption.letter_spacing_em,
+            width.max(1.0),
+            caption.weight,
+        );
+    }
+    for cat in Category::ALL {
+        let title = kanesumi_i18n::tr(cat.title_key());
+        engine.measure_with_spacing_weighted(&title, base.size, base.letter_spacing_em, base.weight);
+        engine.layout_with_spacing_weighted(
+            &title,
+            base.size,
+            base.letter_spacing_em,
+            category_text_width(),
+            base.weight,
+        );
+    }
 }
 
 fn badge_kind(status: Status) -> InfoBadgeKind {
@@ -222,6 +283,46 @@ impl Widget for SummaryText {
 #[cfg(test)]
 mod tests {
     use kanesumi_controls::GridView;
+
+    /// 预热只是「先把缓存焐热」，不得改变排版结果（pf-4 的「不改视觉终态」在文字层的对应断言）。
+    #[test]
+    fn prewarm_text_does_not_change_layout() {
+        let Some(font) = kanesumi_harness::platform::find_font() else {
+            eprintln!("skip: 本机无测试字体");
+            return;
+        };
+        let Ok(engine) = TextEngine::load(&font) else {
+            eprintln!("skip: 字体加载失败");
+            return;
+        };
+        let theme = kanesumi_core::MetroTheme::default();
+        let info = &catalog::CONTROLS[0];
+        let width = text_width(info, &engine).max(1.0);
+        let caption = theme.typography.caption;
+        let summary = kanesumi_i18n::tr(info.summary_key);
+
+        let before = engine.layout_with_spacing_weighted(
+            &summary,
+            caption.size,
+            caption.letter_spacing_em,
+            width,
+            caption.weight,
+        );
+        prewarm_text(&engine, &theme);
+        let after = engine.layout_with_spacing_weighted(
+            &summary,
+            caption.size,
+            caption.letter_spacing_em,
+            width,
+            caption.weight,
+        );
+        assert_eq!(before.len(), after.len(), "预热改变了行数");
+        for (a, b) in before.iter().zip(after.iter()) {
+            assert_eq!(a.width, b.width, "预热改变了行宽（换行点会跟着变）");
+            assert_eq!(a.cluster_offsets, b.cluster_offsets, "预热改变了簇边界");
+        }
+    }
+
     use kanesumi_harness::element::WidgetId;
     use kanesumi_harness::element::testing::TestHarness;
     use kanesumi_harness::element::widgets::Border;
