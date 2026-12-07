@@ -95,3 +95,20 @@
 2. pf-6（导航 GPU 6.23 → ≤ 4）。
 3. 用户裁定：Sound 范围、静置 CPU 阈值、`Rect::new` 判据、图标来源归属、横幅位图 vs 拼贴。
 4. 0.2.0 覆盖继续按 `COVERAGE_2026-12-07.md` §二 排。
+
+## 八、晚间更正：XCG 1.1.1.0 以真机为准（推翻 §二）
+
+Windows 侧已可达，调度者按 Store 包 `Microsoft.XAMLControlsGallery_1.1.1.0` 真机采样
+（`docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md`，26 张截图 + UIA 几何 + 包内 JSON）：
+**真机是 9 组**（Commanding / Collections / Data Input / Indicators / Layout controls / Navigation /
+Rich Content / Styles / Text controls），All controls 在前、What's New 在后、**无分隔线**，落地页是
+All controls（250 高横幅 + 全部 60 项卡片）；侧栏亚克力、卡片 345×140。
+
+- 源码 `dcab2d0`（2019-02）manifest 虽写 1.1.1.0，已是后一代目录（13 组）；**版本号在仓里不随目录递增**，
+  §二 的「同版本号 = 同内容」推断不成立，本节以真机为准。
+- dg-6 的 13 组外壳需返工：已立 `docs/elegance/tasks/dg-9-*.md`（真机表 `ia_store.tsv`）。
+- dc-6 已合入（`dae2ae3`，V34 根因是 harness 图层 Done 回报未回树 + 离屏快照不结算入场，
+  `list_view_control.rs` 无缺陷；list / grid 恢复默认入场）。dc-7 已取消（让路 dg-9 的目录改动）。
+- 另立 `dn-2`（四个基础按钮）任务书。当前在跑：dg-9、pf-6。
+- 真机性能参照：XCG 静置 10 s CPU 0 tick；Kanesumi 同场景静置 0.16%（schedstat），
+  差别在 harness 50 ms 轮询唤醒，不在阈值。
