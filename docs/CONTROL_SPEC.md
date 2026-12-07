@@ -2955,3 +2955,51 @@ MetroSsdChrome::new() / ::with_metrics(m)
   已在 dn-2 报告记录）；
 - 时钟全部走元素树定时器（`EventCtx::request_timer` / `UpdateCtx::emit`），不使用 `sleep`；
 - 无障碍：`AccessRole::Button`，名字 = 标签。
+
+## 63 · ToggleSplitButton（ToggleSplitButton 参考）
+
+> 数据源：`microsoft-ui-xaml/dev/SplitButton/`（WinUI 2 `winui2/main`，2026-12-07 取）：
+> `ToggleSplitButton.cpp`（主区 `OnClickPrimary` → `Toggle()` → `IsCheckedChanged`）、
+> `SplitButton_v1.xaml`（`Checked*` 视觉状态）与 `SplitButton_themeresources_v1.xaml`
+> （Checked 笔刷）。次区仍复用 `SplitButton` 的 MenuFlyout 逻辑。
+
+### 结构与尺寸
+
+```
+┌ [Primary（*，MinWidth 35）] │ 分隔线 1px │ [Secondary 35px] ┐
+│  标签（选中时白字）          │            │   ⋎（12px）       │
+└──────────────────────────────────────────────────────────────┘
+```
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 高度 | **32**（单行控件统一高度） | de-a2；`sizes::CONTROL_HEIGHT` |
+| Primary 最小宽 | **35** | `SplitButton_v1.xaml` 模板 |
+| Secondary 宽 | **35** | 同上 |
+| Separator | **1px** | 同上 |
+| 边框 | 1px（`divider`；v1 常态 BorderBrush 透明，本库沿用 `MetroSplitButton` 的 divider） | §19 同族 |
+| 圆角 | `Square` | Kanesumi 铁律 6 |
+
+### 视觉状态（`SplitButton*` → Kanesumi 映射）
+
+| 态 | 主区底 | 次区底 | 前景 |
+|---|---|---|---|
+| Normal | BaseLow（`control_fill`） | BaseLow | `on_surface` |
+| PrimaryPointerOver | BaseHigh 10% | BaseLow | `on_surface` |
+| SecondaryPointerOver | BaseLow | BaseHigh 10% | `on_surface` |
+| PrimaryPressed / SecondaryPressed | 对应区 BaseMediumLow 40% | 同左 | `on_surface` |
+| Checked | **强调色** | **强调色** | **白** |
+| CheckedPrimaryPointerOver | `AccentDark1`（暗）/ `Light1`（亮） | 强调色 | 白 |
+| CheckedSecondaryPointerOver | 强调色 | `AccentDark1`（暗）/ `Light1`（亮） | 白 |
+| CheckedPressed | `AccentLight1`（暗）/ `Dark1`（亮） | 同左 | 白 |
+| CheckedFlyoutOpen | CheckedPressed | CheckedPressed | 白 |
+| Disabled | BaseLow × `disabled_opacity` | 同左 | 前景 × `disabled_opacity` |
+
+### 交互与事件
+
+- 主区点击 / **Enter / Space**：切换 `IsChecked` 并发
+  `ToggleSplitButtonToggled { checked: bool }`；**不打开菜单**；
+- 次区点击：toggle MenuFlyout；菜单项选中由 `MenuFlyout` 发 `MenuInvoked { owner, … }`，
+  主区选中态不变；Esc / 点外部关闭并复位；
+- Down 键：打开菜单并把焦点移入首项（与 `MetroSplitButton` 同）；
+- 无障碍：`AccessRole::Button`，名字 = 标签，`checked` 上报 `IsChecked`。

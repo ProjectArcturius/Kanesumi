@@ -2514,6 +2514,14 @@ MetroToggleButton.checked: Option<bool> [NE]
 MetroToggleButton.is_three_state: bool [NE]
 MetroToggleButton.label: String [NE]
 MetroToggleButton.state: ControlState [NE]
+MetroToggleSplitButton.checked: bool [NE]
+MetroToggleSplitButton.label: String [NE]
+MetroToggleSplitButton.menu: MetroDropdownMenu [NE]
+MetroToggleSplitButton.primary_hovered: bool [NE]
+MetroToggleSplitButton.primary_pressed: bool [NE]
+MetroToggleSplitButton.secondary_hovered: bool [NE]
+MetroToggleSplitButton.secondary_pressed: bool [NE]
+MetroToggleSplitButton.state: ControlState [NE]
 MetroTreeView.hovered: Option<Vec<usize>> [NE]
 MetroTreeView.root: TreeViewNode [NE]
 MetroTreeView.selected: Option<Vec<usize>> [NE]
@@ -2774,6 +2782,7 @@ TileWallSlot.size: TileWallSize [NE]
 TileWallTile.id: String [NE]
 TileWallTile.size: TileWallSize [NE]
 ToggleChanged.checked: Option<bool>
+ToggleSplitButtonToggled.checked: bool
 TreeRow.depth: usize [NE]
 TreeRow.expanded: bool [NE]
 TreeRow.has_children: bool [NE]
@@ -3993,6 +4002,7 @@ pub fn toggle(&mut self) {
 pub fn toggle(&mut self, at: Rect) {
 pub fn toggle(&mut self, engine: &TextEngine, rect: Rect, screen: Rect) {
 pub fn toggle(id: impl Into<String>, title: impl Into<String>, on: bool) -> Self {
+pub fn toggle_checked(&mut self) -> bool {
 pub fn toggle_desc(
 pub fn toggle_ellipsis(&mut self, engine: &TextEngine, rect: Rect, screen: Rect) {
 pub fn toggle_flyout(&mut self, engine: &TextEngine, rect: Rect, screen: Rect) {
@@ -4285,6 +4295,7 @@ pub struct MetroTileGrid { [NE]
 pub struct MetroTileWall { [NE]
 pub struct MetroTitleBar { [NE]
 pub struct MetroToggleButton { [NE]
+pub struct MetroToggleSplitButton { [NE]
 pub struct MetroTreeView { [NE]
 pub struct MetroTwoPaneView { [NE]
 pub struct NavPath {
@@ -4383,6 +4394,7 @@ pub struct TileWallSlot { [NE]
 pub struct TileWallTile { [NE]
 pub struct TitleBarAction(pub TitleBarClick);
 pub struct ToggleChanged {
+pub struct ToggleSplitButtonToggled {
 pub struct TreeItemInvoked(pub Vec<usize>);
 pub struct TreeRow { [NE]
 pub struct TreeViewNode { [NE]
@@ -4476,6 +4488,7 @@ pub use tile_wall::{
 pub use tile_wall_control::{
 pub use title_bar::{MetroTitleBar, TitleBarAction, TitleBarClick};
 pub use toggle_button::{MetroToggleButton, ToggleChanged};
+pub use toggle_split_button::{MetroToggleSplitButton, ToggleSplitButtonToggled};
 pub use tooltip::{
 pub use tree_view::{MetroTreeView, TreeAction, TreeItemInvoked, TreeRow, TreeViewNode};
 pub use two_pane_view::{
