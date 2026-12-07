@@ -8,6 +8,7 @@
 use kanesumi_anim::{EasingMode, MetroAnim, UwpEasing};
 use kanesumi_canvas::Scene;
 use kanesumi_core::{Color, MetroTheme, Point, Rect};
+use kanesumi_element::Align;
 
 /// 图标方向。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,6 +199,13 @@ fn draw_morph(
 // （`EditCtx` 没有请求帧能力）。
 
 impl kanesumi_element::Widget for MetroAnimatedIcon {
+    /// 默认摆放：横向 Center —— 16 宽图标槽不随槽宽拉伸（V45：Auto 曾按 Stretch 拉成
+    /// 532×16，chevron 落在整行中心）；纵向保留旧 Stretch。参 `docs/VISUAL_ISSUES.md`
+    /// V45、`docs/DEFAULT_ELEGANCE_PLAN.md` §三-1。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Center, Align::Stretch)
+    }
+
     fn measure(
         &mut self,
         _ctx: &mut kanesumi_element::MeasureCtx,
@@ -251,6 +259,60 @@ mod tree_tests {
         h.assert_contained();
         h.assert_no_hit_outside(id);
         h.assert_paint_within(id, Insets::ZERO);
+    }
+
+    /// V45：532 宽内容列里不给定宽，图标保持自然 16×16；chevron 在自身槽内居中，
+    /// 不落在整行中心（拉伸态 x = 266、宽 0.6×532 = 319.2）。
+    #[test]
+    fn default_align_keeps_icon_16_and_centers_chevron() {
+        use kanesumi_canvas::SceneCommand;
+        use kanesumi_element::widgets::Stack;
+
+        let mut h = TestHarness::new(532.0, 400.0);
+        let col = h.tree.insert(h.root(), Stack::column());
+        let id = h.tree.insert(col, MetroAnimatedIcon::new());
+        h.frame();
+
+        let rect = h.rect(id);
+        assert_eq!(
+            (rect.size.width, rect.size.height),
+            (ICON_SIZE, ICON_SIZE),
+            "532 宽列里保持自然 16×16：{rect:?}"
+        );
+        assert_eq!(
+            rect.origin.x,
+            (532.0 - ICON_SIZE) / 2.0,
+            "横向居中：{rect:?}"
+        );
+
+        let (x0, y0, x1, y1) = h
+            .tree
+            .painted(id)
+            .iter()
+            .find_map(|cmd| match cmd {
+                SceneCommand::Triangle { p0, p1, p2, .. } => Some((
+                    p0.x.min(p1.x).min(p2.x),
+                    p0.y.min(p1.y).min(p2.y),
+                    p0.x.max(p1.x).max(p2.x),
+                    p0.y.max(p1.y).max(p2.y),
+                )),
+                _ => None,
+            })
+            .expect("chevron 是三角形命令");
+        let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+        assert!(
+            (cx - rect.center().x).abs() < 0.01 && (cy - rect.center().y).abs() < 0.01,
+            "chevron 在自身槽内居中：bbox=({x0},{y0})..({x1},{y1}) rect={rect:?}"
+        );
+        assert!(
+            x0 >= rect.origin.x && x1 <= rect.right() && y0 >= rect.origin.y && y1 <= rect.bottom(),
+            "chevron 落在 16×16 槽内：bbox=({x0},{y0})..({x1},{y1}) rect={rect:?}"
+        );
+        assert!(
+            ((x1 - x0) - ICON_SIZE * 0.6).abs() < 0.01,
+            "chevron 宽 = 0.6×槽宽（16 → 9.6），实测 {}",
+            x1 - x0
+        );
     }
 
     /// 压窄用例：图标缩到 8px 宽后 chevron 仍夹在 rect 内，三断言成立。

@@ -17,6 +17,7 @@ use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_core::sizes::ICON_12;
 use kanesumi_core::typography::TextVAlign;
 use kanesumi_core::{CornerRadius, MetroTheme, Point, Rect, Size};
+use kanesumi_element::Align;
 
 /// 日格边长（UWP `CalendarViewDayItem` MinWidth/MinHeight 40）。
 pub const DAY_SIZE: f32 = 40.0;
@@ -799,6 +800,13 @@ impl MetroCalendarView {
 // DatePicker 面板复用；`Widget` 实现只做事件映射与动作发射（点日格 → `DateSelected`）。
 
 impl kanesumi_element::Widget for MetroCalendarView {
+    /// 默认摆放：横向 Center —— 280 宽固有尺寸不随槽宽拉伸（V45：Auto 曾按 Stretch
+    /// 拉成 532×318，日格仍按 40 px 画、头部导航按 rect/7 错列）；纵向保留旧 Stretch。
+    /// 参 `docs/VISUAL_ISSUES.md` V45、`docs/DEFAULT_ELEGANCE_PLAN.md` §三-1。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Center, Align::Stretch)
+    }
+
     fn measure(&mut self, ctx: &mut kanesumi_element::MeasureCtx, available: Size) -> Size {
         let size = MetroCalendarView::measure(self, ctx.engine());
         // 宽度可随可用宽收缩（挤小时由 `render` 裁到 rect，§6）。
@@ -985,6 +993,43 @@ mod tree_tests {
             .day_rect(h.rect(id), date)
             .expect("日在 42 格内")
             .center()
+    }
+
+    /// V45：532 宽内容列里不给定宽，日历保持自然 280×318 并横向居中；头部导航列
+    /// 与日格列同一组 x（rect/7 恰为 DAY_SIZE，不再是 532/7=76 的错位）。
+    #[test]
+    fn default_align_keeps_natural_width_and_nav_columns_aligned() {
+        use kanesumi_element::widgets::Stack;
+
+        let mut h = TestHarness::new(532.0, 400.0);
+        let col = h.tree.insert(h.root(), Stack::column());
+        let id = h
+            .tree
+            .insert(col, MetroCalendarView::new(Date::new(2026, 10, 1)));
+        h.frame();
+
+        let rect = h.rect(id);
+        assert_eq!(
+            (rect.size.width, rect.size.height),
+            (CAL_W, CAL_H),
+            "532 宽列里保持自然 280×318：{rect:?}"
+        );
+        assert_eq!(rect.origin.x, (532.0 - CAL_W) / 2.0, "横向居中：{rect:?}");
+
+        let view = h.tree.get::<MetroCalendarView>(id).unwrap();
+        let grid = view.month_grid();
+        let (_, prev, next) = view.nav_rects(rect);
+        let col5 = view.day_rect(rect, grid[5]).expect("第 6 列日格");
+        let col6 = view.day_rect(rect, grid[6]).expect("第 7 列日格");
+        assert_eq!(
+            prev.origin.x, col5.origin.x,
+            "上月箭头与第 6 列日格同 x：prev={prev:?} col5={col5:?}"
+        );
+        assert_eq!(
+            next.origin.x, col6.origin.x,
+            "下月箭头与第 7 列日格同 x：next={next:?} col6={col6:?}"
+        );
+        assert_eq!(prev.size.width, DAY_SIZE, "头部导航列宽 = 日格宽：{prev:?}");
     }
 
     #[test]

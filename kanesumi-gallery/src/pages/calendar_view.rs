@@ -12,8 +12,8 @@ use kanesumi_controls::{
     MetroCheckBox, MetroRadioButtons, RadioSelectionChanged,
 };
 use kanesumi_core::ThemeColor;
+use kanesumi_harness::element::WidgetId;
 use kanesumi_harness::element::widgets::{Label, Stack};
-use kanesumi_harness::element::{LayoutProps, WidgetId};
 
 use crate::page::{ExampleBuilder, PageBuilder, set_output};
 use crate::source::snippet;
@@ -38,13 +38,6 @@ pub struct CalendarViewDemo {
 
 pub type SharedDemo = Rc<RefCell<CalendarViewDemo>>;
 
-/// 日历固定 280×318（§45 视图固有尺寸）；不钉宽会被默认 Stretch 拉成整行。
-fn sized() -> LayoutProps {
-    LayoutProps::default()
-        .with_width(Some(280.0))
-        .with_height(Some(318.0))
-}
-
 fn calendar(selected: Date) -> MetroCalendarView {
     MetroCalendarView::new(TODAY).with_selected(selected)
 }
@@ -55,7 +48,8 @@ fn cn(date: Date) -> String {
 
 // [example:calendar-view-basic]
 fn basic_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content_with(sized(), calendar(Date::new(2026, 12, 18)))
+    // 控件默认横向 Center（V45）：280×318 固有尺寸（§45）不再被内容列拉满。
+    ex.content(calendar(Date::new(2026, 12, 18)))
 }
 // [/example]
 
@@ -70,7 +64,7 @@ fn modes_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
             let cell = tree.insert(row, Stack::column().with_spacing(4.0));
             let mut view = calendar(Date::new(2026, 12, 18));
             view.display_mode = mode;
-            tree.insert_with(cell, view, sized());
+            tree.insert(cell, view);
             tree.insert(cell, Label::new(title).color(ThemeColor::OnSurfaceVariant));
         }
     })
@@ -83,10 +77,9 @@ fn week_start_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
         let row = tree.insert(col, Stack::row().with_spacing(8.0));
         for (start, title) in [(0, "周一开头"), (6, "周日开头")] {
             let cell = tree.insert(row, Stack::column().with_spacing(4.0));
-            tree.insert_with(
+            tree.insert(
                 cell,
                 calendar(Date::new(2026, 12, 6)).with_week_start(start),
-                sized(),
             );
             tree.insert(cell, Label::new(title).color(ThemeColor::OnSurfaceVariant));
         }
