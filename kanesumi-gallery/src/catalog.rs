@@ -16,6 +16,7 @@ pub enum Category {
     DateTime,
     DialogsFlyouts,
     Layout,
+    Media,
     MenusToolbars,
     Motion,
     Navigation,
@@ -28,12 +29,13 @@ pub enum Category {
 
 impl Category {
     /// 全部分类，顺序即侧栏顺序。
-    pub const ALL: [Category; 13] = [
+    pub const ALL: [Category; 14] = [
         Category::BasicInput,
         Category::Collections,
         Category::DateTime,
         Category::DialogsFlyouts,
         Category::Layout,
+        Category::Media,
         Category::MenusToolbars,
         Category::Motion,
         Category::Navigation,
@@ -52,6 +54,7 @@ impl Category {
             Category::DateTime => "date-time",
             Category::DialogsFlyouts => "dialogs-flyouts",
             Category::Layout => "layout",
+            Category::Media => "media",
             Category::MenusToolbars => "menus-toolbars",
             Category::Motion => "motion",
             Category::Navigation => "navigation",
@@ -71,6 +74,7 @@ impl Category {
             Category::DateTime => "cat-date-time",
             Category::DialogsFlyouts => "cat-dialogs-flyouts",
             Category::Layout => "cat-layout",
+            Category::Media => "cat-media",
             Category::MenusToolbars => "cat-menus-toolbars",
             Category::Motion => "cat-motion",
             Category::Navigation => "cat-navigation",
@@ -89,6 +93,7 @@ impl Category {
             Category::DateTime => "cat-date-time-summary",
             Category::DialogsFlyouts => "cat-dialogs-flyouts-summary",
             Category::Layout => "cat-layout-summary",
+            Category::Media => "cat-media-summary",
             Category::MenusToolbars => "cat-menus-toolbars-summary",
             Category::Motion => "cat-motion-summary",
             Category::Navigation => "cat-navigation-summary",
@@ -108,6 +113,8 @@ impl Category {
             Category::DateTime => Symbol::CalendarDay,
             Category::DialogsFlyouts => Symbol::Message,
             Category::Layout => Symbol::View,
+            // Media 用「图片」符号（XCG 该组含 Image / PersonPicture / Sound 等媒体件）。
+            Category::Media => Symbol::Pictures,
             Category::MenusToolbars => Symbol::Bullets,
             Category::Motion => Symbol::Play,
             Category::Navigation => Symbol::GlobalNavigationButton,
@@ -128,6 +135,31 @@ pub enum Status {
     New,
     Updated,
     Preview,
+}
+
+impl Status {
+    /// 首页三段（XCG 1.1.1.0 的 New → Updated → Preview）。
+    pub const SECTIONS: [Status; 3] = [Status::New, Status::Updated, Status::Preview];
+
+    /// 段序号（0 起）。
+    pub fn index(self) -> usize {
+        match self {
+            Status::New => 0,
+            Status::Updated => 1,
+            Status::Preview => 2,
+            Status::None => 0,
+        }
+    }
+
+    /// 段标题 i18n 键（沿用状态徽标文案：新增 / 更新 / 预览）。
+    pub fn heading_key(self) -> &'static str {
+        match self {
+            Status::New => "gallery-status-new",
+            Status::Updated => "gallery-status-updated",
+            Status::Preview => "gallery-status-preview",
+            Status::None => "gallery-status-none",
+        }
+    }
 }
 
 /// 目录项。`id` 是稳定 slug（离屏页 id / `PAGE` 环境变量）。
@@ -192,10 +224,6 @@ pub static CONTROLS: &[ControlInfo] = &[
         page: Some(crate::pages::color_picker::page),
         ..control!("color-picker", BasicInput, FontColor, None)
     },
-    ControlInfo {
-        page: Some(crate::pages::person_picture::page),
-        ..control!("person-picture", BasicInput, Contact, None)
-    },
     control!("combo-box", BasicInput, Download, New),
     // ── 集合 ──
     control!("list", Collections, List, None),
@@ -256,6 +284,17 @@ pub static CONTROLS: &[ControlInfo] = &[
     ControlInfo {
         page: Some(crate::pages::two_pane_view::page),
         ..control!("two-pane-view", Layout, DockRight, None)
+    },
+    // ── 媒体 ──
+    // 1.1.1.0 的 ControlInfoData.json 把 Image / PersonPicture 归在 Media（PersonPicture
+    // 原先在 BasicInput，dg-6 随 Media 分类一起迁过来）。Image 首次进 Gallery，标 New。
+    ControlInfo {
+        page: Some(crate::pages::image::page),
+        ..control!("image", Media, Pictures, New)
+    },
+    ControlInfo {
+        page: Some(crate::pages::person_picture::page),
+        ..control!("person-picture", Media, Contact, None)
     },
     // ── 菜单和工具栏 ──
     ControlInfo {
@@ -347,7 +386,8 @@ pub static CONTROLS: &[ControlInfo] = &[
 pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
     use crate::pages::{
         acrylic, animated_icon, breadcrumb_bar, button, calendar_date_picker, calendar_view,
-        color_picker, command_bar_flyout, expander, grid_view, info_badge, info_bar, list_view,
+        color_picker, command_bar_flyout, expander, grid_view, image, info_badge, info_bar,
+        list_view,
         menu_bar, menu_flyout, migrated, navigation_view, pager_control, parallax_view,
         person_picture, pips_pager, radio_buttons, rating_control, split_button, swipe_control,
         table, tab_view, teaching_tip, tooltip, tree_view, two_pane_view,
@@ -355,6 +395,7 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
     Some(match id {
         "button" => button::page,
         "command-bar-flyout" => command_bar_flyout::page,
+        "image" => image::page,
         "expander" => expander::page,
         "info-badge" => info_badge::page,
         "info-bar" => info_bar::page,
@@ -447,6 +488,32 @@ pub fn recent_controls() -> Vec<&'static ControlInfo> {
         .collect()
 }
 
+/// 某个状态段的目录项（首页 New / Updated / Preview 三段各取一份，保持目录顺序）。
+pub fn by_status(status: Status) -> Vec<&'static ControlInfo> {
+    CONTROLS.iter().filter(|c| c.status == status).collect()
+}
+
+/// 按状态把目录项分成首页三段（New → Updated → Preview）：**空段不出**。
+///
+/// 与 XCG 1.1.1.0 `NewControlsPage` 的空集合语义一致 —— 某段没有项就不画该段标题与网格，
+/// 三段都空时首页只剩页头。纯函数，便于用空目录 / 单段目录钉住「不出空段」。
+pub fn sections<'a>(
+    items: impl IntoIterator<Item = &'a ControlInfo>,
+) -> Vec<(Status, Vec<&'a ControlInfo>)> {
+    let all: Vec<&ControlInfo> = items.into_iter().collect();
+    Status::SECTIONS
+        .into_iter()
+        .filter_map(|status| {
+            let list: Vec<&ControlInfo> = all
+                .iter()
+                .copied()
+                .filter(|info| info.status == status)
+                .collect();
+            (!list.is_empty()).then_some((status, list))
+        })
+        .collect()
+}
+
 /// 全部控件，按 i18n 后的标题排序（「全部控件」页与搜索结果共用）。
 pub fn all_by_title() -> Vec<&'static ControlInfo> {
     let mut items: Vec<&'static ControlInfo> = CONTROLS.iter().collect();
@@ -466,6 +533,37 @@ mod tests {
         for c in CONTROLS {
             assert!(seen.insert(c.id), "目录 id 重复：{}", c.id);
         }
+    }
+
+    /// 首页三段：空段不出（三段都空 → 空表），顺序固定 New → Updated → Preview。
+    #[test]
+    fn sections_skip_empty_statuses_and_keep_order() {
+        let item = |id: &'static str, status: Status| ControlInfo {
+            id,
+            category: Category::BasicInput,
+            symbol: Symbol::Edit,
+            title_key: "control-button",
+            summary_key: "control-button-summary",
+            status,
+            page: None,
+        };
+        assert!(sections(std::iter::empty()).is_empty(), "空目录不应出段");
+
+        // 只有无状态项：三段都不出。
+        let none = item("none", Status::None);
+        assert!(sections([&none]).is_empty(), "None 不是首页段");
+
+        let new = item("new", Status::New);
+        let updated = item("updated", Status::Updated);
+        let preview = item("preview", Status::Preview);
+        let got = sections([&preview, &new, &updated, &none]);
+        let order: Vec<Status> = got.iter().map(|(status, _)| *status).collect();
+        assert_eq!(
+            order,
+            vec![Status::New, Status::Updated, Status::Preview],
+            "段顺序应为 New → Updated → Preview"
+        );
+        assert!(got.iter().all(|(_, items)| items.len() == 1));
     }
 
     #[test]
