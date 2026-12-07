@@ -1,8 +1,9 @@
 // parallax_view.rs —— ParallaxView 页（dg-5d）。参 CONTROL_SPEC §30。
 //
 // 三个示例取规范里的主要变体：基本视差（偏移 × 系数）、两种系数对照、夹紧上限。
-// 选项栏改滚动偏移与视差系数，改了立即重排并更新输出。示例代码用
-// `// [example:<id>]` 标记，页面「源代码」块由 `source::snippet` 截取。
+// 选项栏改滚动偏移与视差系数，改了立即重排并更新输出；`viewport` 由控件 arrange 时
+// 从自身矩形同步（V44），页面不再手写。示例代码用 `// [example:<id>]` 标记，页面
+// 「源代码」块由 `source::snippet` 截取。
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -67,11 +68,10 @@ fn strip(tree: &mut Tree, view: WidgetId, width: f32, height: f32, titles: [&str
     row
 }
 
-/// 视差容器（`viewport` 由宿主给：控件不读自身矩形，参 §30 公式）。
-fn viewport(offset: f32, ratio: f32, width: f32) -> MetroParallaxView {
+/// 视差容器（`viewport` 由控件在 arrange 时从自身矩形同步，V44；页面不再手写）。
+fn viewport(offset: f32, ratio: f32) -> MetroParallaxView {
     let mut view = MetroParallaxView::new();
     view.ratio = ratio;
-    view.viewport = width;
     view.set_scroll_offset(offset);
     view
 }
@@ -97,7 +97,7 @@ fn band(
         Border::new().background(ThemeColor::Background),
         sized(width, height),
     );
-    let view = tree.insert_with(border, viewport(offset, ratio, width), sized(width, height));
+    let view = tree.insert_with(border, viewport(offset, ratio), sized(width, height));
     let content = strip(tree, view, width, height, titles);
     (view, content)
 }
@@ -109,7 +109,7 @@ fn basic_example(ex: &mut ExampleBuilder<'_>) -> (WidgetId, WidgetId) {
         sized(520.0, 140.0),
         Border::new().background(ThemeColor::Background),
         |tree, border| {
-            let view = tree.insert_with(border, viewport(120.0, 0.5, 520.0), sized(520.0, 140.0));
+            let view = tree.insert_with(border, viewport(120.0, 0.5), sized(520.0, 140.0));
             let content = strip(tree, view, 520.0, 140.0, ["远山", "湖面", "小舟"]);
             ids = (Some(view), Some(content));
         },
@@ -137,7 +137,7 @@ fn clamped_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
         let row = tree.insert(col, Stack::row().with_spacing(8.0));
         for (clamped, title) in [(true, "夹紧（上限 60）"), (false, "不夹紧（180）")] {
             let cell = tree.insert(row, Stack::column().with_spacing(4.0));
-            let mut view = viewport(180.0, 1.0, 240.0);
+            let mut view = viewport(180.0, 1.0);
             view.clamped = clamped;
             view.max_shift_ratio = 0.25;
             let border = tree.insert_with(
@@ -291,6 +291,15 @@ mod tests {
             )
         };
         let base = h.rect(view).origin.x;
+        {
+            let view_state = h.tree.get::<MetroParallaxView>(view).unwrap();
+            assert_eq!(
+                view_state.viewport,
+                h.rect(view).size.width,
+                "V44：页面不再手写 viewport，arrange 从自身矩形同步"
+            );
+            assert_eq!(view_state.max_shift(), 520.0);
+        }
         assert!(
             (h.rect(content).origin.x - base - 60.0).abs() <= 0.5,
             "默认位移 60：{:?}",
