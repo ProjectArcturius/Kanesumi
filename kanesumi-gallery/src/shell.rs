@@ -816,6 +816,8 @@ impl TreeApp for GalleryV2 {
             WidthClass::Expanded | WidthClass::Compact => PAGE_PAD_WIDE,
             WidthClass::Minimal => PAGE_PAD_NARROW,
         };
+        // 建页时读这份值：页边距节点随页创建，回调可能先于它（首帧窄档）。
+        self.page.borrow_mut().page_pad = Some(pad);
         let margin = self.page.borrow().margin;
         if let Some(margin) = margin {
             tree.edit::<MarginBorder, _>(margin, |b, ctx| {
@@ -1224,6 +1226,24 @@ mod tests {
         assert!(
             (cards[2].origin.y - cards[0].origin.y - 160.0).abs() < 0.5,
             "纵向步进应为 140 + 4 外边距 + 16 间距 = 160：{cards:?}"
+        );
+    }
+
+    /// 窄档页边距 = 14（真机 125% 下 ≈14.4，取 14）；宽 / 中档 = 24。
+    ///
+    /// `TestHarness` 不派发 `on_width_class`（真实 `TreeHost` 会在每次跨档时调），
+    /// 所以这里手动调外壳回调，验「档位 → 边距」的映射与改动落地。
+    #[test]
+    fn narrow_page_padding_is_14() {
+        let (mut app, mut h) = gallery_at(PageId::AllControls, 587.0);
+        app.on_width_class(&mut h.tree, WidthClass::Minimal);
+        h.frame();
+        let grid = h.rect(app.page.borrow().all_controls_grid.expect("全部控件网格"));
+        // LeftMinimal：pane 推挤 0 + 导航 Header Margin 56 + 页边距 14。
+        assert!(
+            (grid.origin.x - 70.0).abs() < 0.5,
+            "587 宽下网格左缘应为 56 + 14 = 70：{}",
+            grid.origin.x
         );
     }
 

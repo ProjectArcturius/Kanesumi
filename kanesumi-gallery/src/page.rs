@@ -61,6 +61,11 @@ pub struct PageShared {
     pub action: Option<PageAction>,
     /// 页边距节点（首个示例之前的 `Border`），`on_width_class` 改它。
     pub margin: Option<WidgetId>,
+    /// 当前宽度档的页边距（外壳按 `on_width_class` 写；`None` = 24）。
+    ///
+    /// 为什么要缓存：页边距节点是**建页时**才创建的（横幅要排在它前面），而
+    /// `on_width_class` 可能先于建页触发 —— 只改节点会把首帧的窄档边距丢成 24。
+    pub page_pad: Option<f32>,
     /// 启动时要聚焦的控件（`EDITOR_FOCUS` 钩子）。
     pub focus: Option<WidgetId>,
     /// 本页的文本输入类控件（光标形状按它们判定，dg-3a 行为测试用）。
@@ -152,11 +157,12 @@ impl<'a> PageBuilder<'a> {
         if let Some(column) = self.column {
             return column;
         }
+        let pad = self.shared.borrow().page_pad.unwrap_or(PAGE_PAD);
         let margin = self.tree.insert(
             self.outer,
             Border::new()
                 .background(ThemeColor::Background)
-                .padding(Insets::all(PAGE_PAD)),
+                .padding(Insets::all(pad)),
         );
         let column = self.tree.insert(margin, Stack::column().with_spacing(0.0));
         self.shared.borrow_mut().margin = Some(margin);
@@ -612,6 +618,30 @@ mod tests {
         assert!(
             (o.origin.y - p.origin.y - 16.0).abs() <= 1.0,
             "选项内容应从面板顶 + padding 起排：option={o:?} panel={p:?}"
+        );
+    }
+
+    /// 首帧路径：页边距节点在**建页时**创建，宽度档回调可能先于建页 —— 新页要读
+    /// `PageShared::page_pad` 的当前值，而不是恒用 24（否则窄档首帧错成 24）。
+    #[test]
+    fn new_page_uses_carried_page_pad() {
+        kanesumi_i18n::register(crate::GALLERY);
+        let mut h = TestHarness::new(400.0, 400.0);
+        let host = h.tree.insert(h.root(), Border::new());
+        let shared = SharedPage::default();
+        shared.borrow_mut().page_pad = Some(crate::page::PAGE_PAD_NARROW);
+        {
+            let mut page =
+                PageBuilder::new(&mut h.tree, host, MetroTheme::ether_dark(), shared.clone());
+            page.gap(10.0);
+        }
+        h.frame();
+        let margin = shared.borrow().margin.expect("建页后应有页边距节点");
+        let padding = h.tree.get::<Border>(margin).expect("页边距应是 Border").padding;
+        assert!(
+            (padding.left - crate::page::PAGE_PAD_NARROW).abs() < 0.5
+                && (padding.right - crate::page::PAGE_PAD_NARROW).abs() < 0.5,
+            "新页应继承 page_pad=14：{padding:?}"
         );
     }
 

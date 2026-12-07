@@ -253,7 +253,7 @@ ImplicitTransition。它们仍留在 `winui2_gallery.tsv` 的分母里，未从�
 
 | # | 命令 | 结果 |
 |---|---|---|
-| 1 | `cargo test -p kanesumi-gallery` | **exit 0**：lib 158 passed；`behavior_controls` 18；`behavior_input` 17；`nav_hierarchy_snapshot` 1；doc 0；0 failed |
+| 1 | `cargo test -p kanesumi-gallery` | **exit 0**：lib 160 passed；`behavior_controls` 18；`behavior_input` 17；`nav_hierarchy_snapshot` 1；doc 0；0 failed（含窄档边距两条新回归） |
 | 2 | `cargo test -p kanesumi-element --test api_surface` | **exit 0**：1 passed。API 快照已按新表面重生成（见下） |
 | 3 | `cargo clippy --workspace --all-targets` | **exit 0**：161 条 `^warning:`（门槛 ≤163）。新增 / 改动行 0 条；dg-8 点名的两条 gallery 告警（`env.rs:10`、`shell.rs:1067`）已随本次清理消失 |
 | 4 | `cargo test -p kanesumi-controls` | **exit 0**：lib 1187 passed（含新回归 `item_fill_sits_under_hover_tint`）+ 全部集成套件 0 failed |
@@ -310,8 +310,9 @@ KANESUMI_SNAPSHOT_DIR=~/.local/state/kanesumi/dg-9/wide KANESUMI_SNAPSHOT_SCALES
 
 - **需要人眼判断**：横幅「深底 + 拼贴」替身是否可接受；`Copy` / `Accept` / `Sync` / `ViewAll` /
   `FontColor` / `FontSize` 六个近似图标的观感；卡片 4 行摘要的疏密。这些我都只能核到几何与色值。
-- **窄档（587 逻辑宽）没有出图**：验收只要求 1387 / 887 两档。窄档的页边距 14 已接线
-  （`on_width_class` + `PAGE_PAD_NARROW`），但窄档卡片仍 345 定宽（§5.2-2）。
+- **窄档（587 逻辑宽）没有出图**：验收只要求 1387 / 887 两档。窄档的页边距 14 已接线且**首帧即生效**
+  （`on_width_class` + `PageShared::page_pad`，回归 `narrow_page_padding_is_14` / `new_page_uses_carried_page_pad`）；
+  窄档卡片仍 345 定宽（§5.2-2）。
 - **DPI 只有 125% 一档**（真机采样条件）：100% / 150% 未对拍，卡底 token 与页边距的量化误差未核。
 - **hover / 键盘焦点 / 滚动中**的卡片外观没有截图；只对「项壳底色先于 hover_tint」做了绘制顺序单测。
 - **What's New / 分类页的中档与深色**没有真机同名截图，只能按宽档同源推断。
