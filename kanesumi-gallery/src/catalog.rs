@@ -1,7 +1,9 @@
 // catalog.rs —— Gallery 控件目录表（dg-1）。参 docs/elegance/tasks/dg-1-gallery-tree-skeleton.md。
 //
 // 侧栏、首页卡片、搜索与离屏快照都从这一张表生成；新增控件只改这里 + i18n，不在页面里手抄。
-// 分类顺序与名称照 WinUI 2 Gallery，另加「Kanesumi」放本仓专有件。
+// 分类顺序与名称照 XCG 1.1.1.0 **Store 包真机**（9 组 + 本仓自留的「Kanesumi」），
+// 不是 WinUI 2 后期源码的 13 组 —— 二者同名版本号但目录不同，实证见
+// `docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §一；逐项归组见 `docs/elegance/reports/dg-9.md`。
 
 use kanesumi_controls::symbol::Symbol;
 
@@ -11,36 +13,28 @@ use crate::page::PageBuilder;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Category {
-    BasicInput,
+    Commanding,
     Collections,
-    DateTime,
-    DialogsFlyouts,
+    DataInput,
+    Indicators,
     Layout,
-    Media,
-    MenusToolbars,
-    Motion,
     Navigation,
-    Scrolling,
-    StatusInfo,
+    RichContent,
     Styles,
     Text,
     Kanesumi,
 }
 
 impl Category {
-    /// 全部分类，顺序即侧栏顺序。
-    pub const ALL: [Category; 14] = [
-        Category::BasicInput,
+    /// 全部分类，顺序即侧栏顺序（真机 `ControlInfoData.json` 的分组原序，非字母序）。
+    pub const ALL: [Category; 10] = [
+        Category::Commanding,
         Category::Collections,
-        Category::DateTime,
-        Category::DialogsFlyouts,
+        Category::DataInput,
+        Category::Indicators,
         Category::Layout,
-        Category::Media,
-        Category::MenusToolbars,
-        Category::Motion,
         Category::Navigation,
-        Category::Scrolling,
-        Category::StatusInfo,
+        Category::RichContent,
         Category::Styles,
         Category::Text,
         Category::Kanesumi,
@@ -49,17 +43,13 @@ impl Category {
     /// 稳定 slug（`PAGE` 环境变量与离屏页 id 用）。
     pub fn id(self) -> &'static str {
         match self {
-            Category::BasicInput => "basic-input",
+            Category::Commanding => "commanding",
             Category::Collections => "collections",
-            Category::DateTime => "date-time",
-            Category::DialogsFlyouts => "dialogs-flyouts",
+            Category::DataInput => "data-input",
+            Category::Indicators => "indicators",
             Category::Layout => "layout",
-            Category::Media => "media",
-            Category::MenusToolbars => "menus-toolbars",
-            Category::Motion => "motion",
             Category::Navigation => "navigation",
-            Category::Scrolling => "scrolling",
-            Category::StatusInfo => "status-info",
+            Category::RichContent => "rich-content",
             Category::Styles => "styles",
             Category::Text => "text",
             Category::Kanesumi => "kanesumi",
@@ -69,17 +59,13 @@ impl Category {
     /// i18n 键（分类名 / 一句话说明）。
     pub fn title_key(self) -> &'static str {
         match self {
-            Category::BasicInput => "cat-basic-input",
+            Category::Commanding => "cat-commanding",
             Category::Collections => "cat-collections",
-            Category::DateTime => "cat-date-time",
-            Category::DialogsFlyouts => "cat-dialogs-flyouts",
+            Category::DataInput => "cat-data-input",
+            Category::Indicators => "cat-indicators",
             Category::Layout => "cat-layout",
-            Category::Media => "cat-media",
-            Category::MenusToolbars => "cat-menus-toolbars",
-            Category::Motion => "cat-motion",
             Category::Navigation => "cat-navigation",
-            Category::Scrolling => "cat-scrolling",
-            Category::StatusInfo => "cat-status-info",
+            Category::RichContent => "cat-rich-content",
             Category::Styles => "cat-styles",
             Category::Text => "cat-text",
             Category::Kanesumi => "cat-kanesumi",
@@ -88,46 +74,50 @@ impl Category {
 
     pub fn summary_key(self) -> &'static str {
         match self {
-            Category::BasicInput => "cat-basic-input-summary",
+            Category::Commanding => "cat-commanding-summary",
             Category::Collections => "cat-collections-summary",
-            Category::DateTime => "cat-date-time-summary",
-            Category::DialogsFlyouts => "cat-dialogs-flyouts-summary",
+            Category::DataInput => "cat-data-input-summary",
+            Category::Indicators => "cat-indicators-summary",
             Category::Layout => "cat-layout-summary",
-            Category::Media => "cat-media-summary",
-            Category::MenusToolbars => "cat-menus-toolbars-summary",
-            Category::Motion => "cat-motion-summary",
             Category::Navigation => "cat-navigation-summary",
-            Category::Scrolling => "cat-scrolling-summary",
-            Category::StatusInfo => "cat-status-info-summary",
+            Category::RichContent => "cat-rich-content-summary",
             Category::Styles => "cat-styles-summary",
             Category::Text => "cat-text-summary",
             Category::Kanesumi => "cat-kanesumi-summary",
         }
     }
 
-    /// 分类图标。每类一枚，互不共用（dg-1 任务书 §1）。
+    /// 分类图标：取真机侧栏图形的最近现有 `Symbol`（本卡不画新图标）。
+    ///
+    /// 对照表与「没有完全同名图形」的项见 `docs/elegance/reports/dg-9.md` §二。
     pub fn symbol(self) -> Symbol {
         match self {
-            Category::BasicInput => Symbol::Keyboard,
-            Category::Collections => Symbol::List,
-            Category::DateTime => Symbol::CalendarDay,
-            Category::DialogsFlyouts => Symbol::Message,
-            Category::Layout => Symbol::View,
-            // Media 用「图片」符号（XCG 该组含 Image / PersonPicture / Sound 等媒体件）。
-            Category::Media => Symbol::Pictures,
-            Category::MenusToolbars => Symbol::Bullets,
-            Category::Motion => Symbol::Play,
+            // 真机是软盘（保存）图形。
+            Category::Commanding => Symbol::Save,
+            // 真机是项目符号列表。
+            Category::Collections => Symbol::Bullets,
+            // 真机是带勾的方框；本库没有 CheckBox 图形，取最近的「确认」勾。
+            Category::DataInput => Symbol::Accept,
+            // 真机是点状圆环；本库没有 ProgressRing，取最近的循环箭头。
+            Category::Indicators => Symbol::Sync,
+            // 真机是 3×3 网格。
+            Category::Layout => Symbol::ViewAll,
+            // 真机是汉堡（三条横线）。
             Category::Navigation => Symbol::GlobalNavigationButton,
-            Category::Scrolling => Symbol::Sync,
-            Category::StatusInfo => Symbol::Important,
+            // 真机是播放三角。
+            Category::RichContent => Symbol::Play,
+            // 真机是调色板；本库没有调色板，取「文字颜色」（Styles 组含排版 / 颜色）。
             Category::Styles => Symbol::FontColor,
-            Category::Text => Symbol::Character,
+            // 真机是「Aa」；本库 `Character` 的醚图是「#」，改取画「A」的字号符号。
+            Category::Text => Symbol::FontSize,
             Category::Kanesumi => Symbol::Library,
         }
     }
 }
 
-/// 控件状态徽标（WinUI Gallery 的 New / Updated / Preview）。
+/// 控件状态（WinUI Gallery 的 New / Updated / Preview）。
+///
+/// 三段式首页已在 dg-9 删除；本枚举只剩一件事：What's New 页按 `status != None` 过滤。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Status {
     #[default]
@@ -135,31 +125,6 @@ pub enum Status {
     New,
     Updated,
     Preview,
-}
-
-impl Status {
-    /// 首页三段（XCG 1.1.1.0 的 New → Updated → Preview）。
-    pub const SECTIONS: [Status; 3] = [Status::New, Status::Updated, Status::Preview];
-
-    /// 段序号（0 起）。
-    pub fn index(self) -> usize {
-        match self {
-            Status::New => 0,
-            Status::Updated => 1,
-            Status::Preview => 2,
-            Status::None => 0,
-        }
-    }
-
-    /// 段标题 i18n 键（沿用状态徽标文案：新增 / 更新 / 预览）。
-    pub fn heading_key(self) -> &'static str {
-        match self {
-            Status::New => "gallery-status-new",
-            Status::Updated => "gallery-status-updated",
-            Status::Preview => "gallery-status-preview",
-            Status::None => "gallery-status-none",
-        }
-    }
 }
 
 /// 目录项。`id` 是稳定 slug（离屏页 id / `PAGE` 环境变量）。
@@ -198,153 +163,183 @@ macro_rules! control {
 /// 全部目录项。清单来自 `rg "impl.*Widget for Metro" kanesumi-controls/src`；
 /// 内部辅助件（行按钮 / 对话框按钮 / SelectorFlyout / TableRow / TableHeader）不列。
 pub static CONTROLS: &[ControlInfo] = &[
-    // ── 基本输入 ──
+    // ── Commanding（真机 11 项，我们有的 5 项按 json 原序；其后是基准外项）──
+    control!("app-bar-button", Commanding, More, None),
     ControlInfo {
         page: Some(crate::pages::button::page),
-        ..control!("button", BasicInput, Edit, None)
+        ..control!("button", Commanding, Edit, None)
     },
-    control!("app-bar-button", BasicInput, More, None),
-    control!("check-box", BasicInput, Accept, None),
     ControlInfo {
-        page: Some(crate::pages::radio_buttons::page),
-        ..control!("radio-buttons", BasicInput, Target, None)
+        page: Some(crate::pages::menu_flyout::page),
+        ..control!("menu-flyout", Commanding, More, None)
     },
-    control!("toggle-switch", BasicInput, Switch, None),
-    control!("slider", BasicInput, TwoPage, None),
     ControlInfo {
-        page: Some(crate::pages::rating_control::page),
-        ..control!("rating-control", BasicInput, Favorite, None)
+        page: Some(crate::pages::swipe_control::page),
+        ..control!("swipe-control", Commanding, TouchPointer, None)
     },
-    control!("drop-down-button", BasicInput, Download, None),
+    control!("content-dialog", Commanding, Message, None),
+    // 以下 6 项真机 1.1.1.0 没有，按 0.2.0 基准（winui2_gallery.tsv）归到最近的 Commanding；
+    // 归组是调度者裁量（任务书 §六-1），逐项理由见 dg-9 报告 §一。
+    ControlInfo {
+        page: Some(crate::pages::menu_bar::page),
+        ..control!("menu-bar", Commanding, Bullets, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::command_bar_flyout::page),
+        ..control!("command-bar-flyout", Commanding, More, None)
+    },
+    // 本仓两个菜单页（基准里没有同名页）：MenuFlyout 的近亲，跟着 Commanding 走。
+    control!("context-menu", Commanding, More, None),
+    ControlInfo {
+        page: Some(crate::pages::dropdown_menu::page),
+        ..control!("dropdown-menu", Commanding, Bullets, None)
+    },
+    control!("drop-down-button", Commanding, Download, None),
     ControlInfo {
         page: Some(crate::pages::split_button::page),
-        ..control!("split-button", BasicInput, TwoPage, None)
+        ..control!("split-button", Commanding, TwoPage, None)
     },
+    // ── Collections（真机 8 项，我们有的 4 项 + 基准外项）──
+    control!("combo-box", Collections, Download, New),
     ControlInfo {
-        page: Some(crate::pages::color_picker::page),
-        ..control!("color-picker", BasicInput, FontColor, None)
+        page: Some(crate::pages::grid_view::page),
+        ..control!("grid-view", Collections, ViewAll, New)
     },
-    control!("combo-box", BasicInput, Download, New),
-    // ── 集合 ──
+    // `list` 是本仓旧 `MetroList`（对应基准的 ListBox）；ListView / GridView 是 de-a5
+    //（2026-12-04）新增的元素树控件，二者不是同一件东西，各自挂页（dg-5b 补充条款）。
     control!("list", Collections, List, None),
-    // ListView / GridView 是 de-a5（2026-12-04）新增的元素树控件，与旧 `list`（MetroList）
-    // 不是同一件东西：新控件单独挂页，不塞进旧目录项（dg-5b 任务书补充条款）。
     ControlInfo {
         page: Some(crate::pages::list_view::page),
         ..control!("list-view", Collections, List, New)
     },
     ControlInfo {
-        page: Some(crate::pages::grid_view::page),
-        ..control!("grid-view", Collections, ViewAll, New)
-    },
-    ControlInfo {
         page: Some(crate::pages::tree_view::page),
         ..control!("tree-view", Collections, Bullets, None)
     },
-    ControlInfo {
-        page: Some(crate::pages::swipe_control::page),
-        ..control!("swipe-control", Collections, TouchPointer, None)
-    },
-    // 表格行（table.rs，2026-11-07）原先没有目录项：de-a5 的 ListView 之外它是另一件
-    // 「可交互多列行」，挂在自己的页上，不塞进旧 `list`。首次进 Gallery，标 New。
+    // 表格行（table.rs，2026-11-07）是基准 DataGrid 的最近对应物：同属集合展示。
+    // 首次进 Gallery，标 New。
     ControlInfo {
         page: Some(crate::pages::table::page),
         ..control!("table", Collections, ViewAll, New)
     },
     control!("items-repeater", Collections, List, New),
-    // ── 日期和时间 ──
-    // CalendarView / CalendarDatePicker 2026-10-01 落地（46c2eae / 0b87025），
-    // 是本批里除 table 外最新的一对，首次进 Gallery，标 New（口径见 dg-5d 报告 §三）。
-    ControlInfo {
-        page: Some(crate::pages::calendar_view::page),
-        ..control!("calendar-view", DateTime, CalendarDay, New)
-    },
+    // ── Data Input（真机 10 项，按 json 原序；我们 8 项，另加基准外项）──
+    // CalendarView / CalendarDatePicker 2026-10-01 落地（46c2eae / 0b87025），首次进 Gallery，
+    // 标 New（口径见 dg-5d 报告 §三）。
     ControlInfo {
         page: Some(crate::pages::calendar_date_picker::page),
-        ..control!("calendar-date-picker", DateTime, Calendar, New)
+        ..control!("calendar-date-picker", DataInput, Calendar, New)
     },
-    // ── 对话框和浮出控件 ──
-    control!("content-dialog", DialogsFlyouts, Message, None),
     ControlInfo {
-        page: Some(crate::pages::teaching_tip::page),
-        ..control!("teaching-tip", DialogsFlyouts, Help, None)
+        page: Some(crate::pages::calendar_view::page),
+        ..control!("calendar-view", DataInput, CalendarDay, New)
     },
-    // 工具提示原先没有目录项（dg-5c 补）：控件在 2026-10-02 随元素树接入（1b4f1b2），
-    // 是 c 批八件里最新的一件，且首次进 Gallery，标 New。
+    control!("check-box", DataInput, Accept, None),
     ControlInfo {
-        page: Some(crate::pages::tooltip::page),
-        ..control!("tooltip", DialogsFlyouts, Comment, New)
+        page: Some(crate::pages::color_picker::page),
+        ..control!("color-picker", DataInput, FontColor, None)
     },
-    // ── 布局 ──
+    // RadioButtons 在基准里归 Layout，真机没有该组；按语义归 Data Input（任务书 §一-2）。
+    ControlInfo {
+        page: Some(crate::pages::radio_buttons::page),
+        ..control!("radio-buttons", DataInput, Target, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::rating_control::page),
+        ..control!("rating-control", DataInput, Favorite, None)
+    },
+    control!("slider", DataInput, TwoPage, None),
+    control!("toggle-switch", DataInput, Switch, None),
+    // ── Indicators（真机 2 项 + 基准外 2 项）──
+    control!("progress-bar", Indicators, ThreeBars, None),
+    control!("progress-ring", Indicators, Sync, None),
+    ControlInfo {
+        page: Some(crate::pages::info_badge::page),
+        ..control!("info-badge", Indicators, Important, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::info_bar::page),
+        ..control!("info-bar", Indicators, Help, None)
+    },
+    // ── Layout controls（真机 12 项，我们 8 项按 json 原序；其后是基准外项）──
     ControlInfo {
         page: Some(crate::pages::border::page),
         ..control!("border", Layout, View, None)
     },
     ControlInfo {
-        page: Some(crate::pages::expander::page),
-        ..control!("expander", Layout, OpenPane, None)
-    },
-    ControlInfo {
         page: Some(crate::pages::grid::page),
         ..control!("grid", Layout, ViewAll, None)
     },
-    control!("split-view", Layout, DockLeft, None),
+    // ParallaxView 在基准里归 Motion；真机把它放在 Layout controls（任务书 §一-1 点例）。
     ControlInfo {
-        page: Some(crate::pages::stack_panel::page),
-        ..control!("stack-panel", Layout, Orientation, None)
+        page: Some(crate::pages::parallax_view::page),
+        ..control!("parallax-view", Layout, View, None)
     },
+    ControlInfo {
+        page: Some(crate::pages::scroll_view::page),
+        ..control!("scroll-view", Layout, Sync, None)
+    },
+    control!("split-view", Layout, DockLeft, None),
+    // TwoPaneView 是本仓自建的分栏容器（基准无同名页）：与 SplitView 相邻。
     ControlInfo {
         page: Some(crate::pages::two_pane_view::page),
         ..control!("two-pane-view", Layout, DockRight, None)
     },
     ControlInfo {
+        page: Some(crate::pages::stack_panel::page),
+        ..control!("stack-panel", Layout, Orientation, None)
+    },
+    // 工具提示在真机归 Layout controls（1.1.1.0 json 原序）；原先没有目录项（dg-5c 补），
+    // 控件 2026-10-02 随元素树接入（1b4f1b2），首次进 Gallery，标 New。
+    ControlInfo {
+        page: Some(crate::pages::tooltip::page),
+        ..control!("tooltip", Layout, Comment, New)
+    },
+    ControlInfo {
         page: Some(crate::pages::variable_sized_wrap_grid::page),
         ..control!("variable-sized-wrap-grid", Layout, SetTile, None)
     },
-    // ── 媒体 ──
-    // 1.1.1.0 的 ControlInfoData.json 把 Image / PersonPicture 归在 Media（PersonPicture
-    // 原先在 BasicInput，dg-6 随 Media 分类一起迁过来）。Image 首次进 Gallery，标 New。
+    // 以下 3 项真机没有、基准里归 Layout（任务书 §一-2 表）。
+    ControlInfo {
+        page: Some(crate::pages::teaching_tip::page),
+        ..control!("teaching-tip", Layout, Help, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::pips_pager::page),
+        ..control!("pips-pager", Layout, More, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::expander::page),
+        ..control!("expander", Layout, OpenPane, None)
+    },
+    // ── Rich Content（真机 5 项，我们 2 项按 json 原序）──
+    // Image 首次进 Gallery，标 New。
     ControlInfo {
         page: Some(crate::pages::image::page),
-        ..control!("image", Media, Pictures, New)
+        ..control!("image", RichContent, Pictures, New)
     },
     ControlInfo {
         page: Some(crate::pages::person_picture::page),
-        ..control!("person-picture", Media, Contact, None)
+        ..control!("person-picture", RichContent, Contact, None)
     },
-    // ── 菜单和工具栏 ──
+    // ── Styles（真机 3 项，我们 1 项；动效五项并入本组，不新开 Motion）──
     ControlInfo {
-        page: Some(crate::pages::menu_bar::page),
-        ..control!("menu-bar", MenusToolbars, Bullets, None)
+        page: Some(crate::pages::acrylic::page),
+        ..control!("acrylic", Styles, View, None)
     },
-    ControlInfo {
-        page: Some(crate::pages::command_bar_flyout::page),
-        ..control!("command-bar-flyout", MenusToolbars, More, None)
-    },
-    control!("context-menu", MenusToolbars, More, None),
-    control!("dropdown-menu", MenusToolbars, Bullets, None),
-    ControlInfo {
-        page: Some(crate::pages::menu_flyout::page),
-        ..control!("menu-flyout", MenusToolbars, More, None)
-    },
-    // ── 动效 ──
+    // 以下 4 项真机没有：AnimatedIcon / EasingFunction 按基准归 Styles（动效五项进 Styles 是
+    // 调度者裁量，任务书 §六-1）；Typography / Color 是本仓两个样式演示页，随组安放。
     ControlInfo {
         page: Some(crate::pages::animated_icon::page),
-        ..control!("animated-icon", Motion, Play, None)
+        ..control!("animated-icon", Styles, Play, None)
     },
-    control!("easing", Motion, Sync, None),
-    ControlInfo {
-        page: Some(crate::pages::parallax_view::page),
-        ..control!("parallax-view", Motion, View, None)
-    },
-    // ── 导航 ──
+    control!("easing", Styles, Sync, None),
+    control!("typography", Styles, Font, None),
+    control!("color", Styles, FontColor, None),
+    // ── Navigation（真机 3 项，我们 2 项 + 基准外项）──
     ControlInfo {
         page: Some(crate::pages::navigation_view::page),
         ..control!("navigation-view", Navigation, GlobalNavigationButton, None)
-    },
-    ControlInfo {
-        page: Some(crate::pages::tab_view::page),
-        ..control!("tab-view", Navigation, TwoPage, None)
     },
     control!("pivot", Navigation, TwoPage, None),
     ControlInfo {
@@ -352,42 +347,22 @@ pub static CONTROLS: &[ControlInfo] = &[
         ..control!("breadcrumb-bar", Navigation, Forward, None)
     },
     ControlInfo {
+        page: Some(crate::pages::tab_view::page),
+        ..control!("tab-view", Navigation, TwoPage, None)
+    },
+    ControlInfo {
         page: Some(crate::pages::pager_control::page),
         ..control!("pager-control", Navigation, Next, None)
     },
     control!("frame", Navigation, Page, None),
-    // ── 滚动 ──
-    control!("scroll-view", Scrolling, Sync, None),
-    ControlInfo {
-        page: Some(crate::pages::pips_pager::page),
-        ..control!("pips-pager", Scrolling, More, None)
-    },
-    // ── 状态和信息 ──
-    ControlInfo {
-        page: Some(crate::pages::info_bar::page),
-        ..control!("info-bar", StatusInfo, Help, None)
-    },
-    ControlInfo {
-        page: Some(crate::pages::info_badge::page),
-        ..control!("info-badge", StatusInfo, Important, None)
-    },
-    control!("progress-bar", StatusInfo, ThreeBars, None),
-    control!("progress-ring", StatusInfo, Sync, None),
-    // ── 样式 ──
-    control!("typography", Styles, Font, None),
-    control!("color", Styles, FontColor, None),
-    ControlInfo {
-        page: Some(crate::pages::acrylic::page),
-        ..control!("acrylic", Styles, View, None)
-    },
-    // ── 文本 ──
-    control!("text-box", Text, Edit, None),
-    control!("password-box", Text, SetLockScreen, None),
-    control!("number-box", Text, Calculator, None),
+    // ── Text controls（真机 6 项，我们 5 项按 json 原序；其后是本仓文本页）──
     control!("auto-suggest-box", Text, Find, None),
-    control!("text-editor", Text, Edit, None),
+    control!("password-box", Text, SetLockScreen, None),
     control!("rich-text-block", Text, Document, None),
     control!("text-block", Text, Font, None),
+    control!("text-box", Text, Edit, None),
+    control!("number-box", Text, Calculator, None),
+    control!("text-editor", Text, Edit, None),
     control!("selectable-text", Text, SelectAll, None),
     // ── Kanesumi ──
     control!("tile", Kanesumi, ViewAll, None),
@@ -509,36 +484,12 @@ pub fn category(id: &str) -> Option<Category> {
 }
 
 /// 「最近新增与更新」：状态非 `None` 的目录项（保持目录顺序）。
+///
+/// What's New 页的唯一数据源：真机 1.1.1.0 的该页不分段，只按标记过滤。
 pub fn recent_controls() -> Vec<&'static ControlInfo> {
     CONTROLS
         .iter()
         .filter(|c| c.status != Status::None)
-        .collect()
-}
-
-/// 某个状态段的目录项（首页 New / Updated / Preview 三段各取一份，保持目录顺序）。
-pub fn by_status(status: Status) -> Vec<&'static ControlInfo> {
-    CONTROLS.iter().filter(|c| c.status == status).collect()
-}
-
-/// 按状态把目录项分成首页三段（New → Updated → Preview）：**空段不出**。
-///
-/// 与 XCG 1.1.1.0 `NewControlsPage` 的空集合语义一致 —— 某段没有项就不画该段标题与网格，
-/// 三段都空时首页只剩页头。纯函数，便于用空目录 / 单段目录钉住「不出空段」。
-pub fn sections<'a>(
-    items: impl IntoIterator<Item = &'a ControlInfo>,
-) -> Vec<(Status, Vec<&'a ControlInfo>)> {
-    let all: Vec<&ControlInfo> = items.into_iter().collect();
-    Status::SECTIONS
-        .into_iter()
-        .filter_map(|status| {
-            let list: Vec<&ControlInfo> = all
-                .iter()
-                .copied()
-                .filter(|info| info.status == status)
-                .collect();
-            (!list.is_empty()).then_some((status, list))
-        })
         .collect()
 }
 
@@ -563,35 +514,101 @@ mod tests {
         }
     }
 
-    /// 首页三段：空段不出（三段都空 → 空表），顺序固定 New → Updated → Preview。
+    /// 侧栏顺序 = 真机 `ControlInfoData.json` 的分组原序，Kanesumi 自留组排最后。
     #[test]
-    fn sections_skip_empty_statuses_and_keep_order() {
-        let item = |id: &'static str, status: Status| ControlInfo {
-            id,
-            category: Category::BasicInput,
-            symbol: Symbol::Edit,
-            title_key: "control-button",
-            summary_key: "control-button-summary",
-            status,
-            page: None,
-        };
-        assert!(sections(std::iter::empty()).is_empty(), "空目录不应出段");
-
-        // 只有无状态项：三段都不出。
-        let none = item("none", Status::None);
-        assert!(sections([&none]).is_empty(), "None 不是首页段");
-
-        let new = item("new", Status::New);
-        let updated = item("updated", Status::Updated);
-        let preview = item("preview", Status::Preview);
-        let got = sections([&preview, &new, &updated, &none]);
-        let order: Vec<Status> = got.iter().map(|(status, _)| *status).collect();
+    fn categories_follow_xcg_store_order() {
+        let order: Vec<&str> = Category::ALL.iter().map(|c| c.id()).collect();
         assert_eq!(
             order,
-            vec![Status::New, Status::Updated, Status::Preview],
-            "段顺序应为 New → Updated → Preview"
+            vec![
+                "commanding",
+                "collections",
+                "data-input",
+                "indicators",
+                "layout",
+                "navigation",
+                "rich-content",
+                "styles",
+                "text",
+                "kanesumi",
+            ],
+            "侧栏不是字母序；Kanesumi 必须是最后一组"
         );
-        assert!(got.iter().all(|(_, items)| items.len() == 1));
+    }
+
+    /// 真机 60 项里我们有的按 `ia_store.tsv` 归组；基准外项按任务书 §一-2 的裁量表归组。
+    /// 逐项全表见 `docs/elegance/reports/dg-9.md` §一。
+    #[test]
+    fn controls_are_grouped_like_the_store_ia() {
+        let expect = |id: &str, cat: Category| {
+            let info = control(id).unwrap_or_else(|| panic!("缺目录项 {id}"));
+            assert_eq!(info.category, cat, "{id} 归组与真机 / 裁量表不符");
+        };
+        // 任务书 §一-1 点名的例子。
+        expect("combo-box", Category::Collections);
+        expect("tooltip", Category::Layout);
+        expect("scroll-view", Category::Layout);
+        expect("parallax-view", Category::Layout);
+        expect("content-dialog", Category::Commanding);
+        expect("person-picture", Category::RichContent);
+        expect("image", Category::RichContent);
+        expect("swipe-control", Category::Commanding);
+        // 任务书 §一-2 的基准外项。
+        expect("menu-bar", Category::Commanding);
+        expect("command-bar-flyout", Category::Commanding);
+        expect("drop-down-button", Category::Commanding);
+        expect("split-button", Category::Commanding);
+        // DataGrid 本仓没有，最近对应物是 table（多列行）。
+        expect("table", Category::Collections);
+        expect("items-repeater", Category::Collections);
+        expect("radio-buttons", Category::DataInput);
+        expect("info-badge", Category::Indicators);
+        expect("info-bar", Category::Indicators);
+        expect("teaching-tip", Category::Layout);
+        expect("pips-pager", Category::Layout);
+        expect("expander", Category::Layout);
+        expect("breadcrumb-bar", Category::Navigation);
+        expect("tab-view", Category::Navigation);
+        expect("animated-icon", Category::Styles);
+        expect("easing", Category::Styles);
+        expect("number-box", Category::Text);
+    }
+
+    /// 已删的 13 组时代分类不得借道 i18n / 目录残留复活。
+    #[test]
+    fn thirteen_group_categories_are_gone() {
+        for old in [
+            "basic-input",
+            "date-time",
+            "dialogs-flyouts",
+            "media",
+            "menus-toolbars",
+            "motion",
+            "scrolling",
+            "status-info",
+        ] {
+            assert!(
+                category(old).is_none(),
+                "旧分类 {old} 仍在 Category::ALL 里"
+            );
+        }
+    }
+
+    /// What's New 的唯一过滤口径：`status != None`，且不分组。
+    #[test]
+    fn recent_controls_are_exactly_the_flagged_items() {
+        let expected: Vec<&str> = CONTROLS
+            .iter()
+            .filter(|c| c.status != Status::None)
+            .map(|c| c.id)
+            .collect();
+        let got: Vec<&str> = recent_controls().iter().map(|c| c.id).collect();
+        assert_eq!(got, expected);
+        assert!(!got.is_empty(), "What's New 至少要有几项");
+        assert!(
+            got.iter().all(|id| !id.is_empty()),
+            "过滤结果不应含空 id"
+        );
     }
 
     #[test]

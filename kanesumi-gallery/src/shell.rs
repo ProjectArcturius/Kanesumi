@@ -28,16 +28,16 @@ use kanesumi_harness::layers::{BackdropMaterial, BackdropTarget, LayerCommand, L
 use kanesumi_harness::{AppConfig, CursorKind, EtherRole, InputEvent, TreeApp, WindowStateRequest};
 
 use crate::GALLERY;
-use crate::catalog::{self, Category, Status};
+use crate::catalog::{self, Category};
 use crate::drive::{DriveRequest, DriveView, Driver};
 use crate::env;
 use crate::frame::{GalleryPages, PageId};
-use crate::page::{PAGE_PAD, PAGE_PAD_WIDE, SharedPage, ThemeChoice};
+use crate::page::{PAGE_PAD_NARROW, PAGE_PAD_WIDE, SharedPage, ThemeChoice};
 use crate::pages::migrated::{ShowDialogDemo, WindowDemoKind, WindowDemoRequest};
 use crate::search::{SUGGESTION_LIMIT, SearchHit, SuggestionInvoked, SuggestionRow};
 
-/// 侧栏分类项的起始下标：What's New（0）/ All controls（1）/ 分隔线（2）之后。
-const NAV_CATEGORY_START: usize = 3;
+/// 侧栏分类项的起始下标：All controls（0）/ What's New（1）之后（真机无分隔线）。
+const NAV_CATEGORY_START: usize = 2;
 
 /// Gallery V2 外壳。
 pub struct GalleryV2 {
@@ -124,7 +124,7 @@ impl GalleryV2 {
             shared.appearance = AppearanceId::Win10;
         }
         let backdrop = kanesumi_harness::system_theme::load_backdrop();
-        // 侧栏 13 个 Symbol 的主题图标查找是**逐候选名扫盘**：冷缓存（空 HOME / 新主题）
+        // 侧栏 10 个 Symbol 的主题图标查找是**逐候选名扫盘**：冷缓存（空 HOME / 新主题）
         // 实测 ~110 ms，全落在首帧 paint 段。与外壳的 GPU / 字体初始化并行预热，
         // `prewarm` 在首帧前汇合 —— 首帧只查缓存。1.0 / 2.0 两档覆盖默认与 HiDPI。
         let prewarm_icons = std::thread::spawn(|| {
@@ -192,7 +192,7 @@ impl GalleryV2 {
         std::env::var("KANESUMI_GALLERY_PAGE")
             .ok()
             .and_then(|v| env::parse_page(&v))
-            .unwrap_or(PageId::Home)
+            .unwrap_or(PageId::AllControls)
     }
 
     /// `KANESUMI_APPEARANCE` → 外观包；缺省 / 未知一律 Win10（Gallery 不跟随桌面环境）。
@@ -202,27 +202,27 @@ impl GalleryV2 {
             .unwrap_or_else(AppearancePack::win10)
     }
 
-    /// 侧栏项 → 页。顺序照 1.1.1.0 `NavigationRootPage.xaml.cs::AddNavigationMenuItems`：
-    /// 0 = What's New（首页）、1 = All controls、2 = 分隔线（不可选）、3 起是 13 个分类。
-    /// 分类仍是「分类页」，不是可展开子项。
+    /// 侧栏项 → 页。真机 1.1.1.0：0 = All controls、1 = What's New，**其后直接**是 9 个分组
+    ///（没有分隔线），末尾是本仓自留的 Kanesumi。分类仍是「分类页」，不是可展开子项。
     fn page_for_item(index: usize) -> PageId {
         match index {
-            0 => PageId::Home,
-            1 => PageId::AllControls,
+            0 => PageId::AllControls,
+            1 => PageId::WhatsNew,
             _ => index
                 .checked_sub(NAV_CATEGORY_START)
                 .and_then(|i| Category::ALL.get(i).copied())
-                .map_or(PageId::Home, PageId::Category),
+                .map_or(PageId::AllControls, PageId::Category),
         }
     }
 
     /// 页 → 侧栏选中态（顶层选中 / footer 选中）。
     ///
-    /// What's New 与 `PageId::Home` 同页同选中；All controls 选中它自己；搜索结果页不占侧栏项。
+    /// `PageId::Home` 是 All controls 的别名，选中它自己；What's New 选中第 2 项；
+    /// 搜索结果页不占侧栏项。
     fn selection_for(page: &PageId) -> (Option<Vec<usize>>, Option<usize>) {
         match page {
-            PageId::Home => (Some(vec![0]), None),
-            PageId::AllControls => (Some(vec![1]), None),
+            PageId::Home | PageId::AllControls => (Some(vec![0]), None),
+            PageId::WhatsNew => (Some(vec![1]), None),
             PageId::Search => (None, None),
             PageId::Settings => (None, Some(0)),
             PageId::Category(cat) => Category::ALL
@@ -472,12 +472,10 @@ impl GalleryV2 {
     /// 目录网格的点击 → 页。索引按各网格自己的列表顺序解释。
     fn grid_target(&self, from: WidgetId, index: usize) -> Option<PageId> {
         let shared = self.page.borrow();
-        for (i, slot) in shared.home_sections.iter().enumerate() {
-            if Some(from) == *slot {
-                return catalog::by_status(Status::SECTIONS[i])
-                    .get(index)
-                    .map(|info| PageId::Control(info.id));
-            }
+        if Some(from) == shared.whats_new_grid {
+            return catalog::recent_controls()
+                .get(index)
+                .map(|info| PageId::Control(info.id));
         }
         if Some(from) == shared.category_grid {
             return shared
@@ -581,17 +579,18 @@ impl TreeApp for GalleryV2 {
         self.root = Some(root);
         self.pane = Some(pane);
 
-        let mut items = Vec::with_capacity(Category::ALL.len() + 3);
-        // 1.1.1.0 的 AddNavigationMenuItems：What's New、All controls、分隔线，之后才是分组。
-        items.push(NavigationViewItem::with_symbol(
-            kanesumi_i18n::tr("gallery-nav-whats-new"),
-            Symbol::Home,
-        ));
+        let mut items = Vec::with_capacity(Category::ALL.len() + 2);
+        // 真机 1.1.1.0：All controls → What's New → 9 个分组，**两项与分组之间没有分隔线**。
+        // 图标按真机侧栏取最近现有 Symbol（All controls = 叠放的方块 → Copy；
+        // What's New = 时钟 → Clock；分组图标见 `catalog::Category::symbol`）。
         items.push(NavigationViewItem::with_symbol(
             kanesumi_i18n::tr("gallery-all-controls"),
-            Symbol::AllApps,
+            Symbol::Copy,
         ));
-        items.push(NavigationViewItem::separator());
+        items.push(NavigationViewItem::with_symbol(
+            kanesumi_i18n::tr("gallery-nav-whats-new"),
+            Symbol::Clock,
+        ));
         for cat in Category::ALL {
             items.push(NavigationViewItem::with_symbol(
                 kanesumi_i18n::tr(cat.title_key()),
@@ -812,10 +811,10 @@ impl TreeApp for GalleryV2 {
     }
 
     fn on_width_class(&mut self, tree: &mut Tree, class: WidthClass) {
-        let pad = if class == WidthClass::Expanded {
-            PAGE_PAD_WIDE
-        } else {
-            PAGE_PAD
+        // 真机 1.1.1.0：宽 / 中档都是 24，窄档 14（SAMPLING §二「页边距」）。
+        let pad = match class {
+            WidthClass::Expanded | WidthClass::Compact => PAGE_PAD_WIDE,
+            WidthClass::Minimal => PAGE_PAD_NARROW,
         };
         let margin = self.page.borrow().margin;
         if let Some(margin) = margin {
@@ -1064,8 +1063,6 @@ mod tests {
     use kanesumi_core::{ColorScheme, CornerRadius};
     use kanesumi_harness::element::testing::TestHarness;
 
-    use super::*;
-
     fn gallery(page: PageId) -> (GalleryV2, TestHarness) {
         gallery_at(page, 960.0)
     }
@@ -1148,12 +1145,14 @@ mod tests {
         h.rect(id)
     }
 
-    /// 首页几何：横幅 / 页头 / 段标题 / 卡网格同一左缘；卡 320×96、横向步进 332。
+    /// 落地页几何：横幅**通栏**（比网格宽两侧各 24）、标题压在横幅内、卡 345×140、
+    /// 横向步进 365（345 + 4 外边距 + 16 间距）、纵向步进 160。
     #[test]
-    fn home_geometry_shares_left_edge() {
+    fn all_controls_geometry_banner_title_and_cards() {
+        // 960 宽 = 48 pane（Compact）+ 56 nav content margin；Home 是 All controls 的别名。
         let (app, h) = gallery_at(PageId::Home, 960.0);
         let shared = app.page.borrow();
-        let grid = h.rect(shared.home_sections[0].expect("新增段网格"));
+        let grid = h.rect(shared.all_controls_grid.expect("全部控件网格"));
         let banner = h
             .tree
             .all_ids()
@@ -1165,25 +1164,27 @@ mod tests {
             })
             .map(|id| h.rect(id))
             .find(|r| (r.size.height - crate::pages::home::BANNER_H).abs() < 0.5)
-            .expect("首页应有 250 高的横幅");
-        let title = label_rect(&h, "Kanesumi Gallery");
-        let section = label_rect(&h, "新增");
-        for (name, rect) in [("横幅", banner), ("标题", title), ("段标题", section)] {
-            assert!(
-                (rect.origin.x - grid.origin.x).abs() < 0.5,
-                "{name}左缘 {} 应与网格 {} 对齐",
-                rect.origin.x,
-                grid.origin.x
-            );
-        }
-        assert!(
-            (banner.size.width - grid.size.width).abs() < 0.5,
-            "横幅应跨满内容宽：banner={banner:?} grid={grid:?}"
-        );
+            .expect("落地页应有 250 高的横幅");
         assert!(
             (grid.origin.x - 128.0).abs() < 0.5,
-            "960 宽下内容左缘 = 48 pane + 56 nav content margin + 24 pad：{}",
+            "960 宽下网格左缘 = 48 pane + 56 nav content margin + 24 pad：{}",
             grid.origin.x
+        );
+        assert!(
+            (banner.origin.x - (grid.origin.x - 24.0)).abs() < 0.5,
+            "横幅应通栏（比网格左移一个页边距）：banner={banner:?} grid={grid:?}"
+        );
+        assert!(
+            (banner.size.width - (grid.size.width + 48.0)).abs() < 0.5,
+            "横幅 = 网格宽 + 两侧页边距：banner={banner:?} grid={grid:?}"
+        );
+
+        let title = label_rect(&h, "全部控件");
+        assert!(
+            title.origin.x >= banner.origin.x
+                && title.origin.y >= banner.origin.y
+                && title.bottom() <= banner.bottom(),
+            "标题应压在横幅内：title={title:?} banner={banner:?}"
         );
 
         let mut cards: Vec<kanesumi_core::Rect> = h
@@ -1196,7 +1197,7 @@ mod tests {
                     .is_some()
             })
             .map(|id| h.rect(id))
-            .filter(|r| (r.size.width - 320.0).abs() < 0.5 && (r.size.height - 96.0).abs() < 0.5)
+            .filter(|r| (r.size.width - 345.0).abs() < 0.5 && (r.size.height - 140.0).abs() < 0.5)
             .collect();
         cards.sort_by(|a, b| {
             a.origin
@@ -1205,88 +1206,100 @@ mod tests {
                 .unwrap()
                 .then(a.origin.x.partial_cmp(&b.origin.x).unwrap())
         });
-        assert!(cards.len() >= 2, "{cards:?}");
+        assert!(cards.len() >= 3, "{cards:?}");
         assert!((cards[0].origin.x - grid.origin.x).abs() < 0.5);
         assert!(
-            (cards[1].origin.x - cards[0].origin.x - 332.0).abs() < 0.5,
-            "横向步进应为 320 + 4 外边距 + 8 间距 = 332：{cards:?}"
+            (cards[0].origin.y - (banner.bottom() + 24.0)).abs() < 0.5,
+            "横幅下应留 24 再起卡：card={:?} banner={banner:?}",
+            cards[0]
+        );
+        assert!(
+            (cards[1].origin.x - cards[0].origin.x - 365.0).abs() < 0.5,
+            "横向步进应为 345 + 4 外边距 + 16 间距 = 365：{cards:?}"
         );
         assert!(
             (cards[1].origin.y - cards[0].origin.y).abs() < 0.5,
             "前两张应在同一行：{cards:?}"
         );
         assert!(
-            (cards[2].origin.y - cards[0].origin.y - 108.0).abs() < 0.5,
-            "纵向步进应为 96 + 4 外边距 + 8 间距 = 108：{cards:?}"
+            (cards[2].origin.y - cards[0].origin.y - 160.0).abs() < 0.5,
+            "纵向步进应为 140 + 4 外边距 + 16 间距 = 160：{cards:?}"
         );
     }
 
-    /// 侧栏顺序照 1.1.1.0 `AddNavigationMenuItems`：What's New / All controls / 分隔线 / 分类。
+    /// 侧栏顺序照真机 1.1.1.0：All controls → What's New → 9 组 + Kanesumi，**没有分隔线**。
     #[test]
-    fn sidebar_starts_with_whats_new_all_controls_and_separator() {
+    fn sidebar_is_all_controls_then_whats_new_without_separator() {
         let (app, h) = gallery(PageId::Home);
         let node = h
             .tree
             .get::<MetroNavigationView>(app.nav.expect("侧栏"))
             .expect("NavigationView");
-        assert_eq!(node.items.len(), Category::ALL.len() + 3);
+        assert_eq!(node.items.len(), Category::ALL.len() + 2);
+        assert_eq!(node.items[0].label, kanesumi_i18n::tr("gallery-all-controls"));
         assert_eq!(
-            node.items[0].label,
+            node.items[1].label,
             kanesumi_i18n::tr("gallery-nav-whats-new")
         );
-        assert_eq!(node.items[1].label, kanesumi_i18n::tr("gallery-all-controls"));
-        assert_eq!(
-            node.items[2].kind,
-            kanesumi_controls::NavigationItemKind::Separator,
-            "第二项之后应是一条分隔线"
+        assert!(
+            node.items
+                .iter()
+                .all(|item| item.kind != kanesumi_controls::NavigationItemKind::Separator),
+            "真机两项与分组之间没有分隔线"
         );
         for (i, cat) in Category::ALL.iter().enumerate() {
-            assert_eq!(node.items[3 + i].label, kanesumi_i18n::tr(cat.title_key()));
+            assert_eq!(node.items[2 + i].label, kanesumi_i18n::tr(cat.title_key()));
         }
-        assert_eq!(node.selected, Some(vec![0]), "What's New 与首页同选中");
+        assert_eq!(node.selected, Some(vec![0]), "落地页选中 All controls");
     }
 
-    /// 分类选中态要算上顶部两项 + 分隔线的偏移，返回键语义不变（无栈不可退）。
+    /// 分类选中态要算上顶部两项的偏移，返回键语义不变（无栈不可退）。
     #[test]
     fn category_selection_accounts_for_top_items() {
-        let (app, h) = gallery(PageId::Category(Category::Media));
+        let (app, h) = gallery(PageId::Category(Category::Commanding));
         let node = h
             .tree
             .get::<MetroNavigationView>(app.nav.expect("侧栏"))
             .expect("NavigationView");
-        let media = Category::ALL
+        let commanding = Category::ALL
             .iter()
-            .position(|c| *c == Category::Media)
-            .expect("Media 分类");
-        assert_eq!(node.selected, Some(vec![3 + media]));
-        assert!(!node.back_visible, "首页直接进分类页，无返回栈");
+            .position(|c| *c == Category::Commanding)
+            .expect("Commanding 分类");
+        assert_eq!(node.selected, Some(vec![2 + commanding]));
+        assert!(!node.back_visible, "落地页直接进分类页，无返回栈");
         assert_eq!(
-            GalleryV2::page_for_item(3 + media),
-            PageId::Category(Category::Media)
+            GalleryV2::page_for_item(2 + commanding),
+            PageId::Category(Category::Commanding)
         );
-        assert_eq!(GalleryV2::page_for_item(0), PageId::Home);
-        assert_eq!(GalleryV2::page_for_item(1), PageId::AllControls);
+        assert_eq!(GalleryV2::page_for_item(0), PageId::AllControls);
+        assert_eq!(GalleryV2::page_for_item(1), PageId::WhatsNew);
         assert_eq!(
             GalleryV2::selection_for(&PageId::AllControls),
-            (Some(vec![1]), None)
+            (Some(vec![0]), None)
         );
         assert_eq!(
             GalleryV2::selection_for(&PageId::Home),
-            (Some(vec![0]), None)
+            (Some(vec![0]), None),
+            "Home 是 All controls 的别名，选中同一项"
+        );
+        assert_eq!(
+            GalleryV2::selection_for(&PageId::WhatsNew),
+            (Some(vec![1]), None)
         );
         assert_eq!(GalleryV2::selection_for(&PageId::Search), (None, None));
     }
 
-    /// 首页「全部控件」链接 → 全部控件页。
+    /// 旧首页的「全部控件」链接已随三段页删除，但 `FormLinkClicked("all-controls")`
+    /// 的转发语义保留（外部页面 / 演示仍可能发这个动作）。
     #[test]
-    fn home_all_controls_link_navigates() {
-        let (mut app, mut h) = gallery_at(PageId::Home, 960.0);
-        let link = h
-            .tree
-            .all_ids()
-            .into_iter()
-            .find(|id| h.tree.get::<kanesumi_controls::MetroFormLink>(*id).is_some())
-            .expect("首页应有全部控件链接");
+    fn all_controls_link_action_still_navigates() {
+        let (mut app, mut h) = gallery_at(PageId::Category(Category::Layout), 960.0);
+        // 页里不再有链接，就临时挂一枚真链接到根上，点它 → 外壳转发 → 导航。
+        let link = h.tree.insert(
+            h.root(),
+            kanesumi_controls::MetroFormLink::new("全部控件", "all-controls"),
+        );
+        h.frame();
         h.click_at(h.rect(link).center());
         pump(&mut app, &mut h);
         let current = h
@@ -1299,7 +1312,7 @@ mod tests {
     /// 分类卡点击 → 该类第一个控件页。
     #[test]
     fn category_card_click_navigates() {
-        let (mut app, mut h) = gallery_at(PageId::Category(Category::BasicInput), 960.0);
+        let (mut app, mut h) = gallery_at(PageId::Category(Category::Commanding), 960.0);
         let grid = app.page.borrow().category_grid.expect("分类网格");
         let card = h
             .tree
@@ -1307,7 +1320,7 @@ mod tests {
             .into_iter()
             .filter(|id| h.tree.get::<kanesumi_harness::element::widgets::Border>(*id).is_some())
             .map(|id| (id, h.rect(id)))
-            .filter(|(_, r)| (r.size.width - 320.0).abs() < 0.5 && (r.size.height - 96.0).abs() < 0.5)
+            .filter(|(_, r)| (r.size.width - 345.0).abs() < 0.5 && (r.size.height - 140.0).abs() < 0.5)
             .min_by(|a, b| a.1.origin.y.partial_cmp(&b.1.origin.y).unwrap())
             .map(|(id, _)| id);
         let card = card.expect("分类页应有卡");
@@ -1318,7 +1331,10 @@ mod tests {
             .tree
             .get::<MetroFrame<PageId>>(app.frame.unwrap())
             .and_then(|f| f.current().copied());
-        assert_eq!(current, Some(PageId::Control("button")));
+        let first = catalog::in_category(Category::Commanding)
+            .next()
+            .expect("Commanding 至少一项");
+        assert_eq!(current, Some(PageId::Control(first.id)));
     }
 
     /// ↑ 高亮首条，Enter 直接导航（走 `on_input`，树之前截住）。

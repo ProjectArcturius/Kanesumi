@@ -117,7 +117,7 @@ fn access_node(node: &AccessNode, id: WidgetId) -> Option<&AccessNode> {
     node.children.iter().find_map(|c| access_node(c, id))
 }
 
-/// 侧栏 13 项的中心点（合成项几何来自 NavigationView 的 `access_items`）。
+/// 侧栏各项的中心点（合成项几何来自 NavigationView 的 `access_items`）。
 pub(crate) fn nav_item_points(tree: &Tree, nav: WidgetId) -> Vec<Point> {
     let snap = tree.access_snapshot();
     let Some(node) = access_node(&snap, nav) else {
@@ -683,9 +683,14 @@ impl Driver {
         if self.idx < self.points.len() {
             let index = self.idx;
             let point = self.points[index];
-            let slug = Category::ALL
-                .get(index)
-                .map_or("?", |category| category.id());
+            // 侧栏前两项是外壳页（All controls / What's New），其后才是分组（dg-9 的 9+1 组）。
+            let slug = match index {
+                0 => "all-controls",
+                1 => "whats-new",
+                _ => Category::ALL
+                    .get(index - 2)
+                    .map_or("?", |category| category.id()),
+            };
             self.markers
                 .push(format!("nav click={} page={slug}", index + 1));
             click(tree, point);

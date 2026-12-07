@@ -69,12 +69,12 @@ pub struct PageShared {
     pub theme_choice: ThemeChoice,
     /// 外观包（设置页读、外壳写）。
     pub appearance: AppearanceId,
-    /// 首页三段（New / Updated / Preview）的卡片网格；索引同 `catalog::Status::index`。
-    pub home_sections: [Option<WidgetId>; 3],
-    /// 分类页、全部控件页、搜索结果页的网格。
+    /// 分类页 / 全部控件页 / What's New / 搜索结果页的网格。
     pub category_grid: Option<WidgetId>,
     pub category_page: Option<crate::catalog::Category>,
     pub all_controls_grid: Option<WidgetId>,
+    /// What's New 页的网格（`status != None` 的项，不分段）。
+    pub whats_new_grid: Option<WidgetId>,
     pub search_grid: Option<WidgetId>,
     /// 设置页单选组 id。
     pub settings_ids: Option<SettingsIds>,
@@ -85,13 +85,18 @@ pub struct PageShared {
 /// 工厂持有的共享句柄；外壳在 `new` 时留一份克隆。
 pub type SharedPage = Rc<RefCell<PageShared>>;
 
-/// 首页页头字号（XCG 1.1.1.0 `HeaderTextBlockStyle` = 24 pt）。控件页仍用 34 的 `subheader`。
-pub const HOME_HEADER_SIZE: f32 = 24.0;
+/// 页标题字号（XCG 1.1.1.0 分类页 `TitleTextBlockStyle`：24 pt，行高 32、细体）。
+pub const PAGE_TITLE_SIZE: f32 = 24.0;
+/// 页标题行高（同上）。
+pub const PAGE_TITLE_LINE: f32 = 32.0;
 
-/// 内容区左右内边距（临时值）：常规 24，宽档（≥1008）56。见 `CANON_VS_TEMPORARY` T84。
+/// 内容区左右内边距：宽 / 中档 24、窄档 14（XCG 1.1.1.0 真机采样 2026-12-07）。
+/// 出处与取样局限见 `CANON_VS_TEMPORARY` T84。
 pub const PAGE_PAD: f32 = 24.0;
-/// 宽档页边距（WinUI Gallery 实测约 54，取 8 的倍数）。
-pub const PAGE_PAD_WIDE: f32 = 56.0;
+/// 宽档页边距：真机宽档与中档同为 24（dg-9 起不再是 56；旧值来自 Win11 一代 WinUI Gallery）。
+pub const PAGE_PAD_WIDE: f32 = 24.0;
+/// 窄档页边距（真机 125% 下约 14.4 逻辑像素，取整数 14）。
+pub const PAGE_PAD_NARROW: f32 = 14.0;
 /// 示例区最小宽（触发选项栏换行的阈值来源，~640 总宽）。
 const EXAMPLE_CONTENT_MIN_W: f32 = 420.0;
 /// 选项栏最小宽。
@@ -102,15 +107,18 @@ pub struct PageBuilder<'a> {
     tree: &'a mut Tree,
     theme: MetroTheme,
     shared: SharedPage,
-    /// 页内容列（标题 / 示例依次插入）。
-    column: WidgetId,
+    /// 页的外层列（无内边距，铺满内容区）：通栏横幅挂这里。
+    outer: WidgetId,
+    /// 页内容列（有页边距）。**首次要放内容时才建** —— 横幅必须排在它前面，
+    /// 而 `Tree::insert` 只能追加，不能插到已有节点之前（dg-9 通栏横幅）。
+    column: Option<WidgetId>,
     /// 页根（ScrollView）。
     scroll: WidgetId,
     first_example: bool,
 }
 
 impl<'a> PageBuilder<'a> {
-    /// 建页根：ScrollView（Frame 的滚动恢复依赖它）→ 页边距 Border → 内容列。
+    /// 建页根：ScrollView（Frame 的滚动恢复依赖它）→ 外层列；内容列按需再建。
     pub fn new(tree: &'a mut Tree, host: WidgetId, theme: MetroTheme, shared: SharedPage) -> Self {
         {
             let mut s = shared.borrow_mut();
@@ -119,30 +127,41 @@ impl<'a> PageBuilder<'a> {
             s.focus = None;
             s.text_inputs.clear();
             // 页级 id 不跨页：设置页 / 目录网格的动作来源只对当前页有效。
-            s.home_sections = [None; 3];
             s.category_grid = None;
             s.category_page = None;
             s.all_controls_grid = None;
+            s.whats_new_grid = None;
             s.search_grid = None;
             s.settings_ids = None;
         }
         let scroll = tree.insert(host, MetroScrollView::new(Size::new(0.0, 0.0), Size::ZERO));
-        let margin = tree.insert(
-            scroll,
-            Border::new()
-                .background(ThemeColor::Background)
-                .padding(Insets::all(PAGE_PAD)),
-        );
-        shared.borrow_mut().margin = Some(margin);
-        let column = tree.insert(margin, Stack::column().with_spacing(0.0));
+        let outer = tree.insert(scroll, Stack::column().with_spacing(0.0));
         Self {
             tree,
             theme,
             shared,
-            column,
+            outer,
+            column: None,
             scroll,
             first_example: true,
         }
+    }
+
+    /// 内容列（带页边距）。第一次调用时建页边距 Border 并登记给 `on_width_class`。
+    fn content_column(&mut self) -> WidgetId {
+        if let Some(column) = self.column {
+            return column;
+        }
+        let margin = self.tree.insert(
+            self.outer,
+            Border::new()
+                .background(ThemeColor::Background)
+                .padding(Insets::all(PAGE_PAD)),
+        );
+        let column = self.tree.insert(margin, Stack::column().with_spacing(0.0));
+        self.shared.borrow_mut().margin = Some(margin);
+        self.column = Some(column);
+        column
     }
 
     /// 页根 id（Frame 的页键 / 滚动恢复用）。
@@ -217,29 +236,35 @@ impl<'a> PageBuilder<'a> {
 
     /// 往内容列放一个任意控件。
     pub fn widget<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
-        self.tree.insert(self.column, widget)
+        let column = self.content_column();
+        self.tree.insert(column, widget)
     }
 
-    /// 往内容列放控件并给布局属性（横幅定高、网格跨格这类外壳几何）。
+    /// 往内容列放控件并给布局属性（网格定高这类外壳几何）。
     pub fn widget_with<W: Widget + 'static>(
         &mut self,
         props: LayoutProps,
         widget: W,
     ) -> WidgetId {
-        self.tree.insert_with(self.column, widget, props)
+        let column = self.content_column();
+        self.tree.insert_with(column, widget, props)
     }
 
-    /// 首页页头：XCG `HeaderTextBlockStyle` 的 24 pt（`title()` 的 34 留给控件 / 分类页）。
-    pub fn home_title(&mut self, title_key: &str) -> WidgetId {
-        let style = TextStyle::new(HOME_HEADER_SIZE, 32.0, FontWeight::Light);
+    /// 通栏块（横幅）：挂外层列，**不吃页边距**，跨满内容区。
+    pub fn bleed<W: Widget + 'static>(&mut self, props: LayoutProps, widget: W) -> WidgetId {
+        self.tree.insert_with(self.outer, widget, props)
+    }
+
+    /// 页标题（XCG `TitleTextBlockStyle`：24 pt / 行高 32 / 细体）。分类页用。
+    pub fn page_title(&mut self, title_key: &str) -> WidgetId {
+        let style = TextStyle::new(PAGE_TITLE_SIZE, PAGE_TITLE_LINE, FontWeight::Light);
         self.label(kanesumi_i18n::tr(title_key), style, ThemeColor::OnSurface)
     }
 
     /// 往内容列放一个横向容器（版本号 + 链接这类一行内容）。
     pub fn row(&mut self, f: impl FnOnce(&mut Tree, WidgetId)) -> WidgetId {
-        let row = self
-            .tree
-            .insert(self.column, Stack::row().with_spacing(12.0));
+        let column = self.content_column();
+        let row = self.tree.insert(column, Stack::row().with_spacing(12.0));
         f(self.tree, row);
         row
     }
@@ -270,8 +295,9 @@ impl<'a> PageBuilder<'a> {
             ThemeColor::OnSurface,
         );
         self.gap(12.0);
+        let column = self.content_column();
         let card = self.tree.insert(
-            self.column,
+            column,
             Border::new()
                 .background(self.theme.colors.surface)
                 .stroke(self.theme.colors.control_stroke, 1.0),
@@ -357,20 +383,22 @@ impl<'a> PageBuilder<'a> {
     }
 
     fn label(&mut self, text: String, style: kanesumi_core::TextStyle, color: ThemeColor) -> WidgetId {
+        let column = self.content_column();
         self.tree
-            .insert(self.column, Label::new(text).style(style).color(color))
+            .insert(column, Label::new(text).style(style).color(color))
     }
 
     pub fn gap(&mut self, height: f32) {
+        let column = self.content_column();
         self.tree.insert_with(
-            self.column,
+            column,
             Border::new(),
             LayoutProps::default().with_height(Some(height)),
         );
     }
 }
 
-/// 运行时预热：把 13 个分类页的标题与说明按给定内容宽先排一遍（pf-4）。
+/// 运行时预热：把 10 个分类页的标题与说明按给定内容宽先排一遍（pf-4）。
 ///
 /// 说明段是长文本、宽度随窗口变，所以宽度由外壳在布局后传入（内容区宽 − 两侧页边距）。
 /// 与 [`PageBuilder::title`] / [`PageBuilder::summary`]（都落到 `Label`）走同一组实参：
