@@ -59,6 +59,7 @@ pub mod popup;
 pub mod progress;
 pub mod radio_buttons;
 pub mod rating_control;
+pub mod repeat_button;
 pub mod repeater;
 pub mod retained;
 pub mod rich_text;
@@ -190,6 +191,7 @@ pub use popup::{
 pub use progress::{MetroProgressBar, MetroProgressRing, ProgressMode};
 pub use radio_buttons::{MetroRadioButtons, RadioSelectionChanged};
 pub use rating_control::{MetroRatingControl, RatingValueChanged};
+pub use repeat_button::{MetroRepeatButton, RepeatClick};
 pub use repeater::{MetroRepeater, RepeaterLayout, RepeaterOrientation};
 pub use retained::RetainedScene;
 pub use scroll_view::{

@@ -2366,6 +2366,10 @@ MetroRatingControl.item_size: f32 [NE]
 MetroRatingControl.item_spacing: f32 [NE]
 MetroRatingControl.max_rating: usize [NE]
 MetroRatingControl.value: f64 [NE]
+MetroRepeatButton.delay_ms: u32 [NE]
+MetroRepeatButton.interval_ms: u32 [NE]
+MetroRepeatButton.label: String [NE]
+MetroRepeatButton.state: ControlState [NE]
 MetroRepeater.columns: usize [NE]
 MetroRepeater.cross_extent: f32 [NE]
 MetroRepeater.item_count: usize [NE]
@@ -2827,6 +2831,8 @@ pub const COMMANDBAR_ICON_SIZE: f32 = 16.0;
 pub const CONTENT_GAP: f32 = sizes::FORM_CONTENT_GAP;
 pub const DAY_MARGIN: f32 = 1.0;
 pub const DAY_SIZE: f32 = 40.0;
+pub const DEFAULT_DELAY_MS: u32 = 250;
+pub const DEFAULT_INTERVAL_MS: u32 = 250;
 pub const DEFAULT_MIN_TALL: f32 = 641.0;
 pub const DEFAULT_MIN_WIDE: f32 = kanesumi_core::sizes::breakpoints::COMPACT;
 pub const DEFAULT_PARALLAX_RATIO: f32 = 0.5;
@@ -3442,6 +3448,7 @@ pub fn is_explicit(self) -> bool {
 pub fn is_flyout_open(&self) -> bool {
 pub fn is_flyout_visible(&self) -> bool {
 pub fn is_focused(&self, id: FocusId) -> bool {
+pub fn is_held(&self) -> bool {
 pub fn is_left(self) -> bool {
 pub fn is_on(&self, index: usize) -> bool {
 pub fn is_open(&self) -> bool {
@@ -4040,6 +4047,7 @@ pub fn with_color(mut self, color: impl Into<Brush>) -> Self {
 pub fn with_compact(mut self, compact: bool) -> Self {
 pub fn with_compact_mode_threshold_width(mut self, width: f32) -> Self {
 pub fn with_compact_pane_length(mut self, width: f32) -> Self {
+pub fn with_delay(mut self, delay_ms: u32) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<Icon>) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<kanesumi_canvas::Icon>) -> Self {
 pub fn with_disabled(mut self, index: usize, disabled: bool) -> Self {
@@ -4058,6 +4066,7 @@ pub fn with_icon_box(mut self, size: f32, pad_x: f32, pad_y: f32) -> Self {
 pub fn with_image_icon(label: impl Into<String>, icon: Icon) -> Self {
 pub fn with_indent(mut self, indent: u8) -> Self {
 pub fn with_initial_scroll(mut self, offset: f32) -> Self {
+pub fn with_interval(mut self, interval_ms: u32) -> Self {
 pub fn with_item_fill(mut self, fill: Option<Color>) -> Self {
 pub fn with_item_height(mut self, height: f32) -> Self {
 pub fn with_items(mut self, items: Vec<StatusItem>) -> Self {
@@ -4245,6 +4254,7 @@ pub struct MetroProgressBar { [NE]
 pub struct MetroProgressRing { [NE]
 pub struct MetroRadioButtons { [NE]
 pub struct MetroRatingControl { [NE]
+pub struct MetroRepeatButton { [NE]
 pub struct MetroRepeater { [NE]
 pub struct MetroRichTextBlock { [NE]
 pub struct MetroRowButton { [NE]
@@ -4311,6 +4321,7 @@ pub struct PopupPlacement { [NE]
 pub struct QuerySubmitted(pub String);
 pub struct RadioSelectionChanged(pub usize);
 pub struct RatingValueChanged(pub f64);
+pub struct RepeatClick;
 pub struct RetainedScene { [NE]
 pub struct RowButtonClicked(pub usize);
 pub struct RowLook<'a> { [NE]
@@ -4434,6 +4445,7 @@ pub use popup::{
 pub use progress::{MetroProgressBar, MetroProgressRing, ProgressMode};
 pub use radio_buttons::{MetroRadioButtons, RadioSelectionChanged};
 pub use rating_control::{MetroRatingControl, RatingValueChanged};
+pub use repeat_button::{MetroRepeatButton, RepeatClick};
 pub use repeater::{MetroRepeater, RepeaterLayout, RepeaterOrientation};
 pub use retained::RetainedScene;
 pub use rich_text::{LinkActivated, MetroRichTextBlock};

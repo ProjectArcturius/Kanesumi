@@ -2915,3 +2915,43 @@ MetroSsdChrome::new() / ::with_metrics(m)
 - 点击或 **Enter / Space**（`repeat=false`）发 `HyperlinkInvoked { uri: Option<String> }`；
 - **控件不打开 URI、不启动外部程序**：`uri` 原样交给宿主，由宿主决定是否调用系统浏览器；
 - 无障碍：`AccessRole::Button`，名字 = 标签，`value` = URI（可为空）。
+
+## 62 · RepeatButton（RepeatButton 参考）
+
+> 数据源：`microsoft-ui-xaml/dev/CommonStyles/RepeatButton_themeresources_v1.xaml`
+> （WinUI 2 `winui2/main`，2026-12-07 取）给笔刷与状态；
+> `Delay` / `Interval` 缺省值取 UWP 官方 API 文档（2026-12-07 取）：
+> <https://learn.microsoft.com/en-us/uwp/api/windows.ui.xaml.controls.primitives.repeatbutton.delay>
+> 与 `…/repeatbutton.interval` —— **默认均为 250 ms**（`UWP_PRIMARY_SOURCES.md` 的 OS
+> 字典表未收这两项，故以官方 API 文档为准，不登记临时值）。
+
+### 结构与尺寸
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 高度 | **32**（单行控件统一高度） | 本库 `sizes::CONTROL_HEIGHT`；de-a2 |
+| 内边距 | `8,5,8,5` | `ButtonPadding`（`RepeatButton` 复用） |
+| 边框 | 透明（暗色 Thickness 2 / 亮色 0，笔刷均为 Transparent） | `RepeatButtonBorderThemeThickness` |
+| 底 | BaseLow（`control_fill`） | `RepeatButtonBackground` |
+
+### 视觉状态
+
+与 `MetroButton` 标准按钮同源（绘制直接复用，不另写颜色）：
+
+| 态 | 底 | 前景 |
+|---|---|---|
+| Normal | BaseLow | `on_surface` |
+| PointerOver | BaseHigh 10% 叠底 | `on_surface` |
+| Pressed | BaseMediumLow 40% 叠底 | `on_surface` |
+| Disabled | BaseLow × `disabled_opacity` | `on_surface` × `disabled_opacity` |
+
+### 交互与事件
+
+- 指针按下：立即发一次 `RepeatClick`，并登记 `Delay`（**250 ms**）定时器；
+- 定时器到期：再发 `RepeatClick`，并按 `Interval`（**250 ms**）续登记，直到松开；
+- 松开、指针移出、失焦：停止续发（已登记的定时器到期后因 `held = false` 不再发声）；
+- 键盘：元素树没有 `KeyUp`，空格 / Enter 的首次按下与 OS 连发（`repeat=true`）各发一次
+  `RepeatClick`，松开后 OS 停止连发；**键盘路径不走 Delay / Interval 定时器**（该差异
+  已在 dn-2 报告记录）；
+- 时钟全部走元素树定时器（`EventCtx::request_timer` / `UpdateCtx::emit`），不使用 `sleep`；
+- 无障碍：`AccessRole::Button`，名字 = 标签。

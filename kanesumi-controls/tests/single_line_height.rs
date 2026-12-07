@@ -2,7 +2,7 @@
 
 use kanesumi_controls::{
     Date, MetroButton, MetroCalendarDatePicker, MetroDropDownButton, MetroHyperlinkButton,
-    MetroNumberBox, MetroPasswordBox, MetroSplitButton, MetroTextBox, MetroToggleButton,
+    MetroNumberBox, MetroPasswordBox, MetroRepeatButton, MetroSplitButton, MetroTextBox, MetroToggleButton,
 };
 use kanesumi_element::testing::TestHarness;
 use kanesumi_element::widgets::Stack;
@@ -28,6 +28,7 @@ fn single_line_controls_share_height() {
             "hyperlink",
             h.tree.insert(col, MetroHyperlinkButton::new("链接")),
         ),
+        ("repeat", h.tree.insert(col, MetroRepeatButton::new("重复"))),
         ("textbox", h.tree.insert(col, MetroTextBox::new())),
         ("password", h.tree.insert(col, MetroPasswordBox::new())),
         ("number", h.tree.insert(col, MetroNumberBox::new())),
