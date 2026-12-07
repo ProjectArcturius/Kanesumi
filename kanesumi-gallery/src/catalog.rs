@@ -402,10 +402,11 @@ pub static CONTROLS: &[ControlInfo] = &[
 pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
     use crate::pages::{
         acrylic, animated_icon, border, breadcrumb_bar, button, calendar_date_picker,
-        calendar_view, color_picker, command_bar_flyout, expander, grid, grid_view, image,
-        info_badge, info_bar, list_view, menu_bar, menu_flyout, migrated, navigation_view,
-        pager_control, parallax_view, person_picture, pips_pager, radio_buttons, rating_control,
-        split_button, stack_panel, swipe_control, tab_view, table, teaching_tip, tooltip,
+        calendar_view, candidate_window, color_picker, command_bar_flyout, dropdown_menu,
+        expander, frame, grid, grid_view, image, info_badge, info_bar, list_view, menu_bar,
+        menu_flyout, migrated, navigation_view, pager_control, parallax_view, person_picture,
+        pips_pager, radio_buttons, rating_control, scroll_view, split_button, stack_panel,
+        surface, swipe_control, tab_view, table, teaching_tip, text_block, title_bar, tooltip,
         tree_view, two_pane_view, variable_sized_wrap_grid,
     };
     Some(match id {
@@ -422,6 +423,7 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "tooltip" => tooltip::page,
         "menu-bar" => menu_bar::page,
         "menu-flyout" => menu_flyout::page,
+        "dropdown-menu" => dropdown_menu::page,
         "teaching-tip" => teaching_tip::page,
         "split-button" => split_button::page,
         "radio-buttons" => radio_buttons::page,
@@ -435,6 +437,7 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "pips-pager" => pips_pager::page,
         "pager-control" => pager_control::page,
         "navigation-view" => navigation_view::page,
+        "frame" => frame::page,
         "person-picture" => person_picture::page,
         "calendar-view" => calendar_view::page,
         "calendar-date-picker" => calendar_date_picker::page,
@@ -443,6 +446,11 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "parallax-view" => parallax_view::page,
         "swipe-control" => swipe_control::page,
         "table" => table::page,
+        "text-block" => text_block::page,
+        "scroll-view" => scroll_view::page,
+        "title-bar" => title_bar::page,
+        "surface" => surface::page,
+        "candidate-window" => candidate_window::page,
         "color" => migrated::color,
         "typography" => migrated::typography,
         "progress-bar" => migrated::progress_bar,
