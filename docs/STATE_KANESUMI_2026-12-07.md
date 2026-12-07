@@ -112,3 +112,19 @@ All controls（250 高横幅 + 全部 60 项卡片）；侧栏亚克力、卡片
 - 另立 `dn-2`（四个基础按钮）任务书。当前在跑：dg-9、pf-6。
 - 真机性能参照：XCG 静置 10 s CPU 0 tick；Kanesumi 同场景静置 0.16%（schedstat），
   差别在 harness 50 ms 轮询唤醒，不在阈值。
+
+## 九、深夜收口（20:30~，dg-9 / pf-6 已合入）
+
+| 卡 | 合入 | 结果 |
+|---|---|---|
+| dc-6 | `dae2ae3` | V34 根因 = harness 图层 `Done` 回报未回树 + 离屏快照不结算入场；`list_view_control.rs` 无缺陷；list / grid 恢复默认入场 |
+| pf-6 | `0fa0095` | 导航全幅帧背景改 `LoadOp::Clear`（清屏色走 sRGB→线性），并补 GPU 分段计时；真机 GPU p99 **6.23 → 1.92~2.02 ms**，CPU 3.79~3.84（噪声带内），首帧 4.05 |
+| dg-9 | `22540f3` | 目录/侧栏/落地页照 Store 真机：9 组、All controls 落地、345×140 卡、无分隔线；另修窄档页边距 14 |
+| （后续） | `e19a855` / `dc38549` | NavigationView 搜索框边距回 v1 正典；立 dg-10（内容起点 / 排序 / 右栏） |
+
+- Ether 子模块指针曾停在 `b9ba429`，落后 Kanesumi `dc38549`；已在 `chore(submodule)` 里抬到当日末提交。
+- `VISUAL_ISSUES`：V34、V45 已标 ✅（dc-6 / dc-4）。
+- pf-6 的 CPU 口径提醒：12-07 单次 3.78 与本次 3.79~3.84 在噪声带内；GPU 分段开关
+  `KANESUMI_GPU_PASSES=1` 只用于诊断，缺省不改 `gpu=` 口径。
+- 待办：dg-10（外壳收尾）、dn-2（四个基础按钮）、dc-7（V35–V38/V44，已取消待重排）、
+  dc-9（图标来源归属，待裁）。
