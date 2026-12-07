@@ -278,6 +278,12 @@
 | MinWidth / MinHeight | 88 / 40 | — / 44 |
 | 选中边框厚 | 4（`LIST_ITEM_SELECTED_BAR`，左侧强调条） | 同左 |
 | 项高 | `with_item_height(h)`，默认 40、下限 40 | `GridView::new(count, cell, template)` 的 cell 高 |
+| 项壳底色 | `with_item_fill(Option<Color>)`，默认 `None`（透明） | 同左（转发 `ListView::with_item_fill`） |
+
+- **项壳底色**（2026-12-07，dg-9）：项壳在 `paint` 里先画底色、再叠悬停 / 选中底，模板子树
+  后画。卡片类模板（Gallery 目录卡）需要实心底**又**不能盖掉悬停反馈，所以底色由项壳持有
+  （`ListView::with_item_fill` / `GridView::with_item_fill`），模板自己保持透明。若模板自画
+  实心底，悬停 / 按下 / 选中底会被整块遮住 —— 这是 dg-9 卡片的实测顺序。
 
 - **虚拟化**：只实现视口 + 上下各 2 行（`LIST_OVERSCAN_ROWS`）。1000 行 / 视口 400 / 行高 40
   实测实现 **12 项**（可见 10 + 下方 2），模板调用 12 次；滚动 200 px 后只给新进入的 5 项
@@ -1104,13 +1110,13 @@ else → SinglePane（PanePriority 指定单面板）
 | Compact Pane 宽 | **48**（`CompactPaneLength` 默认；可由 `compact_pane_length` 覆盖） |
 | Top Pane 高 | **48**（NavigationViewTopPaneHeight） |
 | PaneToggle 按钮 | **40×40** 命中区（左侧最上）；汉堡图形取 32 pt L0 母版，墨迹 **16×14**、线宽 **2**（C2 前为内联三根 14×1.5） |
-| Item | 高 **40**、icon 16、字 14、Padding 左 16 |
+| Item | 高 **40**、icon 16（左内边 16）、字 14；文字起于 **48**（图标 16 + 间距 16；WinUI 2 后期模板是 12 → 44，XCG 1.1.1.0 真机实测 48）。参 `docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §二 |
 | 选中指示条 | **3×16** 强调色（NavigationViewSelectionIndicator 3/16），项左侧 |
 | Header Margin | `56,44,0,0`（左缘 = **pane 当前推挤宽 + 56**，上 44、Header 高 40） |
 | 选中/悬停底 | 白 8% / 15%（SubtleFill） |
 | ItemHeader | 行高 **40**（`InnerHeaderGrid Height=40`）、文字左内边距 **10**（`NavigationViewItemInnerHeaderMargin`）、不可选；pane 收起时整项隐藏 |
 | Separator | 展开态 1 px 横线、左右缩进 **16**、上下各 10（行高 21）；收起态 1×20 竖线居中（generic.xaml L20286–20296） |
-| PaneSearch 槽 | `LayoutRole::PaneSearch`；行高 **40**，水平边距 `10,0,16,0`（`NavigationViewAutoSuggestBoxMargin`）；收起时子节点零宽不可命中，改画放大镜按钮 |
+| PaneSearch 槽 | `LayoutRole::PaneSearch`；行高 **40**，水平边距 **16,0,16,0**（320 宽 pane 里搜索框 288 宽；WinUI 模板 `NavigationViewAutoSuggestBoxMargin` 是 `10,0,16,0`，XCG 1.1.1.0 真机量到左 16 / 右 16，按真机取值）；收起时子节点零宽不可命中，改画放大镜按钮 |
 | Settings | `IsSettingsVisible` 默认 **true**，footer 末尾一项；label 取 i18n `nav-settings` |
 | 子项 | 只支持两级；每层缩进 **31**（`NavigationViewItemBase.h:61` `c_itemIndentation`）、行高 40；仅父项 `expanded` 且 pane 展开时占行 |
 | 展开箭头 | 字号 **12**、距右缘 **12**；收起 `ChevronDown`、展开 `ChevronUp`（rs1 L286–288；旋转动画未做，见 T83） |
