@@ -386,15 +386,79 @@ pub(crate) fn draw_symbol(
 
 /// 进程级图标来源偏好。默认宿主优先；Gallery 在启动时钉 `Bundled`。
 ///
-/// `NamedTheme` 由 `IconLookup` 的环境决定，这里不另存主题名，按宿主优先处理。
+/// 偏好位只区分「自带优先 / 宿主优先」；`NamedTheme` 的主题名另记在
+/// [`PUSHED_BY_SOURCE`]，用于切回宿主时只撤销本路径推过的名字。
 /// 用原子量而不是 `Mutex`：每帧每个 Symbol 都可能读一次，取值本身没有复合状态。
 static ICON_SOURCE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 const SOURCE_HOST: u8 = 0;
 const SOURCE_BUNDLE: u8 = 1;
 
+/// `set_icon_source` 上次推给 `IconLookup` 的具名主题（只记本路径推过的）。
+///
+/// 切回宿主时只撤销自己推过的名字：外壳 / portal 推送的主题名不归本路径管，
+/// 无条件 `set_theme(None)` 会把它一并清掉（2026-12-06 复核 rv-1）。
+static PUSHED_BY_SOURCE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// `set_icon_source` 对 `IconLookup` 主题名的动作。
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ThemePush {
+    /// 不动：保留外壳 / portal 推送的主题名。
+    Keep,
+    /// 撤销本路径推过的名字。
+    Clear,
+    /// 推送具名主题。
+    Set(String),
+}
+
+/// 按来源与「本路径上次推的名字」决定主题动作。
+///
+/// 宿主 = 不指定主题，但只有本路径推过名字时才有东西可撤；本路径没推过就保持不动，
+/// 否则会把外壳 / portal 推送的主题名一并清掉（2026-12-06 复核 rv-1）。
+fn plan_theme_push(source: &IconSource, pushed_by_source: Option<&str>) -> ThemePush {
+    match source {
+        IconSource::NamedTheme(name) => ThemePush::Set((*name).to_string()),
+        IconSource::HostTheme if pushed_by_source.is_some() => ThemePush::Clear,
+        _ => ThemePush::Keep,
+    }
+}
+
+/// 应用一次主题动作；返回主题身份是否真的变了（变了要作废 `Symbol` 位图缓存）。
+///
+/// `sink` 是平台查找层的入口：`theme-icons` 关时没有查找层，测试里用记录闭包
+/// 核对「到底发了什么」。
+fn apply_theme_push(
+    last: &mut Option<String>,
+    source: &IconSource,
+    sink: impl FnOnce(Option<String>),
+) -> bool {
+    match plan_theme_push(source, last.as_deref()) {
+        ThemePush::Keep => false,
+        ThemePush::Clear => {
+            *last = None;
+            sink(None);
+            true
+        }
+        ThemePush::Set(name) => {
+            let changed = last.as_deref() != Some(name.as_str());
+            *last = Some(name.clone());
+            sink(Some(name));
+            changed
+        }
+    }
+}
+
+/// 把主题名交给平台查找层（`theme-icons` 关时没有查找层，只做记账）。
+fn push_icon_theme(name: Option<String>) {
+    #[cfg(feature = "theme-icons")]
+    kanesumi_platform::icons::IconLookup::set_theme(name);
+    #[cfg(not(feature = "theme-icons"))]
+    drop(name);
+}
+
 /// 设置图标来源偏好。`Bundled` = 自带图优先；其余 = 宿主主题优先。
 ///
-/// 只影响后续查找。缓存键含来源偏好，所以切回宿主不会拿到旧的自带位图。
+/// 只影响后续查找。缓存键含来源偏好，所以切回宿主不会拿到旧的自带位图；
+/// 主题名不进键，主题身份变了（宿主 ↔ 具名、具名 a ↔ b）在这里作废缓存。
 pub fn set_icon_source(source: IconSource) {
     let value = match source {
         IconSource::Bundled => SOURCE_BUNDLE,
@@ -402,19 +466,17 @@ pub fn set_icon_source(source: IconSource) {
     };
     ICON_SOURCE.store(value, std::sync::atomic::Ordering::Relaxed);
     // 具名主题仍交给 IconLookup 解析；偏好位只区分「自带优先」与「宿主优先」。
-    #[cfg(feature = "theme-icons")]
-    match source {
-        IconSource::NamedTheme(name) => {
-            kanesumi_platform::icons::IconLookup::set_theme(Some(name.to_string()));
-        }
-        IconSource::HostTheme => {
-            kanesumi_platform::icons::IconLookup::set_theme(None);
-        }
-        _ => {}
+    let changed = {
+        let mut last = PUSHED_BY_SOURCE.lock().unwrap_or_else(|e| e.into_inner());
+        apply_theme_push(&mut last, &source, push_icon_theme)
+    };
+    if changed {
+        clear_icon_cache();
     }
 }
 
-/// 当前图标来源偏好。`NamedTheme` 不在此层保存，统一读回 `HostTheme`。
+/// 当前图标来源偏好。`NamedTheme` 不由此处读回，统一返回 `HostTheme`（主题名见
+/// [`PUSHED_BY_SOURCE`]）。
 pub fn icon_source() -> IconSource {
     match ICON_SOURCE.load(std::sync::atomic::Ordering::Relaxed) {
         SOURCE_BUNDLE => IconSource::Bundled,
@@ -440,21 +502,29 @@ fn pick_with_source<T>(
     }
 }
 
+/// （Symbol, 物理像素, 自带优先）→ 光栅位图。`None` 也缓存：查不到同样是稳定结果，
+/// 不缓存会每帧重走一遍文件查找。
+type IconCache = std::collections::HashMap<(Symbol, u32, bool), Option<Icon>>;
+
+/// 进程级位图缓存。主题名不进键（见 [`clear_icon_cache`]）。
+fn icon_cache() -> &'static std::sync::Mutex<IconCache> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<IconCache>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(IconCache::new()))
+}
+
+/// 主题身份变化后作废旧位图：缓存键只有「Symbol / 物理像素 / 是否自带优先」，
+/// 不足以区分宿主主题、具名 a 与具名 b（2026-12-06 复核 rv-1）。
+fn clear_icon_cache() {
+    icon_cache().lock().expect("symbol icon cache").clear();
+}
+
 /// 按（Symbol, 物理像素, 来源偏好）缓存的光栅结果；查不到返回 None。
 ///
 /// 缓存键含物理像素但不含逻辑 pt：同一张 32px 位图无论是 16pt@2× 还是 32pt@1× 都复用。
-/// 来源偏好进键，运行时切 `Bundled` / 宿主不必清缓存。
+/// 来源偏好进键，运行时切 `Bundled` / 宿主不必清缓存；主题身份变化由
+/// [`set_icon_source`] 清缓存。
 /// 查找与光栅都在锁外完成（`IconLookup` 自己取锁，持锁递归会死锁）。
 pub(crate) fn icon_for(symbol: Symbol, size_pt: f32, scale: f32) -> Option<Icon> {
-    use std::collections::HashMap;
-    use std::sync::{Mutex, OnceLock};
-
-    /// （Symbol, 物理像素, 自带优先）→ 光栅位图。`None` 也缓存：查不到同样是稳定结果，
-    /// 不缓存会每帧重走一遍文件查找。
-    type Cache = HashMap<(Symbol, u32, bool), Option<Icon>>;
-
-    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
-
     #[cfg(test)]
     if tests::forced_missing(symbol) {
         return None;
@@ -464,7 +534,7 @@ pub(crate) fn icon_for(symbol: Symbol, size_pt: f32, scale: f32) -> Option<Icon>
     let px = (size_pt * scale).round().max(1.0) as u32;
     let prefer_bundle = bundle_is_preferred();
     let key = (symbol, px, prefer_bundle);
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let cache = icon_cache();
     if let Some(hit) = cache.lock().expect("symbol icon cache").get(&key) {
         return hit.clone();
     }
@@ -1349,6 +1419,77 @@ mod tests {
         let btn = crate::icon_button::MetroIconButton::with_symbol(Symbol::XboxOneConsole, "主机");
         assert_eq!(btn.icon, Symbol::XboxOneConsole.mdl2().to_string());
         assert!(btn.icon_bitmap.is_none(), "无候选名时不得造位图");
+    }
+
+    /// 外壳 / portal 推送的主题名不归 `set_icon_source` 管：本路径没推过时切宿主不得清。
+    #[test]
+    fn host_switch_keeps_theme_pushed_by_others() {
+        let mut last = None;
+        let mut calls: Vec<Option<String>> = Vec::new();
+        let changed = apply_theme_push(&mut last, &IconSource::HostTheme, |n| calls.push(n));
+        assert!(!changed);
+        assert!(
+            calls.is_empty(),
+            "切回宿主清掉了外壳 / portal 推送的主题名：{calls:?}"
+        );
+        assert_eq!(last, None);
+
+        // 本路径推过的名字：切回宿主时才撤销。
+        assert!(apply_theme_push(
+            &mut last,
+            &IconSource::NamedTheme("Adwaita"),
+            |n| calls.push(n)
+        ));
+        assert_eq!(last.as_deref(), Some("Adwaita"));
+        assert!(apply_theme_push(&mut last, &IconSource::HostTheme, |n| {
+            calls.push(n)
+        }));
+        assert_eq!(calls, vec![Some("Adwaita".to_string()), None]);
+        assert_eq!(last, None);
+    }
+
+    /// `set_icon_source` 只记住自己推过的具名主题，切回宿主后清空。
+    #[test]
+    fn set_icon_source_remembers_only_its_own_named_theme() {
+        let _serial = serial_icon_source();
+        let _reset = IconSourceReset;
+        *PUSHED_BY_SOURCE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        set_icon_source(IconSource::Bundled);
+        assert_eq!(
+            *PUSHED_BY_SOURCE.lock().unwrap_or_else(|e| e.into_inner()),
+            None,
+            "Bundled 不该动主题名"
+        );
+        set_icon_source(IconSource::NamedTheme("Adwaita"));
+        assert_eq!(
+            PUSHED_BY_SOURCE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_deref(),
+            Some("Adwaita")
+        );
+        set_icon_source(IconSource::HostTheme);
+        assert_eq!(
+            *PUSHED_BY_SOURCE.lock().unwrap_or_else(|e| e.into_inner()),
+            None,
+            "切回宿主后本路径推过的名字应撤销"
+        );
+    }
+
+    /// 具名主题 a → b 不得复用 a 的位图：缓存键不含主题身份，换主题必须作废。
+    #[test]
+    fn named_theme_switch_does_not_reuse_cached_bitmap() {
+        let _serial = serial_icon_source();
+        let _reset = IconSourceReset;
+
+        set_icon_source(IconSource::NamedTheme("Adwaita"));
+        let a = icon_for(Symbol::Play, 20.0, 1.0).expect("Play 有自带图");
+        set_icon_source(IconSource::NamedTheme("Breeze"));
+        let b = icon_for(Symbol::Play, 20.0, 1.0).expect("Play 有自带图");
+        assert!(
+            !std::sync::Arc::ptr_eq(&a.rgba, &b.rgba),
+            "换主题后命中了上一个主题的位图"
+        );
     }
 }
 
