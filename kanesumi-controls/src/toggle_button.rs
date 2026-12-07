@@ -18,10 +18,8 @@ use kanesumi_core::typography::{TextStyle, TextVAlign};
 use kanesumi_core::{Color, MetroTheme, Point, Rect, Size};
 use kanesumi_element::Align;
 
+use crate::button::PAD_X;
 use crate::state::{ControlState, control_state};
-
-/// 左右内边距（同 ButtonPadding 的 8,5,8,6）。
-const PAD_X: f32 = 8.0;
 
 /// 元素树动作：选中态变化。`None` = 不确定态（仅三态按钮会出现）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
