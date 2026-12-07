@@ -2,6 +2,7 @@
 //
 // 三个示例取规范里的主要变体：6 页横排（常显翻页按钮）、12 页窗口（MaxVisiblePips = 5）、
 // 纵向排列。选项栏的「常显翻页按钮」改第一个示例的 `show_nav`，按钮在 hover 显示与常显间切换。
+// 横排示例按自然宽排版（V37 起 measure 含两侧按钮），不再手写 160 宽绕开自裁剪切。
 // 示例代码用 `// [example:<id>]` 标记，页面「源代码」块由 `source::snippet` 截取。
 
 use std::cell::RefCell;
@@ -10,7 +11,7 @@ use std::rc::Rc;
 use kanesumi_controls::{
     CheckState, CheckToggled, MetroCheckBox, MetroPipsPager, PipsOrientation, PipsPageChanged,
 };
-use kanesumi_harness::element::{LayoutProps, WidgetId};
+use kanesumi_harness::element::{Align, LayoutProps, WidgetId};
 
 use crate::page::{ExampleBuilder, PageBuilder, set_output};
 use crate::source::snippet;
@@ -28,7 +29,7 @@ pub struct PipsPagerDemo {
 
 pub type SharedDemo = Rc<RefCell<PipsPagerDemo>>;
 
-/// 横排：6 页、选中第 3 页、两侧翻页按钮常显（宽度给足，否则按钮会画到矩形外被裁）。
+/// 横排：6 页、选中第 3 页、两侧翻页按钮常显（自然宽由 measure 计入按钮让位）。
 fn pager(pages: usize, selected: usize, max_visible: usize, nav: bool) -> MetroPipsPager {
     let mut pips = MetroPipsPager::new();
     pips.number_of_pages = pages;
@@ -38,13 +39,13 @@ fn pager(pages: usize, selected: usize, max_visible: usize, nav: bool) -> MetroP
     pips
 }
 
-/// 基本示例：6 页横排。
+/// 基本示例：6 页横排，按自然宽排版。
 // [example:pips-pager-basic]
 fn basic_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
     ex.content_with(
         LayoutProps::default()
-            .with_width(Some(160.0))
-            .with_height(Some(24.0)),
+            .with_height(Some(24.0))
+            .with_h_align(Align::Start),
         pager(6, 2, 0, true),
     )
 }
@@ -55,8 +56,8 @@ fn basic_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
 fn many_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
     ex.content_with(
         LayoutProps::default()
-            .with_width(Some(160.0))
-            .with_height(Some(24.0)),
+            .with_height(Some(24.0))
+            .with_h_align(Align::Start),
         pager(12, 6, 5, true),
     )
 }
