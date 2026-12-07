@@ -518,6 +518,20 @@ fn clear_icon_cache() {
     icon_cache().lock().expect("symbol icon cache").clear();
 }
 
+/// 图标查找诊断开关（`KANESUMI_ICON_TRACE=1`）。只报缓存 miss，命中不取时。
+fn icon_trace_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("KANESUMI_ICON_TRACE").as_deref() == Ok("1"))
+}
+
+/// 诊断行时间戳（Unix 毫秒）：与 harness frames 日志的 `t=` 同源，便于把图标成本
+/// 归到具体某一页的首帧（日志前缀只到秒，首帧间隔 300~400 ms 会串页）。
+fn trace_now_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis())
+}
+
 /// 按（Symbol, 物理像素, 来源偏好）缓存的光栅结果；查不到返回 None。
 ///
 /// 缓存键含物理像素但不含逻辑 pt：同一张 32px 位图无论是 16pt@2× 还是 32pt@1× 都复用。
@@ -538,11 +552,38 @@ pub(crate) fn icon_for(symbol: Symbol, size_pt: f32, scale: f32) -> Option<Icon>
     if let Some(hit) = cache.lock().expect("symbol icon cache").get(&key) {
         return hit.clone();
     }
-    let found = pick_with_source(
-        prefer_bundle,
-        || icon_from_bundle(symbol, px),
-        || icon_from_theme(symbol, size_pt, scale, px),
-    );
+    let found = {
+        let t0 = std::time::Instant::now();
+        // 命中来源只用于诊断：`found.is_some()` 时 `source` 必是真正拿走结果的那一支
+        //（`or_else` 只在上一支返回 `None` 时才试下一支）。
+        let source = std::cell::Cell::new("bundle");
+        let found = pick_with_source(
+            prefer_bundle,
+            || {
+                source.set("bundle");
+                icon_from_bundle(symbol, px)
+            },
+            || {
+                source.set("theme");
+                icon_from_theme(symbol, size_pt, scale, px)
+            },
+        );
+        let source = source.get();
+        // 诊断（`KANESUMI_ICON_TRACE=1`）：pf-4 定性时单枚图标 5~40 ms，必须分清是
+        // 「自带表命中但光栅慢」还是「落到宿主主题逐候选名扫盘」——两者改法完全不同。
+        // 本 crate 不引 `log`（只在 `eprintln!` 一侧做诊断），与 `warn_missing_once` 同款。
+        if icon_trace_enabled() {
+            eprintln!(
+                "icon_trace t={} symbol={} px={px} prefer_bundle={} source={source} ok={} ms={:.2}",
+                trace_now_ms(),
+                symbol.name(),
+                prefer_bundle,
+                found.is_some(),
+                t0.elapsed().as_secs_f32() * 1000.0,
+            );
+        }
+        found
+    };
     cache
         .lock()
         .expect("symbol icon cache")

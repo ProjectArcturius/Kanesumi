@@ -658,6 +658,11 @@ pub struct Tree {
     /// 一帧分段计时开关（`Tree::set_phase_timing`）。关闭时 `frame` 不取任何时钟。
     /// 参 docs/ELEMENT_TREE.md §Ⅴ-bis。
     phase_timing: bool,
+    /// 逐节点布局计时栈（`KANESUMI_LAYOUT_TRACE=1`；关闭时恒空）。
+    ///
+    /// 每层记「已被子节点消耗的量测 / 排布时间」，`self_ms = 总耗时 − 子节点耗时`，
+    /// 否则根节点总是最大项、看不出谁在花时间（参 pf-4 §做什么-1）。
+    layout_probe: Vec<LayoutProbe>,
     /// 最近一帧的分段耗时（未开计时 / 尚未出帧 → 全 0）。参 `FramePhases`。
     frame_phases: FramePhases,
     /// 最近一次真正重组时写进调用方缓冲的命令条数与矩形指纹。
@@ -774,6 +779,7 @@ impl Tree {
             content_motion_nodes: std::collections::BTreeMap::new(),
             frame_content: std::collections::BTreeMap::new(),
             phase_timing: false,
+            layout_probe: Vec::new(),
             frame_phases: FramePhases::default(),
             composed_len: 0,
             composed_fingerprint: 0,
@@ -2065,6 +2071,50 @@ impl Tree {
         available: Size,
         engine: &TextEngine,
     ) -> Size {
+        if !layout_trace_enabled() {
+            return self.measure_node_inner(id, available, engine);
+        }
+        let t0 = Instant::now();
+        self.layout_probe.push(LayoutProbe::default());
+        let out = self.measure_node_inner(id, available, engine);
+        self.finish_layout_probe(LayoutStage::Measure, id, t0);
+        out
+    }
+
+    /// 结算一层布局计时：总耗时记到父层，自身耗时到门限就落一行。
+    fn finish_layout_probe(&mut self, stage: LayoutStage, id: WidgetId, t0: Instant) {
+        let probe = self.layout_probe.pop().unwrap_or_default();
+        let total = t0.elapsed().as_secs_f32() * 1000.0;
+        let self_ms = (total - probe.child_measure_ms - probe.child_arrange_ms).max(0.0);
+        if let Some(parent) = self.layout_probe.last_mut() {
+            match stage {
+                LayoutStage::Measure => parent.child_measure_ms += total,
+                LayoutStage::Arrange => parent.child_arrange_ms += total,
+            }
+        }
+        if self_ms < layout_trace_threshold() {
+            return;
+        }
+        let name = self
+            .node(id)
+            .and_then(|n| n.widget.as_ref())
+            .map_or("?", |w| w.type_name());
+        let rect = self.rect(id).unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0));
+        log::info!(
+            "layout_trace t={} stage={} id={} type={name} rect={:.0},{:.0} {:.0}x{:.0} ms={self_ms:.2} total={total:.2} child_measure={:.2} child_arrange={:.2}",
+            trace_now_ms(),
+            stage.name(),
+            id.to_u64(),
+            rect.origin.x,
+            rect.origin.y,
+            rect.size.width,
+            rect.size.height,
+            probe.child_measure_ms,
+            probe.child_arrange_ms,
+        );
+    }
+
+    fn measure_node_inner(&mut self, id: WidgetId, available: Size, engine: &TextEngine) -> Size {
         let available = sanitize(available);
         let Some(n) = self.node(id) else {
             return Size::ZERO;
@@ -2109,6 +2159,16 @@ impl Tree {
     }
 
     pub(crate) fn arrange_node(&mut self, id: WidgetId, slot: Rect, engine: &TextEngine) {
+        if !layout_trace_enabled() {
+            return self.arrange_node_inner(id, slot, engine);
+        }
+        let t0 = Instant::now();
+        self.layout_probe.push(LayoutProbe::default());
+        self.arrange_node_inner(id, slot, engine);
+        self.finish_layout_probe(LayoutStage::Arrange, id, t0);
+    }
+
+    fn arrange_node_inner(&mut self, id: WidgetId, slot: Rect, engine: &TextEngine) {
         let slot = slot.normalized();
         let Some(n) = self.node(id) else { return };
         if !n.props.visible {
@@ -2229,9 +2289,11 @@ impl Tree {
         // 只多一次 OnceLock 读）。字段与 `Widget::type_name` 同源，便于回填报告。
         if paint_ms >= 1.0 && paint_trace_enabled() {
             log::info!(
-                "paint_trace id={} type={} rect={:.0},{:.0} {:.0}x{:.0} ms={paint_ms:.2} cmds={}",
+                "paint_trace t={} id={} type={} path={} rect={:.0},{:.0} {:.0}x{:.0} ms={paint_ms:.2} cmds={}",
+                trace_now_ms(),
                 id.to_u64(),
                 w.type_name(),
+                self.path_of(id),
                 rect.origin.x,
                 rect.origin.y,
                 rect.size.width,
@@ -4580,6 +4642,64 @@ const FOCUS_VISUAL_THICKNESS: f32 = kanesumi_core::interaction::FOCUS_OUTER_PX;
 fn paint_trace_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("KANESUMI_PAINT_TRACE").as_deref() == Ok("1"))
+}
+
+/// 逐节点布局耗时诊断开关（`KANESUMI_LAYOUT_TRACE=1`）。
+///
+/// 与 [`paint_trace_enabled`] 同款：只在排查时开，关着时每节点多一次 `OnceLock` 读。
+/// 为什么需要：一帧的量测 / 排布总量分不出「整树重排」与「新页子树首排」，
+/// 单节点**自身**耗时才能对上「新页首帧为什么要 7 ms」（参 pf-4 §做什么-1）。
+fn layout_trace_enabled() -> bool {
+    layout_trace_threshold() >= 0.0
+}
+
+/// `KANESUMI_LAYOUT_TRACE` 的门限（毫秒）：`1` → 1 ms，`0.2` → 0.2 ms，未设 / 非数 → 关。
+///
+/// 为什么门限可调：新页首帧的排布成本是**弥散**的（单节点 1 ms 以下、上百个节点叠起来
+/// 才是 7 ms），按 1 ms 截断会一条都看不到（pf-4 实测：arrange 7.36 ms、≥1 ms 的节点 0 个）。
+fn layout_trace_threshold() -> f32 {
+    static THRESHOLD: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *THRESHOLD.get_or_init(|| {
+        std::env::var("KANESUMI_LAYOUT_TRACE")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| *v >= 0.0)
+            .unwrap_or(-1.0)
+    })
+}
+
+/// 逐节点诊断行的时间戳（Unix 毫秒）。
+///
+/// 为什么不用 `tracing` 自带时间：`paint_trace` / `layout_trace` / `icon_trace` 三路日志
+/// 要与 `ether-harness-frames.log` 的 `t=` 对齐才能算出「这一帧是哪一页的首帧」，
+/// 而默认日志前缀只到秒级（首帧间隔 300~400 ms，秒级会串页）。
+fn trace_now_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis())
+}
+
+/// 布局计时的两段（与 `FramePhases` 的字段同名）。
+#[derive(Clone, Copy)]
+enum LayoutStage {
+    Measure,
+    Arrange,
+}
+
+impl LayoutStage {
+    fn name(self) -> &'static str {
+        match self {
+            LayoutStage::Measure => "measure",
+            LayoutStage::Arrange => "arrange",
+        }
+    }
+}
+
+/// 布局计时栈的一层：本节点已消耗在子节点上的量测 / 排布时间（毫秒）。
+#[derive(Clone, Copy, Default)]
+struct LayoutProbe {
+    child_measure_ms: f32,
+    child_arrange_ms: f32,
 }
 
 /// 单轴解析：在槽位内按固定尺寸 / min / max / 对齐求位置与长度，**结果夹进槽位**。
