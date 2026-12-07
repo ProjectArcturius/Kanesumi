@@ -6,9 +6,11 @@
 // `EXIT_GRACE_SECS` 秒退出 0。
 //
 // 驱动段边界写成 frames 日志里的 `# drive=<段名> begin/end` 标记行；frames 日志由 harness
-// 写，gallery 只追加标记，不改 harness 的日志格式。
+// 写，gallery 只追加标记，不改 harness 的日志格式。静置段（pf-5）的 `end` 行追加
+// `frames=` / `cpu_pct=` 等统计，汇总器据此判「静置 10 s：0 帧 / 0%」。
 
 use std::io::Write;
+use std::time::{Duration, Instant};
 
 use kanesumi_controls::{ItemsRepeater, MetroFrame, MetroNavigationView, MetroScrollView};
 use kanesumi_core::{Point, Rect};
@@ -38,6 +40,15 @@ const HOVER_PAGE: &str = "button";
 const SCROLL_PAGE: &str = "items-repeater";
 /// 弹层目标：ComboBox / 菜单（下拉按钮）/ 浮出控件（内容对话框）。
 const POPUP_PAGES: [&str; 3] = ["combo-box", "drop-down-button", "content-dialog"];
+/// 静置段时长（pf-1 硬指标：静置 10 s）。
+pub const IDLE_SECS: f64 = 10.0;
+/// 进入静置段后先等动画落定：连续这么久没有出帧请求才开始计时。
+/// 弹层 / 导航的收尾动画约 0.25 s，0.5 s 留一倍余量。
+const IDLE_SETTLE_SECS: f64 = 0.5;
+/// 落定等待上限：等不到静止也开测（标记行写 `settle_cap=1`），不无限挂住闸门。
+const IDLE_SETTLE_MAX_SECS: f64 = 3.0;
+/// `/proc/self/stat` 的 utime / stime 单位是 USER_HZ：Linux 固定 100，与内核 CONFIG_HZ 无关。
+const USER_HZ: f64 = 100.0;
 
 /// 外壳每帧交给驱动的树句柄（frame 与 nav 在 `GalleryV2::build` 后固定）。
 #[derive(Debug, Clone, Copy)]
@@ -209,13 +220,26 @@ pub fn append_marker(text: &str) {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Phase {
     Prepare { requested: bool },
     Scroll,
     Hover,
     Nav,
     Popup,
+    /// 静置前等动画落定：`since` = 进入时刻，`quiet_since` = 连续无出帧请求的起点。
+    IdleSettle {
+        since: Instant,
+        quiet_since: Option<Instant>,
+    },
+    /// 静置计时中（用单调时钟，不用帧时钟 —— 静置期本来就不该出帧）。
+    Idle {
+        began: Instant,
+        cpu_at_begin: Option<f64>,
+        settle_ms: f64,
+        settle_cap: bool,
+        busy_ticks: u32,
+    },
     Next,
     Grace,
     Done,
@@ -275,17 +299,24 @@ impl Driver {
     }
 
     /// 驱动期间的空闲唤醒：按刷新周期唤醒，保证没有新帧时 `tick` 仍能推进。
+    /// 静置计时中返回剩余时长（外壳会再夹到自己的空闲上限），不做无谓的按帧唤醒。
     pub fn next_wake(&self) -> Option<f64> {
-        if matches!(self.phase, Phase::Done) {
-            return None;
+        match self.phase {
+            Phase::Done => None,
+            Phase::Idle { began, .. } => {
+                let elapsed = began.elapsed().as_secs_f64();
+                Some((IDLE_SECS - elapsed).max(0.004))
+            }
+            _ => {
+                let period = (kanesumi_harness::perf::refresh_period_ms() as f64 / 1000.0)
+                    .clamp(0.004, 0.05);
+                Some(if matches!(self.phase, Phase::Grace) {
+                    0.05
+                } else {
+                    period
+                })
+            }
         }
-        let period =
-            (kanesumi_harness::perf::refresh_period_ms() as f64 / 1000.0).clamp(0.004, 0.05);
-        Some(if matches!(self.phase, Phase::Grace) {
-            0.05
-        } else {
-            period
-        })
     }
 
     pub fn exit_now(&self) -> bool {
@@ -317,6 +348,30 @@ impl Driver {
             }
             Phase::Nav => self.tick_nav(tree, dt, view),
             Phase::Popup => self.tick_popup(tree, dt, view),
+            Phase::IdleSettle {
+                since,
+                quiet_since,
+            } => {
+                self.tick_idle_settle(tree, since, quiet_since);
+                None
+            }
+            Phase::Idle {
+                began,
+                cpu_at_begin,
+                settle_ms,
+                settle_cap,
+                busy_ticks,
+            } => {
+                self.tick_idle(
+                    tree,
+                    began,
+                    cpu_at_begin,
+                    settle_ms,
+                    settle_cap,
+                    busy_ticks,
+                );
+                None
+            }
             Phase::Next => {
                 self.wait -= dt;
                 if self.wait <= 0.0 {
@@ -382,6 +437,8 @@ impl Driver {
                 let target = PageId::Control(POPUP_PAGES[0]);
                 (current != Some(target)).then_some(DriveRequest::Navigate(target))
             }
+            // 静置段不导航：停在当前页，等动画落定即可。
+            DriveSegment::Idle => None,
         }
     }
 
@@ -390,12 +447,19 @@ impl Driver {
     }
 
     fn begin_segment(&mut self, tree: &mut Tree, view: DriveView, segment: DriveSegment) {
-        self.markers.push(format!("{} begin", segment.name()));
+        // 静置段的 begin 标记要等动画落定后才写（否则 settle 期的帧会被算进静置）。
+        if segment != DriveSegment::Idle {
+            self.markers.push(format!("{} begin", segment.name()));
+        }
         self.phase = match segment {
             DriveSegment::Scroll => Phase::Scroll,
             DriveSegment::Hover => Phase::Hover,
             DriveSegment::Nav => Phase::Nav,
             DriveSegment::Popup => Phase::Popup,
+            DriveSegment::Idle => Phase::IdleSettle {
+                since: Instant::now(),
+                quiet_since: None,
+            },
         };
         self.idx = 0;
         self.hold = 0.0;
@@ -451,7 +515,7 @@ impl Driver {
                     self.back.is_some()
                 ));
             }
-            DriveSegment::Popup => {}
+            DriveSegment::Popup | DriveSegment::Idle => {}
         }
     }
 
@@ -477,6 +541,11 @@ impl Driver {
 
     fn finish_segment(&mut self) {
         self.markers.push(format!("{} end", self.segment().name()));
+        self.advance_after_segment();
+    }
+
+    /// 收段后的共同去向：最后一段 → 退出宽限；否则 80 ms 后进下一段。
+    fn advance_after_segment(&mut self) {
         if self.seg + 1 >= self.cfg.segments.len() {
             self.phase = Phase::Grace;
             self.grace = 0.0;
@@ -484,6 +553,80 @@ impl Driver {
             self.phase = Phase::Next;
             self.wait = 0.08;
         }
+    }
+
+    /// 等动画落定：连续 `IDLE_SETTLE_SECS` 没有出帧请求才开始静置计时。
+    ///
+    /// 为什么先落定：弹层关闭 / 导航收尾还有约 0.25 s 动画，直接计时会把收尾帧算进静置。
+    fn tick_idle_settle(&mut self, tree: &Tree, since: Instant, quiet_since: Option<Instant>) {
+        let now = Instant::now();
+        let quiet_since = if tree.needs_frame() {
+            None
+        } else {
+            Some(quiet_since.unwrap_or(now))
+        };
+        let quiet = quiet_since.is_some_and(|q| {
+            now.saturating_duration_since(q) >= Duration::from_secs_f64(IDLE_SETTLE_SECS)
+        });
+        let capped =
+            now.saturating_duration_since(since) >= Duration::from_secs_f64(IDLE_SETTLE_MAX_SECS);
+        if !quiet && !capped {
+            self.phase = Phase::IdleSettle { since, quiet_since };
+            return;
+        }
+        self.markers.push("idle begin".into());
+        self.phase = Phase::Idle {
+            began: now,
+            cpu_at_begin: proc_cpu_secs(),
+            settle_ms: now.saturating_duration_since(since).as_secs_f64() * 1000.0,
+            settle_cap: capped && !quiet,
+            busy_ticks: 0,
+        };
+    }
+
+    /// 静置计时：单调时钟走满 [`IDLE_SECS`] 后写带统计的 `idle end` 行。
+    ///
+    /// 出帧数取 frames 日志里 `idle begin` 之后的帧行数（与汇总器同一份事实）；
+    /// CPU = `/proc/self/stat` utime+stime 差值 ÷ 墙钟。读不到就写 `n/a`，不编数。
+    fn tick_idle(
+        &mut self,
+        tree: &Tree,
+        began: Instant,
+        cpu_at_begin: Option<f64>,
+        settle_ms: f64,
+        settle_cap: bool,
+        mut busy_ticks: u32,
+    ) {
+        if tree.needs_frame() {
+            busy_ticks = busy_ticks.saturating_add(1);
+        }
+        let now = Instant::now();
+        let elapsed = now.saturating_duration_since(began);
+        if elapsed.as_secs_f64() < IDLE_SECS {
+            self.phase = Phase::Idle {
+                began,
+                cpu_at_begin,
+                settle_ms,
+                settle_cap,
+                busy_ticks,
+            };
+            return;
+        }
+        let wall_ms = elapsed.as_secs_f64() * 1000.0;
+        let cpu_ms = match (cpu_at_begin, proc_cpu_secs()) {
+            (Some(a), Some(b)) => Some((b - a).max(0.0) * 1000.0),
+            _ => None,
+        };
+        let cpu_pct = cpu_ms.map(|ms| ms / wall_ms * 100.0);
+        let frames = frames_in_idle_segment();
+        self.markers.push(format!(
+            "idle end frames={} wall_ms={wall_ms:.0} cpu_ms={} cpu_pct={} busy={busy_ticks} settle_ms={settle_ms:.0} settle_cap={}",
+            frames.map_or_else(|| "n/a".to_string(), |n| n.to_string()),
+            cpu_ms.map_or_else(|| "n/a".to_string(), |ms| format!("{ms:.2}")),
+            cpu_pct.map_or_else(|| "n/a".to_string(), |pct| format!("{pct:.3}")),
+            settle_cap as u8,
+        ));
+        self.advance_after_segment();
     }
 
     fn tick_scroll(&mut self, tree: &mut Tree, dt: f64) {
@@ -640,6 +783,57 @@ impl Driver {
     }
 }
 
+/// 进程 CPU 时间（秒）= `/proc/self/stat` 的 utime+stime。
+///
+/// 为什么不用 `clock_gettime(CLOCK_PROCESS_CPUTIME_ID)`：那要 libc（新增依赖 / unsafe）；
+/// `/proc` 用标准库就够，且 utime/stime 单位固定是 USER_HZ=100（见 [`USER_HZ`]）。
+fn proc_cpu_secs() -> Option<f64> {
+    let text = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let (utime, stime) = parse_proc_stat_cpu(&text)?;
+    Some((utime + stime) as f64 / USER_HZ)
+}
+
+/// 从一行 `/proc/self/stat` 取 `(utime, stime)`（单位 tick）。
+///
+/// comm（字段 2）可含空格与括号，故先找**最后**一个 `)` 再按空白切：其后第 0 项是
+/// state（字段 3），utime 是字段 14 → 索引 11，stime 字段 15 → 索引 12。
+fn parse_proc_stat_cpu(line: &str) -> Option<(u64, u64)> {
+    let close = line.rfind(')')?;
+    let fields: Vec<&str> = line.get(close + 1..)?.split_whitespace().collect();
+    Some((
+        fields.get(11)?.parse().ok()?,
+        fields.get(12)?.parse().ok()?,
+    ))
+}
+
+/// 静置段出帧数：frames 日志里最近一条 `# drive=idle begin` 之后的帧行数。
+///
+/// 为什么读日志而不是驱动自己数：出帧由外壳决定（节流 / 帧回调），驱动只拿到 tick；
+/// 自己数会把「tick 了但没出帧」算进去。日志行是同一份事实，汇总器也按它分组。
+fn frames_in_idle_segment() -> Option<usize> {
+    let path = kanesumi_harness::perf::state_log_path("ether-harness-frames.log")?;
+    let text = std::fs::read_to_string(path).ok()?;
+    count_frames_after_marker(&text, "idle")
+}
+
+/// 数 `# drive=<name> begin` 之后的帧行；没有 begin 标记 → None（不编 0）。
+fn count_frames_after_marker(text: &str, name: &str) -> Option<usize> {
+    let begin = format!("# drive={name} begin");
+    let mut seen = false;
+    let mut frames = 0;
+    for line in text.lines() {
+        if !seen {
+            seen = line.trim_end() == begin;
+            continue;
+        }
+        // 帧行与 `summarize.py` 同口径：t= 开头且带 proc= / surface=。
+        if line.starts_with("t=") && line.contains(" proc=") && line.contains(" surface=") {
+            frames += 1;
+        }
+    }
+    seen.then_some(frames)
+}
+
 #[cfg(test)]
 mod tests {
     use kanesumi_controls::PageFactory;
@@ -714,5 +908,152 @@ mod tests {
             assert!(viewport.contains(*point), "{point:?} 在页外 {viewport:?}");
         }
         assert!(first_focusable(&h.tree, root, viewport).is_some());
+    }
+
+    // ── pf-5：静置段 ──────────────────────────────────────────────────────
+
+    fn idle_driver() -> Driver {
+        Driver::new(DriveConfig {
+            segments: vec![DriveSegment::Idle],
+            scroll_secs: 1.0,
+        })
+    }
+
+    /// `/proc/self/stat` 的 comm 可含空格 / 括号；utime/stime 是字段 14/15。
+    #[test]
+    fn proc_stat_parser_handles_comm_with_spaces_and_parens() {
+        let line = "4242 (kanesumi (gallery)) S 1 4242 4242 0 -1 4194304 100 0 0 0 7 9 0 0 20 0 1 0 12345 0 0";
+        assert_eq!(parse_proc_stat_cpu(line), Some((7, 9)));
+        assert_eq!(parse_proc_stat_cpu("no parens"), None);
+        assert_eq!(parse_proc_stat_cpu("1 (x) S 1"), None, "字段不足 → None");
+        assert_eq!(parse_proc_stat_cpu("1 (x) S 1 2 3 4 5 6 7 8 9 10 nope 11"), None);
+    }
+
+    /// USER_HZ=100 的实证：`/proc/thread-self` 里同一线程的 stat（tick）与 schedstat（ns）
+    /// 应换算一致。用同一线程比较 —— `/proc/self/stat` 是整进程（含并行测试线程），
+    /// 拿它跟单线程 schedstat 比会差出几倍。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn user_hz_matches_procfs_thread_cpu_clock() {
+        let read = |path: &str| std::fs::read_to_string(path).ok();
+        let Some(stat0) = read("/proc/thread-self/stat") else {
+            return; // 老内核没有 thread-self：跳过，不假装配对。
+        };
+        let Some(sched0) = read("/proc/thread-self/schedstat") else {
+            return;
+        };
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_millis(30) {
+            std::hint::spin_loop();
+        }
+        let stat1 = read("/proc/thread-self/stat").expect("stat 应可读");
+        let sched1 = read("/proc/thread-self/schedstat").expect("schedstat 应可读");
+        let Some((u0, s0)) = parse_proc_stat_cpu(&stat0) else {
+            panic!("stat 解析失败：{stat0}");
+        };
+        let Some((u1, s1)) = parse_proc_stat_cpu(&stat1) else {
+            panic!("stat 解析失败：{stat1}");
+        };
+        let ns = |text: &str| -> Option<f64> {
+            text.split_whitespace()
+                .next()
+                .and_then(|v| v.parse::<f64>().ok())
+        };
+        let (Some(ns0), Some(ns1)) = (ns(&sched0), ns(&sched1)) else {
+            return;
+        };
+        let stat_ms = ((u1 + s1).saturating_sub(u0 + s0)) as f64 / USER_HZ * 1000.0;
+        let sched_ms = (ns1 - ns0) / 1e6;
+        assert!(stat_ms > 0.0, "忙等 30 ms 应有 CPU 时间增量");
+        // stat 量化 1 tick = 10 ms；只比同一量级。
+        assert!(
+            (stat_ms - sched_ms).abs() < 25.0,
+            "stat({stat_ms:.1} ms) 与 schedstat({sched_ms:.1} ms) 差太多，USER_HZ 可能写错"
+        );
+    }
+
+    /// 帧行统计只数 begin 之后的行；没有 begin 标记 → None（不编 0）。
+    #[test]
+    fn frame_count_after_marker_stops_at_begin() {
+        let text = "\
+# kanesumi-harness proc=kanesumi-gallery t=1 msaa=1 gpu=ts canvas=2 one_canvas=on
+t=900 proc=kanesumi-gallery role=Browser surface=main total_ms=1.00 tick=0.00 scene=0.00 encode=0.00 acquire=0.00 submit=0.00 present=0.00 gpu=n/a
+t=901 proc=kanesumi-gallery role=Browser surface=main total_ms=1.00 tick=0.00 scene=0.00 encode=0.00 acquire=0.00 submit=0.00 present=0.00 gpu=1.00
+# drive=idle begin
+# drive=idle end frames=0 wall_ms=10001 cpu_ms=10.00 cpu_pct=0.100 busy=0 settle_ms=500 settle_cap=0
+";
+        assert_eq!(count_frames_after_marker(text, "idle"), Some(0));
+        let appended = format!(
+            "{text}{}",
+            "t=902 proc=kanesumi-gallery role=Browser surface=main total_ms=1.00 tick=0.00 scene=0.00 encode=0.00 acquire=0.00 submit=0.00 present=0.00 gpu=n/a\n"
+        );
+        assert_eq!(count_frames_after_marker(&appended, "idle"), Some(1));
+        assert_eq!(count_frames_after_marker(text, "hover"), None);
+    }
+
+    /// 静置满 10 s：标记行带 frames / wall / cpu / busy / settle 字段，且进入收段。
+    #[test]
+    fn idle_end_marker_records_frames_and_cpu() {
+        let mut h = TestHarness::new(1536.0, 960.0);
+        let mut driver = idle_driver();
+        let view = DriveView {
+            frame: None,
+            nav: None,
+        };
+        driver.begin_segment(&mut h.tree, view, DriveSegment::Idle);
+        assert!(
+            driver.take_markers().is_empty(),
+            "静置段在落定前不写 begin（否则 settle 帧会被算进静置）"
+        );
+        // 直接把计时起点拨到 10 s 之前：不靠真实 sleep 等满一段。
+        driver.phase = Phase::Idle {
+            began: Instant::now() - Duration::from_secs_f64(IDLE_SECS + 0.5),
+            cpu_at_begin: proc_cpu_secs(),
+            settle_ms: 500.0,
+            settle_cap: false,
+            busy_ticks: 0,
+        };
+        driver.tick(&mut h.tree, 0.016, view);
+        let markers = driver.take_markers();
+        let end = markers
+            .iter()
+            .find(|m| m.starts_with("idle end "))
+            .unwrap_or_else(|| panic!("应写 idle end 统计行：{markers:?}"));
+        for key in [
+            "frames=",
+            "wall_ms=",
+            "cpu_ms=",
+            "cpu_pct=",
+            "busy=",
+            "settle_ms=500",
+            "settle_cap=0",
+        ] {
+            assert!(end.contains(key), "缺 {key}: {end}");
+        }
+        assert!(!driver.exit_now());
+    }
+
+    /// 落定等待有上限：等不到静止也开测并记 `settle_cap=1`，不无限挂住闸门。
+    #[test]
+    fn idle_settle_caps_instead_of_hanging() {
+        let h = TestHarness::new(1536.0, 960.0);
+        let mut driver = idle_driver();
+        driver.phase = Phase::IdleSettle {
+            since: Instant::now() - Duration::from_secs_f64(IDLE_SETTLE_MAX_SECS + 1.0),
+            quiet_since: None,
+        };
+        driver.tick_idle_settle(&h.tree, Instant::now() - Duration::from_secs(4), None);
+        assert_eq!(
+            driver.take_markers(),
+            vec!["idle begin".to_string()],
+            "到上限也要写 begin 标记"
+        );
+        match driver.phase {
+            Phase::Idle { settle_cap, .. } => assert!(settle_cap, "应记 settle_cap"),
+            other => panic!("应进入静置计时：{other:?}"),
+        }
+        // 静置期间按剩余时长安排唤醒，不按帧唤醒。
+        let wake = driver.next_wake().expect("静置中仍有唤醒");
+        assert!(wake <= IDLE_SECS && wake > 0.0, "唤醒时长 {wake}");
     }
 }

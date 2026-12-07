@@ -27,6 +27,9 @@ pub enum DriveSegment {
     Nav,
     /// ComboBox / 菜单 / 浮出控件页各开关一次。
     Popup,
+    /// 静置：驱动结束后无输入、无动画，按单调时钟静置 10 s（pf-5）。
+    /// 该段出帧数与进程 CPU 时间写进 frames 日志的标记行，判门用它核「0 帧 / 0%」。
+    Idle,
 }
 
 impl DriveSegment {
@@ -36,6 +39,7 @@ impl DriveSegment {
             Self::Hover => "hover",
             Self::Nav => "nav",
             Self::Popup => "popup",
+            Self::Idle => "idle",
         }
     }
 
@@ -45,6 +49,7 @@ impl DriveSegment {
             "hover" => Some(Self::Hover),
             "nav" => Some(Self::Nav),
             "popup" => Some(Self::Popup),
+            "idle" => Some(Self::Idle),
             _ => None,
         }
     }
@@ -71,7 +76,7 @@ fn parse_drive(raw: &str, scroll_secs: f64) -> Option<DriveConfig> {
                 }
             }
             None => log::warn!(
-                "KANESUMI_GALLERY_DRIVE 未知段 {value:?}（可用：scroll,hover,nav,popup）"
+                "KANESUMI_GALLERY_DRIVE 未知段 {value:?}（可用：scroll,hover,nav,popup,idle）"
             ),
         }
     }
@@ -247,14 +252,15 @@ mod tests {
 
     #[test]
     fn drive_values_are_composable() {
-        let cfg = parse_drive(" scroll, hover ,nav,popup ", 4.0).expect("四段都应识别");
+        let cfg = parse_drive(" scroll, hover ,nav,popup,idle ", 4.0).expect("五段都应识别");
         assert_eq!(
             cfg.segments,
             vec![
                 DriveSegment::Scroll,
                 DriveSegment::Hover,
                 DriveSegment::Nav,
-                DriveSegment::Popup
+                DriveSegment::Popup,
+                DriveSegment::Idle
             ]
         );
         assert_eq!(cfg.scroll_secs, 4.0);
@@ -275,6 +281,7 @@ mod tests {
             DriveSegment::Hover,
             DriveSegment::Nav,
             DriveSegment::Popup,
+            DriveSegment::Idle,
         ] {
             assert_eq!(DriveSegment::parse(segment.name()), Some(segment));
         }
