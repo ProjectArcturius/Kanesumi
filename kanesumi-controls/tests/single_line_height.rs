@@ -2,7 +2,7 @@
 
 use kanesumi_controls::{
     Date, MetroButton, MetroCalendarDatePicker, MetroDropDownButton, MetroNumberBox,
-    MetroPasswordBox, MetroSplitButton, MetroTextBox,
+    MetroPasswordBox, MetroSplitButton, MetroTextBox, MetroToggleButton,
 };
 use kanesumi_element::testing::TestHarness;
 use kanesumi_element::widgets::Stack;
@@ -23,6 +23,7 @@ fn single_line_controls_share_height() {
             h.tree
                 .insert(col, MetroSplitButton::new("拆分", Vec::new())),
         ),
+        ("toggle", h.tree.insert(col, MetroToggleButton::new("开关"))),
         ("textbox", h.tree.insert(col, MetroTextBox::new())),
         ("password", h.tree.insert(col, MetroPasswordBox::new())),
         ("number", h.tree.insert(col, MetroNumberBox::new())),

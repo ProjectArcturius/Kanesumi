@@ -2502,6 +2502,10 @@ MetroTitleBar.custom_content_width: f32 [NE]
 MetroTitleBar.expanded: bool [NE]
 MetroTitleBar.icon: Option<Icon> [NE]
 MetroTitleBar.title: String [NE]
+MetroToggleButton.checked: Option<bool> [NE]
+MetroToggleButton.is_three_state: bool [NE]
+MetroToggleButton.label: String [NE]
+MetroToggleButton.state: ControlState [NE]
 MetroTreeView.hovered: Option<Vec<usize>> [NE]
 MetroTreeView.root: TreeViewNode [NE]
 MetroTreeView.selected: Option<Vec<usize>> [NE]
@@ -2761,6 +2765,7 @@ TileWallSlot.rect: Rect [NE]
 TileWallSlot.size: TileWallSize [NE]
 TileWallTile.id: String [NE]
 TileWallTile.size: TileWallSize [NE]
+ToggleChanged.checked: Option<bool>
 TreeRow.depth: usize [NE]
 TreeRow.expanded: bool [NE]
 TreeRow.has_children: bool [NE]
@@ -3424,6 +3429,7 @@ pub fn interaction_signature(&self) -> MenuInteractionSignature {
 pub fn invalidate_layout(&self) {
 pub fn is_animating(&self) -> bool {
 pub fn is_app_tab(&self) -> bool {
+pub fn is_checked(&self) -> bool {
 pub fn is_disabled(&self, index: usize) -> bool {
 pub fn is_dot(&self) -> bool {
 pub fn is_dragging(&self) -> bool {
@@ -3826,6 +3832,7 @@ pub fn session(&self) -> Option<&SpellSession> {
 pub fn set(&mut self, name: &str, properties: StateProperties) -> bool {
 pub fn set_anchor_if_none(&mut self, anchor: usize) {
 pub fn set_back_enabled(&mut self, enabled: bool) {
+pub fn set_checked(&mut self, checked: Option<bool>) {
 pub fn set_checked(&mut self, checked: bool) {
 pub fn set_checker(&mut self, checker: SpellChecker) {
 pub fn set_close_hovered(&mut self, on: bool) {
@@ -3970,6 +3977,7 @@ pub fn title_separator_rect(&self, titlebar: Rect, x: i32, scale: f64) -> Rect {
 pub fn title_style() -> TextStyle {
 pub fn toggle(
 pub fn toggle(&mut self) -> CheckState {
+pub fn toggle(&mut self) -> Option<bool> {
 pub fn toggle(&mut self) {
 pub fn toggle(&mut self, at: Rect) {
 pub fn toggle(&mut self, engine: &TextEngine, rect: Rect, screen: Rect) {
@@ -4108,8 +4116,10 @@ pub fn with_symbol(symbol: Symbol, text: impl Into<String>) -> Self {
 pub fn with_text(mut self, text: impl Into<String>) -> Self {
 pub fn with_text(text: impl Into<String>) -> Self {
 pub fn with_theme_icon(
+pub fn with_three_state(mut self, three_state: bool) -> Self {
 pub fn with_tile_height(mut self, h: f32) -> Self {
 pub fn with_tiles(mut self, tiles: Vec<TileWallTile>) -> Self {
+pub fn with_uri(mut self, uri: impl Into<String>) -> Self {
 pub fn with_week_start(mut self, start: u8) -> Self {
 pub fn year_at(&self, rect: Rect, pos: Point) -> Option<i32> {
 pub fn zone_at(&self, pos: Point) -> Option<DockZone> {
@@ -4258,6 +4268,7 @@ pub struct MetroTile { [NE]
 pub struct MetroTileGrid { [NE]
 pub struct MetroTileWall { [NE]
 pub struct MetroTitleBar { [NE]
+pub struct MetroToggleButton { [NE]
 pub struct MetroTreeView { [NE]
 pub struct MetroTwoPaneView { [NE]
 pub struct NavPath {
@@ -4354,6 +4365,7 @@ pub struct TileWallMetrics { [NE]
 pub struct TileWallSlot { [NE]
 pub struct TileWallTile { [NE]
 pub struct TitleBarAction(pub TitleBarClick);
+pub struct ToggleChanged {
 pub struct TreeItemInvoked(pub Vec<usize>);
 pub struct TreeRow { [NE]
 pub struct TreeViewNode { [NE]
@@ -4444,6 +4456,7 @@ pub use text_field::{TextInputKey, TextField};
 pub use tile_wall::{
 pub use tile_wall_control::{
 pub use title_bar::{MetroTitleBar, TitleBarAction, TitleBarClick};
+pub use toggle_button::{MetroToggleButton, ToggleChanged};
 pub use tooltip::{
 pub use tree_view::{MetroTreeView, TreeAction, TreeItemInvoked, TreeRow, TreeViewNode};
 pub use two_pane_view::{

@@ -106,6 +106,7 @@ pub mod text_field;
 mod text_selection;
 pub mod tile_grid;
 pub mod title_bar;
+pub mod toggle_button;
 pub mod tooltip;
 pub mod tree_view;
 pub mod two_pane_view;
@@ -235,6 +236,7 @@ pub use text_editor::MetroTextEditor;
 pub use text_box::{MetroTextBox, TextChanged, TextSubmitted};
 pub use text_field::{TextInputKey, TextField};
 pub use title_bar::{MetroTitleBar, TitleBarAction, TitleBarClick};
+pub use toggle_button::{MetroToggleButton, ToggleChanged};
 pub use tooltip::{
     MetroToolTip, TOOLTIP_DELAY_MS, TOOLTIP_GAP, TOOLTIP_HIDE_MS, TOOLTIP_MAX_WIDTH,
     TOOLTIP_RESHOW_MS, tooltip_style,

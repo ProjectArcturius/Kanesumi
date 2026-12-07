@@ -2833,3 +2833,46 @@ MetroSsdChrome::new() / ::with_metrics(m)
 ### 59.4 命中与无障碍
 
 `Image` 无子节点，`hit_test` 沿用矩形内命中；`NineGrid` 不改变命中矩形与量测结果。
+
+## 60 · ToggleButton（ToggleButton 参考）
+
+> 数据源：`microsoft-ui-xaml/dev/CommonStyles/ToggleButton_themeresources_v1.xaml`
+> （WinUI 2 `winui2/main`，2026-12-07 取；对应 UWP `ToggleButton` 的 v1 字典）。
+> 模板状态全部是 `DiscreteObjectKeyFrame KeyTime="0"`，即四态硬切换、无过渡。
+
+### 结构与尺寸
+
+```
+┌──────────────────────────────┐
+│  标签（Padding 8,5,8,6）      │
+└──────────────────────────────┘
+```
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 高度 | **32**（单行控件统一高度，de-a2 裁定） | 本库 `sizes::CONTROL_HEIGHT` |
+| 左右内边距 | **8** | `ButtonPadding`（`ToggleButton` 复用） |
+| 最小宽 | 无（= 文本 + 16） | 模板无 `MinWidth` |
+| 边框 | 透明 1px（视觉无描边） | `ToggleButtonBorderBrush` 全为 `Transparent` |
+| 圆角 | `Square` | Kanesumi 铁律 6（不用 Fluent 圆角） |
+
+### 视觉状态（`ToggleButton*` → Kanesumi 映射）
+
+| 态 | 底 | 前景 |
+|---|---|---|
+| Normal（未选） | `ToggleButtonBackground` → BaseLow（`control_fill`） | `ToggleButtonForeground` → `on_surface` |
+| PointerOver（未选） | BaseHigh **10%** 叠底（`hover_tint`） | `HighlightBaseHigh` → `on_surface` |
+| Pressed（未选） | BaseMediumLow **40%** 叠底（`press_tint`） | `HighlightBaseHigh` → `on_surface` |
+| Checked | `ToggleButtonBackgroundChecked` = **强调色** | `ToggleButtonForegroundChecked` = **白**（`SystemControlHighlightAltChromeWhiteBrush`） |
+| CheckedPointerOver | `SystemAccentColorDark1`（暗）/ `Light1`（亮）→ `primary_hover` | 白 |
+| CheckedPressed | `ToggleButtonBackgroundCheckedPressed` = BaseMediumLow（`control_fill` + `press_tint`） | 白 |
+| Indeterminate | 同 Normal（BaseLow） | 同 Normal |
+| Disabled | BaseLow × `disabled_opacity` | 前景 × `disabled_opacity` |
+
+### 交互与事件
+
+- 点击（按下后在同一矩形内释放）或 **Enter / Space**（`repeat=false`）切换；
+- 两态：`Unchecked ⇄ Checked`；`IsThreeState` 时 `Checked → Indeterminate → Checked`；
+- 每次切换发 `ToggleChanged { checked: Option<bool> }`，`None` 表示不确定态；
+- 无障碍：`AccessRole::Button`，名字 = 标签，`checked` 上报当前选中态。
+- 键盘按住连发（`repeat=true`）不重复切换（参任务 k-key-repeat §设计 4）。
