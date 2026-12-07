@@ -29,6 +29,7 @@ pub mod frame;
 pub mod focus;
 pub mod form;
 mod hc;
+pub mod hyperlink_button;
 pub mod icon_button;
 pub mod icon_slot;
 pub mod ime;
@@ -58,6 +59,7 @@ pub mod popup;
 pub mod progress;
 pub mod radio_buttons;
 pub mod rating_control;
+pub mod repeat_button;
 pub mod repeater;
 pub mod retained;
 pub mod rich_text;
@@ -106,6 +108,8 @@ pub mod text_field;
 mod text_selection;
 pub mod tile_grid;
 pub mod title_bar;
+pub mod toggle_button;
+pub mod toggle_split_button;
 pub mod tooltip;
 pub mod tree_view;
 pub mod two_pane_view;
@@ -148,6 +152,7 @@ pub use expander::{ExpandDirection, ExpanderToggled, MetroExpander};
 pub use frame::{
     FrameNavigated, MetroFrame, NavigationTransition, PageFactory, go_back, navigate,
 };
+pub use hyperlink_button::{HyperlinkInvoked, MetroHyperlinkButton};
 pub use icon_button::{IconButtonClicked, MetroIconButton};
 pub use ime::{ImeContentHint, ImeContext};
 pub use info_badge::{InfoBadgeKind, MetroInfoBadge};
@@ -187,6 +192,7 @@ pub use popup::{
 pub use progress::{MetroProgressBar, MetroProgressRing, ProgressMode};
 pub use radio_buttons::{MetroRadioButtons, RadioSelectionChanged};
 pub use rating_control::{MetroRatingControl, RatingValueChanged};
+pub use repeat_button::{MetroRepeatButton, RepeatClick};
 pub use repeater::{MetroRepeater, RepeaterLayout, RepeaterOrientation};
 pub use retained::RetainedScene;
 pub use scroll_view::{
@@ -235,6 +241,8 @@ pub use text_editor::MetroTextEditor;
 pub use text_box::{MetroTextBox, TextChanged, TextSubmitted};
 pub use text_field::{TextInputKey, TextField};
 pub use title_bar::{MetroTitleBar, TitleBarAction, TitleBarClick};
+pub use toggle_button::{MetroToggleButton, ToggleChanged};
+pub use toggle_split_button::{MetroToggleSplitButton, ToggleSplitButtonToggled};
 pub use tooltip::{
     MetroToolTip, TOOLTIP_DELAY_MS, TOOLTIP_GAP, TOOLTIP_HIDE_MS, TOOLTIP_MAX_WIDTH,
     TOOLTIP_RESHOW_MS, tooltip_style,

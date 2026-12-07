@@ -199,6 +199,22 @@ pub static CONTROLS: &[ControlInfo] = &[
         page: Some(crate::pages::split_button::page),
         ..control!("split-button", Commanding, TwoPage, None)
     },
+    ControlInfo {
+        page: Some(crate::pages::toggle_button::page),
+        ..control!("toggle-button", Commanding, Switch, New)
+    },
+    ControlInfo {
+        page: Some(crate::pages::hyperlink_button::page),
+        ..control!("hyperlink-button", Commanding, Link, New)
+    },
+    ControlInfo {
+        page: Some(crate::pages::repeat_button::page),
+        ..control!("repeat-button", Commanding, Refresh, New)
+    },
+    ControlInfo {
+        page: Some(crate::pages::toggle_split_button::page),
+        ..control!("toggle-split-button", Commanding, Save, New)
+    },
     // ── Collections（真机 8 项，我们有的 4 项 + 基准外项）──
     control!("combo-box", Collections, Download, New),
     ControlInfo {
@@ -381,8 +397,10 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         expander, frame, grid, grid_view, image, info_badge, info_bar, list_view, menu_bar,
         menu_flyout, migrated, navigation_view, pager_control, parallax_view, person_picture,
         pips_pager, radio_buttons, rating_control, scroll_view, split_button, stack_panel,
-        surface, swipe_control, tab_view, table, teaching_tip, text_block, title_bar, tooltip,
-        tree_view, two_pane_view, variable_sized_wrap_grid,
+        surface, swipe_control, tab_view, table, teaching_tip, text_block, title_bar,
+        toggle_button, toggle_split_button, tooltip, tree_view, two_pane_view,
+        variable_sized_wrap_grid,
+        hyperlink_button, repeat_button,
     };
     Some(match id {
         "button" => button::page,
@@ -401,6 +419,10 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "dropdown-menu" => dropdown_menu::page,
         "teaching-tip" => teaching_tip::page,
         "split-button" => split_button::page,
+        "toggle-button" => toggle_button::page,
+        "hyperlink-button" => hyperlink_button::page,
+        "repeat-button" => repeat_button::page,
+        "toggle-split-button" => toggle_split_button::page,
         "radio-buttons" => radio_buttons::page,
         "rating-control" => rating_control::page,
         "color-picker" => color_picker::page,

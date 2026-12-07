@@ -634,3 +634,40 @@ candidate-window-button-prev = 上一页
 candidate-window-button-next = 下一页
 candidate-window-output-chosen = 已选择：{ $word }
 candidate-window-output-page = 第 { $page } 页 / 共 { $total } 页
+
+# ── dn-2：四个基础按钮 ──
+control-toggle-button = 切换按钮
+control-toggle-button-summary = 两态 / 三态按钮，选中时强调色底。
+control-hyperlink-button = 超链接按钮
+control-hyperlink-button-summary = 链接文字；点击只上报 URI，由宿主决定是否打开。
+control-repeat-button = 重复按钮
+control-repeat-button-summary = 按住后按 Delay / Interval 连发点击。
+control-toggle-split-button = 切换拆分按钮
+control-toggle-split-button-summary = 主区切换选中态，次区弹出菜单。
+
+toggle-button-example-basic = 基本用法
+toggle-button-demo-label = 静音
+toggle-button-option-three-state = 允许三态
+toggle-button-state-checked = 已选中
+toggle-button-state-unchecked = 未选中
+toggle-button-state-indeterminate = 不确定
+
+hyperlink-button-example-basic = 基本链接
+hyperlink-button-example-uri = 带 URI 的链接
+hyperlink-button-demo-basic = 项目主页
+hyperlink-button-demo-uri = 打开文档
+hyperlink-button-output-basic = 已触发链接（无 URI）
+hyperlink-button-output-uri = 已触发链接：{ $uri }
+
+repeat-button-example-basic = 基本用法
+repeat-button-demo-label = 按住加一
+repeat-button-output-clicks = 已连发 { $count } 次
+
+toggle-split-button-example-basic = 基本用法
+toggle-split-button-demo-label = 自动保存
+toggle-split-button-menu-5 = 每 5 分钟
+toggle-split-button-menu-15 = 每 15 分钟
+toggle-split-button-state-on = 开
+toggle-split-button-state-off = 关
+toggle-split-button-output-state = 自动保存：{ $state }
+toggle-split-button-output-menu = 已选择：{ $label }

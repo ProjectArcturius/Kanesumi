@@ -752,6 +752,13 @@ impl UpdateCtx<'_> {
     pub fn request_timer(&mut self, secs: f64) {
         self.tree.request_timer(self.id, secs);
     }
+    /// 定时器 / 动画到期时向 App 发动作；与 [`EventCtx::emit`] 共用同一动作队列。
+    ///
+    /// 为什么需要：`RepeatButton` 的连发由 `update` 里的定时器驱动，而 `update` 原先
+    /// 没有发动作的通道 —— 控件只能改自己的字段，App 收不到「又点了一次」。
+    pub fn emit<A: Any>(&mut self, action: A) {
+        self.tree.push_action(self.id, Box::new(action));
+    }
     /// 按本帧真实经过时间推进动画，未到稳态自动登记下一帧（无需再手动请求）。
     /// 返回动画当前值；调用方仍需 `invalidate_paint()` 以触发重画。
     pub fn animate<A: Animation>(&mut self, anim: &mut A) -> f64 {

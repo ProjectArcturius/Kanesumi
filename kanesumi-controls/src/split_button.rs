@@ -18,9 +18,9 @@ use crate::dropdown_menu::{MenuItem, MetroDropdownMenu};
 use crate::popup::{place_popup, popup_gap};
 
 /// Secondary 区宽（SplitButtonSecondaryButtonSize = 35）。
-const SECONDARY_WIDTH: f32 = 35.0;
+pub(crate) const SECONDARY_WIDTH: f32 = 35.0;
 /// Separator 列宽（1px）。
-const SEPARATOR_WIDTH: f32 = 1.0;
+pub(crate) const SEPARATOR_WIDTH: f32 = 1.0;
 
 /// 命中部件。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

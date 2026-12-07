@@ -2833,3 +2833,173 @@ MetroSsdChrome::new() / ::with_metrics(m)
 ### 59.4 命中与无障碍
 
 `Image` 无子节点，`hit_test` 沿用矩形内命中；`NineGrid` 不改变命中矩形与量测结果。
+
+## 60 · ToggleButton（ToggleButton 参考）
+
+> 数据源：`microsoft-ui-xaml/dev/CommonStyles/ToggleButton_themeresources_v1.xaml`
+> （WinUI 2 `winui2/main`，2026-12-07 取；对应 UWP `ToggleButton` 的 v1 字典）。
+> 模板状态全部是 `DiscreteObjectKeyFrame KeyTime="0"`，即四态硬切换、无过渡。
+
+### 结构与尺寸
+
+```
+┌──────────────────────────────┐
+│  标签（Padding 8,5,8,6）      │
+└──────────────────────────────┘
+```
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 高度 | **32**（单行控件统一高度，de-a2 裁定） | 本库 `sizes::CONTROL_HEIGHT` |
+| 左右内边距 | **8** | `ButtonPadding`（`ToggleButton` 复用） |
+| 最小宽 | 无（= 文本 + 16） | 模板无 `MinWidth` |
+| 边框 | 透明 1px（视觉无描边） | `ToggleButtonBorderBrush` 全为 `Transparent` |
+| 圆角 | `Square` | Kanesumi 铁律 6（不用 Fluent 圆角） |
+
+### 视觉状态（`ToggleButton*` → Kanesumi 映射）
+
+| 态 | 底 | 前景 |
+|---|---|---|
+| Normal（未选） | `ToggleButtonBackground` → BaseLow（`control_fill`） | `ToggleButtonForeground` → `on_surface` |
+| PointerOver（未选） | BaseHigh **10%** 叠底（`hover_tint`） | `HighlightBaseHigh` → `on_surface` |
+| Pressed（未选） | BaseMediumLow **40%** 叠底（`press_tint`） | `HighlightBaseHigh` → `on_surface` |
+| Checked | `ToggleButtonBackgroundChecked` = **强调色** | `ToggleButtonForegroundChecked` = **白**（`SystemControlHighlightAltChromeWhiteBrush`） |
+| CheckedPointerOver | `SystemAccentColorDark1`（暗）/ `Light1`（亮）→ `primary_hover` | 白 |
+| CheckedPressed | `ToggleButtonBackgroundCheckedPressed` = BaseMediumLow（`control_fill` + `press_tint`） | 白 |
+| Indeterminate | 同 Normal（BaseLow） | 同 Normal |
+| Disabled | BaseLow × `disabled_opacity` | 前景 × `disabled_opacity` |
+
+### 交互与事件
+
+- 点击（按下后在同一矩形内释放）或 **Enter / Space**（`repeat=false`）切换；
+- 两态：`Unchecked ⇄ Checked`；`IsThreeState` 时 `Checked → Indeterminate → Checked`；
+- 每次切换发 `ToggleChanged { checked: Option<bool> }`，`None` 表示不确定态；
+- 无障碍：`AccessRole::Button`，名字 = 标签，`checked` 上报当前选中态。
+- 键盘按住连发（`repeat=true`）不重复切换（参任务 k-key-repeat §设计 4）。
+
+## 61 · HyperlinkButton（HyperlinkButton 参考）
+
+> 数据源：OS UWP `themeresources.xaml` 的 `HyperlinkButton*` 几何常量（经
+> `docs/research/2026-09-22_uwp_constants.md` §3.17 / §3.32 转录）：
+> `HyperlinkButtonBorderThemeThickness = 0`、`HyperlinkButtonPadding = 0,6,0,7`。
+> Win10 的 `HyperlinkButtonForeground*` 笔刷在 `UWP_PRIMARY_SOURCES.md` 的 OS 字典表里
+> 无条目；WinUI 2 仓内只有非 v1（Win11 一代）字典。故前景按 Button v1 的状态逻辑取
+> accent 派生档，登记 `CANON_VS_TEMPORARY` T89。
+
+### 结构与尺寸
+
+```
+项目主页   ← 只有文字：无底、无框、无内衬
+```
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 高度 | **32**（de-a2 统一高度；UWP `Padding 0,6,0,7` 的高 35 被统一值覆盖，纵向改居中） | 本库 `sizes::CONTROL_HEIGHT` |
+| 水平内边距 | **0** | `HyperlinkButtonPadding` 的左右值 |
+| 边框 | **0**（不画） | `HyperlinkButtonBorderThemeThickness` |
+| 前景 | 常态强调色；悬停 `primary_hover`、按下 `primary_pressed`；禁用 × `disabled_opacity` | T89（临时：无 Win10 前景一手源） |
+| 圆角 | 不适用（无底） | — |
+
+### 视觉状态
+
+| 态 | 底 | 前景 |
+|---|---|---|
+| Normal | 无 | 强调色（`colors.primary`） |
+| PointerOver | 无 | `colors.primary_hover` |
+| Pressed | 无 | `colors.primary_pressed` |
+| Disabled | 无 | `on_surface` × `disabled_opacity` |
+| HighContrast | 无 | `hc::item` 的按钮文字 / Highlight / GrayText |
+
+### 交互与事件
+
+- 点击或 **Enter / Space**（`repeat=false`）发 `HyperlinkInvoked { uri: Option<String> }`；
+- **控件不打开 URI、不启动外部程序**：`uri` 原样交给宿主，由宿主决定是否调用系统浏览器；
+- 无障碍：`AccessRole::Button`，名字 = 标签，`value` = URI（可为空）。
+
+## 62 · RepeatButton（RepeatButton 参考）
+
+> 数据源：`microsoft-ui-xaml/dev/CommonStyles/RepeatButton_themeresources_v1.xaml`
+> （WinUI 2 `winui2/main`，2026-12-07 取）给笔刷与状态；
+> `Delay` / `Interval` 缺省值取 UWP 官方 API 文档（2026-12-07 取）：
+> <https://learn.microsoft.com/en-us/uwp/api/windows.ui.xaml.controls.primitives.repeatbutton.delay>
+> 与 `…/repeatbutton.interval` —— **默认均为 250 ms**（`UWP_PRIMARY_SOURCES.md` 的 OS
+> 字典表未收这两项，故以官方 API 文档为准，不登记临时值）。
+
+### 结构与尺寸
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 高度 | **32**（单行控件统一高度） | 本库 `sizes::CONTROL_HEIGHT`；de-a2 |
+| 内边距 | `8,5,8,5` | `ButtonPadding`（`RepeatButton` 复用） |
+| 边框 | 透明（暗色 Thickness 2 / 亮色 0，笔刷均为 Transparent） | `RepeatButtonBorderThemeThickness` |
+| 底 | BaseLow（`control_fill`） | `RepeatButtonBackground` |
+
+### 视觉状态
+
+与 `MetroButton` 标准按钮同源（绘制直接复用，不另写颜色）：
+
+| 态 | 底 | 前景 |
+|---|---|---|
+| Normal | BaseLow | `on_surface` |
+| PointerOver | BaseHigh 10% 叠底 | `on_surface` |
+| Pressed | BaseMediumLow 40% 叠底 | `on_surface` |
+| Disabled | BaseLow × `disabled_opacity` | `on_surface` × `disabled_opacity` |
+
+### 交互与事件
+
+- 指针按下：立即发一次 `RepeatClick`，并登记 `Delay`（**250 ms**）定时器；
+- 定时器到期：再发 `RepeatClick`，并按 `Interval`（**250 ms**）续登记，直到松开；
+- 松开、指针移出、失焦：停止续发（已登记的定时器到期后因 `held = false` 不再发声）；
+- 键盘：元素树没有 `KeyUp`，空格 / Enter 的首次按下与 OS 连发（`repeat=true`）各发一次
+  `RepeatClick`，松开后 OS 停止连发；**键盘路径不走 Delay / Interval 定时器**（该差异
+  已在 dn-2 报告记录）；
+- 时钟全部走元素树定时器（`EventCtx::request_timer` / `UpdateCtx::emit`），不使用 `sleep`；
+- 无障碍：`AccessRole::Button`，名字 = 标签。
+
+## 63 · ToggleSplitButton（ToggleSplitButton 参考）
+
+> 数据源：`microsoft-ui-xaml/dev/SplitButton/`（WinUI 2 `winui2/main`，2026-12-07 取）：
+> `ToggleSplitButton.cpp`（主区 `OnClickPrimary` → `Toggle()` → `IsCheckedChanged`）、
+> `SplitButton_v1.xaml`（`Checked*` 视觉状态）与 `SplitButton_themeresources_v1.xaml`
+> （Checked 笔刷）。次区仍复用 `SplitButton` 的 MenuFlyout 逻辑。
+
+### 结构与尺寸
+
+```
+┌ [Primary（*，MinWidth 35）] │ 分隔线 1px │ [Secondary 35px] ┐
+│  标签（选中时白字）          │            │   ⋎（12px）       │
+└──────────────────────────────────────────────────────────────┘
+```
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 高度 | **32**（单行控件统一高度） | de-a2；`sizes::CONTROL_HEIGHT` |
+| Primary 最小宽 | **35** | `SplitButton_v1.xaml` 模板 |
+| Secondary 宽 | **35** | 同上 |
+| Separator | **1px** | 同上 |
+| 边框 | 1px（`divider`；v1 常态 BorderBrush 透明，本库沿用 `MetroSplitButton` 的 divider） | §19 同族 |
+| 圆角 | `Square` | Kanesumi 铁律 6 |
+
+### 视觉状态（`SplitButton*` → Kanesumi 映射）
+
+| 态 | 主区底 | 次区底 | 前景 |
+|---|---|---|---|
+| Normal | BaseLow（`control_fill`） | BaseLow | `on_surface` |
+| PrimaryPointerOver | BaseHigh 10% | BaseLow | `on_surface` |
+| SecondaryPointerOver | BaseLow | BaseHigh 10% | `on_surface` |
+| PrimaryPressed / SecondaryPressed | 对应区 BaseMediumLow 40% | 同左 | `on_surface` |
+| Checked | **强调色** | **强调色** | **白** |
+| CheckedPrimaryPointerOver | `AccentDark1`（暗）/ `Light1`（亮） | 强调色 | 白 |
+| CheckedSecondaryPointerOver | 强调色 | `AccentDark1`（暗）/ `Light1`（亮） | 白 |
+| CheckedPressed | `AccentLight1`（暗）/ `Dark1`（亮） | 同左 | 白 |
+| CheckedFlyoutOpen | CheckedPressed | CheckedPressed | 白 |
+| Disabled | BaseLow × `disabled_opacity` | 同左 | 前景 × `disabled_opacity` |
+
+### 交互与事件
+
+- 主区点击 / **Enter / Space**：切换 `IsChecked` 并发
+  `ToggleSplitButtonToggled { checked: bool }`；**不打开菜单**；
+- 次区点击：toggle MenuFlyout；菜单项选中由 `MenuFlyout` 发 `MenuInvoked { owner, … }`，
+  主区选中态不变；Esc / 点外部关闭并复位；
+- Down 键：打开菜单并把焦点移入首项（与 `MetroSplitButton` 同）；
+- 无障碍：`AccessRole::Button`，名字 = 标签，`checked` 上报 `IsChecked`。
