@@ -172,6 +172,9 @@ exit 101：**1173 passed / 1 failed / 1 ignored**。唯一失败是
   改回 ic-1a 之后的实际契约。**已本地临时验证**：只改这一处后
   `cargo test -p kanesumi-controls` exit 0（1174 passed / 0 failed / 1 ignored，
   集成目标全绿），随后已还原、未提交（日志 `controls-proposed-fix.log`）。
+- **调度者补记（12-07 合入前）**：这条已被单独修掉（Kanesumi `63071a5`
+  `fix(controls): 图标来源测试改断言到内置图全覆盖后的契约`），Accepted 前提与上面建议一致。
+  变基到含该修复的 `main` 后，本卡验收第 2 条 exit 0；本卡自身没有动这条断言。
 
 ### 3. `cargo clippy --workspace --all-targets`
 
