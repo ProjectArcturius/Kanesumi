@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 
 use kanesumi_canvas::Scene;
 use kanesumi_canvas::text::TextEngine;
-use kanesumi_core::{Color, MetroTheme, Point, Rect, Size, sizes};
+use kanesumi_core::{Brush, MetroTheme, Point, Rect, Size, sizes};
 use kanesumi_element::widgets::Stack;
 use kanesumi_element::{
     AccessInfo, AccessRole, Align, ArrangeCtx, Event, EventCtx, Insets, Key, LayoutProps,
@@ -184,7 +184,7 @@ pub struct ListView {
     /// 为什么要壳来画而不是模板自己画（2026-12-07，dg-9）：项壳的悬停 / 选中底在
     /// `paint` 里先画、模板子树后画 —— 模板自带的实心卡底会把它整块盖掉。卡片类模板
     /// （Gallery 目录卡 345×140）需要实心底又要保留悬停反馈，故底色上移一层由壳持有。
-    item_fill: Option<Color>,
+    item_fill: Option<Brush>,
 }
 
 impl ListView {
@@ -228,8 +228,8 @@ impl ListView {
     }
 
     /// 项壳底色（`None` = 透明，默认）。卡片类模板用它画实心卡底，同时保住悬停反馈。
-    pub fn with_item_fill(mut self, fill: Option<Color>) -> Self {
-        self.item_fill = fill;
+    pub fn with_item_fill(mut self, fill: Option<impl Into<Brush>>) -> Self {
+        self.item_fill = fill.map(Into::into);
         self.dirty = true;
         self
     }
@@ -1139,7 +1139,7 @@ struct ListViewItem {
     /// 内容容器上一帧量得的尺寸（壳据此竖向 / 横向居中）。
     content: Size,
     /// 壳底色（卡片类模板的实心底；见 `ListView::item_fill`）。
-    fill: Option<Color>,
+    fill: Option<Brush>,
 }
 
 impl ListViewItem {
@@ -1250,8 +1250,9 @@ impl Widget for ListViewItem {
         let box_rect = self.paint_box(rect);
         let theme = ctx.theme();
         // 卡底先画，悬停 / 选中底叠在它上面（模板子树是透明的，不会盖住反馈）。
+        // 底色是 Brush、绘制时解析：主题切换后卡底跟着变，不留建页时的旧色。
         if let Some(fill) = self.fill {
-            scene.fill_rect(fill, box_rect);
+            scene.fill_rect(fill.resolve(theme), box_rect);
         }
         // 选中 = 强调色低透明底（与 MetroList 同一取值）；悬停 = 中性 10%；两者可并存。
         if self.selected {
@@ -1345,7 +1346,7 @@ impl GridView {
     }
 
     /// 磁贴底色（`None` = 透明）。卡片类模板用它画实心卡底，悬停 / 按下反馈仍由项壳叠加。
-    pub fn with_item_fill(mut self, fill: Option<Color>) -> Self {
+    pub fn with_item_fill(mut self, fill: Option<impl Into<Brush>>) -> Self {
         self.inner = self.inner.with_item_fill(fill);
         self
     }
@@ -1791,6 +1792,7 @@ mod tree_tests {
 mod paint_tests {
     use super::*;
     use kanesumi_canvas::SceneCommand;
+    use kanesumi_core::Color;
     use kanesumi_element::LayoutProps;
     use kanesumi_element::testing::TestHarness;
     use kanesumi_element::widgets::Label;

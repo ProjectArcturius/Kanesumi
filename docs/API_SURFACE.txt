@@ -4051,7 +4051,7 @@ pub fn with_icon_box(mut self, size: f32, pad_x: f32, pad_y: f32) -> Self {
 pub fn with_image_icon(label: impl Into<String>, icon: Icon) -> Self {
 pub fn with_indent(mut self, indent: u8) -> Self {
 pub fn with_initial_scroll(mut self, offset: f32) -> Self {
-pub fn with_item_fill(mut self, fill: Option<Color>) -> Self {
+pub fn with_item_fill(mut self, fill: Option<impl Into<Brush>>) -> Self {
 pub fn with_item_height(mut self, height: f32) -> Self {
 pub fn with_items(mut self, items: Vec<StatusItem>) -> Self {
 pub fn with_label(icon: impl Into<String>, label: impl Into<String>) -> Self {

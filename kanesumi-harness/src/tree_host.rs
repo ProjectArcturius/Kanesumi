@@ -112,7 +112,17 @@ pub trait TreeApp {
     /// 按钮占去的宽，应用据此在自绘标题栏里留出空位。
     fn on_title_bar_insets(&mut self, _tree: &mut Tree, _insets: TitleBarInsets) {}
 
+    /// 外壳要推系统主题时先问 App：返回值才是真正装进树的主题。
+    ///
+    /// 缺省 = 原样跟随系统。App 自己有「浅色 / 深色 / 跟随系统」选择时在这里裁决——
+    /// 否则外壳会绕过 App 把树切到系统主题，而 App 自持的颜色仍按旧主题，
+    /// 真机上成了一半浅一半深（2026-12-07 Gallery 真机实测；离屏只有一个主题来源，看不出）。
+    fn resolve_theme(&mut self, system: MetroTheme) -> MetroTheme {
+        system
+    }
+
     /// 系统主题变更通知（树已自行重排重画；App 只在自持颜色时需要处理）。
+    /// 收到的是 [`TreeApp::resolve_theme`] 裁决后的主题。
     fn on_theme(&mut self, _theme: MetroTheme) {}
 
     /// 系统背板参数变更；应用按需更新既有节点，不必重建整棵树。
@@ -1363,6 +1373,7 @@ impl<A: TreeApp> App for TreeHost<A> {
     }
 
     fn set_theme(&mut self, theme: MetroTheme) {
+        let theme = self.app.resolve_theme(theme);
         if *self.tree.theme() != theme {
             self.tree.set_theme(theme);
             for f in &mut self.floating {

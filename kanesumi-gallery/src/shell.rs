@@ -45,6 +45,10 @@ pub struct GalleryV2 {
     theme: MetroTheme,
     /// 页工厂共享的主题句柄：设置页换主题后，后续新页立即用新主题。
     pages_theme: Rc<RefCell<MetroTheme>>,
+    /// 外壳最近一次推来的系统主题（未加外观包）；「跟随系统」用它，未推过时读盘。
+    system_theme: Option<MetroTheme>,
+    /// 采纳了系统主题、自持颜色（侧栏底）待下一 tick 跟上。
+    theme_resync: bool,
     nav: Option<WidgetId>,
     frame: Option<WidgetId>,
     root: Option<WidgetId>,
@@ -152,6 +156,8 @@ impl GalleryV2 {
             ),
             theme,
             pages_theme,
+            system_theme: None,
+            theme_resync: false,
             page,
             prewarm_icons: Some(prewarm_icons),
             prefetch_text: None,
@@ -339,7 +345,9 @@ impl GalleryV2 {
             ThemeChoice::Light => MetroTheme::ether_light(),
             ThemeChoice::Dark => MetroTheme::ether_dark(),
             // 跟随系统：读 Chorus 的 theme.toml（缺失时它自己回落浅色）。
-            ThemeChoice::System => kanesumi_harness::system_theme::load(),
+            ThemeChoice::System => self
+                .system_theme
+                .unwrap_or_else(kanesumi_harness::system_theme::load),
         };
         let theme = AppearancePack::for_id(appearance).apply(base);
         self.theme = theme;
@@ -544,6 +552,32 @@ impl TreeApp for GalleryV2 {
         self.theme
     }
 
+    /// 外壳推来的系统主题：只有「跟随系统」时采纳，显式浅 / 深色以 Gallery 的选择为准。
+    ///
+    /// 不裁决时外壳会把树切到系统主题、而侧栏底与页工厂仍是 Gallery 自己的主题，
+    /// 真机上页面浅、侧栏与卡片深（2026-12-07 实测）。
+    fn resolve_theme(&mut self, system: MetroTheme) -> MetroTheme {
+        self.system_theme = Some(system);
+        let (choice, appearance) = {
+            let shared = self.page.borrow();
+            (shared.theme_choice, shared.appearance)
+        };
+        if choice == ThemeChoice::System {
+            AppearancePack::for_id(appearance).apply(system)
+        } else {
+            self.theme
+        }
+    }
+
+    /// 采纳了系统主题（树已换）：页工厂立即用新主题，侧栏底下一 tick 跟上。
+    fn on_theme(&mut self, theme: MetroTheme) {
+        if theme != self.theme {
+            self.theme = theme;
+            *self.pages_theme.borrow_mut() = theme;
+            self.theme_resync = true;
+        }
+    }
+
     /// Gallery 的缺省外观钉 Win10（截图 / CI 确定性，参 docs/APPEARANCE.md §四）；
     /// 显式 `KANESUMI_APPEARANCE` 仍可换包（真机实拍 adwaita / breeze 用），但不读桌面环境。
     fn appearance(&self) -> AppearancePack {
@@ -740,6 +774,9 @@ impl TreeApp for GalleryV2 {
 
     /// 侧栏背板宽度跟随 NavigationView 的 pane 实际宽（Auto 三档 + 展开/收窄动画）。
     fn tick(&mut self, tree: &mut Tree, dt: f64) {
+        if std::mem::take(&mut self.theme_resync) {
+            self.refresh_pane_brush(tree);
+        }
         // 建议弹层：焦点离开输入框 / 弹层已被轻触关闭 → 清掉外壳侧状态。
         if let Some(popup) = self.search_popup
             && (tree.focused() != self.search || !tree.popups().any(|id| id == popup))

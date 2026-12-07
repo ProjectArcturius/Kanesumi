@@ -4,11 +4,10 @@
 // What's New 是另一条横幅 + 带状态标记的卡片（不分段），分类页只有页标题 + 网格。
 // 三段式首页（New / Updated / Preview）在 dg-9 删除。参 SAMPLING_2026-12-07.md §二。
 
-use kanesumi_controls::symbol::Symbol;
-use kanesumi_controls::{GridView, SelectionMode, SymbolIcon};
+use kanesumi_controls::{GridView, SelectionMode};
 use kanesumi_core::{Color, ThemeColor};
 use kanesumi_harness::element::layout::GridLength;
-use kanesumi_harness::element::widgets::{Border, Grid, Label, Stack};
+use kanesumi_harness::element::widgets::{Border, Grid, Label};
 use kanesumi_harness::element::{Align, Insets, LayoutProps, WidgetId};
 
 use crate::cards;
@@ -16,20 +15,17 @@ use crate::catalog::{self, Category, ControlInfo};
 use crate::page::PageBuilder;
 use crate::search;
 
-/// 横幅高度（XCG 1.1.1.0 的 250 px 视差横幅；本卡用元素树拼贴，不用位图资产）。
+/// 横幅高度（XCG 1.1.1.0 的 250 px 视差横幅；本仓用纯色底，不用位图资产）。
 pub const BANNER_H: f32 = 250.0;
 /// 横幅内边距。
 const BANNER_PAD: f32 = 16.0;
 /// 横幅标题内边距：真机标题在横幅左上（x ≈ 14.4、y ≈ 4.8 逻辑像素），取 16 / 8。
 const BANNER_TITLE_PAD: Insets = Insets::new(16.0, 8.0, 16.0, 0.0);
-/// 横幅里控件示例卡的列数（4 张卡 + 1 格分类符号）。
-const BANNER_COLS: usize = 5;
-
-/// 横幅底：真机是一张位图照片，本仓没有授权资产（dg-6 起用元素树拼贴替代）。
+/// 横幅底：真机是一张位图照片，本仓没有授权资产，用纯色中性深灰当「照片替身」。
 ///
-/// 拼贴需要一个**足够深**的底：标题按真机是白色细体，若沿用浅色 `SurfaceVariant`，
-/// 浅色主题下白字会糊在浅灰上。这里取中性深灰当「照片替身」，两种主题同一底色，
-/// 登记 `CANON_VS_TEMPORARY` T88。
+/// 标题按真机是白色细体，底必须够深；两种主题同一底色，登记 `CANON_VS_TEMPORARY` T88。
+/// dg-6 / dg-9 曾在横幅里放错落的元素树拼贴，真机上高低不齐、与卡片网格抢视线
+/// （2026-12-07 用户真机判「控件是歪的、构图很乱」），撤掉，只留纯色底 + 标题。
 fn banner_base() -> Color {
     Color::from_hex(0x26_26_26)
 }
@@ -54,9 +50,9 @@ pub fn whats_new(p: &mut PageBuilder<'_>) {
     p.shared().borrow_mut().whats_new_grid = Some(id);
 }
 
-/// 横幅：通栏（不吃页边距）+ 元素树拼贴 + 白色 Header 级标题压在左上。
+/// 横幅：通栏（不吃页边距）纯色底 + 白色 Header 级标题压在左上。
 ///
-/// 标题与拼贴放进同一个 Grid 单元格叠放；横幅高度由定高的 Grid 给出。
+/// 标题与底放进同一个 Grid 单元格叠放；横幅高度由定高的 Grid 给出。
 fn banner(p: &mut PageBuilder<'_>, title_key: &str) {
     let theme = *p.theme();
     let title = kanesumi_i18n::tr(title_key);
@@ -64,7 +60,7 @@ fn banner(p: &mut PageBuilder<'_>, title_key: &str) {
         LayoutProps::default().with_height(Some(BANNER_H)),
         Grid::new(vec![GridLength::star()], vec![GridLength::star()]),
     );
-    let banner = p.tree().insert_with(
+    p.tree().insert_with(
         grid,
         Border::new()
             .background(banner_base())
@@ -73,87 +69,6 @@ fn banner(p: &mut PageBuilder<'_>, title_key: &str) {
             .with_h_align(Align::Stretch)
             .with_v_align(Align::Stretch),
     );
-    let collage = p.tree().insert_with(
-        banner,
-        Grid::new(
-            vec![GridLength::star()],
-            (0..BANNER_COLS).map(|_| GridLength::star()).collect(),
-        )
-        .with_gap(0.0, 12.0),
-        // 顶部让出标题行（8 内边 + 56 行高 + 余量）：拼贴第一列在白卡上，白色标题压上去
-        // 会看不见（dg-9 首次截图实测）。真机照片本身够暗，这里用留白换可读性。
-        LayoutProps::default()
-            .with_margin(Insets::new(0.0, 56.0, 0.0, 0.0))
-            .with_h_align(Align::Stretch)
-            .with_v_align(Align::Stretch),
-    );
-    // 错落的高度与竖向对齐拼出层次；内容只放符号 + 名称，横幅里的控件不接交互。
-    let cards: [(&str, Symbol, f32, Align); 4] = [
-        ("control-button", Symbol::Edit, 132.0, Align::Start),
-        ("control-toggle-switch", Symbol::Switch, 112.0, Align::Center),
-        ("control-list-view", Symbol::List, 152.0, Align::End),
-        ("control-calendar-view", Symbol::CalendarDay, 124.0, Align::Center),
-    ];
-    for (col, (title_key, symbol, height, align)) in cards.into_iter().enumerate() {
-        let card = p.tree().insert_with(
-            collage,
-            // 卡底用 Background 而不是 Surface：深底上白卡（浅色）与黑卡（深色）都要能分层。
-            Border::new()
-                .background(ThemeColor::Background)
-                .stroke(ThemeColor::ControlStroke, 1.0)
-                .padding(Insets::all(12.0)),
-            LayoutProps::in_cell(0, col)
-                .with_height(Some(height))
-                .with_v_align(align),
-        );
-        let column = p.tree().insert(card, Stack::column().with_spacing(8.0));
-        p.tree().insert(
-            column,
-            SymbolIcon::new(symbol)
-                .with_size(28.0)
-                .with_color(ThemeColor::OnSurfaceVariant),
-        );
-        p.tree().insert(
-            column,
-            Label::new(kanesumi_i18n::tr(title_key))
-                .style(theme.typography.base)
-                .color(ThemeColor::OnSurface),
-        );
-    }
-    // 分类符号格：9 个真机分组排 3×3（Kanesumi 自留分类不进横幅）。
-    let tile = p.tree().insert_with(
-        collage,
-        Border::new()
-            .background(ThemeColor::Background)
-            .stroke(ThemeColor::ControlStroke, 1.0)
-            .padding(Insets::all(12.0)),
-        LayoutProps::in_cell(0, BANNER_COLS - 1)
-            .with_height(Some(160.0))
-            .with_v_align(Align::Center),
-    );
-    let symbols = p.tree().insert(
-        tile,
-        Grid::new(
-            (0..3).map(|_| GridLength::star()).collect(),
-            (0..3).map(|_| GridLength::star()).collect(),
-        )
-        .with_gap(6.0, 6.0),
-    );
-    let cats: Vec<Category> = Category::ALL
-        .iter()
-        .copied()
-        .filter(|cat| *cat != Category::Kanesumi)
-        .take(9)
-        .collect();
-    for (i, cat) in cats.into_iter().enumerate() {
-        p.tree().insert_with(
-            symbols,
-            SymbolIcon::new(cat.symbol())
-                .with_size(20.0)
-                .with_color(ThemeColor::OnSurfaceVariant),
-            LayoutProps::in_cell(i / 3, i % 3),
-        );
-    }
     // 标题压在同一格左上：46 pt / 细体 / 固定白（真机 Header 级）。
     let title_box = p.tree().insert_with(
         grid,
@@ -216,14 +131,13 @@ pub fn search_results(p: &mut PageBuilder<'_>) {
 /// 卡底交给 GridView 的项壳（`with_item_fill`）：卡模板自己是透明的，否则实心卡底会
 /// 盖掉项壳的悬停 / 按下反馈。
 fn control_grid(p: &mut PageBuilder<'_>, items: &[&'static ControlInfo]) -> WidgetId {
-    let fill = p.theme().colors.card_fill;
     let items = items.to_vec();
     let grid = GridView::new(items.len(), cards::cell(), move |b, i| {
         cards::control_card(b, items[i]);
     })
     .with_spacing(cards::CARD_GAP)
     .with_selection_mode(SelectionMode::None)
-    .with_item_fill(Some(fill))
+    .with_item_fill(Some(ThemeColor::CardFill))
     .with_entrance(false);
     p.widget(grid)
 }
@@ -310,15 +224,19 @@ mod tests {
             "横幅应铺满内容区（扣除滚动条让位）：{banner_rect:?}"
         );
 
-        // 横幅里 4 张控件示例卡 + 1 格分类符号（高度见 `banner()` 的卡片表）。
-        for height in [132.0, 112.0, 152.0, 124.0, 160.0] {
-            assert!(
-                borders
-                    .iter()
-                    .any(|id| (h.rect(*id).size.height - height).abs() < 0.5),
-                "横幅缺 {height} 高的拼贴块"
-            );
-        }
+        // 横幅是纯色底 + 标题，不再有拼贴块（2026-12-07 撤：真机错落不齐）。
+        // 横幅范围内除自身与标题外不应再有带框容器。
+        let tiles = borders
+            .iter()
+            .filter(|id| **id != banner)
+            .filter(|id| {
+                let r = h.rect(**id);
+                r.origin.y >= banner_rect.origin.y - 0.5
+                    && r.origin.y + r.size.height <= banner_rect.origin.y + BANNER_H + 0.5
+                    && r.size.height > 80.0
+            })
+            .count();
+        assert_eq!(tiles, 0, "横幅里不应再有拼贴块");
 
         let title = ids
             .iter()
