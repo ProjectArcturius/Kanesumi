@@ -79,8 +79,8 @@
 |---|---|---|
 | dc-4 | V45 固定尺寸控件横向居中 | **已合入**（PersonPicture 角标回圆缘、AnimatedIcon 回自身中点、CalendarView 列对齐） |
 | dg-8 | 布局四页（Border / Grid / StackPanel / VariableSizedWrapGrid） | **已合入**；新增 Gallery 内 `wrap.rs` 兜底，登记 V46（Border 无圆角）/ V47（元素树无 Wrap） |
-| dc-5 | V39 / V40 / V41 | 工人运行中被执行层限流拖延，未交件 |
-| dc-6 | V34 入场丢首批项 | 首轮被 429 限流中断（无提交），需重派 |
+| dc-5 | V39 / V40 / V41 | **已合入**（`bb8c268`）；扩展器收起态、徽章 12×8 图标槽、信息栏操作键动作；三项 V 号已标 ✅ |
+| dc-6 | V34 入场丢首批项 | 首轮被 429 限流中断；已 `--rerun` 重派（18:00 起跑） |
 | dg-7 | 七个无独立页控件补页 | **已合入**（`7fb5781`）；14 张快照，TextBlock 页已亲看；新增 V48（Label 无 Inlines / Trimming） |
 
 **其它落盘**
