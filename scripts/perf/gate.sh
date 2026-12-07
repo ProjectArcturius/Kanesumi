@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# gate.sh —— pf-1 性能闸门：release 构建 → 全屏启动 → 四段驱动 → 汇总。
+# gate.sh —— pf-1 性能闸门：release 构建 → 全屏启动 → 五段驱动（含静置）→ 汇总 → 可选判门。
 #
 # 用法：
-#   bash scripts/perf/gate.sh <标签> [--headless] [--duration 秒]
+#   bash scripts/perf/gate.sh <标签> [--headless] [--judge] [--duration 秒]
 #
 # 产物目录固定为 `~/.local/state/kanesumi/perf/<日期>-<标签>/`：summary.md 与原始
 # frames / pacing / perf / spike / app / compositor 日志同目录。
 #
+# 驱动段缺省 `scroll,hover,nav,popup,idle`（idle = 驱动结束后静置 10 s，pf-5）。
+# `--judge` 把 `--judge pf1` 透传给汇总器：任一硬指标 ❌ → 本脚本退出码 1（摘要照写）。
+#
 # `--headless` 用独立的 HOME / XDG_RUNTIME_DIR / XDG_CONFIG_HOME / XDG_STATE_HOME
 # 起 sway headless；应用进程 `env -i`，因此绝不会连当前用户的 wayland-1。不带参数时
 # 直接连当前会话（调度者 t14p 真机用），只把诊断状态根改到本次产物目录。
+# headless 下摘要首行会标明「headless，不作真机结论」（判门表照出）。
 #
 # 驱动同步不靠 sleep：应用按帧时钟推进，驱动结束 +1.5 s 自己退出 0；脚本只用
-# `timeout` 兜底，启动阶段只等合成器 socket 出现。
+# `timeout` 兜底，启动阶段只等合成器 socket 出现。静置段按单调时钟计时。
 set -euo pipefail
 
 SELF=$(readlink -f "$0")
@@ -21,9 +25,14 @@ SUMMARIZE="$ROOT/scripts/perf/summarize.py"
 
 LABEL=""
 HEADLESS=0
+JUDGE=0
 DURATION="${KANESUMI_GALLERY_DRIVE_SECS:-2.5}"
-APP_TIMEOUT="${GATE_APP_TIMEOUT:-120}"
+APP_TIMEOUT="${GATE_APP_TIMEOUT:-180}"
 COMP_TIMEOUT="${GATE_COMP_TIMEOUT:-240}"
+SEGMENTS="scroll,hover,nav,popup,idle"
+# 静置段目标就是 0 帧：只要求标记存在，不要求帧（--require 只管有帧的段）。
+REQUIRE="scroll,hover,nav,popup"
+REQUIRE_SEGMENT="idle"
 
 usage() {
     sed -n '/^# 用法：/,/^set -euo pipefail/p' "$SELF" | grep '^#' | sed 's/^# \{0,1\}//'
@@ -35,6 +44,7 @@ die() { printf '[gate] 错误：%s\n' "$*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --headless) HEADLESS=1; shift ;;
+        --judge) JUDGE=1; shift ;;
         --duration)
             [ $# -ge 2 ] || die "--duration 需要秒数"
             DURATION=$2
@@ -109,6 +119,8 @@ log "应用：$APP"
     printf 'date=%s\n' "$DATE"
     printf 'headless=%s\n' "$HEADLESS"
     printf 'duration=%s\n' "$DURATION"
+    printf 'segments=%s\n' "$SEGMENTS"
+    printf 'judge=%s\n' "$JUDGE"
     printf 'git=%s\n' "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
     printf 'app=%s\n' "$APP"
     printf 'build=%s\n' "$(date -Is)"
@@ -171,10 +183,10 @@ else
     printf 'wayland=%s\n' "$WD" >>"$RUN/meta.txt"
     printf 'dbus=inherited\n' >>"$RUN/meta.txt"
 fi
-log "驱动：scroll,hover,nav,popup（scroll ${DURATION}s）"
+log "驱动：${SEGMENTS}（scroll ${DURATION}s；idle 静置 10 s）"
 
 APP_ENV=(
-    KANESUMI_GALLERY_DRIVE=scroll,hover,nav,popup
+    KANESUMI_GALLERY_DRIVE="$SEGMENTS"
     KANESUMI_GALLERY_DRIVE_SECS="$DURATION"
     KANESUMI_GALLERY_WINDOW=fullscreen
     KANESUMI_FRAME_TRACE=1
@@ -252,18 +264,27 @@ if [ "$FRAMES_BYTES" -ge 1000000 ]; then
 fi
 
 log "汇总"
+SUM_ARGS=(
+    "$RUN/ether-harness-frames.log"
+    --pacing "$RUN/ether-harness-pacing.log"
+    --out "$RUN/summary.md"
+    --require "$REQUIRE"
+    --require-segment "$REQUIRE_SEGMENT"
+)
+if [ "$HEADLESS" = 1 ]; then
+    SUM_ARGS+=(--headless)
+fi
+if [ "$JUDGE" = 1 ]; then
+    SUM_ARGS+=(--judge pf1)
+fi
 set +e
-python3 "$SUMMARIZE" \
-    "$RUN/ether-harness-frames.log" \
-    --pacing "$RUN/ether-harness-pacing.log" \
-    --out "$RUN/summary.md" \
-    --require scroll,hover,nav,popup \
-    >"$RUN/summarize.log" 2>&1
+python3 "$SUMMARIZE" "${SUM_ARGS[@]}" >"$RUN/summarize.log" 2>&1
 SUM_RC=$?
 set -e
 cat "$RUN/summarize.log" || true
-if [ "$SUM_RC" -ne 0 ]; then
-    die "汇总失败或缺驱动段（见 $RUN/summarize.log）"
+# 0 = 成功（含「部分未量」）；1 = 判门有 ❌（摘要已写，照样收尾）；2 = 汇总 / 缺段错误。
+if [ "$SUM_RC" -ne 0 ] && [ "$SUM_RC" -ne 1 ]; then
+    die "汇总失败或缺驱动段（退出码 $SUM_RC；见 $RUN/summarize.log）"
 fi
 [ -s "$RUN/summary.md" ] || die "summary.md 为空"
 
@@ -271,12 +292,17 @@ fi
     printf '\n## 运行环境\n\n'
     printf -- '- 模式：%s\n' "$([ "$HEADLESS" = 1 ] && echo headless || echo current-session)"
     printf -- '- 合成器：%s\n' "$([ "$HEADLESS" = 1 ] && echo 'sway headless 3072x1920@scale2' || echo 'current session')"
-    printf -- '- 驱动：scroll,hover,nav,popup（scroll %ss）\n' "$DURATION"
+    printf -- '- 驱动：%s（scroll %ss；idle 静置 10 s）\n' "$SEGMENTS" "$DURATION"
+    printf -- '- 判门：%s\n' "$([ "$JUDGE" = 1 ] && echo 'pf1（--judge）' || echo '未开（--judge 关闭）')"
     printf -- '- 应用：`%s`\n' "$APP"
     printf -- '- git：%s\n' "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
     printf -- '- frames 原始日志：%s 字节\n' "$FRAMES_BYTES"
     printf -- '- 应用退出码：%s\n' "$APP_RC"
 } >>"$RUN/summary.md"
 
+if [ "$SUM_RC" -eq 1 ]; then
+    log "判门未通过：❌ 项见 $RUN/summary.md（退出码 1）"
+    exit 1
+fi
 log "完成：$RUN/summary.md"
 exit 0
