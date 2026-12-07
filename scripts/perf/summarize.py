@@ -486,7 +486,8 @@ def judge_pf1(result: dict, stats: list[dict]) -> tuple[list[dict], int]:
             measured(cpu_pct, "%"),
             verdict(None if cpu_pct is None else cpu_pct <= PF1["idle_cpu_pct"]),
             (
-                "pf-1 目标 0%；/proc/self/stat 量化 1 tick=0.1%（USER_HZ=100）"
+                "pf-1 目标 0%；CPU 取线程 schedstat 纳秒和（读不到时退回 /proc/self/stat，"
+                "USER_HZ=100 的 1 tick=0.1% 只是回退口径）"
                 if cpu_pct is not None
                 else "idle end 缺 cpu_pct（段未闭合 / 旧日志）"
             ),
