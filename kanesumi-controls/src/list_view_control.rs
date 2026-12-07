@@ -235,6 +235,35 @@ impl ListView {
         self
     }
 
+    /// 运行时切换选择模式（语义与 [`Self::with_selection_mode`] 一致）。
+    ///
+    /// 切到 `None` 清空选中；切到 `Single` 把多选收窄到一项（优先焦点行，焦点未选中
+    /// 时取最小选中项；本来就空则保持空）；切到 `Multiple` 保留现有选中。
+    ///
+    /// 已实现项壳的选中底在下一轮 realize 对账 —— 调用方须经 `Tree::edit`
+    ///（它默认置量测失效并触发 realize），否则屏上的旧高亮会留一帧。
+    pub fn set_selection_mode(&mut self, mode: SelectionMode) {
+        if self.selection_mode == mode {
+            return;
+        }
+        self.selection_mode = mode;
+        match mode {
+            SelectionMode::None => self.selection.clear(),
+            SelectionMode::Single => {
+                let keep = self
+                    .lead
+                    .filter(|index| self.selection.contains(*index))
+                    .or_else(|| self.selection.items().first().copied());
+                match keep {
+                    Some(index) => self.selection.select_only(index),
+                    None => self.selection.clear(),
+                }
+            }
+            // 多选不主动改集合：从 None 回来时保持「没有选中」的既有状态。
+            SelectionMode::Multiple => {}
+        }
+    }
+
     /// 首次入场动画开关（默认开；WinUI `ItemContainerTransitions` 的 Entrance）。
     pub fn with_entrance(mut self, on: bool) -> Self {
         self.entrance = on;
@@ -997,6 +1026,22 @@ impl Widget for ListView {
             }
         }
         self.entrance_pending = false;
+        // 选中集合可能在控件外部被改（`set_selection_mode` 的运行时收窄 / 清空）：
+        // 项壳是子节点，不会自动重读父状态，realize 时统一对账一次，避免旧高亮留屏。
+        // 只在状态确实不同的时候失效绘制 —— realize 也会因滚动触发，幂等很重要。
+        let states: Vec<(WidgetId, bool)> = self
+            .realized
+            .iter()
+            .map(|(index, shell)| (*shell, self.selection.contains(*index)))
+            .collect();
+        for (shell, selected) in states {
+            ctx.edit(shell, |item: &mut ListViewItem, edit| {
+                if item.selected != selected {
+                    item.selected = selected;
+                    edit.invalidate_paint();
+                }
+            });
+        }
         // 新壳 / 新偏移 → 下一帧重排并绘制（框架会在 realize 后清除 needs_realize）。
         ctx.invalidate_measure();
     }
@@ -1273,6 +1318,11 @@ impl GridView {
     pub fn with_selection_mode(mut self, mode: SelectionMode) -> Self {
         self.inner = self.inner.with_selection_mode(mode);
         self
+    }
+
+    /// 运行时切换选择模式（转发给内部 `ListView`，语义见其文档）。
+    pub fn set_selection_mode(&mut self, mode: SelectionMode) {
+        self.inner.set_selection_mode(mode);
     }
 
     /// 首次入场动画开关（默认开，转发给内部 `ListView`）。
@@ -1604,6 +1654,106 @@ mod tree_tests {
         assert!(h.take::<ListItemInvoked>().is_empty());
         h.click_at(Point::new(viewport.origin.x + 24.0, thumb.y));
         assert_eq!(h.take::<ListItemInvoked>(), vec![(id, ListItemInvoked(0))]);
+    }
+
+    /// V35：运行时切选择模式 —— `None` 清空、`Single` 收窄到焦点项、`Multiple` 保留；
+    /// 已实现项壳的高亮必须跟着对账（壳是子节点，不会自动重读控件状态）。
+    #[test]
+    fn runtime_selection_mode_clears_narrows_and_preserves() {
+        let mut h = TestHarness::new(400.0, VIEWPORT_H);
+        let list = ListView::new(100, |b, i| {
+            b.push(Label::new(format!("行 {i}")));
+        })
+        .with_selection_mode(SelectionMode::Multiple)
+        .with_entrance(false);
+        let id = h.tree.insert_with(
+            h.root(),
+            list,
+            LayoutProps::default()
+                .with_width(Some(400.0))
+                .with_height(Some(VIEWPORT_H)),
+        );
+        h.frame();
+
+        let row_center = |h: &TestHarness, index: usize| {
+            let list = h.tree.get::<ListView>(id).unwrap();
+            h.rect(list.realized_node(index).unwrap()).center()
+        };
+        h.click_at(row_center(&h, 0));
+        h.frame();
+        h.click_at(row_center(&h, 2));
+        h.frame();
+        assert_eq!(
+            h.tree.get::<ListView>(id).unwrap().selected_indices(),
+            &[0, 2],
+            "多选下点两行应同时选中"
+        );
+
+        // Multiple → Multiple：选中集合原样保留。
+        h.tree
+            .edit::<ListView, _>(id, |l, _| l.set_selection_mode(SelectionMode::Multiple));
+        h.frame();
+        assert_eq!(
+            h.tree.get::<ListView>(id).unwrap().selected_indices(),
+            &[0, 2]
+        );
+
+        // → Single：收窄到焦点行（lead = 2）。
+        h.tree
+            .edit::<ListView, _>(id, |l, _| l.set_selection_mode(SelectionMode::Single));
+        h.frame();
+        let list = h.tree.get::<ListView>(id).unwrap();
+        assert_eq!(list.selection_mode(), SelectionMode::Single);
+        assert_eq!(list.selected_indices(), &[2], "收窄优先保留焦点行");
+        let shell0 = list.realized_node(0).unwrap();
+        let shell2 = list.realized_node(2).unwrap();
+        assert!(
+            !h.tree.get::<ListViewItem>(shell0).unwrap().selected,
+            "第 0 行应灭高亮"
+        );
+        assert!(
+            h.tree.get::<ListViewItem>(shell2).unwrap().selected,
+            "第 2 行应亮高亮"
+        );
+
+        // → None：清空选中（焦点保留）。
+        h.tree
+            .edit::<ListView, _>(id, |l, _| l.set_selection_mode(SelectionMode::None));
+        h.frame();
+        let list = h.tree.get::<ListView>(id).unwrap();
+        assert_eq!(list.selection_mode(), SelectionMode::None);
+        assert!(list.selected_indices().is_empty(), "None 清空选中");
+        assert_eq!(list.focus_index(), Some(2), "焦点行不属于选中，保留");
+        let shell2 = list.realized_node(2).unwrap();
+        assert!(
+            !h.tree.get::<ListViewItem>(shell2).unwrap().selected,
+            "清空后壳不再高亮"
+        );
+
+        // None → Multiple：保留（此时为空集合，不得凭空造选中项）。
+        h.tree
+            .edit::<ListView, _>(id, |l, _| l.set_selection_mode(SelectionMode::Multiple));
+        h.frame();
+        assert!(
+            h.tree
+                .get::<ListView>(id)
+                .unwrap()
+                .selected_indices()
+                .is_empty()
+        );
+    }
+
+    /// V35：GridView 转发运行时模式 setter。
+    #[test]
+    fn grid_view_forwards_runtime_selection_mode() {
+        let mut grid = GridView::new(4, Size::new(120.0, 88.0), |b, i| {
+            b.push(Label::new(format!("磁贴 {i}")));
+        });
+        assert_eq!(grid.selection_mode(), SelectionMode::Single);
+        grid.set_selection_mode(SelectionMode::Multiple);
+        assert_eq!(grid.selection_mode(), SelectionMode::Multiple);
+        grid.set_selection_mode(SelectionMode::None);
+        assert_eq!(grid.selection_mode(), SelectionMode::None);
     }
 }
 
