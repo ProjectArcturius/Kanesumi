@@ -783,14 +783,46 @@ impl Driver {
     }
 }
 
-/// 进程 CPU 时间（秒）= `/proc/self/stat` 的 utime+stime。
+/// 进程 CPU 时间（秒）。
 ///
-/// 为什么不用 `clock_gettime(CLOCK_PROCESS_CPUTIME_ID)`：那要 libc（新增依赖 / unsafe）；
-/// `/proc` 用标准库就够，且 utime/stime 单位固定是 USER_HZ=100（见 [`USER_HZ`]）。
+/// 优先 `/proc/self/task/*/schedstat` 的 run_time 纳秒和：那是线程级精确计数，
+/// 各线程相加即进程总量。`/proc/self/stat` 的 utime/stime 以 USER_HZ=100 量化，
+/// 10 s 静置里 1 tick 就是 0.1%，同一份代码会在 ✅/❌ 之间翻转（pf-5 复核实测
+/// 0.300 / 0.100 / 0.100 / 0.200%）——判门不能建在量化步长上。
+/// schedstat 读不到（内核未开 / 权限）时退回 stat 口径，并在调用处照常写数。
 fn proc_cpu_secs() -> Option<f64> {
+    if let Some(secs) = proc_cpu_secs_schedstat() {
+        return Some(secs);
+    }
     let text = std::fs::read_to_string("/proc/self/stat").ok()?;
     let (utime, stime) = parse_proc_stat_cpu(&text)?;
     Some((utime + stime) as f64 / USER_HZ)
+}
+
+/// 全部线程 `schedstat` 的 run_time（ns）之和 ÷ 1e9。
+///
+/// `/proc/self/task/<tid>/schedstat` 三个字段：run_time(ns)、run_delay(ns)、
+/// 被调度次数。读不到任何线程 → None（不把「读不到」当成 0）。
+fn proc_cpu_secs_schedstat() -> Option<f64> {
+    let mut total_ns = 0u64;
+    let mut threads = 0usize;
+    for entry in std::fs::read_dir("/proc/self/task").ok()? {
+        let Ok(entry) = entry else { continue };
+        let path = entry.path().join("schedstat");
+        let Ok(text) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        if let Some(ns) = parse_schedstat_run_ns(&text) {
+            total_ns = total_ns.saturating_add(ns);
+            threads += 1;
+        }
+    }
+    (threads > 0).then_some(total_ns as f64 / 1e9)
+}
+
+/// `schedstat` 行首字段 = run_time（ns）。
+fn parse_schedstat_run_ns(line: &str) -> Option<u64> {
+    line.split_whitespace().next()?.parse().ok()
 }
 
 /// 从一行 `/proc/self/stat` 取 `(utime, stime)`（单位 tick）。
@@ -927,6 +959,17 @@ mod tests {
         assert_eq!(parse_proc_stat_cpu("no parens"), None);
         assert_eq!(parse_proc_stat_cpu("1 (x) S 1"), None, "字段不足 → None");
         assert_eq!(parse_proc_stat_cpu("1 (x) S 1 2 3 4 5 6 7 8 9 10 nope 11"), None);
+    }
+
+    /// `schedstat` 行首 = run_time（ns）；解析失败返回 None 而不是 0。
+    #[test]
+    fn schedstat_parser_takes_run_time_nanoseconds() {
+        assert_eq!(
+            parse_schedstat_run_ns("123456789 42 7\n"),
+            Some(123_456_789)
+        );
+        assert_eq!(parse_schedstat_run_ns(""), None);
+        assert_eq!(parse_schedstat_run_ns("n/a 1 2"), None);
     }
 
     /// USER_HZ=100 的实证：`/proc/thread-self` 里同一线程的 stat（tick）与 schedstat（ns）

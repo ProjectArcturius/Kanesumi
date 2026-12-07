@@ -18,7 +18,8 @@
   - 漏帧率 = total_ms > 1000/hz 的帧占比；hz 取 pacing 日志里的最大值。
   - dmg_pct 中位数 = 帧日志有 dmg_pct= 才量，否则「未量」。
   - 静置段（idle）：帧数取标记行之间的帧行数（与驱动同一份日志事实）；CPU 占比取
-    `idle end` 标记行的 `cpu_pct=`（进程 utime+stime ÷ 墙钟）。
+    `idle end` 标记行的 `cpu_pct=`（线程 schedstat 纳秒和 ÷ 墙钟；读不到时退回
+    `/proc/self/stat` 的 tick 口径）。
   - 判门（--judge pf1）：按 pf-1 硬指标表逐项输出 ✅ / ❌ / ⚠️未量；任一 ❌ → 退出 1。
     `--headless` 时摘要首行标明「headless，不作真机结论」。
 
@@ -57,9 +58,9 @@ PF1 = {
     "layer_frames": 0,
     # 静置 10 s：出帧数。
     "idle_frames": 0,
-    # 静置 10 s：CPU 占比（%）。「0%」的实测口径：/proc/self/stat 以 USER_HZ=100 计，
-    # 1 tick = 10 ms；10 s 窗口的量化步长 0.1%，故 1 tick（0.10%）算「采样粒度内为 0」
-    # （与 pf-1 报告 §静置实测同口径）。
+    # 静置 10 s：CPU 占比（%）。驱动优先用线程 schedstat 的纳秒和（判门不建在
+    # USER_HZ=100 的 0.1% 量化步长上）；读不到时退回 /proc/self/stat，那一档的
+    # 1 tick（0.10%）算「采样粒度内为 0」（与 pf-1 报告 §静置实测同口径）。
     "idle_cpu_pct": 0.1,
 }
 
@@ -713,7 +714,7 @@ def render_summary(
             "实测滞后 1 个已渲染帧（第 N 行 ≈ 第 N-1 帧的提交；`GpuTimer::end` 先自增帧号再回读 "
             "`frame-2`），段边界最多错开 1 帧。无该字段 / `n/a` → 未量。",
             "- 静置段：帧数取 `# drive=idle begin` 与 `end` 之间的帧行数；CPU 占比取 `idle end` 的 "
-            "`cpu_pct=`（`/proc/self/stat` utime+stime 差值 ÷ 墙钟，USER_HZ=100）。",
+            "`cpu_pct=`（线程 schedstat 纳秒和 ÷ 墙钟；读不到时退回 `/proc/self/stat`，USER_HZ=100）。",
             "- 旧日志（无 `gpu=` / 无 `dmg_pct=` / 无 idle 段）照常出表，对应列写「未量」；"
             "汇总器不编数。",
         ]

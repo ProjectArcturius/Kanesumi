@@ -83,7 +83,8 @@ headless 跑，这些数会在十几到几百毫秒间跳（软件光栅 + 共�
     ```
 
     - `frames=`：frames 日志里 `idle begin` 之后的帧行数（与汇总器同一份事实；读不到写 `n/a`）。
-    - `cpu_ms` / `cpu_pct`：`/proc/self/stat` 的 utime+stime 差值（USER_HZ=100）÷ 墙钟。
+    - `cpu_ms` / `cpu_pct`：线程 `schedstat` 的 run_time 纳秒和 ÷ 墙钟（复核补记改为该口径；
+      读不到时退回 `/proc/self/stat` 的 utime+stime，USER_HZ=100）。
     - `busy=`：静置窗口内 `needs_frame()` 为真的 tick 数（>0 = 动画未完全静止，判读要留意）。
 - `gate.sh` 缺省段改为 `scroll,hover,nav,popup,idle`；`idle` 用 `--require-segment` 校验
   （目标就是 0 帧，不能用 `--require` 的「必须有帧」）。
@@ -194,8 +195,8 @@ bash scripts/perf/gate.sh <标签> [--headless] --judge
   `perf_popup`，`layer*` / `scroller*` 是 CPU 光栅，本卡没有接线。判门只用到主表面三场景，
   不影响 pf-1 表；但 popup 段的 GPU 列仍是「未量」。
 - **静置 CPU 的判读不稳定**：同一份代码四次实测 0.300% / 0.100% / 0.100% / 0.200%，量化步长 0.1%，
-  阈值 0.1% 会让同一份代码在 ✅ / ❌ 之间翻转。是否把「0%」放宽成「≤ 1 tick」以外的口径，
-  是阈值政策问题，留给调度者拍板（见 §7）。
+  阈值 0.1% 会让同一份代码在 ✅ / ❌ 之间翻转。复核时已把读取口径改为线程 schedstat 纳秒和
+  （见文末「复核补记」），这组数字保留为 stat 口径的历史实测。
 - `--judge` 目前只实现 `pf1`（`argparse choices`）；其它表未定义。
 - `gate.sh` 的 `--duration` 只影响 scroll 段；idle 固定 10 s（pf-1 指标要求），没有做可调。
 
@@ -218,3 +219,11 @@ bash scripts/perf/gate.sh <标签> [--headless] --judge
    「≤ 1 tick（0.1%/10 s）算达标」，或接受 0.3% 的地板；两种都要改 `PF1["idle_cpu_pct"]`
    一处 —— 这是你的决定，我没有替你改。
 3. 审阅合入。本分支只提交、未推送（工人规则）。
+
+## 复核补记（调度者，2026-12-07 合入前）
+
+静置 CPU 的原口径是 `/proc/self/stat` 的 utime+stime（USER_HZ=100），10 s 窗口里 1 tick 就是
+0.1%，同一份代码能在 0.1~0.3% 之间翻转 —— 判门不能建在量化步长上。合入前改为读
+`/proc/self/task/*/schedstat` 的 `run_time` 纳秒和（线程级精确计数，各线程相加即进程总量），
+schedstat 不可读时退回原 stat 口径；汇总器只是读 `cpu_pct=`，不需要改判门代码。
+`PF1["idle_cpu_pct"]` 仍为 0.1%，是否再放宽由用户裁（§7-2）。
