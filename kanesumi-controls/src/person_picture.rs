@@ -12,6 +12,7 @@ use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign};
 use kanesumi_core::typography::{TextStyle, base_weight};
 use kanesumi_core::{Color, CornerRadius, MetroTheme, Rect};
+use kanesumi_element::Align;
 
 /// 名字字符分类。参 InitialsGenerator::GetCharacterType。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -318,6 +319,13 @@ impl MetroPersonPicture {
 // `right()+4` / `origin.y-4` 方向核对一致）。
 
 impl kanesumi_element::Widget for MetroPersonPicture {
+    /// 默认摆放：横向 Center —— 96 宽固定尺寸不随槽宽拉伸（V45：Auto 曾按 Stretch 拉成
+    /// 532×96，角标落到节点右缘）；纵向保留旧 Stretch（本卡只修横向）。参
+    /// `docs/VISUAL_ISSUES.md` V45、`docs/DEFAULT_ELEGANCE_PLAN.md` §三-1。
+    fn default_align(&self) -> (Align, Align) {
+        (Align::Center, Align::Stretch)
+    }
+
     fn measure(
         &mut self,
         _ctx: &mut kanesumi_element::MeasureCtx,
@@ -384,6 +392,45 @@ mod tree_tests {
         h.assert_contained();
         h.assert_no_hit_outside(id);
         h.assert_paint_within(id, OVERFLOW);
+    }
+
+    /// V45：532 宽内容列里不给定宽，头像保持自然 96×96 并横向居中，角标随头像圆缘
+    /// 而不是被拉伸的节点右缘（§16：Badge Margin `0,-4,-4,0`）。
+    #[test]
+    fn default_align_keeps_natural_size_and_badge_on_circle() {
+        use kanesumi_element::widgets::Stack;
+
+        let mut h = TestHarness::new(532.0, 400.0);
+        let col = h.tree.insert(h.root(), Stack::column());
+        let id = h.tree.insert(col, badged());
+        h.frame();
+
+        let rect = h.rect(id);
+        assert_eq!(
+            (rect.size.width, rect.size.height),
+            (96.0, 96.0),
+            "532 宽列里不被横向拉满：{rect:?}"
+        );
+        assert_eq!(rect.origin.x, (532.0 - 96.0) / 2.0, "横向居中：{rect:?}");
+
+        let circle = MetroPersonPicture::circle_rect(rect);
+        let badge = MetroPersonPicture::badge_rect(rect).expect("有角标");
+        assert_eq!(
+            badge.right(),
+            circle.right() + 4.0,
+            "角标右缘 = 头像圆缘 + 4，而非节点右缘：badge={badge:?} circle={circle:?}"
+        );
+        assert_eq!(
+            badge.origin.y,
+            circle.origin.y - 4.0,
+            "角标上缘 = 头像圆上缘 - 4：badge={badge:?} circle={circle:?}"
+        );
+        let (bc, cc) = (badge.center(), circle.center());
+        let dist = ((bc.x - cc.x).powi(2) + (bc.y - cc.y).powi(2)).sqrt();
+        assert!(
+            dist < circle.size.width / 2.0,
+            "角标圆心落在头像圆内（缘上），不在被拉伸的节点右缘：badge_center={bc:?} circle_center={cc:?}"
+        );
     }
 
     /// 压窄用例：头像被强制 40px 宽（短边取齐）后徽标仍只外溢 4px，三断言成立。

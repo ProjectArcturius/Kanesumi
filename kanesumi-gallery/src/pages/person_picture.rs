@@ -27,13 +27,6 @@ pub struct PersonPictureDemo {
 
 pub type SharedDemo = Rc<RefCell<PersonPictureDemo>>;
 
-/// 头像按规格默认 96×96（§16）；不钉宽会被默认 Stretch 拉成整行。
-fn sized(side: f32) -> LayoutProps {
-    LayoutProps::default()
-        .with_width(Some(side))
-        .with_height(Some(side))
-}
-
 /// 头像构造（`MetroPersonPicture` 是 `#[non_exhaustive]`，跨 crate 不能用结构体字面量）。
 fn named_picture(name: &str, initials: Option<&str>) -> MetroPersonPicture {
     let mut picture = MetroPersonPicture::with_name(name);
@@ -47,7 +40,8 @@ fn basic_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
     // 中文名不自动出首字母（§16 InitialsGenerator：CJK → 空），页面显式给姓。
     picture.initials = Some("陈".into());
     picture.badge_number = 7;
-    ex.content_with(sized(96.0), picture)
+    // 控件默认横向 Center（V45）：96 宽自然尺寸不再被内容列拉满。
+    ex.content(picture)
 }
 // [/example]
 
@@ -56,6 +50,7 @@ fn sizes_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
     ex.content_stack(|tree, col| {
         let row = tree.insert(col, Stack::row().with_spacing(16.0));
         for side in [96.0, 64.0, 40.0] {
+            // 三档尺寸是本示例的内容（§16「尺寸变化维持方形」），不是绕 V45 的定宽。
             tree.insert_with(
                 row,
                 named_picture("李伟", Some("李")),
@@ -78,7 +73,7 @@ fn initials_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
             ("Ada Lovelace", None),
         ] {
             let cell = tree.insert(row, Stack::column().with_spacing(4.0));
-            tree.insert_with(cell, named_picture(name, initials), sized(96.0));
+            tree.insert(cell, named_picture(name, initials));
             tree.insert(
                 cell,
                 Label::new(name).color(kanesumi_core::ThemeColor::OnSurfaceVariant),
