@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use kanesumi_controls::{MetroExpander, MetroScrollView, MetroSelectableText};
-use kanesumi_core::{AppearanceId, MetroTheme, Size, ThemeColor};
+use kanesumi_core::{AppearanceId, FontWeight, MetroTheme, Size, TextStyle, ThemeColor};
 use kanesumi_harness::element::widgets::{AdaptiveStack, Border, Label, Stack};
 use kanesumi_harness::element::{Action, Insets, LayoutProps, Tree, Widget, WidgetId};
 
@@ -69,9 +69,8 @@ pub struct PageShared {
     pub theme_choice: ThemeChoice,
     /// 外观包（设置页读、外壳写）。
     pub appearance: AppearanceId,
-    /// 首页「最近新增与更新」/「全部分类」两个网格；测试按 id 取。
-    pub home_recent: Option<WidgetId>,
-    pub home_categories: Option<WidgetId>,
+    /// 首页三段（New / Updated / Preview）的卡片网格；索引同 `catalog::Status::index`。
+    pub home_sections: [Option<WidgetId>; 3],
     /// 分类页、全部控件页、搜索结果页的网格。
     pub category_grid: Option<WidgetId>,
     pub category_page: Option<crate::catalog::Category>,
@@ -85,6 +84,9 @@ pub struct PageShared {
 
 /// 工厂持有的共享句柄；外壳在 `new` 时留一份克隆。
 pub type SharedPage = Rc<RefCell<PageShared>>;
+
+/// 首页页头字号（XCG 1.1.1.0 `HeaderTextBlockStyle` = 24 pt）。控件页仍用 34 的 `subheader`。
+pub const HOME_HEADER_SIZE: f32 = 24.0;
 
 /// 内容区左右内边距（临时值）：常规 24，宽档（≥1008）56。见 `CANON_VS_TEMPORARY` T84。
 pub const PAGE_PAD: f32 = 24.0;
@@ -117,8 +119,7 @@ impl<'a> PageBuilder<'a> {
             s.focus = None;
             s.text_inputs.clear();
             // 页级 id 不跨页：设置页 / 目录网格的动作来源只对当前页有效。
-            s.home_recent = None;
-            s.home_categories = None;
+            s.home_sections = [None; 3];
             s.category_grid = None;
             s.category_page = None;
             s.all_controls_grid = None;
@@ -217,6 +218,21 @@ impl<'a> PageBuilder<'a> {
     /// 往内容列放一个任意控件。
     pub fn widget<W: Widget + 'static>(&mut self, widget: W) -> WidgetId {
         self.tree.insert(self.column, widget)
+    }
+
+    /// 往内容列放控件并给布局属性（横幅定高、网格跨格这类外壳几何）。
+    pub fn widget_with<W: Widget + 'static>(
+        &mut self,
+        props: LayoutProps,
+        widget: W,
+    ) -> WidgetId {
+        self.tree.insert_with(self.column, widget, props)
+    }
+
+    /// 首页页头：XCG `HeaderTextBlockStyle` 的 24 pt（`title()` 的 34 留给控件 / 分类页）。
+    pub fn home_title(&mut self, title_key: &str) -> WidgetId {
+        let style = TextStyle::new(HOME_HEADER_SIZE, 32.0, FontWeight::Light);
+        self.label(kanesumi_i18n::tr(title_key), style, ThemeColor::OnSurface)
     }
 
     /// 往内容列放一个横向容器（版本号 + 链接这类一行内容）。

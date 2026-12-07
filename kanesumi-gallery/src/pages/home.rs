@@ -3,57 +3,153 @@
 // 四页共用目录卡网格：首页给「最近新增与更新」+「全部分类」，分类页给该类控件，
 // 全部控件按标题排序，搜索结果给命中项。卡片模板在 `cards.rs`，匹配在 `search.rs`。
 
-use kanesumi_controls::{GridView, MetroFormLink, SelectionMode};
+use kanesumi_controls::symbol::Symbol;
+use kanesumi_controls::{GridView, MetroFormLink, SelectionMode, SymbolIcon};
 use kanesumi_core::ThemeColor;
-use kanesumi_harness::element::widgets::Label;
+use kanesumi_harness::element::layout::GridLength;
+use kanesumi_harness::element::widgets::{Border, Grid, Label, Stack};
+use kanesumi_harness::element::{Align, Insets, LayoutProps};
 
 use crate::cards;
 use crate::catalog::{self, Category, ControlInfo};
 use crate::page::PageBuilder;
 use crate::search;
 
-/// 首页：标题 + 版本、最近新增与更新、全部分类。
+/// 横幅高度（XCG 1.1.1.0 首页的 250 px 视差横幅；本卡用元素树拼贴，不用位图资产）。
+pub const BANNER_H: f32 = 250.0;
+/// 横幅内边距。
+const BANNER_PAD: f32 = 16.0;
+/// 横幅与页头的间距（XCG 250 px 横幅下接页头）。
+const BANNER_GAP: f32 = 24.0;
+/// 横幅里控件示例卡的列数（4 张卡 + 1 格分类符号）。
+const BANNER_COLS: usize = 5;
+
+/// 首页：250 px 横幅 → 页头（24 pt 标题 / 摘要 / 全部控件链接）→ New / Updated / Preview 三段。
+///
+/// 与 XCG 1.1.1.0 的 `NewControlsPage.xaml` 对齐；某段无项就不出该段，三段都空只留页头。
+/// 分类网格不再放首页 —— 侧栏已有全部分类，XCG 首页也只有三段卡片。
 pub fn home(p: &mut PageBuilder<'_>) {
-    let caption = p.theme().typography.caption;
+    banner(p);
+    p.gap(BANNER_GAP);
+
+    let theme = *p.theme();
     let version = version_text("gallery-version");
     let all_controls = kanesumi_i18n::tr("gallery-all-controls");
-    p.title("gallery-home");
-    p.gap(4.0);
+    p.home_title("gallery-home");
+    p.gap(8.0);
+    p.summary("gallery-home-summary");
+    p.gap(12.0);
     p.row(move |tree, row| {
         tree.insert(
             row,
             Label::new(version)
-                .style(caption)
+                .style(theme.typography.caption)
                 .color(ThemeColor::OnSurfaceVariant),
         );
         tree.insert(row, MetroFormLink::new(&all_controls, "all-controls"));
     });
-    p.gap(12.0);
-    p.summary("gallery-home-summary");
-    p.gap(32.0);
-    p.section("gallery-home-recent");
-    p.gap(12.0);
 
-    let recent = catalog::recent_controls();
-    let recent_count = recent.len();
-    let grid = control_grid(recent_count, move |i| recent[i]);
-    let recent_grid = p.widget(grid);
-    p.shared().borrow_mut().home_recent = Some(recent_grid);
+    // 空段不出（`catalog::sections` 保证），三段都空时只剩页头。
+    for (status, items) in catalog::sections(catalog::CONTROLS) {
+        p.gap(32.0);
+        p.section(status.heading_key());
+        p.gap(12.0);
+        let count = items.len();
+        let grid = control_grid(count, move |i| items[i]);
+        let id = p.widget(grid);
+        p.shared().borrow_mut().home_sections[status.index()] = Some(id);
+    }
+}
 
-    p.gap(32.0);
-    p.section("gallery-home-categories");
-    p.gap(12.0);
-    let categories: Vec<Category> = Category::ALL.to_vec();
-    let category_count = categories.len();
-    let grid = GridView::new(category_count, cards::cell(), move |b, i| {
-        let cat = categories[i];
-        cards::category_card(b, cat, catalog::in_category(cat).count());
-    })
-    .with_spacing(cards::CARD_GAP)
-    .with_selection_mode(SelectionMode::None)
-    .with_entrance(false);
-    let category_grid = p.widget(grid);
-    p.shared().borrow_mut().home_categories = Some(category_grid);
+/// 横幅：元素树拼贴（4 张控件示例卡 + 1 格分类符号），跨满内容宽、定高 250。
+fn banner(p: &mut PageBuilder<'_>) {
+    let theme = *p.theme();
+    let banner = p.widget_with(
+        LayoutProps::default().with_height(Some(BANNER_H)),
+        Border::new()
+            .background(ThemeColor::SurfaceVariant)
+            .stroke(ThemeColor::Divider, 1.0)
+            .padding(Insets::all(BANNER_PAD)),
+    );
+    let grid = p.tree().insert_with(
+        banner,
+        Grid::new(
+            vec![GridLength::star()],
+            (0..BANNER_COLS).map(|_| GridLength::star()).collect(),
+        )
+        .with_gap(0.0, 12.0),
+        LayoutProps::default()
+            .with_h_align(Align::Stretch)
+            .with_v_align(Align::Stretch),
+    );
+    // 错落的高度与竖向对齐拼出层次；内容只放符号 + 名称，横幅里的控件不接交互。
+    let cards: [(&str, Symbol, f32, Align); 4] = [
+        ("control-button", Symbol::Edit, 132.0, Align::Start),
+        ("control-toggle-switch", Symbol::Switch, 112.0, Align::Center),
+        ("control-list-view", Symbol::List, 152.0, Align::End),
+        ("control-calendar-view", Symbol::CalendarDay, 124.0, Align::Center),
+    ];
+    for (col, (title_key, symbol, height, align)) in cards.into_iter().enumerate() {
+        let card = p.tree().insert_with(
+            grid,
+            // 卡底用 Background 而不是 Surface：浅色下 Surface（#F2F2F2）与横幅的
+            // SurfaceVariant（#F0F0F0）只差 2 级，卡会糊进横幅；Background 两级主题都能分开。
+            Border::new()
+                .background(ThemeColor::Background)
+                .stroke(ThemeColor::ControlStroke, 1.0)
+                .padding(Insets::all(12.0)),
+            LayoutProps::in_cell(0, col)
+                .with_height(Some(height))
+                .with_v_align(align),
+        );
+        let column = p.tree().insert(card, Stack::column().with_spacing(8.0));
+        p.tree().insert(
+            column,
+            SymbolIcon::new(symbol)
+                .with_size(28.0)
+                .with_color(ThemeColor::OnSurfaceVariant),
+        );
+        p.tree().insert(
+            column,
+            Label::new(kanesumi_i18n::tr(title_key))
+                .style(theme.typography.base)
+                .color(ThemeColor::OnSurface),
+        );
+    }
+    // 分类符号格：取 9 个分类排 3×3（Kanesumi 自留分类不进横幅）。
+    let tile = p.tree().insert_with(
+        grid,
+        Border::new()
+            .background(ThemeColor::Background)
+            .stroke(ThemeColor::ControlStroke, 1.0)
+            .padding(Insets::all(12.0)),
+        LayoutProps::in_cell(0, BANNER_COLS - 1)
+            .with_height(Some(160.0))
+            .with_v_align(Align::Center),
+    );
+    let symbols = p.tree().insert(
+        tile,
+        Grid::new(
+            (0..3).map(|_| GridLength::star()).collect(),
+            (0..3).map(|_| GridLength::star()).collect(),
+        )
+        .with_gap(6.0, 6.0),
+    );
+    let cats: Vec<Category> = Category::ALL
+        .iter()
+        .copied()
+        .filter(|cat| *cat != Category::Kanesumi)
+        .take(9)
+        .collect();
+    for (i, cat) in cats.into_iter().enumerate() {
+        p.tree().insert_with(
+            symbols,
+            SymbolIcon::new(cat.symbol())
+                .with_size(20.0)
+                .with_color(ThemeColor::OnSurfaceVariant),
+            LayoutProps::in_cell(i / 3, i % 3),
+        );
+    }
 }
 
 /// 分类页：该类全部控件卡（保持目录顺序）。
@@ -142,7 +238,8 @@ mod tests {
     use kanesumi_harness::element::widgets::Border;
 
     use super::*;
-    use crate::page::SharedPage;
+    use crate::catalog::Status;
+    use crate::page::{HOME_HEADER_SIZE, SharedPage};
 
     fn build(page: impl FnOnce(&mut PageBuilder<'_>), width: f32) -> (TestHarness, SharedPage) {
         kanesumi_i18n::register(crate::GALLERY);
@@ -183,31 +280,99 @@ mod tests {
             .map_or_else(|| panic!("{id:?} 不是 GridView"), GridView::item_count)
     }
 
+    /// New → Updated → Preview 三段各一张网格；某段无项就不出该段（XCG 1.1.1.0 的空集合语义）。
     #[test]
-    fn home_lists_new_and_updated_only() {
-        let (h, shared) = build(home, 900.0);
-        let recent = catalog::recent_controls();
+    fn home_sections_follow_new_updated_preview() {
+        let (h, shared) = build(home, 1200.0);
         let shared = shared.borrow();
-        let recent_id = shared.home_recent.expect("首页缺「最近新增与更新」网格");
-        assert_eq!(grid_count(&h, Some(recent_id)), recent.len());
-        assert!(shared.home_categories.is_some(), "首页缺「全部分类」网格");
-        assert_eq!(grid_count(&h, shared.home_categories), Category::ALL.len());
-        assert!(!recent.is_empty(), "目录应有最近新增 / 更新的项");
+        for status in Status::SECTIONS {
+            let items = catalog::by_status(status);
+            assert_eq!(
+                shared.home_sections[status.index()].is_some(),
+                !items.is_empty(),
+                "{status:?} 段的网格存在性应与目录一致"
+            );
+            let Some(id) = shared.home_sections[status.index()] else {
+                continue;
+            };
+            assert_eq!(grid_count(&h, Some(id)), items.len(), "{status:?} 段项数");
+            let texts = labels(&h, id);
+            for info in &items {
+                let title = kanesumi_i18n::tr(info.title_key);
+                assert!(
+                    texts.contains(&title),
+                    "{status:?} 段缺「{title}」：{texts:?}"
+                );
+            }
+            assert!(items.iter().all(|info| info.status == status));
+        }
+        assert!(!catalog::by_status(Status::New).is_empty());
+        assert!(!catalog::by_status(Status::Updated).is_empty());
+        assert_eq!(
+            catalog::by_status(Status::Preview).len(),
+            1,
+            "预览段当前只有状态栏"
+        );
+    }
+
+    /// 横幅：250 高、跨满内容宽、下接 24 间距；页头 24 pt（`HeaderTextBlockStyle`）。
+    #[test]
+    fn home_banner_is_250_high_and_header_is_24pt() {
+        let (h, shared) = build(home, 1200.0);
+        let ids = descendants(&h, h.tree.root());
+        let borders: Vec<WidgetId> = ids
+            .iter()
+            .copied()
+            .filter(|id| h.tree.get::<Border>(*id).is_some())
+            .collect();
+        let banner = borders
+            .iter()
+            .copied()
+            .find(|id| (h.rect(*id).size.height - BANNER_H).abs() < 0.5)
+            .expect("应有 250 高的横幅");
+        let banner_rect = h.rect(banner);
+
+        // 横幅里 4 张控件示例卡 + 1 格分类符号（高度见 `banner()` 的卡片表）。
+        for height in [132.0, 112.0, 152.0, 124.0, 160.0] {
+            assert!(
+                borders
+                    .iter()
+                    .any(|id| (h.rect(*id).size.height - height).abs() < 0.5),
+                "横幅缺 {height} 高的拼贴块"
+            );
+        }
+
+        let title = ids
+            .iter()
+            .copied()
+            .find(|id| {
+                h.tree
+                    .get::<Label>(*id)
+                    .is_some_and(|label| label.text == "Kanesumi Gallery")
+            })
+            .expect("首页标题");
+        let title_rect = h.rect(title);
+        assert_eq!(
+            h.tree
+                .get::<Label>(title)
+                .unwrap()
+                .style
+                .expect("标题应有样式")
+                .size,
+            HOME_HEADER_SIZE,
+            "页头应按 HeaderTextBlockStyle 的 24 pt"
+        );
         assert!(
-            recent
-                .iter()
-                .all(|info| info.status != catalog::Status::None)
+            (title_rect.origin.y - (banner_rect.bottom() + BANNER_GAP)).abs() < 0.5,
+            "横幅下应留 24：banner={banner_rect:?} title={title_rect:?}"
         );
 
-        let texts = labels(&h, recent_id);
+        // 跨满内容宽：与第一段网格同左缘、同宽。
+        let grid = h.rect(shared.borrow().home_sections[0].expect("新增段"));
+        assert!((banner_rect.origin.x - grid.origin.x).abs() < 0.5);
         assert!(
-            texts.iter().any(|t| t == "下拉框"),
-            "新增项应出现：{texts:?}"
-        );
-        assert!(texts.iter().any(|t| t == "窗口"), "更新项应出现：{texts:?}");
-        assert!(
-            !texts.iter().any(|t| t == "按钮"),
-            "无状态项不应出现：{texts:?}"
+            (banner_rect.size.width - grid.size.width).abs() < 0.5,
+            "横幅应跨满内容宽：banner={banner_rect:?} grid={grid:?}"
         );
     }
 
