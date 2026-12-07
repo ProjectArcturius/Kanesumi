@@ -1228,6 +1228,7 @@ GridChild.col_span: usize
 GridChild.row: usize
 GridChild.row_span: usize
 Image.height: Option<f32> [NE]
+Image.nine_grid: Option<NineGrid> [NE]
 Image.opacity: Option<f32> [NE]
 Image.scale: f32 [NE]
 Image.source: ImageSource [NE]
@@ -1291,6 +1292,10 @@ Modifiers.alt: bool
 Modifiers.ctrl: bool
 Modifiers.shift: bool
 Modifiers.super_key: bool
+NineGrid.bottom_height: f32 [NE]
+NineGrid.left_width: f32 [NE]
+NineGrid.right_width: f32 [NE]
+NineGrid.top_height: f32 [NE]
 OutputArea.geometry: Rect [NE]
 OutputArea.workarea: Rect [NE]
 Placement.rect: Rect [NE]
@@ -1420,6 +1425,7 @@ pub fn actions(&self) -> &ActionRegistry {
 pub fn actions_mut(&mut self) -> &mut ActionRegistry {
 pub fn adaptive_columns(available: f32, min_cell: f32, max_columns: usize, gap: f32) -> AdaptiveColumns {
 pub fn align(mut self, align: TextAlign) -> Self {
+pub fn all(thickness: f32) -> Self {
 pub fn all_ids(&self) -> Vec<WidgetId> {
 pub fn animate<A: Animation>(&mut self, anim: &mut A) -> f64 {
 pub fn animate_layer(&mut self, id: WidgetId, spec: LayerAnimSpec) {
@@ -1449,6 +1455,7 @@ pub fn child_rect(
 pub fn child_visible(&self, child: WidgetId) -> bool {
 pub fn children(&self) -> Vec<WidgetId> {
 pub fn children(&self, id: WidgetId) -> &[WidgetId] {
+pub fn clamped(self, source: Size, dest: Size) -> Self {
 pub fn clear_children(&mut self, id: WidgetId) {
 pub fn clear_tooltip(&mut self, id: WidgetId) {
 pub fn click(&mut self, id: WidgetId) { [hidden]
@@ -1579,6 +1586,7 @@ pub fn is_sampled(&self) -> bool {
 pub fn is_scroller(&self, id: WidgetId) -> bool {
 pub fn is_stacked(&self) -> bool {
 pub fn is_visible(&self, id: WidgetId) -> bool {
+pub fn is_zero(&self) -> bool {
 pub fn iter(&self) -> impl Iterator<Item = &ActionEntry> {
 pub fn jump(&mut self, on: bool) {
 pub fn key(&mut self, key: Key) -> bool { [hidden]
@@ -1606,6 +1614,7 @@ pub fn new(data: DragData) -> Self {
 pub fn new(enter_secs: f64, exit_secs: f64) -> Self {
 pub fn new(id: impl Into<ActionId>, name: impl Into<String>) -> Self {
 pub fn new(id: impl Into<String>) -> Self {
+pub fn new(left_width: f32, top_height: f32, right_width: f32, bottom_height: f32) -> Self {
 pub fn new(max_offset: f32) -> Self {
 pub fn new(min_cell: f32, max_columns: usize) -> Self {
 pub fn new(minimal: T, compact: T, expanded: T) -> Self {
@@ -1616,6 +1625,7 @@ pub fn new(text: impl Into<String>) -> Self {
 pub fn new(theme: MetroTheme) -> Self {
 pub fn new(width: f32, height: f32) -> Self { [hidden]
 pub fn next_timer(&self) -> Option<f64> {
+pub fn nine_grid(mut self, grid: NineGrid) -> Self {
 pub fn offset(&self) -> f32 {
 pub fn on_decode_ready(&mut self, keys: &[DecodeKey]) {
 pub fn on_layer_event(&mut self, id: WidgetId, serial: u32, outcome: LayerOutcome) {
@@ -1863,6 +1873,7 @@ pub struct LayoutProps { [NE]
 pub struct MeasureCtx<'a> { [NE]
 pub struct MetroGrid {
 pub struct Modifiers {
+pub struct NineGrid { [NE]
 pub struct OutputArea { [NE]
 pub struct PaintCtx<'a> { [NE]
 pub struct Placement { [NE]
@@ -1900,7 +1911,7 @@ pub use drag::{DndActions, DragData, DragIcon, DragStart};
 pub use event::{Event, Key, Modifiers, PointerButton, ScrollInput, ScrollPhase, ScrollSource};
 pub use grid::Grid;
 pub use id::WidgetId;
-pub use image::{Image, ImageSource, Stretch, fitted_rect};
+pub use image::{Image, ImageSource, NineGrid, Stretch, fitted_rect};
 pub use ime::{ImeContentHint, ImeContext};
 pub use label::Label;
 pub use layer::{LayerAnimSpec, LayerClipSpec, LayerInsets, LayerOp, ScrollerRequest, ScrollerSnapshot};

@@ -17,7 +17,7 @@ mod tooltip;
 pub use adaptive::{AdaptiveGrid, AdaptiveStack, fits_in_row, min_width};
 pub use border::Border;
 pub use grid::Grid;
-pub use image::{Image, ImageSource, Stretch, fitted_rect};
+pub use image::{Image, ImageSource, NineGrid, Stretch, fitted_rect};
 pub use label::Label;
 pub use stack::{Axis, Stack};
 pub use tooltip::{MAX_WIDTH as TOOLTIP_MAX_WIDTH, TOOLTIP_GAP, Tooltip, tooltip_style};

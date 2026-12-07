@@ -2778,3 +2778,52 @@ MetroSsdChrome::new() / ::with_metrics(m)
   抬起发出原动作，指针离开取消。媒体能力沿用原图标置淡，命令仍由消费方的系统端口处理。
 - 控件按宿主提供的进度绘制透明度与入场位移。宿主保留 1.5 s 停留、悬停保持、
   200 ms 入场与 150 ms 淡出。
+
+## 59 · 图片与九宫格（Image / NineGrid · 2026-12-07）
+
+参 XAML `Image` / `Image.Stretch` / `Image.NineGrid`（`Thickness` 四值）与 dg-6 任务书 §一-2。
+实现：`kanesumi_element::widgets::image`，公开 `Image` / `ImageSource` / `Stretch` / `NineGrid` / `fitted_rect`。
+
+### 59.1 图源与解码
+
+- `ImageSource::Raster(Icon)`：已光栅化的 RGBA，paint 直接出图。
+- `ImageSource::Svg { path, natural }`：paint **只查缓存**，未命中提交后台解码并保持占位尺寸；
+  解码目标像素 = 拟合矩形最长边 × `scale`，2× 表面按物理像素重光栅（不糊）。
+- 尺寸契约：量测只由固有尺寸 / 显式宽高决定，与解码是否就绪无关（占位不跳）。
+
+### 59.2 Stretch 四值
+
+`fitted_rect(source, dest, stretch)` 纯函数，结果在 `dest` 内居中：
+
+| 值 | 几何 |
+|---|---|
+| `None` | 固有尺寸、居中（可越出，绘制时裁到自身矩形） |
+| `Uniform`（默认） | 等比放进 `dest`（letterbox） |
+| `UniformToFill` | 等比铺满 `dest`（越出部分裁剪） |
+| `Fill` | 非等比拉满 `dest` |
+
+### 59.3 NineGrid（XAML 同名能力）
+
+`NineGrid { left_width, top_height, right_width, bottom_height }`，链式入口
+`Image::nine_grid(NineGrid::new(l, t, r, b))`；`NineGrid::all(t)` 四边同厚。
+
+- 切法：四边厚度把**源图**切成 3×3，也把 `Stretch` 求出的拟合矩形切成 3×3。四角按
+  1 源像素 : 1 逻辑像素落位（不拉伸），四边只沿一个方向拉伸，中心两向拉伸 ——
+  即九宫格「角不动、边单向、中心两向」的语义。
+- 夹紧：任一轴上两侧厚度之和超过源图或目标尺寸时，该轴按比例夹到该尺寸（`NineGrid::clamped`）；
+  被夹轴的中间块退化为零宽 / 零高并跳过，不产生负尺寸。
+- 与 `Stretch` 的顺序：先按 `Stretch` 求拟合矩形，再在它里面切九块（与 XAML 把九宫格作用在
+  渲染矩形上的口径一致）。源图与展示框长宽比不同时，缺省 `Uniform` 会先等比缩成居中块，
+  九宫格只在这个块里生效；要让边 / 中心吃满展示框，显式给 `Stretch::Fill`（Image 页的
+  九宫格示例即如此）。
+- 绘制：不发新 Scene 命令。九块各自 `PushClip(目标块)` + 把整图按该块的缩放平移后画一次 +
+  `PopClip`，共 9 条 Image 命令（零厚度时退回 1 条整图命令）。
+
+> 取值来源与验证状态：XAML `NineGrid` 的类型是 `Thickness`，本实现把四值同时当作源图切点与
+> 目标边框厚度（固有尺寸下 1:1）。Windows 侧源码 / 截图本轮不可达，**该口径尚未与 WinUI 实现
+> 逐行核对**；若后续核对发现 XAML 按其它空间解释，只需改 `NineGrid::clamped` 与 `nine_grid_cells`
+> 的换算，页面 API 不变。参 `docs/elegance/reports/dg-6.md` §六。
+
+### 59.4 命中与无障碍
+
+`Image` 无子节点，`hit_test` 沿用矩形内命中；`NineGrid` 不改变命中矩形与量测结果。

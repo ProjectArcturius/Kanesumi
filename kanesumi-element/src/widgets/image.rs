@@ -1,4 +1,4 @@
-// Image —— 位图 / 图标元素（XAML Image + Stretch）。
+// Image —— 位图 / 图标元素（XAML Image + Stretch + NineGrid）。
 //
 // 持已光栅化的 `Icon`（RGBA）或 SVG 路径：**解码不进 paint**（参 docs/CANVAS_PLAN.md §Ⅴ 规则 1）。
 // SVG 源一律走 Kanesumi 统一解码服务（`kanesumi_canvas::decode`，后台线程池 + 按字节 LRU）：
@@ -7,6 +7,7 @@
 // 不反复重试（缺失图标不会每帧读盘）。对照 Windows：WIC / XAML `BitmapImage` 异步解码。
 //
 // `Stretch` 取 XAML 四值语义，目标矩形用 `fitted_rect` 纯函数算出，便于单测。
+// `NineGrid` 取 XAML `Image.NineGrid` 的 `Thickness` 四值：四角不拉伸、四边单向、中心两向。
 //
 // 无子节点；`hit_test` 沿用默认（矩形内命中），与 Label 一致。
 //
@@ -41,6 +42,72 @@ pub enum Stretch {
     Fill,
 }
 
+/// 九宫格边框（XAML `Image.NineGrid` 的 `Thickness` 四值）。
+///
+/// 语义：四边厚度把**源图**切成 3×3 九块，也把渲染矩形切成同样的九块 ——
+/// 四角按 1 源像素 : 1 逻辑像素画（不拉伸），四边只沿一个方向拉伸，中心两向拉伸。
+/// 因此厚度在源图空间量、在目标空间也按同值落位；源图或目标任一边小于两侧厚度之和时，
+/// 该轴按比例夹到半边（`clamped`），不产生负宽的中心。
+///
+/// 与 `Stretch` 的关系：先按 `Stretch` 求出拟合矩形，再在拟合矩形内切九块 —— 与 XAML
+/// 把九宫格作用在渲染矩形上的口径一致。
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
+pub struct NineGrid {
+    pub left_width: f32,
+    pub top_height: f32,
+    pub right_width: f32,
+    pub bottom_height: f32,
+}
+
+impl NineGrid {
+    pub fn new(left_width: f32, top_height: f32, right_width: f32, bottom_height: f32) -> Self {
+        Self {
+            left_width: left_width.max(0.0),
+            top_height: top_height.max(0.0),
+            right_width: right_width.max(0.0),
+            bottom_height: bottom_height.max(0.0),
+        }
+    }
+
+    /// 四边同厚。
+    pub fn all(thickness: f32) -> Self {
+        Self::new(thickness, thickness, thickness, thickness)
+    }
+
+    /// 是否全零（零 = 不切，按普通图绘制）。
+    pub fn is_zero(&self) -> bool {
+        self.left_width <= 0.0
+            && self.top_height <= 0.0
+            && self.right_width <= 0.0
+            && self.bottom_height <= 0.0
+    }
+
+    /// 按源图与目标尺寸夹紧：任一轴上两侧厚度之和不超过该轴尺寸，超出则按比例缩到恰好铺满。
+    pub fn clamped(self, source: Size, dest: Size) -> Self {
+        fn axis(a: f32, b: f32, limit: f32) -> (f32, f32) {
+            let limit = limit.max(0.0);
+            let sum = (a + b).max(0.0);
+            if sum <= limit || sum <= 0.0 {
+                return (a, b);
+            }
+            let k = limit / sum;
+            (a * k, b * k)
+        }
+        let (left, right) = axis(
+            self.left_width,
+            self.right_width,
+            source.width.min(dest.width),
+        );
+        let (top, bottom) = axis(
+            self.top_height,
+            self.bottom_height,
+            source.height.min(dest.height),
+        );
+        Self::new(left, top, right, bottom)
+    }
+}
+
 /// 图源。
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -73,6 +140,8 @@ pub struct Image {
     pub scale: f32,
     /// 整图不透明度（0..1；`None` = 1.0）。
     pub opacity: Option<f32>,
+    /// 九宫格边框（`None` = 整图缩放，不切块）。
+    pub nine_grid: Option<NineGrid>,
     /// 在途解码键与目标像素（paint 提交时登记；就绪后由 `update` 消费并清空）。
     pending: Option<(DecodeKey, u32)>,
 }
@@ -87,6 +156,7 @@ impl Image {
             height: None,
             scale: 1.0,
             opacity: None,
+            nine_grid: None,
             pending: None,
         }
     }
@@ -111,6 +181,12 @@ impl Image {
 
     pub fn stretch(mut self, s: Stretch) -> Self {
         self.stretch = s;
+        self
+    }
+
+    /// 九宫格边框（XAML `Image.NineGrid`）：四角不拉伸、四边单向、中心两向。
+    pub fn nine_grid(mut self, grid: NineGrid) -> Self {
+        self.nine_grid = Some(grid);
         self
     }
 
@@ -232,7 +308,41 @@ impl Widget for Image {
         let fitted = fitted_rect(intrinsic, dest, stretch);
         // 裁剪到自身矩形：UniformToFill / None 的目标矩形可越出容器。
         scene.push_clip(dest);
-        scene.image_with_opacity(&icon, fitted, tint, opacity);
+        let cells = self
+            .nine_grid
+            .filter(|grid| !grid.is_zero())
+            .map(|grid| nine_grid_cells(intrinsic, fitted, grid))
+            .unwrap_or_default();
+        if cells.is_empty() {
+            scene.image_with_opacity(&icon, fitted, tint, opacity);
+        } else {
+            // 解码出的光栅可能大于固有尺寸（SVG 按物理像素出图）：源切块按这个倍率换算，
+            // 否则 2× 表面上边框会切在错误的位置。
+            let zoom = Size::new(
+                icon.width as f32 / intrinsic.width.max(1.0),
+                icon.height as f32 / intrinsic.height.max(1.0),
+            );
+            for (src, cell) in cells {
+                let src = Rect::new(
+                    src.origin.x * zoom.width,
+                    src.origin.y * zoom.height,
+                    src.size.width * zoom.width,
+                    src.size.height * zoom.height,
+                );
+                // 把源块整块放大到目标块：整图按块缩放后平移，再裁到目标块。
+                let sx = cell.size.width / src.size.width;
+                let sy = cell.size.height / src.size.height;
+                let full = Rect::new(
+                    cell.origin.x - src.origin.x * sx,
+                    cell.origin.y - src.origin.y * sy,
+                    icon.width as f32 * sx,
+                    icon.height as f32 * sy,
+                );
+                scene.push_clip(cell);
+                scene.image_with_opacity(&icon, full, tint, opacity);
+                scene.pop_clip();
+            }
+        }
         scene.pop_clip();
     }
 
@@ -268,6 +378,69 @@ impl Widget for Image {
             }
         }
     }
+}
+
+/// 九宫格的九组（源块, 目标块），行主序；零宽 / 零高的块跳过。纯函数，供单测。
+///
+/// 源块以**固有尺寸**为单位（厚度按源图像素解释），目标块落在拟合矩形内（厚度按逻辑像素落位）。
+/// 两边同值、缩放到固有尺寸时 1:1；放大时四角保持原厚度，只有边与中心被拉伸 —— 这正是
+/// 九宫格要的效果（`fitted_rect` 先按 `Stretch` 求出拟合矩形，切块在它里面做）。
+fn nine_grid_cells(source: Size, dest: Rect, grid: NineGrid) -> Vec<(Rect, Rect)> {
+    let g = grid.clamped(source, dest.size);
+    if g.is_zero()
+        || source.width <= 0.0
+        || source.height <= 0.0
+        || dest.size.width <= 0.0
+        || dest.size.height <= 0.0
+    {
+        return Vec::new();
+    }
+    // 切点夹到半边以内：两侧厚度之和已被 `clamped` 约束，这里再防浮点误差。
+    let xs = [
+        0.0,
+        g.left_width,
+        (source.width - g.right_width).max(g.left_width),
+        source.width,
+    ];
+    let ys = [
+        0.0,
+        g.top_height,
+        (source.height - g.bottom_height).max(g.top_height),
+        source.height,
+    ];
+    let dx = [
+        0.0,
+        g.left_width,
+        (dest.size.width - g.right_width).max(g.left_width),
+        dest.size.width,
+    ];
+    let dy = [
+        0.0,
+        g.top_height,
+        (dest.size.height - g.bottom_height).max(g.top_height),
+        dest.size.height,
+    ];
+    let mut cells = Vec::with_capacity(9);
+    for row in 0..3 {
+        for col in 0..3 {
+            let size = Size::new(xs[col + 1] - xs[col], ys[row + 1] - ys[row]);
+            let target = Size::new(dx[col + 1] - dx[col], dy[row + 1] - dy[row]);
+            if size.width <= 0.0 || size.height <= 0.0 || target.width <= 0.0 || target.height <= 0.0
+            {
+                continue;
+            }
+            cells.push((
+                Rect::new(xs[col], ys[row], size.width, size.height),
+                Rect::new(
+                    dest.origin.x + dx[col],
+                    dest.origin.y + dy[row],
+                    target.width,
+                    target.height,
+                ),
+            ));
+        }
+    }
+    cells
 }
 
 /// 把图源放进 `dest`（XAML Stretch 语义）；结果居中。纯函数，供单测。
@@ -391,6 +564,130 @@ mod tests {
     fn stretch_fill_takes_dest_verbatim() {
         let r = fitted_rect(Size::new(20.0, 20.0), dest(), Stretch::Fill);
         assert_eq!(r, dest());
+    }
+
+    /// 九宫格切块：四角按厚度 1:1 落位，中心放大；源块 / 目标块各 9 块。
+    #[test]
+    fn nine_grid_cells_map_corners_one_to_one_and_stretch_center() {
+        let source = Size::new(90.0, 90.0);
+        let target = Rect::new(10.0, 20.0, 180.0, 180.0);
+        let cells = nine_grid_cells(source, target, NineGrid::all(30.0));
+        assert_eq!(cells.len(), 9);
+        let (src, dst) = cells[0];
+        assert_eq!(src, Rect::new(0.0, 0.0, 30.0, 30.0), "左上源块");
+        assert_eq!(dst, Rect::new(10.0, 20.0, 30.0, 30.0), "左上目标块 1:1");
+        let (src, dst) = cells[4];
+        assert_eq!(src, Rect::new(30.0, 30.0, 30.0, 30.0), "中心源块");
+        assert_eq!(
+            dst,
+            Rect::new(40.0, 50.0, 120.0, 120.0),
+            "中心目标块吃满剩余空间"
+        );
+        let (src, dst) = cells[8];
+        assert_eq!(src, Rect::new(60.0, 60.0, 30.0, 30.0), "右下源块");
+        assert_eq!(dst, Rect::new(160.0, 170.0, 30.0, 30.0), "右下目标块 1:1");
+    }
+
+    /// 厚度超过源图 / 目标尺寸：夹到半边，被夹轴的中间一格退化为零宽 / 零高并被跳过，
+    /// 不留负尺寸；另一轴不受影响（这里横向夹紧、纵向照旧 → 2 列 × 3 行 = 6 块）。
+    #[test]
+    fn nine_grid_clamps_oversized_borders() {
+        let source = Size::new(20.0, 100.0);
+        let dest = Size::new(100.0, 100.0);
+        let grid = NineGrid::new(40.0, 5.0, 40.0, 5.0);
+        let g = grid.clamped(source, dest);
+        assert_eq!(
+            g,
+            NineGrid::new(10.0, 5.0, 10.0, 5.0),
+            "80 > 20 → 横向按比例夹到 10"
+        );
+        let cells = nine_grid_cells(source, Rect::new(0.0, 0.0, 100.0, 100.0), g);
+        assert_eq!(cells.len(), 6, "横向中间块零宽，应被跳过：{cells:?}");
+        assert!(cells.iter().all(|(s, d)| s.size.width > 0.0
+            && s.size.height > 0.0
+            && d.size.width > 0.0
+            && d.size.height > 0.0));
+        // 右列落在目标右缘，证明被夹紧的是「每边 10」而不是整块消失。
+        assert!(
+            cells
+                .iter()
+                .any(|(_, d)| *d == Rect::new(90.0, 0.0, 10.0, 5.0)),
+            "{cells:?}"
+        );
+    }
+
+    /// 零厚度 = 不切：仍是一条整图命令（行为与未加 NineGrid 时一致）。
+    #[test]
+    fn nine_grid_zero_draws_single_image() {
+        let icon = Icon {
+            rgba: std::sync::Arc::from(vec![0u8; 4 * 4 * 4].into_boxed_slice()),
+            width: 4,
+            height: 4,
+        };
+        let mut h = TestHarness::new(200.0, 200.0);
+        let id = h.tree.insert_with(
+            h.root(),
+            Image::raster(icon)
+                .stretch(Stretch::Fill)
+                .nine_grid(NineGrid::default()),
+            LayoutProps {
+                width: Some(40.0),
+                height: Some(40.0),
+                h_align: Align::Start,
+                v_align: Align::Start,
+                ..LayoutProps::default()
+            },
+        );
+        h.frame();
+        let images = h
+            .tree
+            .painted(id)
+            .iter()
+            .filter(|c| matches!(c, SceneCommand::Image { .. }))
+            .count();
+        assert_eq!(images, 1);
+    }
+
+    /// 九宫格：9 条 Image，中心按源块放大（整图放大后裁到目标块）。
+    #[test]
+    fn nine_grid_paints_nine_clipped_cells() {
+        let icon = Icon {
+            rgba: std::sync::Arc::from(vec![0u8; 4 * 90 * 90].into_boxed_slice()),
+            width: 90,
+            height: 90,
+        };
+        let mut h = TestHarness::new(400.0, 400.0);
+        let id = h.tree.insert_with(
+            h.root(),
+            Image::raster(icon)
+                .stretch(Stretch::Fill)
+                .nine_grid(NineGrid::all(30.0)),
+            LayoutProps {
+                width: Some(180.0),
+                height: Some(180.0),
+                h_align: Align::Start,
+                v_align: Align::Start,
+                ..LayoutProps::default()
+            },
+        );
+        h.frame();
+        let cmds = h.tree.painted(id);
+        let images: Vec<&SceneCommand> = cmds
+            .iter()
+            .filter(|c| matches!(c, SceneCommand::Image { .. }))
+            .collect();
+        assert_eq!(images.len(), 9, "九宫格应出 9 条 Image：{cmds:?}");
+        // 中心块：源 30..60（30 px）铺到目标 30..150（120 px）→ 整图放大 4×（360×360），
+        // 原点 = 30 - 30×4 = -90。
+        let SceneCommand::Image { rect, .. } = images[4] else {
+            unreachable!()
+        };
+        assert_eq!(*rect, Rect::new(-90.0, -90.0, 360.0, 360.0));
+        // 四角 1:1：左上块整图按 1× 画在原点。
+        let SceneCommand::Image { rect, .. } = images[0] else {
+            unreachable!()
+        };
+        assert_eq!(*rect, Rect::new(0.0, 0.0, 90.0, 90.0));
     }
 
     #[test]
