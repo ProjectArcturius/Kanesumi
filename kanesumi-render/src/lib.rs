@@ -22,5 +22,6 @@ pub use canvas_v2::CanvasV2;
 pub use canvas_v2 as canvas;
 pub use context::{GpuContext, RendererError};
 pub use util::{
-    choose_present_mode, choose_present_mode_from, damage_clip, intersect, scissor_rect, GpuTimer,
+    choose_present_mode, choose_present_mode_from, damage_clip, gpu_passes_enabled, intersect,
+    scissor_rect, GpuSample, GpuTimer,
 };

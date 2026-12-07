@@ -67,6 +67,16 @@ pub fn choose_present_mode_from(
     }
 }
 
+/// GPU 分段诊断开关（`KANESUMI_GPU_PASSES=1`）。
+///
+/// 打开后 CanvasV2 在每帧额外写两枚时间戳，把 `gpu=` 拆成 target pass / 上屏两段，
+/// 并由外壳落 `ether-harness-gpu-passes.log`。缺省关：正常闸门只付原有的两枚时间戳，
+/// 不改变既有 `gpu=` 口径。
+pub fn gpu_passes_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("KANESUMI_GPU_PASSES").as_deref() == Ok("1"))
+}
+
 /// 合并全局损伤裁剪与步骤裁剪（G1 损伤感知）。
 pub fn damage_clip(damage: Option<Rect>, clip: Option<Rect>) -> Option<Option<Rect>> {
     match (damage, clip) {
@@ -80,6 +90,22 @@ pub fn damage_clip(damage: Option<Rect>, clip: Option<Rect>) -> Option<Option<Re
 
 pub const TIMESTAMP_SLOTS: u64 = 4;
 pub const TIMESTAMP_LAG: u64 = 2;
+
+/// 每槽时间戳枚数：0 = 帧首，1 = 目标 pass 结束，2 = 上屏（copy / blit）开始，
+/// 3 = 帧末。V1 只写 0 与 3（总时长）；V2 另写 1、2 拆出「画到常驻目标」与「上屏」两段。
+const MARKS_PER_SLOT: u64 = 4;
+
+/// 一次 GPU 回读样本。`target_ms` / `present_ms` 只在 V2（写入四枚时间戳）的样本里是
+/// `Some`；V1 只回总时长，两段为 `None`，不得当成 0 ms。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GpuSample {
+    /// 帧首 → 帧末（与既有 `gpu=` 同口径）。
+    pub total_ms: f32,
+    /// 帧首 → 目标 pass 结束（全幅清 + 实例绘制）。
+    pub target_ms: Option<f32>,
+    /// 上屏开始 → 帧末（target → 交换链 copy 或全屏 blit）。
+    pub present_ms: Option<f32>,
+}
 
 fn timestamp_slot(frame: u64, slots: u64) -> usize {
     (frame % slots) as usize
@@ -111,10 +137,12 @@ pub struct GpuTimer {
     slot_frame: [Option<u64>; TIMESTAMP_SLOTS as usize],
     slot_mapped: [bool; TIMESTAMP_SLOTS as usize],
     slot_keep: [bool; TIMESTAMP_SLOTS as usize],
+    /// 该槽是否写了 1 / 2 两枚分段标记（V2）。V1 的槽为 false。
+    slot_passes: [bool; TIMESTAMP_SLOTS as usize],
     active: bool,
-    tx: std::sync::mpsc::Sender<(usize, f32)>,
-    rx: std::sync::mpsc::Receiver<(usize, f32)>,
-    pending: Vec<f32>,
+    tx: std::sync::mpsc::Sender<(usize, GpuSample)>,
+    rx: std::sync::mpsc::Receiver<(usize, GpuSample)>,
+    pending: Vec<GpuSample>,
 }
 
 impl GpuTimer {
@@ -128,7 +156,7 @@ impl GpuTimer {
         let query_set = device.create_query_set(&wgpu::QuerySetDescriptor {
             label: Some("kanesumi-gpu-timer"),
             ty: wgpu::QueryType::Timestamp,
-            count: slots * 2,
+            count: slots * MARKS_PER_SLOT as u32,
         });
         let resolve_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("kanesumi-gpu-timer-resolve"),
@@ -140,7 +168,7 @@ impl GpuTimer {
             .map(|i| {
                 Arc::new(device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some(&format!("kanesumi-gpu-timer-read-{i}")),
-                    size: 16,
+                    size: 32,
                     usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 }))
@@ -156,6 +184,7 @@ impl GpuTimer {
             slot_frame: [None; TIMESTAMP_SLOTS as usize],
             slot_mapped: [false; TIMESTAMP_SLOTS as usize],
             slot_keep: [true; TIMESTAMP_SLOTS as usize],
+            slot_passes: [false; TIMESTAMP_SLOTS as usize],
             active: false,
             tx,
             rx,
@@ -174,19 +203,38 @@ impl GpuTimer {
         Some(s)
     }
 
+    /// 写第 `mark` 枚时间戳（0..MARKS_PER_SLOT）。V2 用 0 / 1 / 2 / 3 拆段。
+    pub fn write_mark(&self, encoder: &mut wgpu::CommandEncoder, slot: usize, mark: u64) {
+        encoder.write_timestamp(
+            &self.query_set,
+            (slot as u64 * MARKS_PER_SLOT + mark) as u32,
+        );
+    }
+
     pub fn write_first(&self, encoder: &mut wgpu::CommandEncoder, slot: usize) {
-        encoder.write_timestamp(&self.query_set, slot as u32 * 2);
+        self.write_mark(encoder, slot, 0);
     }
 
-    pub fn write_last(&self, encoder: &mut wgpu::CommandEncoder, slot: usize) {
-        encoder.write_timestamp(&self.query_set, slot as u32 * 2 + 1);
+    /// 写帧末时间戳。`passes = false`（缺省诊断关）时写在第 1 枚、只回读 0..2 两枚 ——
+    /// 这样任何被 resolve 的 query 都写过：llvmpipe 会因 resolve 未写 query 丢设备
+    /// （pf-6 实测 atlas_epoch 两例 56 s 后 `Parent device is lost`）。
+    pub fn write_last(&self, encoder: &mut wgpu::CommandEncoder, slot: usize, passes: bool) {
+        let mark = if passes { MARKS_PER_SLOT - 1 } else { 1 };
+        self.write_mark(encoder, slot, mark);
     }
 
-    pub fn encode_readback(&self, encoder: &mut wgpu::CommandEncoder, slot: usize) {
-        let base = slot as u64 * 2;
+    /// 回读本槽：分段诊断开 → 4 枚；关 → 2 枚（0 = 帧首，1 = 帧末）。
+    pub fn encode_readback(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        slot: usize,
+        passes: bool,
+    ) {
+        let marks = if passes { MARKS_PER_SLOT } else { 2 };
+        let base = slot as u64 * MARKS_PER_SLOT;
         encoder.resolve_query_set(
             &self.query_set,
-            base as u32..(base + 2) as u32,
+            base as u32..(base + marks) as u32,
             &self.resolve_buf,
             slot as u64 * SLOT_STRIDE,
         );
@@ -195,14 +243,24 @@ impl GpuTimer {
             slot as u64 * SLOT_STRIDE,
             &self.read_bufs[slot],
             0,
-            16,
+            marks * 8,
         );
     }
 
     pub fn end(&mut self, device: &wgpu::Device, keep: bool) {
+        self.end_inner(device, keep, false);
+    }
+
+    /// V2：本帧写了 1 / 2 两枚分段标记，回读时一并算出 `target_ms` / `present_ms`。
+    pub fn end_with_passes(&mut self, device: &wgpu::Device, keep: bool) {
+        self.end_inner(device, keep, true);
+    }
+
+    fn end_inner(&mut self, device: &wgpu::Device, keep: bool, passes: bool) {
         if self.active {
             let s = timestamp_slot(self.frame, TIMESTAMP_SLOTS);
             self.slot_keep[s] = keep;
+            self.slot_passes[s] = passes;
         }
         self.frame += 1;
         if let Some(s) = readback_slot_for(self.frame, TIMESTAMP_SLOTS, TIMESTAMP_LAG)
@@ -215,31 +273,52 @@ impl GpuTimer {
             let reader = buf.clone();
             let period = self.period_ns;
             let tx = self.tx.clone();
-            buf.slice(0..16).map_async(wgpu::MapMode::Read, move |res| {
+            let has_passes = self.slot_passes[s];
+            buf.slice(0..32).map_async(wgpu::MapMode::Read, move |res| {
                 if res.is_ok() {
-                    let data = reader.slice(0..16).get_mapped_range();
-                    let start = u64::from_le_bytes(data[0..8].try_into().unwrap_or([0; 8]));
-                    let end = u64::from_le_bytes(data[8..16].try_into().unwrap_or([0; 8]));
+                    let data = reader.slice(0..32).get_mapped_range();
+                    let ts = |i: usize| {
+                        u64::from_le_bytes(data[i * 8..i * 8 + 8].try_into().unwrap_or([0; 8]))
+                    };
+                    let (t0, t1, t2, t3) = (ts(0), ts(1), ts(2), ts(3));
                     drop(data);
-                    let _ = tx.send((s, ticks_to_ms(start, end, period)));
+                    // 诊断关：帧末写在第 1 枚，总时长 = t1 - t0。
+                    let sample = if has_passes {
+                        GpuSample {
+                            total_ms: ticks_to_ms(t0, t3, period),
+                            target_ms: Some(ticks_to_ms(t0, t1, period)),
+                            present_ms: Some(ticks_to_ms(t2, t3, period)),
+                        }
+                    } else {
+                        GpuSample {
+                            total_ms: ticks_to_ms(t0, t1, period),
+                            target_ms: None,
+                            present_ms: None,
+                        }
+                    };
+                    let _ = tx.send((s, sample));
                 } else {
-                    let _ = tx.send((s, f32::NAN));
+                    let _ = tx.send((
+                        s,
+                        GpuSample { total_ms: f32::NAN, target_ms: None, present_ms: None },
+                    ));
                 }
             });
         }
         let _ = device.poll(wgpu::Maintain::Poll);
-        while let Ok((s, ms)) = self.rx.try_recv() {
+        while let Ok((s, sample)) = self.rx.try_recv() {
             let keep = std::mem::replace(&mut self.slot_keep[s], true);
             self.slot_frame[s] = None;
             self.slot_mapped[s] = false;
+            self.slot_passes[s] = false;
             self.read_bufs[s].unmap();
-            if keep && ms.is_finite() && self.pending.len() < GPU_PENDING_CAP {
-                self.pending.push(ms);
+            if keep && sample.total_ms.is_finite() && self.pending.len() < GPU_PENDING_CAP {
+                self.pending.push(sample);
             }
         }
     }
 
-    pub fn drain(&mut self) -> Vec<f32> {
+    pub fn drain(&mut self) -> Vec<GpuSample> {
         std::mem::take(&mut self.pending)
     }
 }

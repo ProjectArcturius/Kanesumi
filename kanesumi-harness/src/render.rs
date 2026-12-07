@@ -930,9 +930,10 @@ impl Renderer {
         self.gpu_timer.is_some()
     }
 
-    /// 取走已回读到的 GPU 帧耗时样本（毫秒）。平台层每帧调用并记进对应表面的
+    /// 取走已回读到的 GPU 帧耗时样本。平台层每帧调用并记进对应表面的
     /// `SurfacePerf::gpu`；异步滞后回读，故与绘制调用分开。参 perf.rs。
-    pub fn drain_gpu_samples(&mut self) -> Vec<f32> {
+    /// V1 只写帧首 / 帧末两枚时间戳，分段的 `target_ms` / `present_ms` 为 `None`。
+    pub fn drain_gpu_samples(&mut self) -> Vec<kanesumi_render::GpuSample> {
         self.gpu_timer.as_mut().map(|t| t.drain()).unwrap_or_default()
     }
 
@@ -1505,8 +1506,8 @@ impl Renderer {
 
         // GPU 计时：pass 后写结束时间戳，并把本帧两枚时间戳 resolve 到回读缓冲。
         if let (Some(t), Some(slot)) = (self.gpu_timer.as_ref(), timer_slot) {
-            t.write_last(&mut encoder, slot);
-            t.encode_readback(&mut encoder, slot);
+            t.write_last(&mut encoder, slot, false);
+            t.encode_readback(&mut encoder, slot, false);
         }
 
         self.ctx.queue.submit(Some(encoder.finish()));
