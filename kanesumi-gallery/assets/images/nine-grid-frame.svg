@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- 九宫格示例图：12 px 边框 + 四角标记 + 中心点阵。
+       边框与中心用不同图案，拉伸时能一眼看出「角不动、边单向、中心两向」：
+       四角标记（红）与边框（蓝）都落在 12 px 的角/边块里，中心点阵落在中间块里。 -->
+  <rect width="96" height="96" fill="#FDF2E3"/>
+  <rect x="0" y="0" width="96" height="12" fill="#2E86C1"/>
+  <rect x="0" y="84" width="96" height="12" fill="#2E86C1"/>
+  <rect x="0" y="0" width="12" height="96" fill="#2874A6"/>
+  <rect x="84" y="0" width="12" height="96" fill="#2874A6"/>
+  <g fill="#AED6F1">
+    <rect x="24" y="3" width="4" height="6"/>
+    <rect x="40" y="3" width="4" height="6"/>
+    <rect x="56" y="3" width="4" height="6"/>
+    <rect x="72" y="3" width="4" height="6"/>
+    <rect x="24" y="87" width="4" height="6"/>
+    <rect x="40" y="87" width="4" height="6"/>
+    <rect x="56" y="87" width="4" height="6"/>
+    <rect x="72" y="87" width="4" height="6"/>
+    <rect x="3" y="24" width="6" height="4"/>
+    <rect x="3" y="40" width="6" height="4"/>
+    <rect x="3" y="56" width="6" height="4"/>
+    <rect x="3" y="72" width="6" height="4"/>
+    <rect x="87" y="24" width="6" height="4"/>
+    <rect x="87" y="40" width="6" height="4"/>
+    <rect x="87" y="56" width="6" height="4"/>
+    <rect x="87" y="72" width="6" height="4"/>
+  </g>
+  <g fill="#B03A2E">
+    <rect x="2" y="2" width="8" height="8"/>
+    <rect x="86" y="2" width="8" height="8"/>
+    <rect x="2" y="86" width="8" height="8"/>
+    <rect x="86" y="86" width="8" height="8"/>
+  </g>
+  <g fill="#1B4F72">
+    <circle cx="36" cy="36" r="4"/>
+    <circle cx="48" cy="36" r="4"/>
+    <circle cx="60" cy="36" r="4"/>
+    <circle cx="36" cy="48" r="4"/>
+    <circle cx="48" cy="48" r="4"/>
+    <circle cx="60" cy="48" r="4"/>
+    <circle cx="36" cy="60" r="4"/>
+    <circle cx="48" cy="60" r="4"/>
+    <circle cx="60" cy="60" r="4"/>
+  </g>
+  <rect x="12" y="12" width="72" height="72" fill="none" stroke="#F5B041" stroke-width="1"/>
+</svg>
