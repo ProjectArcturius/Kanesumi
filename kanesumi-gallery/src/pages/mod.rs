@@ -4,6 +4,7 @@
 
 pub mod acrylic;
 pub mod animated_icon;
+pub mod border;
 pub mod breadcrumb_bar;
 pub mod button;
 pub mod calendar_date_picker;
@@ -11,6 +12,7 @@ pub mod calendar_view;
 pub mod color_picker;
 pub mod command_bar_flyout;
 pub mod expander;
+pub mod grid;
 pub mod grid_view;
 pub mod home;
 pub mod image;
@@ -29,6 +31,7 @@ pub mod radio_buttons;
 pub mod rating_control;
 pub mod settings;
 pub mod split_button;
+pub mod stack_panel;
 pub mod swipe_control;
 pub mod tab_view;
 pub mod table;
@@ -36,6 +39,7 @@ pub mod teaching_tip;
 pub mod tooltip;
 pub mod tree_view;
 pub mod two_pane_view;
+pub mod variable_sized_wrap_grid;
 
 /// 页测试的公共夹具（dg-5a）：建页 → 出帧 → 把动作回灌给页 handler。
 ///

@@ -16,6 +16,8 @@ pub mod prefetch;
 pub mod search;
 pub mod shell;
 pub mod source;
+// Gallery 内的换行容器兜底（dg-8：元素树暂无 wrap 语义，不为做页新增库控件）。
+mod wrap;
 
 /// Gallery 目录文案域（源语言 zh-CN；其余语言 dg-1 未翻译）。
 pub const GALLERY: kanesumi_i18n::Domain = kanesumi_i18n::domain!("gallery", "i18n");
