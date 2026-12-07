@@ -53,6 +53,9 @@ pub struct MetroExpander {
     content: MetroAnim,
     /// Chevron 旋转进度 [0,1]（0 = 朝下，1 = 朝上；0.1s）。
     chevron: MetroAnim,
+    /// 收起稳态下被本控件隐藏的内容子节点（`visible = false`，XAML `Collapsed`）。
+    /// 只记我们藏过的 id：收起前应用自己设成不可见的子节点不在此列，展开时不会被误开。
+    content_hidden: Vec<kanesumi_element::WidgetId>,
 }
 
 impl Default for MetroExpander {
@@ -65,6 +68,7 @@ impl Default for MetroExpander {
             content_height: 0.0,
             content: MetroPresets::expander_expand(),
             chevron: MetroPresets::expander_chevron(),
+            content_hidden: Vec::new(),
         }
     }
 }
@@ -363,6 +367,12 @@ impl MetroExpander {
 // 框架只能把子节点裁到本节点矩形，无法裁到「内容可见窗」这一子区域，故动画期间子节点槽位
 // 直接取 `content_clip`（可见窗）本身：收起稳态退化为零高槽位（子节点不可命中），展开态为
 // 完整 `content_rect`。
+//
+// **收起稳态还要把内容子树设成 `Collapsed`**（V39）：零高槽只能约束直接子节点，子节点自身的
+// padding / spacing 会把后代排到父矩形之外（如内容 Border padding 16 → 孙节点 y+16），元素树
+// 的「子矩形 ⊆ 父矩形」契约不成立。框架没有「折叠子树」的布局标志，但 `LayoutProps::visible
+// = false` 正是 XAML `Collapsed`：不量测、不绘制、不命中、不可聚焦。容器在 `realize` 里按
+// 展开态切换这个属性（与 XAML ContentPresenter 收起内容同义），只藏自己藏过的子节点。
 
 /// 元素树动作：展开态改变（点标题 / Enter / Space）。携带新的展开态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -464,7 +474,36 @@ impl kanesumi_element::Widget for MetroExpander {
         } else if was_animating {
             // 动画刚结束：按完整内容区重排一次，避免稳态槽位停在动画末帧的近似值。
             ctx.invalidate_arrange();
+            // 收起动画结束时把内容子树藏起来（V39）；展开结束时 realize 只是幂等恢复。
+            ctx.invalidate_realize();
         }
+    }
+
+    /// 内容子树的可见性随展开态切换。收起稳态 = `Collapsed`；动画期保持可见，让裁剪窗
+    /// 里的可见段照常绘制（参节首说明）。
+    fn realize(&mut self, ctx: &mut kanesumi_element::RealizeCtx) {
+        let show = self.expanded || self.is_animating();
+        if show {
+            for id in std::mem::take(&mut self.content_hidden) {
+                if !ctx.child_visible(id) {
+                    ctx.set_child_visible(id, true);
+                }
+            }
+            return;
+        }
+        for c in ctx.children() {
+            if ctx.child_visible(c) {
+                ctx.set_child_visible(c, false);
+                if !self.content_hidden.contains(&c) {
+                    self.content_hidden.push(c);
+                }
+            }
+        }
+    }
+
+    fn wants_realize(&self) -> bool {
+        // 收起 / 展开切换、内容子节点插入都要重新投影可见性；只在本节点被标脏时调用。
+        true
     }
 
     /// 插树前 `set_expanded` 留下的未稳态 → 请框架登记续帧（k-switch-init）。
@@ -600,6 +639,46 @@ mod tree_tests {
         h.assert_contained();
         h.assert_no_hit_outside(id);
         h.assert_paint_within(id, Insets::ZERO);
+    }
+
+    /// V39 回归：内容带 `Border` padding 16 时，收起态曾把孙节点排到内容原点 +16 处，
+    /// `assert_contained()` 报「Label ⊄ Border」。收起稳态内容子树必须是 `Collapsed`
+    /// （不量测 / 不绘制 / 不命中 / 不参与几何断言），展开后宽高与展开前一致。
+    #[test]
+    fn collapsed_padded_content_is_collapsed_and_expands_identically() {
+        use kanesumi_element::widgets::Border;
+        let (mut h, id) = harness();
+        let border = h.tree.insert(id, Border::new().padding(Insets::all(16.0)));
+        let label = h.tree.insert(border, Label::new("内容"));
+        h.frame();
+        h.assert_contained();
+        assert!(!h.tree.is_visible(border), "收起 → 内容容器 Collapsed");
+        assert!(!h.tree.is_visible(label), "收起 → 孙节点也不可见");
+
+        // 展开：内容两节点都恢复，宽高由插槽决定。
+        h.click_at(header_center(&h, id));
+        h.settle();
+        h.assert_contained();
+        assert!(h.tree.is_visible(border) && h.tree.is_visible(label));
+        let content = h
+            .tree
+            .get::<MetroExpander>(id)
+            .unwrap()
+            .content_rect(h.rect(id));
+        assert_eq!(h.rect(border), content, "展开态内容容器铺满 content_rect");
+        assert!(h.rect(label).size.width > 0.0 && h.rect(label).size.height > 0.0);
+        let expanded_rect = h.rect(id);
+
+        // 收起 → 再展开：同一结果（两次切换不累积偏移）。
+        h.click_at(header_center(&h, id));
+        h.settle();
+        h.assert_contained();
+        assert_eq!(h.rect(id).size.height, EXPANDER_HEADER_HEIGHT);
+        h.click_at(header_center(&h, id));
+        h.settle();
+        h.assert_contained();
+        assert_eq!(h.rect(id), expanded_rect, "两次切换后展开几何一致");
+        assert_eq!(h.rect(border), content, "两次切换后内容槽位一致");
     }
 
     #[test]

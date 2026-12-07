@@ -3104,6 +3104,7 @@ pub fn accent(label: impl Into<String>) -> Self {
 pub fn accent_button(label: impl Into<String>, action: DeclAction) -> Self {
 pub fn action(id: impl Into<String>, title: impl Into<String>) -> Self {
 pub fn action_rect(&self) -> Option<Rect> {
+pub fn action_rect(&self, engine: &TextEngine, rect: Rect) -> Option<Rect> {
 pub fn actions(&mut self, tree: &mut Tree, labels: &[&str]) -> Vec<WidgetId> {
 pub fn activate_at(&mut self, ctx: &mut kanesumi_element::EventCtx, path: MenuPath) {
 pub fn activated(mut self, on: bool) -> Self {
@@ -4164,6 +4165,7 @@ pub struct FormLinkClicked { [NE]
 pub struct FrameNavigated {
 pub struct GridView {
 pub struct IconButtonClicked;
+pub struct InfoBarAction(pub InfoBarClick);
 pub struct InfoBarClosed;
 pub struct ItemBuilder<'a, 'b> {
 pub struct ItemsRepeater { [NE]
@@ -4386,7 +4388,7 @@ pub use frame::{
 pub use icon_button::{IconButtonClicked, MetroIconButton};
 pub use ime::{ImeContentHint, ImeContext};
 pub use info_badge::{InfoBadgeKind, MetroInfoBadge};
-pub use info_bar::{InfoBarClosed, InfoBarClick, InfoBarSeverity, MetroInfoBar};
+pub use info_bar::{InfoBarAction, InfoBarClosed, InfoBarClick, InfoBarSeverity, MetroInfoBar};
 pub use items_repeater::{ItemFactory, ItemLayout, ItemsRepeater};
 pub use kanesumi_element::ime::{ImeContentHint, ImeContext};
 pub use kanesumi_element::widgets::{

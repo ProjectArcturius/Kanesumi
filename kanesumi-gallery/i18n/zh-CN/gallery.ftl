@@ -339,6 +339,7 @@ info-bar-option-warning = 警告
 info-bar-option-error = 错误
 info-bar-option-closable = 可关闭
 info-bar-output-closed = 已关闭提示条。
+info-bar-output-action = 已执行：查看更新。
 info-bar-caption-narrow = 宽 260 时 Title / Message / Action 改为纵排（§12 判据）。
 
 control-tooltip = 工具提示

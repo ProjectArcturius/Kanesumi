@@ -262,12 +262,21 @@ impl MetroInfoBar {
         if self.closable && Self::close_rect(rect).contains(pos) {
             return InfoBarClick::Close;
         }
-        let (_, geom) = self.layout(engine, rect);
-        if self.action_label.is_some() && geom.action.size.width > 0.0 && geom.action.contains(pos)
+        if self
+            .action_rect(engine, rect)
+            .is_some_and(|r| r.contains(pos))
         {
             return InfoBarClick::Action;
         }
         InfoBarClick::None
+    }
+
+    /// 操作键 rect（无操作键 / 未布下时为 `None`）。宿主做测试定位或自绘提示时用；
+    /// 与 `hit` 消费同一份 `layout` 结果，避免两套几何。
+    pub fn action_rect(&self, engine: &TextEngine, rect: Rect) -> Option<Rect> {
+        let _ = self.action_label.as_ref()?;
+        let (_, geom) = self.layout(engine, rect);
+        (geom.action.size.width > 0.0).then_some(geom.action)
     }
 
     /// 处理点击 —— 命中 Close 则关闭并返回对应事件。
@@ -396,14 +405,22 @@ impl MetroInfoBar {
 
 // ── 元素树接入（参 docs/ELEMENT_TREE.md §Ⅹ E3；模板同 button.rs）────────────────
 //
-// 横幅（含可选关闭键）。有关闭键即可聚焦；无动作键开放（旧 `handle_click` 区分 Close/Action，
-// 本次迁移只开放关闭语义，Action 仍由宿主自行处理）。关闭走 `PointerUp { pos }`：横幅没有
-// 单一交互子元素，`Click` 事件不带坐标，故按框内坐标命中关闭区再发动作（参 ELEMENT_MIGRATION.md
+// 横幅（含可选关闭键与操作键）。有关闭键即可聚焦。关闭与操作都走 `PointerUp { pos }`：横幅
+// 没有单一交互子元素，`Click` 事件不带坐标，故按框内坐标命中子区再发动作（参 ELEMENT_MIGRATION.md
 // §3：命中细分区域时用带 pos 的指针事件）。hover 用旧 `hit` 判定 Close/Action 子区。
+// 两条路径的命中判定共用 `hit`，`handle_click` 保持旧语义（只关不发动作事件）。
 
 /// 元素树动作：横幅关闭按钮被激活（点击）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InfoBarClosed;
+
+/// 元素树动作：横幅操作键被激活（点击）。载荷是旧的 `InfoBarClick` 身份（当前恒
+/// `Action`），与 `handle_click` 的返回值同型，宿主可两路共用一套分派。
+///
+/// 为什么补这一支：元素树事件路径此前只处理关闭键，页面摆的「查看更新 / 重试」点了
+/// 没有动作事件（V41）；`handle_click` 的 Action 结果留在旧渲染路径里，元素树宿主拿不到。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InfoBarAction(pub InfoBarClick);
 
 impl kanesumi_element::Widget for MetroInfoBar {
     /// 关闭 → 不占空间（旧 `render` 也整体不画）。开着时宽取可用约束（无界轴按排版给固有宽），
@@ -463,12 +480,24 @@ impl kanesumi_element::Widget for MetroInfoBar {
                 pos,
                 button: PointerButton::Left,
                 ..
-            } if self.closable && Self::close_rect(ctx.rect()).contains(*pos) => {
-                self.close();
-                ctx.emit(InfoBarClosed);
-                ctx.invalidate_measure();
-                ctx.invalidate_paint();
-                ctx.set_handled();
+            } => {
+                let Some(engine) = ctx.engine() else { return };
+                let click = self.hit(engine, ctx.rect(), *pos);
+                match click {
+                    // `hit` 只在 `closable` 时返回 Close；Action 只在有操作键且命中时返回。
+                    InfoBarClick::Close => {
+                        self.close();
+                        ctx.emit(InfoBarClosed);
+                        ctx.invalidate_measure();
+                        ctx.invalidate_paint();
+                        ctx.set_handled();
+                    }
+                    InfoBarClick::Action => {
+                        ctx.emit(InfoBarAction(InfoBarClick::Action));
+                        ctx.set_handled();
+                    }
+                    InfoBarClick::None => {}
+                }
             }
             _ => {}
         }
@@ -538,6 +567,41 @@ mod tree_tests {
         assert_eq!(h.take::<InfoBarClosed>().len(), 1);
         assert!(!h.tree.get::<MetroInfoBar>(id).unwrap().open);
         assert_eq!(h.rect(id).size.height, 0.0, "关闭后量测归零");
+    }
+
+    /// V41 回归：元素树路径的操作键必须发 `InfoBarAction`，且不关闭横幅。
+    #[test]
+    fn action_click_emits_action_without_closing() {
+        let mut b = bar();
+        b.action_label = Some("重试".into());
+        let (mut h, id) = harness(b, start());
+        let rect = h.rect(id);
+        let action = h
+            .tree
+            .get::<MetroInfoBar>(id)
+            .unwrap()
+            .action_rect(&h.engine, rect)
+            .expect("有操作键就有 action rect");
+        h.click_at(action.center());
+        assert_eq!(
+            h.take::<InfoBarAction>(),
+            vec![(id, InfoBarAction(InfoBarClick::Action))]
+        );
+        assert!(h.take::<InfoBarClosed>().is_empty(), "操作键不得发关闭动作");
+        assert!(h.tree.get::<MetroInfoBar>(id).unwrap().open);
+        assert!(h.rect(id).size.height >= 48.0, "操作键不改变横幅高度");
+    }
+
+    /// 关闭键只发关闭：不得顺带发一个 Action 事件。
+    #[test]
+    fn close_click_emits_only_closed() {
+        let mut b = bar();
+        b.action_label = Some("重试".into());
+        let (mut h, id) = harness(b, start());
+        let close = MetroInfoBar::close_rect(h.rect(id));
+        h.click_at(close.center());
+        assert_eq!(h.take::<InfoBarClosed>().len(), 1);
+        assert!(h.take::<InfoBarAction>().is_empty(), "关闭键不得发操作动作");
     }
 
     #[test]
