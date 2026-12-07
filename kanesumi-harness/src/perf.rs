@@ -359,13 +359,27 @@ pub const SPIKE_LOG: &str = "ether-harness-spike.log";
 ///
 /// 真机排障要求「零交互、一次成型」（参 AGENTS.md）：这些行直接落持久路径，
 /// 用户部署后跑一段即可把尖峰归到具体段，不必再抓一次。
-pub fn spike_line(proc: &str, role: &str, surface: &str, t: &FrameTiming) -> String {
+///
+/// 行尾追加 `gpu=<ms>`（pf-5）：GPU 时间戳异步回读，写入的是**回读到该样本的那一帧**的
+/// 行。实测滞后 1 个已渲染帧：`GpuTimer::end` 先自增帧号再取 `frame - TIMESTAMP_LAG`
+/// （=2），故第 N 行写的是第 N-1 帧的提交（首帧因回读未就绪写 `n/a`）。无时间戳查询
+/// 能力 / 该帧没有样本时写 `gpu=n/a`，不编数。只追加字段，既有字段名与顺序不变。
+pub fn spike_line(
+    proc: &str,
+    role: &str,
+    surface: &str,
+    t: &FrameTiming,
+    gpu_ms: Option<f32>,
+) -> String {
+    let gpu = gpu_ms
+        .filter(|ms| ms.is_finite())
+        .map_or_else(|| "n/a".to_string(), |ms| format!("{ms:.2}"));
     let ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
     format!(
-        "t={ms} proc={proc} role={role} surface={surface} total_ms={:.2} tick={:.2} scene={:.2} encode={:.2} acquire={:.2} submit={:.2} present={:.2} cmds={} up_bytes={} up_images={} up_glyphs={} new_surface={} inc={} dmg_pct={} content_ms={:.2} rows={} scene_measure={:.2} scene_arrange={:.2} scene_paint={:.2} scene_compose={:.2} host_phases={} host_popup_motion={:.2} host_prep={:.2} host_frame={:.2} host_commit={:.2} host_a11y={:.2} host_popup_book={:.2} host_deliver={:.2}\n",
+        "t={ms} proc={proc} role={role} surface={surface} total_ms={:.2} tick={:.2} scene={:.2} encode={:.2} acquire={:.2} submit={:.2} present={:.2} cmds={} up_bytes={} up_images={} up_glyphs={} new_surface={} inc={} dmg_pct={} content_ms={:.2} rows={} scene_measure={:.2} scene_arrange={:.2} scene_paint={:.2} scene_compose={:.2} host_phases={} host_popup_motion={:.2} host_prep={:.2} host_frame={:.2} host_commit={:.2} host_a11y={:.2} host_popup_book={:.2} host_deliver={:.2} gpu={gpu}\n",
         t.total_ms(),
         t.tick_ms,
         t.scene_ms,
@@ -412,21 +426,76 @@ pub fn is_spike(t: &FrameTiming) -> bool {
 }
 
 /// 超过 [`SPIKE_MS`] 才写尖峰日志；返回是否写了（单测直接断言）。
+///
+/// 不传 GPU 样本的调用点（弹层 / 图层等未接线路径）照样写 `gpu=n/a` —— 字段齐全，
+/// 「没有量」与「0 ms」在日志里可区分。
 pub fn maybe_spike(proc: &str, role: &str, surface: &str, t: &FrameTiming) -> bool {
+    maybe_spike_with_gpu(proc, role, surface, t, None)
+}
+
+/// 同 [`maybe_spike`]，额外把该帧的 GPU 耗时写进行尾 `gpu=`（pf-5）。
+pub fn maybe_spike_with_gpu(
+    proc: &str,
+    role: &str,
+    surface: &str,
+    t: &FrameTiming,
+    gpu_ms: Option<f32>,
+) -> bool {
     static FRAME_TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *FRAME_TRACE.get_or_init(|| std::env::var("KANESUMI_FRAME_TRACE").as_deref() == Ok("1"))
         && let Some(path) = state_log_path("ether-harness-frames.log")
     {
         // 独立逐帧量程供上传门使用；不改变尖峰阈值或返回值契约。
-        write_log(&path, &spike_line(proc, role, surface, t));
+        write_log(&path, &spike_line(proc, role, surface, t, gpu_ms));
     }
     if !is_spike(t) {
         return false;
     }
     if let Some(path) = state_log_path(SPIKE_LOG) {
-        write_log(&path, &spike_line(proc, role, surface, t));
+        write_log(&path, &spike_line(proc, role, surface, t, gpu_ms));
     }
     true
+}
+
+/// GPU 样本 → 逐帧日志的配对队列（pf-5）。
+///
+/// 为什么需要队列：GPU 时间戳是异步回读的（`GpuTimer` 滞后 [`TIMESTAMP_LAG`] 帧），
+/// 映射完成时刻还可能再晚一两帧 —— 一拍 `drain_gpu_samples()` 可能给出 0 枚或数枚样本。
+/// 只取第一枚会把后到的样本丢掉，`p99` / `max` 就被压低。这里一帧取一枚；该帧没有样本
+/// （前两帧 / 回读未完成）就写 `gpu=n/a`，不编数、不跨帧平均。
+///
+/// 口径：数值写在「回读到时所在帧」的行，对应**上一帧**的 GPU 提交（首帧 n/a）；
+/// 分段内分位数不受影响，段边界最多错开 1 帧。
+#[derive(Debug, Default)]
+pub struct GpuSampleQueue {
+    pending: std::collections::VecDeque<f32>,
+}
+
+impl GpuSampleQueue {
+    pub const fn new() -> Self {
+        Self {
+            pending: std::collections::VecDeque::new(),
+        }
+    }
+
+    /// 收入一批已回读样本；非有限值（映射失败）丢弃，不写成数值。
+    pub fn push_samples(&mut self, samples: impl IntoIterator<Item = f32>) {
+        self.pending
+            .extend(samples.into_iter().filter(|ms| ms.is_finite()));
+    }
+
+    /// 取本帧要写进 `gpu=` 的值；队列空 → `None`（日志写 `n/a`）。
+    pub fn take(&mut self) -> Option<f32> {
+        self.pending.pop_front()
+    }
+
+    pub fn len(&self) -> usize {
+        self.pending.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.pending.is_empty()
+    }
 }
 
 /// 进程启动自证行（每进程一次性写在 perf 日志首行）：进程名 + 实际 MSAA 采样数 +
@@ -1279,7 +1348,7 @@ mod tests {
             ..Default::default()
         };
         assert!(is_spike(&t), "有内容行重画即算尖峰");
-        let line = spike_line("ether-settings", "TopBar", "popup", &t);
+        let line = spike_line("ether-settings", "TopBar", "popup", &t, None);
         assert!(line.contains("content_ms=1.25"), "{line}");
         assert!(line.contains("rows=7"), "{line}");
     }
@@ -1288,7 +1357,7 @@ mod tests {
     #[test]
     fn spike_line_reports_scene_split() {
         let t = timing_sample();
-        let line = spike_line("ether-launcher", "Dock", "main", &t);
+        let line = spike_line("ether-launcher", "Dock", "main", &t, None);
         assert!(line.contains("scene_measure=0.60"), "{line}");
         assert!(line.contains("scene_arrange=0.40"), "{line}");
         assert!(line.contains("scene_paint=0.70"), "{line}");
@@ -1300,7 +1369,7 @@ mod tests {
     /// 尖峰行带外壳侧七段：K1 实测树内只 0.22 ms，差额在这几段里归位。
     #[test]
     fn spike_line_reports_host_split() {
-        let line = spike_line("ether-launcher", "Dock", "main", &timing_sample());
+        let line = spike_line("ether-launcher", "Dock", "main", &timing_sample(), None);
         for key in [
             "host_phases=on",
             "host_popup_motion=0.10",
@@ -1319,7 +1388,7 @@ mod tests {
     #[test]
     fn spike_line_marks_host_phases_off_when_disabled() {
         let t = FrameTiming { scene_ms: SPIKE_MS + 1.0, ..Default::default() };
-        let line = spike_line("ether-launcher", "Dock", "main", &t);
+        let line = spike_line("ether-launcher", "Dock", "main", &t, None);
         assert!(line.contains("host_phases=off"), "{line}");
         for key in [
             "host_popup_motion=0.00",
@@ -1353,7 +1422,7 @@ mod tests {
 
     #[test]
     fn spike_line_carries_surface_phases_upload_and_cmds() {
-        let line = spike_line("ether-launcher", "Launcher", "main", &timing_sample());
+        let line = spike_line("ether-launcher", "Launcher", "main", &timing_sample(), None);
         for key in [
             "proc=ether-launcher",
             "role=Launcher",
@@ -1409,5 +1478,47 @@ mod tests {
         }
         assert!(line.contains("up=4096/2"), "{line}");
         assert!(line.contains("up_glyphs=7"), "{line}");
+    }
+
+    /// pf-5：逐帧行尾追加 `gpu=`；无样本写 `n/a`，有样本写两位小数。
+    /// 既有字段的名字与顺序必须原样保留（旧日志/旧解析脚本照常）。
+    #[test]
+    fn spike_line_appends_gpu_without_moving_legacy_fields() {
+        let line = spike_line("ether-launcher", "Launcher", "main", &timing_sample(), None);
+        assert!(line.ends_with(" gpu=n/a\n"), "无样本写 n/a：{line}");
+        assert!(line.contains("host_deliver=0.40 gpu=n/a"), "{line}");
+        let line = spike_line(
+            "ether-launcher",
+            "Launcher",
+            "main",
+            &timing_sample(),
+            Some(3.456),
+        );
+        assert!(line.ends_with(" gpu=3.46\n"), "{line}");
+        // 非有限值（回读失败）不得写成数值。
+        let line = spike_line(
+            "ether-launcher",
+            "Launcher",
+            "main",
+            &timing_sample(),
+            Some(f32::NAN),
+        );
+        assert!(line.ends_with(" gpu=n/a\n"), "{line}");
+    }
+
+    /// pf-5：GPU 样本一帧取一枚；多枚样本排队到后续帧，不一次丢光。
+    #[test]
+    fn gpu_sample_queue_pairs_one_sample_per_frame() {
+        let mut q = GpuSampleQueue::new();
+        assert!(q.is_empty());
+        assert_eq!(q.take(), None, "前两帧还没回读 → n/a");
+        q.push_samples([1.5, 2.5]);
+        q.push_samples([f32::NAN, 3.5]);
+        assert_eq!(q.len(), 3, "NaN 丢弃，其余入队");
+        assert_eq!(q.take(), Some(1.5));
+        assert_eq!(q.take(), Some(2.5));
+        assert_eq!(q.take(), Some(3.5));
+        assert!(q.is_empty());
+        assert_eq!(q.take(), None);
     }
 }

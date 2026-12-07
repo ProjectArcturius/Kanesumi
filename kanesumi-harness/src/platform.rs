@@ -1286,6 +1286,11 @@ pub(crate) struct Shell {
     perf_im_popup: crate::perf::SurfacePerf,
     /// 子弹层（控制面板 / 菜单）耗时样本（C2：perf 日志补齐）。
     perf_popup: crate::perf::SurfacePerf,
+    /// pf-5：GPU 样本 → 逐帧 `gpu=` 的配对队列（主表面 / 各浮层 / 候选窗）。
+    /// 回读滞后 `TIMESTAMP_LAG` 帧，队列保证一帧最多写一枚、多枚不丢。参 `crate::perf`。
+    gpu_log_main: crate::perf::GpuSampleQueue,
+    gpu_log_floating: Vec<crate::perf::GpuSampleQueue>,
+    gpu_log_im_popup: crate::perf::GpuSampleQueue,
     /// 下次写 perf 日志的时刻（挂钟节流）。
     perf_flush_at: Instant,
     /// 进程名（日志行首）。
@@ -2222,6 +2227,11 @@ impl Shell {
             perf_floating: vec![crate::perf::SurfacePerf::new(); floating_len],
             perf_im_popup: crate::perf::SurfacePerf::new(),
             perf_popup: crate::perf::SurfacePerf::new(),
+            gpu_log_main: crate::perf::GpuSampleQueue::new(),
+            gpu_log_floating: (0..floating_len)
+                .map(|_| crate::perf::GpuSampleQueue::new())
+                .collect(),
+            gpu_log_im_popup: crate::perf::GpuSampleQueue::new(),
             perf_flush_at: Instant::now(),
             perf_proc,
             perf_header_done: false,
@@ -2556,12 +2566,15 @@ impl Shell {
             if let Some(ms) = acquire_ms {
                 p.record_acquire(ms);
             }
-            for ms in gpu_samples {
-                p.record_gpu(ms);
+            for ms in &gpu_samples {
+                p.record_gpu(*ms);
             }
             if let Some((inc, dmg_pct, insts)) = c15_stats {
                 p.record_c15(inc, dmg_pct, insts);
             }
+        }
+        if let Some(q) = self.gpu_log_floating.get_mut(idx) {
+            q.push_samples(gpu_samples);
         }
         // dk3-perf：分段耗时 + 尖峰日志（浮层同样逐帧记，>8 ms 一行）。
         let cpu_path = gpu_timing.is_none();
@@ -2593,11 +2606,12 @@ impl Shell {
         if let Some(p) = self.perf_floating.get_mut(idx) {
             p.record_phases(&timing);
         }
-        crate::perf::maybe_spike(
+        crate::perf::maybe_spike_with_gpu(
             &self.perf_proc,
             &format!("{:?}", self.role),
             &format!("floating{idx}"),
             &timing,
+            self.gpu_log_floating.get_mut(idx).and_then(|q| q.take()),
         );
         // 掉帧计数：浮层本帧已提交（零面积早退分支不计）；按表面分别记避免污染间隔。参 perf.rs。
         crate::perf::pacing_present_named(
@@ -3936,9 +3950,10 @@ impl Shell {
         if let Some(ms) = acquire_ms {
             self.perf_main.record_acquire(ms);
         }
-        for ms in gpu_samples {
-            self.perf_main.record_gpu(ms);
+        for ms in &gpu_samples {
+            self.perf_main.record_gpu(*ms);
         }
+        self.gpu_log_main.push_samples(gpu_samples);
         // dk3-perf：分段耗时 + 尖峰日志（>8 ms 一帧一行，含新建表面标记）。
         let cpu_path = gpu_timing.is_none();
         let mut timing = gpu_timing.unwrap_or_default();
@@ -3981,11 +3996,13 @@ impl Shell {
         }
         timing.new_surface = std::mem::take(&mut self.surface_created);
         self.perf_main.record_phases(&timing);
-        crate::perf::maybe_spike(
+        let gpu_ms = self.gpu_log_main.take();
+        crate::perf::maybe_spike_with_gpu(
             &self.perf_proc,
             &format!("{:?}", self.role),
             "main",
             &timing,
+            gpu_ms,
         );
         // 掉帧计数：主表面本帧已提交（零面积早退分支不计）。参 perf.rs。
         crate::perf::pacing_present_named(
@@ -7241,9 +7258,10 @@ impl Shell {
         if let Some(ms) = acquire_ms {
             self.perf_im_popup.record_acquire(ms);
         }
-        for ms in gpu_samples {
-            self.perf_im_popup.record_gpu(ms);
+        for ms in &gpu_samples {
+            self.perf_im_popup.record_gpu(*ms);
         }
+        self.gpu_log_im_popup.push_samples(gpu_samples);
         if let Some((inc, dmg_pct, insts)) = c15_stats {
             self.perf_im_popup.record_c15(inc, dmg_pct, insts);
         }
@@ -7259,11 +7277,13 @@ impl Shell {
         }
         timing.new_surface = std::mem::take(&mut self.surface_created);
         self.perf_im_popup.record_phases(&timing);
-        crate::perf::maybe_spike(
+        let gpu_ms = self.gpu_log_im_popup.take();
+        crate::perf::maybe_spike_with_gpu(
             &self.perf_proc,
             &format!("{:?}", self.role),
             "im_popup",
             &timing,
+            gpu_ms,
         );
         crate::perf::pacing_present_named(
             &format!("{:?}:im_popup", self.role),
