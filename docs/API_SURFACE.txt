@@ -4982,6 +4982,7 @@ pub fn last_c15_stats(&self) -> Option<(bool, f32, u32)> {
 pub fn last_draws(&self) -> Option<u32> {
 pub fn last_frame_full(&self) -> bool {
 pub fn leave(&mut self, surface: Surface) { [hidden]
+pub fn len(&self) -> usize {
 pub fn load() -> InteractionSettings {
 pub fn load() -> MetroTheme {
 pub fn load_backdrop() -> Backdrop {
@@ -4991,6 +4992,7 @@ pub fn log_path() -> Option<PathBuf> {
 pub fn mark(
 pub fn max(&self) -> f32 {
 pub fn maybe_spike(proc: &str, role: &str, surface: &str, t: &FrameTiming) -> bool {
+pub fn maybe_spike_with_gpu(
 pub fn mimes(&self) -> Vec<String> {
 pub fn mono_base(&self) -> &MonoBase {
 pub fn mono_of(&self, t: Instant) -> Duration {
@@ -5057,6 +5059,7 @@ pub fn probe_texts(self, name: &str, surface: Surface) -> Self { [hidden]
 pub fn probe_texts_in(self, name: &str, surface: Surface, region: Rect) -> Self { [hidden]
 pub fn push(&mut self, c: LayerCommand) {
 pub fn push(&mut self, target: Option<usize>, event: InputEvent) {
+pub fn push_samples(&mut self, samples: impl IntoIterator<Item = f32>) {
 pub fn read_font_bytes(path: &Path) -> io::Result<FontBytes> {
 pub fn readback_slot_for(frame: u64, slots: u64, lag: u64) -> Option<usize> {
 pub fn record(&mut self, ms: f32) {
@@ -5101,13 +5104,14 @@ pub fn set_refresh_period(&mut self, period_ms: f32) {
 pub fn set_strict_for_test(on: Option<bool>) { [hidden]
 pub fn set_text_tuning(&mut self, tuning: TextRenderTuning) {
 pub fn signal_name(sig: i32) -> String {
-pub fn spike_line(proc: &str, role: &str, surface: &str, t: &FrameTiming) -> String {
+pub fn spike_line(
 pub fn start(&mut self) { [hidden]
 pub fn start(app_id: &str) {
 pub fn state_log_path(name: &str) -> Option<PathBuf> {
 pub fn strict() -> bool {
 pub fn supports_v3(proxy_version: u32) -> bool {
 pub fn surface_kind(self) -> SurfaceKind {
+pub fn take(&mut self) -> Option<f32> {
 pub fn take(&mut self) -> Vec<LayerCommand> {
 pub fn take_acquire_ms(&mut self) -> Option<f32> {
 pub fn take_frame_timing(&mut self) -> crate::perf::FrameTiming {
@@ -5152,6 +5156,7 @@ pub struct FrameClock { [NE]
 pub struct FramePacing { [NE]
 pub struct FrameTiming { [NE]
 pub struct Frames { [NE] [hidden]
+pub struct GpuSampleQueue {
 pub struct ImeDoneOutcome { [NE]
 pub struct ImeReconcileGate { [NE]
 pub struct InputCoalescer { [NE]
