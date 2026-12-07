@@ -46,9 +46,17 @@ pub enum IconKind {
     Svg,
 }
 
-/// 共享缓存：主题解析 + 查询 LRU + mtime 代际。
+/// 共享缓存：主题解析 + 目录索引 + 查询 LRU + mtime 代际。
 struct Cache {
+    /// 解析后的当前主题名（`theme()` 的缓存）。
+    ///
+    /// 为什么缓存：`declared_theme()` 每次都要读 `$XDG_CONFIG_HOME/kdeglobals`，
+    /// 而 `find_cached` 每个候选名都调一次 `theme()`。pf-4 实测一个图标 12 次名字查找
+    /// = 12 次文件读 ≈ 0.1 ms/图标，一页 12 个图标就是 1.2 ms 纯 I/O。
+    resolved: Option<String>,
     themes: HashMap<String, Option<std::sync::Arc<Theme>>>,
+    /// 主题名 → 目录索引（pf-4：把「逐候选名扫盘」换成一次 readdir）。
+    indexes: HashMap<String, Option<std::sync::Arc<lookup::DirIndex>>>,
     queries: Lru,
     generation: std::time::SystemTime,
 }
@@ -99,7 +107,9 @@ fn cache() -> &'static Mutex<Cache> {
     static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
     CACHE.get_or_init(|| {
         Mutex::new(Cache {
+            resolved: None,
             themes: HashMap::new(),
+            indexes: HashMap::new(),
             queries: Lru::new(),
             generation: std::time::UNIX_EPOCH,
         })
@@ -118,6 +128,23 @@ fn load_theme(name: &str, base_dirs: &[PathBuf]) -> Option<std::sync::Arc<Theme>
     let arc = parsed.map(std::sync::Arc::new);
     c.themes.insert(name.to_string(), arc.clone());
     arc
+}
+
+/// 按主题名取目录索引（首次访问时建表，之后复用）。建表在锁外完成：
+/// 一次 readdir 可能几毫秒，持锁会让并发的图标查找排队。
+fn load_index(name: &str, base_dirs: &[PathBuf]) -> Option<std::sync::Arc<lookup::DirIndex>> {
+    {
+        let c = cache().lock().expect("icons cache");
+        if let Some(hit) = c.indexes.get(name) {
+            return hit.clone();
+        }
+    }
+    let theme = load_theme(name, base_dirs)?;
+    let built = std::sync::Arc::new(lookup::DirIndex::build(&theme, base_dirs));
+    let mut c = cache().lock().expect("icons cache");
+    // 竞态下保留先插入的那份：两份内容等价，换掉只会让已发出的 Arc 白建。
+    let slot = c.indexes.entry(name.to_string()).or_insert_with(|| Some(built.clone()));
+    slot.clone()
 }
 
 /// 主题名来源链的当前值（见模块注释）。`set_theme` 推送即失效重解析。
@@ -168,7 +195,9 @@ pub(crate) fn set_theme(name: Option<String>) {
 /// 主题切换 / 测试：清全部缓存。
 pub(crate) fn clear_cache() {
     let mut c = cache().lock().expect("icons cache");
+    c.resolved = None;
     c.themes.clear();
+    c.indexes.clear();
     c.queries.clear();
     c.generation = std::time::UNIX_EPOCH;
 }
@@ -180,9 +209,16 @@ pub(crate) fn clear_cache() {
 /// `*-symbolic` 也查不到，界面退化成方框。这里先验证 `index.theme` 存在，再依次
 /// 退回本机实际安装的主题。参 docs/GLYPH_ASSETS.md §层界。
 pub(crate) fn theme() -> String {
+    // 缓存命中就读一个字符串；未命中在锁外解析（解析里 `load_theme` 会自己取锁，
+    // 持锁递归会死锁）。
+    if let Some(hit) = cache().lock().expect("icons cache").resolved.clone() {
+        return hit;
+    }
     let declared = declared_theme();
     let base_dirs = lookup::base_dirs();
-    resolved_theme(declared.as_deref(), &fallback_themes(), &base_dirs)
+    let resolved = resolved_theme(declared.as_deref(), &fallback_themes(), &base_dirs);
+    cache().lock().expect("icons cache").resolved = Some(resolved.clone());
+    resolved
 }
 
 /// 声明主题不可用时的本机兜底顺序：KDE 先 Breeze，其余先 Adwaita，hicolor 最后。
@@ -282,7 +318,9 @@ fn find_cached(name: &str, size: i32, scale: i32) -> Option<IconFile> {
     let cached = {
         let mut c = cache().lock().expect("icons cache");
         if c.generation != now {
+            c.resolved = None;
             c.themes.clear();
+            c.indexes.clear();
             c.queries.clear();
             c.generation = now;
         }
@@ -294,7 +332,9 @@ fn find_cached(name: &str, size: i32, scale: i32) -> Option<IconFile> {
     let base_dirs = lookup::base_dirs();
     let current = load_theme(&key.0, &base_dirs);
     let get_theme = |n: &str| load_theme(n, &base_dirs);
-    let result = find_icon(name, size, scale, current.as_deref(), &base_dirs, &get_theme);
+    let get_index = |n: &str| load_index(n, &base_dirs);
+    let source = lookup::ThemeSource { theme: &get_theme, index: &get_index };
+    let result = find_icon(name, size, scale, current.as_deref(), &base_dirs, &source);
     cache()
         .lock()
         .expect("icons cache")
