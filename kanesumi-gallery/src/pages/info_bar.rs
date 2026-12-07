@@ -8,8 +8,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use kanesumi_controls::{
-    CheckState, CheckToggled, InfoBarClosed, InfoBarSeverity, MetroCheckBox, MetroInfoBar,
-    MetroRadioButtons, RadioSelectionChanged,
+    CheckState, CheckToggled, InfoBarAction, InfoBarClosed, InfoBarSeverity, MetroCheckBox,
+    MetroInfoBar, MetroRadioButtons, RadioSelectionChanged,
 };
 use kanesumi_core::ThemeColor;
 use kanesumi_harness::element::widgets::Label;
@@ -166,6 +166,13 @@ pub fn install(p: &mut PageBuilder<'_>, demo: SharedDemo) {
                 state.output,
                 kanesumi_i18n::tr("info-bar-output-closed"),
             );
+        } else if action.downcast_ref::<InfoBarAction>().is_some() && from == bar {
+            // V41：操作键此前在元素树路径没有动作；这里把它接到同页状态行，点击即可见。
+            set_output(
+                tree,
+                state.output,
+                kanesumi_i18n::tr("info-bar-output-action"),
+            );
         }
     });
 }
@@ -252,5 +259,40 @@ mod tests {
         assert!(!h.tree.get::<MetroInfoBar>(bar).unwrap().open);
         assert_eq!(h.rect(bar).size.height, 0.0, "关闭后不占空间");
         assert_eq!(h.tree.get::<Label>(output).unwrap().text, "已关闭提示条。");
+    }
+
+    /// V41 回归：点操作键 → 同页状态行出现「已执行」且横幅不关；再点关闭 → 只走关闭路径。
+    #[test]
+    fn action_click_reports_and_close_still_closes() {
+        let (mut h, demo, shared) = harness();
+        let (bar, _severity, _closable, output) = ids(&demo);
+        let action = h
+            .tree
+            .get::<MetroInfoBar>(bar)
+            .unwrap()
+            .action_rect(&h.engine, h.rect(bar))
+            .expect("基本示例带操作键");
+        h.click_at(action.center());
+        test_support::dispatch(&mut h, &shared);
+        h.frame();
+        assert_eq!(
+            h.tree.get::<Label>(output).unwrap().text,
+            "已执行：查看更新。",
+            "操作键点击应在状态行可见"
+        );
+        assert!(
+            h.tree.get::<MetroInfoBar>(bar).unwrap().open,
+            "操作键不得关闭横幅"
+        );
+
+        h.click_at(MetroInfoBar::close_rect(h.rect(bar)).center());
+        test_support::dispatch(&mut h, &shared);
+        h.frame();
+        assert!(!h.tree.get::<MetroInfoBar>(bar).unwrap().open);
+        assert_eq!(
+            h.tree.get::<Label>(output).unwrap().text,
+            "已关闭提示条。",
+            "关闭键只发关闭动作"
+        );
     }
 }
