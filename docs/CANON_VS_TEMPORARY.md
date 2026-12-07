@@ -91,7 +91,7 @@
 | T81 | 导航「设置」项图标 | 文本字形 `⚙`（16 px） | `kanesumi-controls/src/navigation_view.rs` render footer | WinUI `Settings` 项用 Segoe MDL2 `E713` 设置字形 | WinUI `NavigationView` SettingsItem 模板（`E713`）；本库 L0 字形集尚无该枚（`GlyphName` 只有 16 枚） | 临时（de-a3 登记）：字形集补 Settings 后替换；不得把 `⚙` 当成 Kanesumi 图标正典 |
 | T82 | 导航返回键图标 | L0 `ChevronLeft`（16 px） | WinUI `NavigationBackButton` 的 `E72B`（Back 箭头，FontSize 16） | `NavigationBackButton_rs1_themeresources_v1.xaml`：40×40、FontSize 16、Content `E72B`；本库 L0 字形集无返回箭头 | 临时（de-a3b 登记）：字形集补 Back 后替换 |
 | T83 | 导航展开箭头的旋转动画 | 收起 `ChevronDown` / 展开 `ChevronUp` 状态切换，无过渡 | rs1 L568–574：100 ms，角度 0→180° | `NavigationView_rs1_themeresources_v1.xaml`：`ExpandCollapseRotateExpandedStoryboard` Duration 0:0:0.1；`Scene` 无旋转变换，几何 glyph 只能整枚切换 | 临时（de-a3b 登记）：补 Scene 旋转或按角度自绘三角后照抄 100 ms |
-| T84 | Gallery 页边距 | 内容区左右 24；宽档（≥1008）56 | `kanesumi-gallery/src/page.rs` `PAGE_PAD` / `PAGE_PAD_WIDE` | 取 WinUI 2 Gallery 实测（约 54）并按 8 的倍数取整 | 参考图 `docs/research/gallery_gap_2026-12-04/winui-Button.png`（125%，换算约 36 / 未量宽档） | 临时（dg-2 登记）：宽档只在逻辑上按 1008 断点切换，真机未逐像素对拍 |
+| T84 | Gallery 页边距 | 宽 / 中档左右 24（`PAGE_PAD` / `PAGE_PAD_WIDE`）；窄档 14（`PAGE_PAD_NARROW`） | `kanesumi-gallery/src/page.rs` | XCG 1.1.1.0 真机：宽 / 中档 24、窄档 ≈ 14（125% 下 UIA 18 物理 ÷ 1.25） | 2026-12-07 真机采样 `docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §二；UIA 盒子见同目录 `L-wide-cat-commanding.uia.tsv` / `L-mid-allcontrols.uia.tsv` | **真机采样值**（dg-9 改写出处）：原值「宽档 56」来自 Win11 一代 WinUI Gallery，作废；采样只有 125% 一档缩放 |
 
 > **已消除的临时项**（保留在此作为历史，避免再次被误认）：
 > - 「省略号未启用、超长文本硬裁切」——2026-09-22 已改默认 `Ellipsis` 并补 `label/paragraph`。
@@ -154,5 +154,7 @@
 6. **T17**：M6-1 的按压反馈是走 UWP 的**缩小+倾斜**，还是保留本库计划的「Y 下沉」？
    前者有语义依据、无时长；后者有观感预期、无任何依据 —— 无论选哪个都要登记。
 | T85 | Gallery 命令条的位置 | 页内条（示例文本下方），随选区出现 / 收起 | `kanesumi-gallery/src/pages/migrated.rs` `command_bar` | WinUI `TextCommandBarFlyout` 浮在选区上方 | 浮层弹层会吞掉「点文本清选区」的那次点击（元素树外点整次吞掉），无法复现「点回文本即关」 | 临时（dg-3a2 登记）：行为等价、定位不等价；弹层定位待命令条进控件后按选区矩形摆放 |
-| T86 | Gallery 控件卡尺寸与间距 | 卡 320 × 96；卡内边距 12；GridViewItem 外边距 4 + 间距 8（横 / 纵步进 332 / 108） | `kanesumi-gallery/src/cards.rs` `CARD_W` / `CARD_H` / `CARD_GAP` | 取 WinUI 2 Gallery 控件卡同窗实测（逻辑像素） | 尚未与 WinUI 2 Gallery 并排逐卡量测；本卡先按 960 × 630 的可用宽排两列定值 | 临时（dg-4 登记）：待同窗对照后转正式，或按 WinUI 实测改 `cards.rs` 常量 |
+| T86 | Gallery 控件卡尺寸与间距 | 卡 345 × 140；内边距 12；图标 36（内边 12）、标题起于 x 64；说明最多 4 行、末行省略；项壳外边距 4 + 间距 16 = **视觉 20**（步进 365 / 160）；无描边、无状态徽标 | `kanesumi-gallery/src/cards.rs` `CARD_W` / `CARD_H` / `CARD_GAP` | XCG 1.1.1.0 真机卡片（宽 / 中档两列、345 定宽） | 2026-12-07 真机采样 `docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §二 + `L-wide-allcontrols.uia.tsv`（431 × 175 物理 ÷ 1.25 = 345 × 140） | **真机采样值**（dg-9 改写）：真机窄档单列卡会拉满可用宽（`L-narrow-allcontrols` 697 × 150 物理），本仓仍固定 345 × 140（任务书 §五-1 定值）；差异记在 `docs/elegance/reports/dg-9.md` §五 |
+| T87 | 目录卡底色令牌 | 浅 `#F4F4F4` / 深 `#1D1D1D`；高对比取 `button_face`（`MetroColors::card_fill` / `ThemeColor::CardFill`） | `kanesumi-core/src/colors.rs`；消费点 `kanesumi-gallery/src/pages/home.rs` 的 `GridView::with_item_fill` | XCG 1.1.1.0 真机卡片底色 | 采样 §二（浅 / 深两套截图逐像素取样）；与既有令牌都不同值：`surface` #F2F2F2 / #171717、`surface_variant` #F0F0F0 / #333333 | **真机采样值**（dg-9 新增令牌）：只有 125% 一档缩放，未在 100% / 150% 复核 |
+| T88 | Gallery 横幅底与标题色 | 横幅底固定 `#262626`；标题固定白 `#FFFFFF`（46 pt 细体）；拼贴整体下移 56 让出标题行 | `kanesumi-gallery/src/pages/home.rs` `banner_base` / `banner_title_color` | XCG 1.1.1.0 横幅是一张位图照片（电脑屏幕 / 人物合影），白色 Header 级标题压在左上 | 采样 §二 + 截图 `L-wide-allcontrols.png` / `L-wide-whatsnew.png`；本仓没有该照片的授权资产 | 临时（dg-9 登记）：照片替身为「中性深底 + dg-6 元素树拼贴」，白标题必须有深底才可读；待授权资产或用户裁定后替换 |
 

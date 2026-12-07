@@ -6,8 +6,6 @@
 use kanesumi_core::IconSource;
 use kanesumi_harness::WindowStateRequest;
 
-#[cfg(test)]
-use crate::catalog;
 use crate::catalog::Category;
 use crate::frame::PageId;
 
@@ -167,7 +165,9 @@ pub fn warn_unimplemented() {
 ///
 /// 旧值 9 个（`catalog` / `design` / `animation` / `controls` / `input` / `structure` /
 /// `tiles` / `window` / `editor`）按语义映射；新 id（分类 slug、控件 id、`home`、`settings`）
-/// 直接命中。空值 / 未知值回 `None`（调用方落首页）。
+/// 直接命中。dg-9 起 `home` 是 All controls 的别名；被删的 13 组时代分类按语义落到新组：
+/// `animation` → Styles（动效五项并入 Styles），`controls` → Commanding（按钮等命令件）。
+/// 空值 / 未知值回 `None`（调用方落首页）。
 pub fn parse_page(value: &str) -> Option<PageId> {
     let v = value.trim();
     if v.is_empty() {
@@ -176,8 +176,8 @@ pub fn parse_page(value: &str) -> Option<PageId> {
     let mapped = match v {
         "catalog" => Some(PageId::Home),
         "design" | "tokens" => Some(PageId::Control("typography")),
-        "animation" => Some(PageId::Category(Category::Motion)),
-        "controls" => Some(PageId::Category(Category::BasicInput)),
+        "animation" => Some(PageId::Category(Category::Styles)),
+        "controls" => Some(PageId::Category(Category::Commanding)),
         "input" => Some(PageId::Category(Category::Text)),
         "structure" => Some(PageId::Category(Category::Layout)),
         "tiles" => Some(PageId::Control("tile")),
@@ -198,8 +198,8 @@ mod tests {
         let cases = [
             ("catalog", PageId::Home),
             ("design", PageId::Control("typography")),
-            ("animation", PageId::Category(Category::Motion)),
-            ("controls", PageId::Category(Category::BasicInput)),
+            ("animation", PageId::Category(Category::Styles)),
+            ("controls", PageId::Category(Category::Commanding)),
             ("input", PageId::Category(Category::Text)),
             ("structure", PageId::Category(Category::Layout)),
             ("tiles", PageId::Control("tile")),
@@ -214,15 +214,16 @@ mod tests {
     #[test]
     fn new_ids_parse_directly() {
         assert_eq!(parse_page("home"), Some(PageId::Home));
+        assert_eq!(parse_page("whats-new"), Some(PageId::WhatsNew));
         assert_eq!(parse_page("settings"), Some(PageId::Settings));
         assert_eq!(
-            parse_page("basic-input"),
-            Some(PageId::Category(Category::BasicInput))
+            parse_page("commanding"),
+            Some(PageId::Category(Category::Commanding))
         );
         assert_eq!(parse_page("button"), Some(PageId::Control("button")));
         assert_eq!(
-            parse_page("category-basic-input"),
-            Some(PageId::Category(Category::BasicInput))
+            parse_page("category-commanding"),
+            Some(PageId::Category(Category::Commanding))
         );
         assert_eq!(parse_page("no-such-page"), None);
         assert_eq!(parse_page("  "), None);

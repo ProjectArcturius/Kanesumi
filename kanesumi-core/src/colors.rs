@@ -96,6 +96,13 @@ pub struct MetroColors {
     /// 暗色档保留「随 `on_surface_variant`」惯例（K-79 保持 #9AA0A6；UWP 真值
     /// `#CCFFFFFF` 更亮，不采纳的裁定见 `CANON_VS_TEMPORARY` T22）。
     pub control_stroke_strong: Color,
+    /// 目录卡底（XCG 1.1.1.0 卡片：浅 `#F4F4F4` / 深 `#1D1D1D`）。
+    ///
+    /// 来源是 2026-12-07 真机采样（`docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §二）。
+    /// 与既有令牌都不同值：`surface` 是 `#F2F2F2` / `#171717`，`surface_variant` 是
+    /// `#F0F0F0` / `#333333`，所以单列一支；只服务卡片类容器，不当页面底用。
+    /// 取样只有一档缩放（125%），登记见 `CANON_VS_TEMPORARY` T87。
+    pub card_fill: Color,
 }
 
 impl MetroColors {
@@ -134,6 +141,8 @@ impl MetroColors {
             control_stroke: Color::from_hex(0x33_33_33),
             // 强描边随 `on_surface_variant`（K-79 保持 #9AA0A6）。
             control_stroke_strong: Color::from_hex(0x9A_A0_A6),
+            // XCG 1.1.1.0 深色卡片真机值（2026-12-07 采样）：比 surface #171717 略亮一档。
+            card_fill: Color::from_hex(0x1D_1D_1D),
         }
     }
 
@@ -165,6 +174,8 @@ impl MetroColors {
             control_fill: Color::from_rgba(0x00_00_00_33),
             control_stroke: Color::from_rgba(0x00_00_00_66),
             control_stroke_strong: Color::from_rgba(0x00_00_00_CC),
+            // XCG 1.1.1.0 浅色卡片真机值（2026-12-07 采样）：比 surface #F2F2F2 略深一档。
+            card_fill: Color::from_hex(0xF4_F4_F4),
         }
     }
 
@@ -203,6 +214,8 @@ impl MetroColors {
             control_fill: palette.button_face,
             control_stroke: palette.button_text,
             control_stroke_strong: palette.button_text,
+            // 高对比没有「卡片底」这一档：与控件面同色（分层靠描边，参正典 §Ⅵ-3）。
+            card_fill: palette.button_face,
         }
     }
 

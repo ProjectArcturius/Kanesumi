@@ -37,6 +37,7 @@ InteractionSettings.double_click_ms: u32 [NE]
 InteractionSettings.tooltip_delay_ms: u64 [NE]
 InteractionSettings.wheel_lines: u32 [NE]
 MetroColors.background: Color [NE]
+MetroColors.card_fill: Color [NE]
 MetroColors.control_fill: Color [NE]
 MetroColors.control_stroke: Color [NE]
 MetroColors.control_stroke_strong: Color [NE]
@@ -244,6 +245,7 @@ pub const ICON_20: f32 = 20.0;
 pub const ICON_24: f32 = 24.0;
 pub const ICON_32: f32 = 32.0;
 pub const ICON_48: f32 = DOCK_ICON;
+pub const ICON_LABEL_GAP: f32 = 16.0;
 pub const INERTIA_DECAY_RATE: f32 = 0.95;
 pub const INERTIA_STOP_VELOCITY: f32 = 30.0;
 pub const INERTIA_TAU_S: f32 = 0.3338;
@@ -2868,12 +2870,13 @@ pub const NAV_FOOTER_PAD_BOTTOM: f32 = nav_sizes::FOOTER_PAD_BOTTOM;
 pub const NAV_HEADER_ITEM_H: f32 = nav_sizes::HEADER_H;
 pub const NAV_HEADER_ITEM_PAD: f32 = nav_sizes::HEADER_PAD_L;
 pub const NAV_HEADER_MARGIN: (f32, f32) = (56.0, 44.0);
+pub const NAV_ICON_LABEL_GAP: f32 = nav_sizes::ICON_LABEL_GAP;
 pub const NAV_INDICATOR: (f32, f32) = (3.0, 16.0);
 pub const NAV_ITEM_H: f32 = 40.0;
 pub const NAV_PANE_COMPACT: f32 = 48.0;
 pub const NAV_PANE_EXPANDED: f32 = 320.0;
 pub const NAV_SEARCH_H: f32 = nav_sizes::SEARCH_H;
-pub const NAV_SEARCH_MARGIN: (f32, f32) = (10.0, 16.0);
+pub const NAV_SEARCH_MARGIN: (f32, f32) = (16.0, 16.0);
 pub const NAV_SEPARATOR_H: f32 = nav_sizes::SEPARATOR_H;
 pub const NAV_SEPARATOR_INSET: f32 = nav_sizes::SEPARATOR_INSET;
 pub const NAV_TOGGLE: f32 = 40.0;
@@ -4043,6 +4046,7 @@ pub fn with_icon_box(mut self, size: f32, pad_x: f32, pad_y: f32) -> Self {
 pub fn with_image_icon(label: impl Into<String>, icon: Icon) -> Self {
 pub fn with_indent(mut self, indent: u8) -> Self {
 pub fn with_initial_scroll(mut self, offset: f32) -> Self {
+pub fn with_item_fill(mut self, fill: Option<Color>) -> Self {
 pub fn with_item_height(mut self, height: f32) -> Self {
 pub fn with_items(mut self, items: Vec<StatusItem>) -> Self {
 pub fn with_label(icon: impl Into<String>, label: impl Into<String>) -> Self {

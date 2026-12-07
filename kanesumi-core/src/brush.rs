@@ -34,6 +34,8 @@ pub enum ThemeColor {
     ControlFill,
     ControlStroke,
     ControlStrokeStrong,
+    /// 目录卡底（XCG 1.1.1.0 采样；参 `MetroColors::card_fill`）。
+    CardFill,
     /// 弹层遮罩色（`MetroTheme::overlay_color`）。
     Overlay,
 }
@@ -60,6 +62,7 @@ impl ThemeColor {
             Self::ControlFill => c.control_fill,
             Self::ControlStroke => c.control_stroke,
             Self::ControlStrokeStrong => c.control_stroke_strong,
+            Self::CardFill => c.card_fill,
             Self::Overlay => theme.overlay_color,
         }
     }

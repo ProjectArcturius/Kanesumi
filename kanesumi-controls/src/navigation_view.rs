@@ -34,8 +34,16 @@ pub const NAV_SEPARATOR_H: f32 = nav_sizes::SEPARATOR_H;
 pub const NAV_SEPARATOR_INSET: f32 = nav_sizes::SEPARATOR_INSET;
 /// PaneSearch 行高（同项高 40；`NavigationViewAutoSuggestBoxMargin` 只给水平边距）。
 pub const NAV_SEARCH_H: f32 = nav_sizes::SEARCH_H;
-/// `NavigationViewAutoSuggestBoxMargin = 10,0,16,0`（themeresources L6045）。
-pub const NAV_SEARCH_MARGIN: (f32, f32) = (10.0, 16.0);
+/// 搜索框左右边距（左, 右）。
+///
+/// 一手源 `NavigationViewAutoSuggestBoxMargin = 10,0,16,0` 是 WinUI 2 后期模板；XAML Controls
+/// Gallery 1.1.1.0 真机（2026-12-07 采样）在 320 宽 pane 里量到搜索框左 16、宽 288，即左右
+/// 各 16。此处按真机取 16/16（`docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §二）。
+pub const NAV_SEARCH_MARGIN: (f32, f32) = (16.0, 16.0);
+/// 图标列到文字的间距：左 pane 图标 16 起、文字 48 起（XCG 1.1.1.0 真机侧栏）。
+///
+/// WinUI 2 后期模板是 12（`x += 16 + 12` → 文字 44）；真机 1.1.1.0 量到 48，故取 16。
+pub const NAV_ICON_LABEL_GAP: f32 = nav_sizes::ICON_LABEL_GAP;
 /// Footer / 设置区底部留白（NavigationView 模板级 `Padding=0,8`，generic.xaml L19956）。
 pub const NAV_FOOTER_PAD_BOTTOM: f32 = nav_sizes::FOOTER_PAD_BOTTOM;
 /// Toggle 按钮 40×40。
@@ -695,7 +703,7 @@ impl MetroNavigationView {
         )
     }
 
-    /// 展开态搜索框 rect：行内扣 `10,0,16,0` 边距。
+    /// 展开态搜索框 rect：行内扣 [`NAV_SEARCH_MARGIN`]（XCG 1.1.1.0 真机 16/16）。
     fn search_child_rect(&self, rect: Rect) -> Rect {
         let row = self.search_row(rect);
         Rect::new(
@@ -1210,13 +1218,13 @@ impl MetroNavigationView {
                 let icon_rect =
                     Rect::new(x, r.origin.y + (r.size.height - 16.0) / 2.0, 16.0, 16.0);
                 scene.image(img, icon_rect, None);
-                x += 16.0 + 12.0;
+                x += 16.0 + NAV_ICON_LABEL_GAP;
             } else if item.symbol.is_some_and(|sym| {
                 let icon_rect =
                     Rect::new(x, r.origin.y + (r.size.height - 16.0) / 2.0, 16.0, 16.0);
                 crate::symbol::draw_symbol(scene, sym, icon_rect, colors.on_surface_variant, 16.0)
             }) {
-                x += 16.0 + 12.0;
+                x += 16.0 + NAV_ICON_LABEL_GAP;
             } else if let Some(icon) = &item.icon {
                 let icon_rect =
                     Rect::new(x, r.origin.y + (r.size.height - 16.0) / 2.0, 16.0, 16.0);
@@ -1228,7 +1236,7 @@ impl MetroNavigationView {
                     TextStyle::new(16.0, 16.0, FontWeight::Normal),
                     TextAlign::Center,
                 );
-                x += 16.0 + 12.0;
+                x += 16.0 + NAV_ICON_LABEL_GAP;
             } else {
                 x += 16.0; // 无 icon 时 label 顶到 padding 16
             }
@@ -1320,7 +1328,7 @@ impl MetroNavigationView {
                     TextStyle::new(16.0, 16.0, FontWeight::Normal),
                     TextAlign::Center,
                 );
-                x += 16.0 + 12.0;
+                x += 16.0 + NAV_ICON_LABEL_GAP;
                 if pane_p > 0.0 {
                     scene.label(
                         kanesumi_i18n::tr("nav-settings"),
@@ -1340,7 +1348,7 @@ impl MetroNavigationView {
                         TextStyle::new(16.0, 16.0, FontWeight::Normal),
                         TextAlign::Center,
                     );
-                    x += 16.0 + 12.0;
+                    x += 16.0 + NAV_ICON_LABEL_GAP;
                 } else {
                     x += 16.0;
                 }

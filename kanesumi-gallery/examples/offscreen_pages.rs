@@ -49,8 +49,9 @@ fn main() {
     let h: std::num::NonZeroU16 = h.parse().expect("无效的截图高度");
     let size = Size::new(f32::from(w.get()), f32::from(h.get()));
 
-    // 按目录表出图。`KANESUMI_SNAPSHOT_PAGES` 接受 home / 分类 slug / 控件 id / settings。
-    let mut ids: Vec<String> = vec!["home".to_string()];
+    // 按目录表出图。`KANESUMI_SNAPSHOT_PAGES` 接受 home（All controls 别名）/
+    // all-controls / whats-new / 分类 slug / 控件 id / settings。
+    let mut ids: Vec<String> = vec!["all-controls".to_string(), "whats-new".to_string()];
     ids.extend(
         kanesumi_gallery::catalog::Category::ALL
             .iter()

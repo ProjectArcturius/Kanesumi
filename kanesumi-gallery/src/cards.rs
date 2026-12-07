@@ -1,40 +1,41 @@
-// cards.rs —— 目录卡（dg-4）：GridView 的项模板，目录表一项一张。
+// cards.rs —— 目录卡（dg-4，dg-9 改照 XCG 1.1.1.0 真机）：GridView 的项模板，目录表一项一张。
 //
-// 卡 = 左图标 32 + 右侧「标题（base）+ 说明（caption，最多 2 行省略）」，
-// 状态非 `None` 时右上角一枚文字 `MetroInfoBadge`。悬停 / 按下 / 焦点一律由
-// `GridView` 的项壳负责：卡本身不画底、不画描边、不判状态，否则会盖住项壳的 tint。
+// 卡 = 左图标 36（内边 12）+ 右侧「标题（强调色，x 64）+ 说明（body，最多 4 行省略）」。
+// 卡底由 GridView 项壳画（`GridView::with_item_fill`），卡本身**不画底、不画描边、不带状态徽标**
+// —— 真机 1.1.1.0 卡片没有右上角徽标；实心底放项壳也是为了不盖掉悬停 / 按下反馈。
 //
-// 尺寸 320 × 96 是临时值（见 `CANON_VS_TEMPORARY` T86）；不要把它当设计真值。
+// 尺寸 345 × 140 与间距 20 取自 2026-12-07 真机采样（`SAMPLING_2026-12-07.md` §二）；
+// 登记见 `CANON_VS_TEMPORARY` T86。
 
 use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::{Scene, TextAlign, TextOverflow};
-use kanesumi_controls::{InfoBadgeKind, ItemBuilder, MetroInfoBadge, SymbolIcon};
+use kanesumi_controls::{ItemBuilder, SymbolIcon};
 use kanesumi_core::{MetroTheme, Size, TextStyle, ThemeColor};
 use kanesumi_harness::element::widgets::{Border, Label, Stack};
 use kanesumi_harness::element::{
     AccessInfo, AccessRole, Align, Insets, LayoutProps, MeasureCtx, PaintCtx, Widget,
 };
 
-use crate::catalog::{self, Category, ControlInfo, Status};
+use crate::catalog::{self, ControlInfo};
 
-/// 控件卡宽（临时值，T86）。
-pub const CARD_W: f32 = 320.0;
-/// 控件卡高（临时值，T86）。
-pub const CARD_H: f32 = 96.0;
-/// 卡内边距。
+/// 控件卡宽（真机 345，T86）。
+pub const CARD_W: f32 = 345.0;
+/// 控件卡高（真机 140，T86）。
+pub const CARD_H: f32 = 140.0;
+/// 卡内边距（真机图标内边 12）。
 pub const CARD_PAD: f32 = 12.0;
-/// 卡与卡的间距；`GridView` 自己再加 GridViewItem 的 4 px 外边距。
-pub const CARD_GAP: f32 = 8.0;
-/// 左侧图标边长。
-pub const ICON_SIZE: f32 = 32.0;
-/// 图标与文字列之间的间距。
-pub const ICON_TEXT_GAP: f32 = 12.0;
-/// 文字列与右上角徽标的间距。
-pub const BADGE_GAP: f32 = 12.0;
+/// 卡与卡的**额外**间距：GridView 的项壳自带 4 px 外边距，故 16 + 4 = 视觉 20（真机）。
+pub const CARD_GAP: f32 = 16.0;
+/// 左侧图标边长（真机 45 物理 / 36 逻辑）。
+pub const ICON_SIZE: f32 = 36.0;
+/// 图标与文字列之间的间距：12（内边） + 36（图标） + 16 = 64，即真机标题起点。
+pub const ICON_TEXT_GAP: f32 = 16.0;
+/// 文字列右内边距。
+const TEXT_PAD_R: f32 = 12.0;
 /// 标题与说明的行距。
 const TEXT_GAP: f32 = 2.0;
-/// 说明最多两行。
-const SUMMARY_LINES: usize = 2;
+/// 说明最多四行（真机 4 行、末行省略号）。
+const SUMMARY_LINES: usize = 4;
 
 /// 卡的 GridView 单元格（内容尺寸，不含 GridViewItem 的 4 px 外边距）。
 pub const fn cell() -> Size {
@@ -44,12 +45,7 @@ pub const fn cell() -> Size {
 /// 一张控件卡。`b` 是 GridView 的项模板插入器，卡尺寸由 `b.push_with` 钉死。
 pub fn control_card(b: &mut ItemBuilder<'_, '_>, info: &'static ControlInfo) {
     let theme = *b.theme();
-    let badge = (info.status != Status::None).then(|| {
-        let mut badge = MetroInfoBadge::icon(catalog::status_text(info.status));
-        badge.kind = badge_kind(info.status);
-        badge
-    });
-    let text_w = text_width(info, b.engine());
+    let text_w = text_width();
 
     let card = b.push_with(
         Border::new().padding(Insets::all(CARD_PAD)),
@@ -63,7 +59,7 @@ pub fn control_card(b: &mut ItemBuilder<'_, '_>, info: &'static ControlInfo) {
         SymbolIcon::new(info.symbol)
             .with_size(ICON_SIZE)
             .with_color(ThemeColor::OnSurfaceVariant),
-        LayoutProps::default().with_v_align(Align::Center),
+        LayoutProps::default().with_v_align(Align::Start),
     );
 
     // 文字列宽由 `text_width` 统一算（预热也要同一个数，见 [`prewarm_text`]）。
@@ -72,99 +68,26 @@ pub fn control_card(b: &mut ItemBuilder<'_, '_>, info: &'static ControlInfo) {
         Stack::column().with_spacing(TEXT_GAP),
         LayoutProps::default()
             .with_width(Some(text_w.max(0.0)))
-            .with_v_align(Align::Center),
+            .with_v_align(Align::Start),
     );
     b.push_into(
         text,
         Label::new(kanesumi_i18n::tr(info.title_key))
-            .style(theme.typography.base)
-            .color(ThemeColor::OnSurface),
+            .style(theme.typography.body)
+            .color(ThemeColor::Primary),
     );
     b.push_into(
         text,
-        SummaryText::new(
-            kanesumi_i18n::tr(info.summary_key),
-            theme.typography.caption,
-        ),
-    );
-
-    if let Some(badge) = badge {
-        b.push_into_with(
-            row,
-            badge,
-            LayoutProps::default().with_v_align(Align::Start),
-        );
-    }
-}
-
-/// 一张分类卡：图标 + 类名 + 项数（首页「全部分类」）。
-pub fn category_card(b: &mut ItemBuilder<'_, '_>, cat: Category, count: usize) {
-    let theme = *b.theme();
-    let card = b.push_with(
-        Border::new().padding(Insets::all(CARD_PAD)),
-        LayoutProps::default()
-            .with_width(Some(CARD_W))
-            .with_height(Some(CARD_H)),
-    );
-    let row = b.push_into(card, Stack::row().with_spacing(ICON_TEXT_GAP));
-    b.push_into_with(
-        row,
-        SymbolIcon::new(cat.symbol())
-            .with_size(ICON_SIZE)
-            .with_color(ThemeColor::OnSurfaceVariant),
-        LayoutProps::default().with_v_align(Align::Center),
-    );
-    let text_w = category_text_width();
-    let text = b.push_into_with(
-        row,
-        Stack::column().with_spacing(TEXT_GAP),
-        LayoutProps::default()
-            .with_width(Some(text_w))
-            .with_v_align(Align::Center),
-    );
-    b.push_into(
-        text,
-        Label::new(kanesumi_i18n::tr(cat.title_key()))
-            .style(theme.typography.base)
-            .color(ThemeColor::OnSurface),
-    );
-    b.push_into(
-        text,
-        Label::new(category_count_text(count))
-            .style(theme.typography.caption)
-            .color(ThemeColor::OnSurfaceVariant),
+        SummaryText::new(kanesumi_i18n::tr(info.summary_key), theme.typography.body),
     );
 }
 
-/// 「N 个控件」（Fluent 参数在本模块集中处理，页面不拼文案）。
-pub fn category_count_text(count: usize) -> String {
-    let mut args = kanesumi_i18n::FluentArgs::new();
-    args.set("count", count as i64);
-    kanesumi_i18n::tr_args("gallery-category-count", &args)
-}
-
-/// 控件卡「文字列」的宽度：卡的固定宽减去内边距 / 图标 / 间距 / 右上角徽标。
+/// 控件卡「文字列」的宽度：卡宽减去内边距 / 图标 / 间距 / 右内边距。
 ///
 /// 卡在 `Stack::row` 里、文字列宽度又被显式钉死，所以这个数与窗口尺寸无关 ——
 /// 运行时预热（[`prewarm_text`]）可以照同一个数先把文字排好。
-fn text_width(info: &ControlInfo, engine: &TextEngine) -> f32 {
-    let badge_w = (info.status != Status::None).then(|| {
-        let mut badge = MetroInfoBadge::icon(catalog::status_text(info.status));
-        badge.kind = badge_kind(info.status);
-        badge.measure(engine).width
-    });
-    let badge_w = badge_w.unwrap_or(0.0);
-    CARD_W
-        - 2.0 * CARD_PAD
-        - ICON_SIZE
-        - ICON_TEXT_GAP
-        - badge_w
-        - if badge_w > 0.0 { BADGE_GAP } else { 0.0 }
-}
-
-/// 分类卡「文字列」的宽度（分类卡没有徽标）。
-fn category_text_width() -> f32 {
-    CARD_W - 2.0 * CARD_PAD - ICON_SIZE - ICON_TEXT_GAP
+fn text_width() -> f32 {
+    CARD_W - 2.0 * CARD_PAD - ICON_SIZE - ICON_TEXT_GAP - TEXT_PAD_R
 }
 
 /// 运行时预热：把目录里每张卡的标题 / 说明按真实宽度先排一遍（pf-4）。
@@ -178,47 +101,31 @@ fn category_text_width() -> f32 {
 /// 参数必须与控件逐字一致（函数 / 字号 / 字距 / 字重 / 宽度），否则缓存键不同、
 /// 预热等于白做；因此宽度取自 [`text_width`] 而不是另写一份。
 pub fn prewarm_text(engine: &TextEngine, theme: &MetroTheme) {
-    let base = theme.typography.base;
-    let caption = theme.typography.caption;
+    let body = theme.typography.body;
+    let width = text_width().max(1.0);
     for info in catalog::CONTROLS {
-        let width = text_width(info, engine).max(0.0);
         let title = kanesumi_i18n::tr(info.title_key);
-        engine.measure_with_spacing_weighted(&title, base.size, base.letter_spacing_em, base.weight);
+        engine.measure_with_spacing_weighted(
+            &title,
+            body.size,
+            body.letter_spacing_em,
+            body.weight,
+        );
         engine.layout_with_spacing_weighted(
             &title,
-            base.size,
-            base.letter_spacing_em,
+            body.size,
+            body.letter_spacing_em,
             width,
-            base.weight,
+            body.weight,
         );
         let summary = kanesumi_i18n::tr(info.summary_key);
         engine.layout_with_spacing_weighted(
             &summary,
-            caption.size,
-            caption.letter_spacing_em,
-            width.max(1.0),
-            caption.weight,
+            body.size,
+            body.letter_spacing_em,
+            width,
+            body.weight,
         );
-    }
-    for cat in Category::ALL {
-        let title = kanesumi_i18n::tr(cat.title_key());
-        engine.measure_with_spacing_weighted(&title, base.size, base.letter_spacing_em, base.weight);
-        engine.layout_with_spacing_weighted(
-            &title,
-            base.size,
-            base.letter_spacing_em,
-            category_text_width(),
-            base.weight,
-        );
-    }
-}
-
-fn badge_kind(status: Status) -> InfoBadgeKind {
-    match status {
-        Status::New => InfoBadgeKind::Accent,
-        Status::Updated => InfoBadgeKind::Success,
-        Status::Preview => InfoBadgeKind::Caution,
-        Status::None => InfoBadgeKind::Accent,
     }
 }
 
@@ -297,24 +204,24 @@ mod tests {
         };
         let theme = kanesumi_core::MetroTheme::default();
         let info = &catalog::CONTROLS[0];
-        let width = text_width(info, &engine).max(1.0);
-        let caption = theme.typography.caption;
+        let width = text_width().max(1.0);
+        let body = theme.typography.body;
         let summary = kanesumi_i18n::tr(info.summary_key);
 
         let before = engine.layout_with_spacing_weighted(
             &summary,
-            caption.size,
-            caption.letter_spacing_em,
+            body.size,
+            body.letter_spacing_em,
             width,
-            caption.weight,
+            body.weight,
         );
         prewarm_text(&engine, &theme);
         let after = engine.layout_with_spacing_weighted(
             &summary,
-            caption.size,
-            caption.letter_spacing_em,
+            body.size,
+            body.letter_spacing_em,
             width,
-            caption.weight,
+            body.weight,
         );
         assert_eq!(before.len(), after.len(), "预热改变了行数");
         for (a, b) in before.iter().zip(after.iter()) {
@@ -323,11 +230,14 @@ mod tests {
         }
     }
 
+    use kanesumi_controls::MetroInfoBadge;
+    use kanesumi_core::Brush;
     use kanesumi_harness::element::WidgetId;
     use kanesumi_harness::element::testing::TestHarness;
     use kanesumi_harness::element::widgets::Border;
 
     use super::*;
+    use crate::catalog::Status;
 
     fn descendants(h: &TestHarness, root: WidgetId) -> Vec<WidgetId> {
         let mut out = Vec::new();
@@ -351,9 +261,10 @@ mod tests {
         (h, grid)
     }
 
-    /// 卡 = 320×96，图标 32，徽标贴右上角。
+    /// 卡 = 345×140，图标 36 贴内边 12，标题在 x 64、强调色、Body 级；不带状态徽标。
     #[test]
-    fn card_is_320x96_with_top_right_badge() {
+    fn card_is_345x140_with_icon_12_and_title_at_64() {
+        // combo-box 带 New 标记：徽标时代它是最容易被画上角标的一项。
         let info = catalog::control("combo-box").unwrap();
         let (h, grid) = grid_with(info);
         let ids = descendants(&h, grid);
@@ -364,7 +275,7 @@ mod tests {
                 let r = h.rect(*id);
                 (r.size.width - CARD_W).abs() < 0.5 && (r.size.height - CARD_H).abs() < 0.5
             })
-            .expect("没找到 320×96 的卡");
+            .expect("没找到 345×140 的卡");
         let card_rect = h.rect(card);
         let icon = ids
             .iter()
@@ -374,11 +285,12 @@ mod tests {
         let icon_rect = h.rect(icon);
         assert!(
             (icon_rect.size.width - ICON_SIZE).abs() < 0.5,
-            "{icon_rect:?}"
+            "图标应为 36：{icon_rect:?}"
         );
         assert!(
-            (icon_rect.center().y - card_rect.center().y).abs() < 0.5,
-            "图标应与卡中线对齐：icon={icon_rect:?} card={card_rect:?}"
+            (icon_rect.origin.x - (card_rect.origin.x + CARD_PAD)).abs() < 0.5
+                && (icon_rect.origin.y - (card_rect.origin.y + CARD_PAD)).abs() < 0.5,
+            "图标应贴内边 12：icon={icon_rect:?} card={card_rect:?}"
         );
         let title = ids
             .iter()
@@ -386,45 +298,34 @@ mod tests {
             .find(|id| h.tree.get::<Label>(*id).is_some())
             .expect("卡里应有标题");
         let title_rect = h.rect(title);
-        let text_col = h.tree.parent(title).expect("标题所在文字列");
-        let text_rect = h.rect(text_col);
         assert!(
-            (text_rect.center().y - card_rect.center().y).abs() < 0.5,
-            "文字块应与卡中线对齐：text={text_rect:?} card={card_rect:?}"
+            (title_rect.origin.x - (card_rect.origin.x + 64.0)).abs() < 0.5,
+            "标题应起于 x 64：title={title_rect:?} card={card_rect:?}"
         );
-        assert!(
-            (title_rect.center().y - (text_rect.origin.y + 11.0)).abs() < 0.5,
-            "标题应贴文字列顶（base 行高 22）：{title_rect:?} {text_rect:?}"
+        let label = h.tree.get::<Label>(title).expect("刚判过");
+        assert_eq!(
+            label.color,
+            Some(Brush::Theme(ThemeColor::Primary)),
+            "标题应为强调色"
         );
+        let body = kanesumi_core::MetroTheme::ether_dark().typography.body;
+        assert_eq!(label.style, Some(body), "标题应为 Body 级（15/22）");
         assert!(
-            title_rect.center().y < icon_rect.center().y,
-            "标题在文字块顶部，应高于图标中线：{icon_rect:?} {title_rect:?}"
-        );
-        let badge = ids
-            .iter()
-            .copied()
-            .find(|id| h.tree.get::<MetroInfoBadge>(*id).is_some())
-            .expect("New 卡应有徽标");
-        let badge_rect = h.rect(badge);
-        assert!(
-            (badge_rect.right() - (card_rect.right() - CARD_PAD)).abs() < 0.5,
-            "徽标应贴右上角：badge={badge_rect:?} card={card_rect:?}"
-        );
-        assert!(
-            (badge_rect.origin.y - (card_rect.origin.y + CARD_PAD)).abs() < 0.5,
-            "徽标顶部应贴卡内边距：badge={badge_rect:?} card={card_rect:?}"
+            !ids.iter()
+                .any(|id| h.tree.get::<MetroInfoBadge>(*id).is_some()),
+            "真机 1.1.1.0 卡片没有右上角状态徽标"
         );
     }
 
     /// 说明最多两行：更长的文本量测高度仍封顶在 2 行。
     #[test]
-    fn summary_is_capped_to_two_lines() {
+    fn summary_is_capped_to_four_lines() {
         kanesumi_i18n::register(crate::GALLERY);
         let theme = kanesumi_core::MetroTheme::ether_dark();
         let text =
-            "这是一句故意写得非常长的说明，用来验证第三行会被截掉而不是把卡片撑高。".repeat(2);
+            "这是一句故意写得非常长的说明，用来验证第五行会被截掉而不是把卡片撑高。".repeat(3);
         let mut h = TestHarness::with_theme(400.0, 400.0, theme);
-        let style = theme.typography.caption;
+        let style = theme.typography.body;
         let id = h.tree.insert_with(
             h.root(),
             SummaryText::new(text.clone(), style),
@@ -441,21 +342,27 @@ mod tests {
                 style.weight,
             )
             .len();
-        assert!(lines > 2, "夹具应超过两行：{lines}");
-        let capped = h.engine.text_block_height(style, 2);
+        assert!(lines > 4, "夹具应超过四行：{lines}");
+        let capped = h.engine.text_block_height(style, 4);
         assert!(
             (h.rect(id).size.height - capped).abs() < 0.5,
-            "高度应封顶 2 行：{:?} vs {capped}",
+            "高度应封顶 4 行：{:?} vs {capped}",
             h.rect(id).size
         );
     }
 
     #[test]
-    fn none_status_has_no_badge() {
+    fn status_does_not_change_card_geometry() {
+        // 无状态项与带状态项同一套几何（徽标已删）。
         let info = catalog::control("button").unwrap();
         assert_eq!(info.status, Status::None);
         let (h, grid) = grid_with(info);
         let ids = descendants(&h, grid);
+        assert!(
+            ids.iter()
+                .any(|id| (h.rect(*id).size.width - CARD_W).abs() < 0.5),
+            "无状态卡也应是 345 宽"
+        );
         assert!(
             !ids.iter()
                 .any(|id| h.tree.get::<MetroInfoBadge>(*id).is_some()),

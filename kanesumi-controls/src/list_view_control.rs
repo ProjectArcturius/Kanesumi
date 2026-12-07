@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 
 use kanesumi_canvas::Scene;
 use kanesumi_canvas::text::TextEngine;
-use kanesumi_core::{MetroTheme, Point, Rect, Size, sizes};
+use kanesumi_core::{Color, MetroTheme, Point, Rect, Size, sizes};
 use kanesumi_element::widgets::Stack;
 use kanesumi_element::{
     AccessInfo, AccessRole, Align, ArrangeCtx, Event, EventCtx, Insets, Key, LayoutProps,
@@ -179,6 +179,12 @@ pub struct ListView {
     gutter: f32,
     /// 最近一次按下的修饰键（`Event::Click` 不带修饰键，Ctrl / Shift 点选靠它）。
     last_modifiers: Modifiers,
+    /// 项壳底色（None = 透明，悬停 / 选中底直接落在列表底上）。
+    ///
+    /// 为什么要壳来画而不是模板自己画（2026-12-07，dg-9）：项壳的悬停 / 选中底在
+    /// `paint` 里先画、模板子树后画 —— 模板自带的实心卡底会把它整块盖掉。卡片类模板
+    /// （Gallery 目录卡 345×140）需要实心底又要保留悬停反馈，故底色上移一层由壳持有。
+    item_fill: Option<Color>,
 }
 
 impl ListView {
@@ -217,7 +223,15 @@ impl ListView {
             template_calls: 0,
             gutter: 0.0,
             last_modifiers: Modifiers::NONE,
+            item_fill: None,
         }
+    }
+
+    /// 项壳底色（`None` = 透明，默认）。卡片类模板用它画实心卡底，同时保住悬停反馈。
+    pub fn with_item_fill(mut self, fill: Option<Color>) -> Self {
+        self.item_fill = fill;
+        self.dirty = true;
+        self
     }
 
     /// 行高（夹到 MinHeight 40）。变高行未做（`ItemsRepeater` 只支持定高，见报告）。
@@ -483,10 +497,12 @@ impl ListView {
     }
 
     fn shell_for(&self, index: usize) -> ListViewItem {
-        match self.kind {
+        let mut shell = match self.kind {
             ListKind::List { .. } => ListViewItem::list(index),
             ListKind::Grid { .. } => ListViewItem::grid(index),
-        }
+        };
+        shell.fill = self.item_fill;
+        shell
     }
 
     fn content_host(&self) -> Stack {
@@ -1077,6 +1093,8 @@ struct ListViewItem {
     grid: bool,
     /// 内容容器上一帧量得的尺寸（壳据此竖向 / 横向居中）。
     content: Size,
+    /// 壳底色（卡片类模板的实心底；见 `ListView::item_fill`）。
+    fill: Option<Color>,
 }
 
 impl ListViewItem {
@@ -1088,6 +1106,7 @@ impl ListViewItem {
             min_height: sizes::LIST_ROW_MIN_HEIGHT,
             grid: false,
             content: Size::ZERO,
+            fill: None,
         }
     }
 
@@ -1099,6 +1118,7 @@ impl ListViewItem {
             min_height: sizes::GRID_ITEM_MIN_HEIGHT,
             grid: true,
             content: Size::ZERO,
+            fill: None,
         }
     }
 
@@ -1184,6 +1204,10 @@ impl Widget for ListViewItem {
         let rect = ctx.rect();
         let box_rect = self.paint_box(rect);
         let theme = ctx.theme();
+        // 卡底先画，悬停 / 选中底叠在它上面（模板子树是透明的，不会盖住反馈）。
+        if let Some(fill) = self.fill {
+            scene.fill_rect(fill, box_rect);
+        }
         // 选中 = 强调色低透明底（与 MetroList 同一取值）；悬停 = 中性 10%；两者可并存。
         if self.selected {
             scene.fill_rect(theme.colors.selection_tint, box_rect);
@@ -1272,6 +1296,12 @@ impl GridView {
 
     pub fn with_selection_mode(mut self, mode: SelectionMode) -> Self {
         self.inner = self.inner.with_selection_mode(mode);
+        self
+    }
+
+    /// 磁贴底色（`None` = 透明）。卡片类模板用它画实心卡底，悬停 / 按下反馈仍由项壳叠加。
+    pub fn with_item_fill(mut self, fill: Option<Color>) -> Self {
+        self.inner = self.inner.with_item_fill(fill);
         self
     }
 
@@ -1754,6 +1784,45 @@ mod paint_tests {
                     if *color == theme.indication.hover_tint && rect.contains(row.center())
             )),
             "移出后不再画该行悬停底"
+        );
+    }
+
+    /// dg-9：项壳实心底画在模板之上、悬停 tint 之下 —— 卡片有了实心底也还能看见悬停。
+    #[test]
+    fn item_fill_sits_under_hover_tint() {
+        let mut h = TestHarness::new(400.0, 400.0);
+        let fill = Color::from_hex(0xF4_F4_F4);
+        let list = ListView::new(3, |b, i| {
+            b.push(Label::new(format!("行 {i}")));
+        })
+        .with_entrance(false)
+        .with_item_fill(Some(fill));
+        let id = h.tree.insert_with(
+            h.root(),
+            list,
+            LayoutProps::default()
+                .with_width(Some(400.0))
+                .with_height(Some(400.0)),
+        );
+        h.frame();
+        let row = row_rect(&h, id, 1);
+        h.move_to(row.center());
+        h.frame();
+        let theme = *h.tree.theme();
+        let pos = |color: Color| {
+            h.last.scene.commands.iter().position(|c| {
+                matches!(
+                    c,
+                    SceneCommand::FillRect { rect, color: c, .. }
+                        if *c == color && rect.contains(row.center())
+                )
+            })
+        };
+        let fill_at = pos(fill).expect("应画项壳底色");
+        let hover_at = pos(theme.indication.hover_tint).expect("应画悬停底");
+        assert!(
+            fill_at < hover_at,
+            "项壳底色应先于悬停 tint 画（否则悬停被遮）：fill={fill_at} hover={hover_at}"
         );
     }
 }

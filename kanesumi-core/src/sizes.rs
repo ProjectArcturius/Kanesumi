@@ -420,6 +420,11 @@ pub mod navigation_view {
     pub const SEPARATOR_INSET: f32 = 16.0;
     /// 搜索槽行高：与项行高一致（`NavigationViewAutoSuggestBoxMargin` 只给水平边距）。
     pub const SEARCH_H: f32 = 40.0;
+    /// 左 pane 图标列到文字的间距：图标 16 起、文字 48 起（XCG 1.1.1.0 真机侧栏实测）。
+    ///
+    /// WinUI 2 后期模板是 12（文字 44）；真机 1.1.1.0 量到 48，故取 16。
+    /// 取样见 `docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §二。
+    pub const ICON_LABEL_GAP: f32 = 16.0;
     /// Footer / 设置区底部留白（模板级 `Padding=0,8`，generic.xaml L19956）。
     pub const FOOTER_PAD_BOTTOM: f32 = 8.0;
 }
