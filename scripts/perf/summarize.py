@@ -596,7 +596,7 @@ def render_summary(
         # 首行必须是这句：headless 的合成器 / 光栅路径与真机不同，数字只用于回归。
         lines.extend(
             [
-                "> **headless：不作真机结论**（隔离 sway + 软件光栅；数值仅用于回归与判门管线自检）",
+                "> **headless，不作真机结论**（隔离 sway + 软件光栅；数值仅用于回归与判门管线自检）",
                 "",
             ]
         )
@@ -870,7 +870,7 @@ def self_test() -> int:
         judged, "frames.log", "pacing.log", headless=True, judge_rows=rows
     )
     check(
-        judged_text.startswith("> **headless：不作真机结论**"),
+        judged_text.startswith("> **headless，不作真机结论**"),
         "headless 必须写摘要首行",
     )
     check("## 判门（pf-1 硬指标）" in judged_text, "摘要含判门表")
