@@ -290,3 +290,9 @@ Switch 胶囊在 Plasma 2× 下边缘 staircase 明显。根因：`kanesumi-harn
 | V46 | 🟡 | 元素树 `Border` 没有圆角：只有 `background` / `stroke` / `padding` 三个字段，没有 UWP `Border.CornerRadius` 的对应物。Border 页的「圆角」对照无从做起，页面只能如实标注「尚未提供」并只对照背景 / 描边 / 内边距。框架已有 `CornerRadius` 枚举（`Square` / `Slight` / `Capsule`），但 `Border` 未接 | `kanesumi-element/src/widgets/border.rs:17-25`（结构体字段）、`kanesumi-core` 的 `CornerRadius`；`~/.local/state/kanesumi/dg-8/border-*-2x.png` |
 | V47 | 🟡 | 元素树没有换行容器：`Stack` / `Grid` 不换行；`AdaptiveStack` 只能整行改纵向；`AdaptiveGrid` 单元格等宽且不支持跨格（最小单元宽 + 最大列数）。因此「不等尺寸子项按可用宽换行」在库内无法表达。dg-8 的 VariableSizedWrapGrid 页用 Gallery 内的 `wrap::Wrap` 兜底（`kanesumi-gallery/src/wrap.rs`，非库控件）；它还暴露了行父容器量测主轴为 ∞ 的问题 —— 首帧按自然宽报单行高、第二帧才追上真实行数 | `kanesumi-element/src/widgets/stack.rs`、`grid.rs`、`adaptive.rs:191`（AdaptiveGrid 等宽单元）；`kanesumi-gallery/src/wrap.rs`；`~/.local/state/kanesumi/dg-8/variable-sized-wrap-grid-*-2x.png` |
 
+
+## dg-7 新发现（未修，登记备查）
+
+| 编号 | 状态 | 现象 | 位置 / 截图 |
+|---|---|---|---|
+| V48 | 🟡 | `Label`（XAML TextBlock 对应物）只有整段一个 `style` / `color`，没有 XAML 的 `Inlines`（`Run` / `Bold` / `Italic` / `Underline` / `Hyperlink` / `LineBreak`），也没有独立的 `TextTrimming` 策略（不换行恒省略号、换行恒裁剪，只能靠 `max_lines` 限行）。TextBlock 页的「内联元素」示例改用 `MetroRichTextBlock` + `TextRun` 承载混排（公开能力规避，页面代码与源码块都写明）；「各种属性」示例只能演示对齐 / 换行 / 最多两行，无法演示 XAML 的四种 Trimming | `kanesumi-element/src/widgets/label.rs`（无 Inlines / trimming 字段）；页面规避见 `kanesumi-gallery/src/pages/text_block.rs` 例 4；`~/.local/state/kanesumi/dg-7/text-block-*-2x.png` |
