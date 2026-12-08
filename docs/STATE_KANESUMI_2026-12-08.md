@@ -1,0 +1,53 @@
+# STATE · Kanesumi 2026-12-08
+
+> 交接快照。上一份 `STATE_KANESUMI_2026-12-07.md`（其 §十「明日顺序」仍有效，本份只记今天的变化）。
+> 裁定：Ether `docs/DECISIONS_2026-12-08.md` §1–§2。
+
+## 一、方向重置（已落盘，未推送）
+
+用户 12-08 笔记：桌面从 Metro 转向 Fluent 1（光、材质、投影暗示 Z 轴），移动端仍以 Lumia 950 为参考；0.1.0 记为平面期。
+
+| 仓 | 提交 | 内容 |
+|---|---|---|
+| Ether | `ee9d257b` | `KANESUMI_DESIGN.md` 家谱 / 边界 / 新 §Ⅲ-5「深度」/ §Ⅶ 沿革；`DECISIONS_2026-12-08.md`；DEVELOPMENT、repowiki 复述同步 |
+| Kanesumi | `8bd2185` | CLAUDE.md 铁律 1 / 6、DEV_GUIDE §九、VISUAL_ISSUES 引言同步 |
+| Kanesumi | `a07ee9e` | Reveal 进 0.2.0（`RELEASE_0.2.0.md` 条目 M）；立 `rl-1` / `rl-2` 任务书 |
+
+**未推送**：Windows 侧推 GitHub 被拦（铁律 9，用户未明说推送）。上述提交与本 STATE 只在 Windows 本地和
+t14p 本地 main 上（经 git bundle 快进，哈希相同）；`origin/main` 仍是 Kanesumi `e6b644f`、Ether `59e8554d`。
+推送等用户明说；要推就从 t14p 推（Windows 已被带走）。
+
+## 二、在跑（t14p Arch，Saiku `opencode-go/deepseek-v4.1-flash` high，08:43 派出，同机两件）
+
+| 任务 | 工作树 / 分支 | 起点 | 任务书 |
+|---|---|---|---|
+| rl-1 Reveal 取证 + 渲染能力 | `~/kt/rl-1` / `oc/rl-1` | `a07ee9e` | `docs/elegance/tasks/rl-1-reveal-light.md` |
+| dg-10 续做（12-07 断电取消，`--rerun`） | `~/kt/dg-10` / `oc/dg-10` | `4523098`（带上一轮未提交改动） | `~/kt/tasks/dg-10-resume-1208.md` = 原书 + 续做须知 |
+| rl-2（排队） | rl-1 完成且验收不失败后自动建 `~/kt/rl-2` / `oc/rl-2` 并派 | rl-1 完成提交 | `docs/elegance/tasks/rl-2-reveal-controls-gallery.md` |
+
+- 查看：Ether 仓 `python3 tools/dispatch/ad.py status --all` / `report <id>`。
+- rl-2 队列：`~/.local/state/kanesumi/queue-rl-2.sh`，日志 `queue-rl-2.log`；rl-1 失败 / 受阻则不派，记日志等调度者。
+- dg-10 现场备份仍在 `~/.local/state/kanesumi/dg-10-wip-20261207.patch` 与 `…-untracked-20261207.tgz`。
+
+## 三、监工 review 要点
+
+1. **rl-1**：`docs/research/reveal/README.md` 每个数都要有 `文件:行号`，抽三条回参考仓
+   （`~/projects/Arcturius/Ether/shared/kanesumi/reference/microsoft-ui-xaml/dev/Lights/`）核原文；GPU / CPU 逐像素差、
+   release 指针扫动 CPU p99 与场景重建次数（须 = 0）有数；截图亲看；**没有改任何控件默认样式**；变基到 main 后
+   `api_surface` 重生成。
+2. **dg-10**：对照上一轮补丁看续做是否接上而非重写；三档宽度截图亲看；平移不变性逐像素结论。
+3. **合并顺序**：dg-10 → rl-1 → rl-2（rl-2 会碰 `navigation_view.rs` / `catalog.rs`，与 dg-10 交叉，合前变基）。
+   多件改同一 crate：合并后先跑门再推。
+4. dg-10 合入后，按 12-07 §十 立卡修「常规档侧栏覆盖层被内容盖住 / 轻触不关」。
+
+## 四、待用户裁
+
+1. **Reveal Focus** 是否进 0.2.0（调度者建议本轮不做；rl-1 R0 第 6 条会给出桌面默认值）。
+2. Windows 回来后补：XCG 1.1.1.0 的 Reveal 页真机截图（悬停态）与 SDK `themeresources.xaml` 的 Reveal 键补核
+   （rl-1 标「待 Windows 补核」的项）。
+3. 12-07 遗留仍挂：Sound 范围、静置 CPU 阈值、`Rect::new` 判据、图标来源归属、横幅位图 vs 拼贴、搜索框边距、
+   dg-9 动效五页归组、de-p1 基线。
+
+## 五、Windows 侧
+
+- Ether 仓 `assets/ether-theme` 的旧未提交改动与若干未跟踪文件（`c1.bundle`、`docs/research/e495_2026-11/`、`scripts/tmp-*` 等）未动，等用户处置。
