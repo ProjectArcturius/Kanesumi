@@ -210,3 +210,11 @@ alpha 恒为 255，转场期间旧页残影从「整场空白」缩到 ≤2 帧�
 同一组量尺：Ether 内切页转场帧间隔 16–20 ms（一处 102 ms 跳变属 headless 节拍），
 导航指示条点击即起动画（200 ms 拉伸 + 400 ms 收缩）。**独立 KWin 窗口没有
 `ether_composition_v1`，页面转场按设计整段跳过** —— 「没有平滑过渡」要在 Ether 里看。
+
+## 追加：独立窗口的切页降级为客户端滑动（2026-12-08 深夜）
+
+用户在 **KWin 独立窗口**（非 Ether）里反馈「切页没有平滑过渡」——该路径没有
+`ether_composition_v1`，图层转场按设计整段跳过，所以是硬切。现 MetroFrame 在
+`layers_supported()` 为假时自己做客户端上位滑动（+40 px / 300 ms / 转场曲线），
+Ether 内侧仍走图层动画。回归用例 `entrance_without_layers_slides_page_into_place`。
+**此前那轮量尺（无头 Ether / 嵌套 Sway）不是用户眼前的窗口，结论已按本条修正。**
