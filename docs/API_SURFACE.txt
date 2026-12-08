@@ -2255,6 +2255,7 @@ MetroBreadcrumbBar.items: Vec<String> [NE]
 MetroBreadcrumbBar.menu: MetroDropdownMenu [NE]
 MetroButton.kind: ButtonKind [NE]
 MetroButton.label: String [NE]
+MetroButton.reveal: bool [NE]
 MetroButton.state: ControlState [NE]
 MetroButton.symbol: Option<Symbol> [NE]
 MetroCalendarDatePicker.placeholder: String [NE]
@@ -2289,6 +2290,7 @@ MetroCommandBarFlyout.anim: PopupAnim [NE]
 MetroCommandBarFlyout.commands: Vec<CommandButton> [NE]
 MetroCommandBarFlyout.hovered: Option<usize> [NE]
 MetroCommandBarFlyout.panel_rect: Rect [NE]
+MetroCommandBarFlyout.reveal: bool [NE]
 MetroContextMenu.anchor: Point [NE]
 MetroDialog.buttons: DialogButtons [NE]
 MetroDialog.content: String [NE]
@@ -2434,6 +2436,7 @@ MetroRatingControl.value: f64 [NE]
 MetroRepeatButton.delay_ms: u32 [NE]
 MetroRepeatButton.interval_ms: u32 [NE]
 MetroRepeatButton.label: String [NE]
+MetroRepeatButton.reveal: bool [NE]
 MetroRepeatButton.state: ControlState [NE]
 MetroRepeater.columns: usize [NE]
 MetroRepeater.cross_extent: f32 [NE]
@@ -2578,6 +2581,7 @@ MetroTitleBar.title: String [NE]
 MetroToggleButton.checked: Option<bool> [NE]
 MetroToggleButton.is_three_state: bool [NE]
 MetroToggleButton.label: String [NE]
+MetroToggleButton.reveal: bool [NE]
 MetroToggleButton.state: ControlState [NE]
 MetroToggleSplitButton.checked: bool [NE]
 MetroToggleSplitButton.label: String [NE]
@@ -4181,6 +4185,7 @@ pub fn with_plate(mut self, width: f32, top: f32, height: f32) -> Self {
 pub fn with_plate_width(mut self, width: f32) -> Self {
 pub fn with_range(mut self, min: f64, max: f64) -> Self {
 pub fn with_ratio(mut self, ratio: f32) -> Self {
+pub fn with_reveal(mut self, on: bool) -> Self {
 pub fn with_scroll(mut self, scroll: [f32; 2]) -> Self {
 pub fn with_selectable(mut self, on: bool) -> Self {
 pub fn with_selected(mut self, date: Date) -> Self {
