@@ -164,7 +164,21 @@ macro_rules! control {
 /// 内部辅助件（行按钮 / 对话框按钮 / SelectorFlyout / TableRow / TableHeader）不列。
 pub static CONTROLS: &[ControlInfo] = &[
     // ── Commanding（真机 11 项，我们有的 5 项按 json 原序；其后是基准外项）──
-    control!("app-bar-button", Commanding, More, None),
+    // dn-1a：AppBarButton 独立成控件（旧页只有一个 MetroIconButton，已删）。
+    // AppBarToggleButton / AppBarSeparator 是基准表有、真机 1.1.1.0 没有的两页，
+    // 紧跟同族安放；侧栏 / 分类页仍按英文名排序，不依赖这里的原序。
+    ControlInfo {
+        page: Some(crate::pages::app_bar_button::page),
+        ..control!("app-bar-button", Commanding, More, None)
+    },
+    ControlInfo {
+        page: Some(crate::pages::app_bar_toggle_button::page),
+        ..control!("app-bar-toggle-button", Commanding, Switch, New)
+    },
+    ControlInfo {
+        page: Some(crate::pages::app_bar_separator::page),
+        ..control!("app-bar-separator", Commanding, Orientation, New)
+    },
     ControlInfo {
         page: Some(crate::pages::button::page),
         ..control!("button", Commanding, Edit, None)
@@ -403,7 +417,8 @@ pub static CONTROLS: &[ControlInfo] = &[
 /// 控件 id → 建页函数（dg-2 起按控件页，未列的用占位页）。
 pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
     use crate::pages::{
-        acrylic, animated_icon, border, breadcrumb_bar, button, calendar_date_picker,
+        acrylic, animated_icon, app_bar_button, app_bar_separator, app_bar_toggle_button,
+        border, breadcrumb_bar, button, calendar_date_picker,
         calendar_view, candidate_window, color_picker, command_bar_flyout, dropdown_menu,
         expander, flyout, frame, grid, grid_view, image, info_badge, info_bar, list_view, menu_bar,
         menu_flyout, migrated, navigation_view, pager_control, parallax_view, person_picture,
@@ -414,6 +429,9 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         hyperlink_button, repeat_button, reveal,
     };
     Some(match id {
+        "app-bar-button" => app_bar_button::page,
+        "app-bar-toggle-button" => app_bar_toggle_button::page,
+        "app-bar-separator" => app_bar_separator::page,
         "button" => button::page,
         "border" => border::page,
         "grid" => grid::page,
@@ -467,7 +485,6 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "easing" => migrated::easing,
         "rich-text-block" => migrated::rich_text_block,
         "toggle-switch" => migrated::toggle_switch,
-        "app-bar-button" => migrated::app_bar_button,
         "pivot" => migrated::pivot,
         "list" => migrated::list,
         "drop-down-button" => migrated::drop_down_button,
@@ -521,6 +538,8 @@ pub fn english(id: &str) -> &'static str {
     match id {
         // Commanding
         "app-bar-button" => "AppBarButton",
+        "app-bar-toggle-button" => "AppBarToggleButton",
+        "app-bar-separator" => "AppBarSeparator",
         "button" => "Button",
         "menu-flyout" => "MenuFlyout",
         "swipe-control" => "SwipeControl",
@@ -804,6 +823,8 @@ mod tests {
     fn english_names_follow_the_xcg_store_json() {
         for (id, name) in [
             ("app-bar-button", "AppBarButton"),
+            ("app-bar-toggle-button", "AppBarToggleButton"),
+            ("app-bar-separator", "AppBarSeparator"),
             ("button", "Button"),
             ("combo-box", "ComboBox"),
             ("list", "ListBox"),
@@ -850,6 +871,22 @@ mod tests {
             assert_eq!(info.status, Status::None, "{id} 的 Status 口径未裁");
             assert!(info.page.is_some(), "{id} 缺 page_fn");
             assert!(page_fn(id).is_some(), "{id} 的 page_fn 未接");
+        }
+    }
+
+    /// dn-1a 的三个命令栏页：都在 Commanding、都接真实页（判据 A 的「非占位」）。
+    #[test]
+    fn dn1a_app_bar_pages_are_wired() {
+        for (id, name) in [
+            ("app-bar-button", "AppBarButton"),
+            ("app-bar-toggle-button", "AppBarToggleButton"),
+            ("app-bar-separator", "AppBarSeparator"),
+        ] {
+            let info = control(id).unwrap_or_else(|| panic!("缺目录项 {id}"));
+            assert_eq!(info.category, Category::Commanding, "{id} 应在 Commanding");
+            assert!(info.page.is_some(), "{id} 缺 page_fn");
+            assert!(page_fn(id).is_some(), "{id} 的 page_fn 未接");
+            assert_eq!(english(id), name);
         }
     }
 

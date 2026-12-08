@@ -3109,3 +3109,136 @@ v1 的 `ScrollViewer` 只负责内容超高时滚动；本库不做内建滚动�
   改演示 `Placement` 选项；
 - `FlyoutPlacementMode.Auto` → 未实现（本库实现 13 项显式方位的其余全部；缺省 `Bottom`）；
 - 普通四向的居中对齐待真机核对。
+## 65 · AppBarButton（AppBarButton 参考）
+
+> 数据源：`microsoft-ui-xaml/dev/CommonStyles/AppBarButton_themeresources_v1.xaml`
+> （WinUI 2 `winui2/main` 的 **v1** 字典；非 v1 是 Win11 一代，不取）。
+> 高度用的 `AppBarThemeMinHeight` / `AppBarThemeCompactHeight` / `AppBarButtonContentHeight`
+> 不在该文件内，值取自 v1 时代 Reveal 主题字典
+> `Materials/Reveal/RevealBrush_rs1_themeresources_v1.xaml:623-625`（16 / 56 / 40），
+> 因未进 `docs/UWP_PRIMARY_SOURCES.md` 登记 **T93**。
+
+### 结构与尺寸
+
+```
+┌──────────────────────────────┐
+│         图标 16（上 12）      │
+│          （下 4）             │
+│   标签 12 pt（左右 2、下 8）  │
+└──────────────────────────────┘
+        宽 68（v1 `Width=68`，L112）
+```
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 宽 | **68** | `AppBarButton_themeresources_v1.xaml:112` |
+| 带标签高 | 最小 **56**；标签换行时按行数长高（行高 16） | `AppBarThemeMinHeight`（T93）+ 模板行结构 |
+| 折叠高 | **40** | `LabelCollapsed` 状态 → `AppBarThemeCompactHeight`（T93） |
+| 图标 | **16 × 16**，上 12、下 4，水平居中 | `AppBarButtonContentHeight`；`ContentViewboxCollapsedMargin = 0,12,0,4` |
+| 标签 | 12 pt / 行高 16，左右 2、下 8，居中，换行（宽 64） | `AppBarButtonTextLabelMargin = 2,0,2,8`；`TextWrapping=Wrap` |
+| 背景 | 常态 **透明**（`AppBarButtonBackground` → Transparent） | 同文件主题字典 |
+| 边框 | 1 px 透明（视觉无描边） | `AppBarButtonBorderBrush*` 全 Transparent |
+| 圆角 | `Square` | Kanesumi 铁律 6 |
+
+### 图标来源
+
+照 UWP `IconElement` 的三种可用形态（`AppBarIcon`）：
+
+| `AppBarIcon` | UWP 对应 | 绘制 |
+|---|---|---|
+| `Symbol(Symbol)` | `SymbolIcon` | 本库画稿；缺图退回 Segoe MDL2 码位字形 |
+| `Glyph(char)` | `FontIcon` | 正文字体 16 px 字形 |
+| `Bitmap(Icon)` | `BitmapIcon` / `PathIcon` | 已光栅化位图，按前景染色 |
+
+PathIcon 由调用方先把路径光栅化成 `Icon`；控件不解码 SVG（与 `MetroIconSlot` 同口径）。
+
+### 视觉状态（`CommonStates`，全部瞬时）
+
+| 态 | 底 | 前景 |
+|---|---|---|
+| Normal | 透明 | `on_surface`（BaseHigh） |
+| PointerOver | `HighlightListLow` **10%**（`hover_tint`） | `on_surface` |
+| Pressed | `HighlightListMedium` **20%**（`press_tint`） | `on_surface` |
+| Disabled | 透明 | `on_surface` × `disabled_opacity` |
+| Focused | 框架统一画焦点环，控件不另画 | — |
+
+> 悬停 / 按下取值见 `docs/UWP_PRIMARY_SOURCES.md` §3.2（AppBarButton 行）。
+> 高对比走乙族（透明底 + ButtonText，悬停 / 按下底 Highlight、字 HighlightText）。
+
+### 可选 Reveal（`AppBarButtonRevealStyle`，默认关）
+
+`with_reveal(true)` 时照 `docs/research/reveal/README.md` §9.2：
+
+| 态 | 底刷 | 边框刷 |
+|---|---|---|
+| Normal | `TransparentReveal` | `BackgroundTransparentRevealBorder` |
+| PointerOver | `HighlightListLowReveal` | `TransparentRevealListLowBorder` |
+| Pressed | `HighlightListMediumRevealListLow` | `TransparentRevealListLowBorder` |
+
+> 本库的边框光只有一个主题光色，PointerOver / Pressed 用 `Transparent` 档近似
+> `TransparentRevealListLowBorder` 的 ListLow 光色；登记 **T94**。
+
+### 交互与事件
+
+- 点击（按下后在同一矩形内释放）或 **Enter / Space**（`repeat=false`）发
+  `AppBarButtonClicked`；
+- 可选键盘加速键（`AppBarShortcut::ctrl('s')` 等）：**只在控件持有键盘焦点时**匹配
+  `KeyDown` 的键与修饰键；元素树没有全局快捷键路由，宿主若要全局加速键需在 App 层另行分发；
+- 无障碍：`AccessRole::Button`，名字 = 标签（空标签时取 Symbol 名）。
+- `AllowFocusOnInteraction=False` 属 UWP 的指针不夺焦语义；元素树上焦点与激活由框架统一，
+  本控件 `focusable() = true`，**未复刻「点击不夺焦点」**（否则 Tab / 加速键无法工作）。
+
+## 66 · AppBarToggleButton（AppBarToggleButton 参考）
+
+> 数据源：`microsoft-ui-xaml/dev/CommonStyles/AppBarToggleButton_themeresources_v1.xaml`
+> （v1 字典）。尺寸 / 图标 / 标签与 §65 完全同型，这里只列差异。
+
+### 视觉状态（选中族）
+
+| 态 | 底 | 前景 |
+|---|---|---|
+| Normal（未选） | 透明 | `on_surface` |
+| PointerOver（未选） | `HighLightOverlayPointerOver` = ListLow 10% | `on_surface` |
+| Pressed（未选） | `HighLightOverlayPressed` = ListMedium 20% | `on_surface` |
+| Checked | `BackgroundChecked` = **强调色** | `ForegroundChecked` = **BaseHigh（`on_surface`）** |
+| CheckedPointerOver | 强调色 + ListLow 10% | BaseHigh |
+| CheckedPressed | 强调色 + ListMedium 20% | BaseHigh |
+| CheckedDisabled | 强调色 × `disabled_opacity` | `on_surface` × `disabled_opacity` |
+| Disabled（未选） | 透明 | `on_surface` × `disabled_opacity` |
+
+> **不要照 `MetroToggleButton` 的「选中恒白」**：v1 的 `AppBarToggleButtonForegroundChecked`
+> 是 `SystemControlHighlightAltBaseHighBrush`（暗白 / 亮黑），与常态前景同色。
+> 选中底三态恒 Accent，交互只叠中性高光层（`AccentOverlayBackground`）。
+
+### 可选 Reveal（`AppBarToggleButtonRevealStyle`，默认关）
+
+底：未选三态同 §65；选中时先铺 Accent，再叠
+`HighLightOverlayCheckedPointerOver`（ListLow）/ `…CheckedPressed`（ListMedium）。
+边框：Normal / Checked 为 `BackgroundTransparentRevealBorder`，Over / Pressed 为
+`HighlightTransparentRevealBorder`；本库同样用 `Transparent` 档近似（T94）。
+
+### 交互与事件
+
+- 点击 / Enter / Space / 匹配的加速键：切换 `IsChecked` 并发
+  `AppBarToggleChanged { checked: Option<bool> }`（`None` = 不确定态）；
+- 两态：`Unchecked ⇄ Checked`；`IsThreeState` 时 `Checked → Indeterminate → Checked`；
+- 无障碍：`AccessRole::Button`，名字 = 标签，`checked` 上报当前态。
+- 模板里的 `OverflowCheckGlyph` 只在**溢出菜单**中使用；主命令区不画勾，选中由强调色底表达。
+  dn-1b 的 CommandBar 溢出区若要勾，需另接线。
+
+## 67 · AppBarSeparator（AppBarSeparator 参考）
+
+> 数据源：`microsoft-ui-xaml/dev/CommonStyles/AppBarSeparator_themeresources_v1.xaml`。
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 线宽 | **1** | `AppBarSeparatorWidth = 1` |
+| 边距 | 左 **16** / 上 **12** / 右 **15** / 下 **12** | `AppBarSeparatorMargin = 16,12,15,12` |
+| 固有尺寸 | **32 × 40**（1+16+15；高取 `AppBarThemeCompactHeight`，T93） | 同上 + `Compact` 状态 |
+| 纵向 | `Stretch`（`FullSize` 语义）；线随宿主高度拉长，上下各让 12 | 模板 `FullSize` |
+| 前景 | `SystemControlForegroundBaseMediumLowBrush` = BaseMediumLow **40%** | 主题字典；`UWP_PRIMARY_SOURCES` §3.1 |
+| 圆角 | 无（1 px 矩形） | — |
+
+- 实现取 `on_surface × 0.4`：暗 `#66FFFFFF`、亮 `#66000000`，与一手源同值；
+- 高对比：`ButtonText`（禁用 `GrayText`）；
+- v1 `IsTabStop=False`：不占 Tab 位、无焦点、不进无障碍树、不发动作。

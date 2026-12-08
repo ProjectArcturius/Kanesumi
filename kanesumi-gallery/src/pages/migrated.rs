@@ -6,7 +6,7 @@ use kanesumi_canvas::TextRun;
 use kanesumi_controls::{
     ItemFactory, ItemLayout, ItemsRepeater, MenuItem, MetroAutoSuggestBox,
     MetroButton, MetroCheckBox, MetroContextMenu,
-    MetroDropDownButton, MetroIconButton, MetroList, MetroNumberBox, MetroPasswordBox,
+    MetroDropDownButton, MetroList, MetroNumberBox, MetroPasswordBox,
     MetroProgressBar, MetroProgressRing, MetroRichTextBlock,
     MetroSelectorFlyout, MetroSlider, MetroSplitView, MetroStatusBar, MetroSwitch, MetroTab,
     MetroTabRow, MetroTextBox, MetroTextEditor, MetroTile, MetroTitleBar,
@@ -191,15 +191,6 @@ fn toggle_switch_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
 // [/example]
 pub fn toggle_switch(p: &mut PageBuilder<'_>) {
     simple(p, "toggle-switch", "control-toggle-switch", "control-toggle-switch-summary", toggle_switch_example);
-}
-
-// [example:app-bar-button]
-fn app_bar_button_example(ex: &mut ExampleBuilder<'_>) -> WidgetId {
-    ex.content(MetroIconButton::new("…"))
-}
-// [/example]
-pub fn app_bar_button(p: &mut PageBuilder<'_>) {
-    simple(p, "app-bar-button", "control-app-bar-button", "control-app-bar-button-summary", app_bar_button_example);
 }
 
 // [example:pivot]

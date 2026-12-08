@@ -4,6 +4,9 @@
 
 pub mod acrylic;
 pub mod animated_icon;
+pub mod app_bar_button;
+pub mod app_bar_separator;
+pub mod app_bar_toggle_button;
 pub mod border;
 pub mod breadcrumb_bar;
 pub mod button;
