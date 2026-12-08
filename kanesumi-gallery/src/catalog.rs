@@ -784,7 +784,7 @@ mod tests {
     }
 
     /// 英文名与 XCG `ControlInfoData.json` 的原名一致（右栏 `RelatedControls` 靠它匹配）。
-    /// 只钉本仓有的 38 项里的关键几个（其余逐项见 dg-10 报告 §二）。
+    /// 只钉本仓有页的关键几个（其余逐项见 dg-10 报告 §二；dn-2 的四个按钮页一并钉住）。
     #[test]
     fn english_names_follow_the_xcg_store_json() {
         for (id, name) in [
@@ -797,10 +797,17 @@ mod tests {
             ("radio-buttons", "RadioButton"),
             ("toggle-switch", "ToggleSwitch"),
             ("rich-text-block", "RichTextBlock"),
+            // dn-2 的四个基础按钮页：目录里有页之后，右栏 RelatedControls 才能反查到。
+            ("toggle-button", "ToggleButton"),
+            ("hyperlink-button", "HyperlinkButton"),
+            ("repeat-button", "RepeatButton"),
+            ("toggle-split-button", "ToggleSplitButton"),
         ] {
             assert_eq!(english(id), name);
         }
-        assert!(by_english("ToggleButton").is_none(), "本仓没有的项不反查");
+        // dn-2 之前 ToggleButton 在本仓没有页，曾用它钉「本仓没有的项不反查」；
+        // 现在改用 XCG 1.1.1.0 有、本仓仍未建页的 FlipView，断言语义不变。
+        assert!(by_english("FlipView").is_none(), "本仓没有的项不反查");
     }
 
     #[test]

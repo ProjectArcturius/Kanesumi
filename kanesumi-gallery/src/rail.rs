@@ -248,7 +248,13 @@ mod tests {
             "Documentation 贴正文顶：{doc:?}"
         );
         let links = links(&h, rail);
-        assert_eq!(links.len(), 3, "Button：控件文档 + 设计指南 + 1 个相关控件");
+        // XCG Button 的 RelatedControls = ToggleButton / RepeatButton / HyperlinkButton /
+        // AppBarButton；dn-2 补齐前三个按钮页后，四个相关项在本仓都反查得到。
+        assert_eq!(
+            links.len(),
+            6,
+            "Button：控件文档 + 设计指南 + 4 个相关控件（dn-2 已补三页）"
+        );
         let first_doc = links[0].1;
         let second_doc = links[1].1;
         let related_link = links[2].1;
@@ -275,7 +281,7 @@ mod tests {
         );
     }
 
-    /// Button 页宽档：两条文档链接 + 4 个相关控件里本仓有的那一个（AppBarButton）。
+    /// Button 页宽档：两条文档链接 + 4 个相关控件（dn-2 补齐后本仓全部有页）。
     #[test]
     fn button_rail_lists_docs_and_known_related_controls() {
         let (h, shared) = page("button", WidthClass::Expanded);
@@ -298,19 +304,26 @@ mod tests {
                 .any(|t| *t == kanesumi_i18n::tr("gallery-rail-related")),
             "缺 Related controls 标题：{texts:?}"
         );
-        // XCG RelatedControls = ToggleButton / RepeatButton / HyperlinkButton / AppBarButton；
-        // 本仓只有 AppBarButton 有页，其余不显示。
+        // XCG RelatedControls = ToggleButton / RepeatButton / HyperlinkButton / AppBarButton。
+        // dn-2 补齐前三个按钮页之前只显示 AppBarButton；现在四个都在目录里，按 target 钉住。
+        let rail_links = links(&h, rail);
+        let targets: Vec<&str> = rail_links.iter().map(|(t, _)| t.as_str()).collect();
+        for id in [
+            "toggle-button",
+            "repeat-button",
+            "hyperlink-button",
+            "app-bar-button",
+        ] {
+            let target = format!("control:{id}");
+            assert!(
+                targets.contains(&target.as_str()),
+                "缺相关控件 {target}：{targets:?}"
+            );
+        }
+        // 不在 RelatedControls 里的项不得出现（本仓有没有页都不行）。
         assert!(
-            texts
-                .iter()
-                .any(|t| *t == kanesumi_i18n::tr("control-app-bar-button")),
-            "缺 AppBarButton 相关行：{texts:?}"
-        );
-        assert!(
-            !texts
-                .iter()
-                .any(|t| t == "ToggleButton" || t == "RepeatButton"),
-            "本仓没有的相关项不得出现：{texts:?}"
+            !targets.contains(&"control:flip-view"),
+            "XCG 未列的 FlipView 不应出现：{targets:?}"
         );
         assert!((h.rect(rail).size.width - RAIL_W).abs() < 0.5, "右栏宽 280");
     }
