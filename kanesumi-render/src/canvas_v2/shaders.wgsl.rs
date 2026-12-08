@@ -10,10 +10,23 @@
 // 内沿 = 内缩 thickness），故 sd_stroke 用 max(d, −(d+t)) 原样成立；圆弧
 // `triangulate_arc` 的 radius 是**中心线**半径（内外各 t/2），故环带以 R 为中心线，
 // 与任务书 sd_ring 草案（R − t/2 为中心）不同，以现有语义为准（报告已记）。
+// 混合口径（用户 2026-12-08 裁定，对齐 Windows D2D / XAML）：目标是非 sRGB 格式，硬件混合落在
+// sRGB 编码空间，颜色原样输出（`out_rgb`）。模块顶端的 `const ENC: bool` 由 CPU 侧按目标格式前置
+// （`canvas_v2.rs` `shader_source`）；驱动不给非 sRGB 格式时 ENC=false，保持旧的线性光口径。
 // 采样：字形 / 图片走 `textureSampleLevel(…, 0)` —— 图集无 mip，1:1 采样与
 // `textureSample` 逐 texel 一致，且避免 instance 输入上的非 uniform 控制流校验错误。
 
 pub const CANVAS2_SHADER: &str = r#"
+fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
+    let low = c * vec3<f32>(12.92);
+    let high = vec3<f32>(1.055) * pow(max(c, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);
+    return select(high, low, c <= vec3<f32>(0.0031308));
+}
+fn srgb_encode(c: f32) -> f32 {
+    let low = c * 12.92;
+    let high = 1.055 * pow(max(c, 0.0), 1.0 / 2.4) - 0.055;
+    return select(high, low, c <= 0.0031308);
+}
 fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
     let low = c / vec3<f32>(12.92);
     let high = pow((c + vec3<f32>(0.055)) / vec3<f32>(1.055), vec3<f32>(2.4));
@@ -24,6 +37,22 @@ fn srgb_decode(c: f32) -> f32 {
     let low = c / 12.92;
     let high = pow((c + 0.055) / 1.055, 2.4);
     return select(high, low, c <= 0.04045);
+}
+// Scene 颜色（sRGB）→ 着色器输出颜色：编码空间目标原样，sRGB 目标解码成线性。
+fn out_rgb(c: vec3<f32>) -> vec3<f32> {
+    if (ENC) {
+        return c;
+    }
+    return srgb_to_linear(c);
+}
+// 字形：线性口径覆盖率 → 编码空间等效覆盖率（与 CPU `text_encoded_alpha` 同式）。
+// 浓度补偿是在线性口径下调定的（DECISIONS_2026-12-04），这样字形像素基本不变。
+fn text_enc_alpha(alpha: f32, luma: f32) -> f32 {
+    // 背景估成与字色相反的端点（亮字 → 黑底、暗字 → 白底），|den| ≥ 0.5。
+    let bg = select(1.0, 0.0, luma >= 0.5);
+    let den = luma - bg;
+    let t = srgb_decode(luma) * alpha + srgb_decode(bg) * (1.0 - alpha);
+    return clamp((srgb_encode(t) - bg) / den, 0.0, 1.0);
 }
 // 圆角矩形 SDF：p 相对矩形中心（物理像素），half = 半宽高，r = 圆角半径。
 fn sd_rrect(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
@@ -195,6 +224,10 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             let g = pow(cov, 1.0 / in.p.y);
             cov = clamp(0.5 + (g - 0.5) * (1.0 + u.z), 0.0, 1.0);
         }
+        if (ENC) {
+            let k = text_enc_alpha(in.color.a * cov, luma);
+            return vec4<f32>(in.color.rgb * k, k);
+        }
     } else if (kind == 5u) {
         // 图片：RGBA 图集 / 独立纹理，tint 与 opacity 规则与 IMAGE_SHADER 逐字一致。
         var uv = in.q.xy + (in.q.zw - in.q.xy) * vec2<f32>(
@@ -203,7 +236,12 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         );
         let src = textureSampleLevel(img_tex, samp, uv, 0.0);
         let is_tint = in.color.r >= 0.0;
-        let rgb = select(src.rgb * src.a, srgb_to_linear(in.color.rgb) * src.a, is_tint);
+        // 图集是 *UnormSrgb：采样得线性值，编码空间目标要再编码回去。
+        var img = src.rgb;
+        if (ENC) {
+            img = linear_to_srgb(src.rgb);
+        }
+        let rgb = select(img * src.a, out_rgb(in.color.rgb) * src.a, is_tint);
         return vec4<f32>(rgb * in.color.a, src.a * in.color.a);
     } else if (kind == 0u) {
         // 填充圆角矩形。
@@ -224,8 +262,8 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         // 等价于「只在 D 内做 LoadOp::Clear」；scissor 已限到 D，故只清 D。
         // pf-6：旧实现写死 vec4(0)，把「清成背景色」也清成透明黑 —— 整面背景改清屏色后
         // 增量帧的边距会变黑（隔离 sway 截图实测）。
-        // 与普通填充同一条色彩路径：Scene 颜色是 sRGB，先解码成线性（目标格式是 sRGB）。
-        return vec4<f32>(srgb_to_linear(in.color.rgb) * in.color.a, in.color.a);
+        // 与普通填充同一条色彩路径（`out_rgb`）。
+        return vec4<f32>(out_rgb(in.color.rgb) * in.color.a, in.color.a);
     } else if (kind == 7u) {
         // 软投影。rect = 形状 + 过渡半宽的外框（中心与形状同心），
         // p = (圆角半径, 过渡总宽, 形状宽, 形状高)，全部物理像素。
@@ -298,7 +336,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             discard;
         }
         let rgb = (in.light.rgb * a_l + in.color.rgb * a_b * (1.0 - a_l)) / a_out;
-        return vec4<f32>(srgb_to_linear(rgb) * a_out * cov, a_out * cov);
+        return vec4<f32>(out_rgb(rgb) * a_out * cov, a_out * cov);
     } else {
         // 三角形（p = p0.xy p1.xy，q.x/q.y = p2.xy；物理像素）。
         let p0 = vec2<f32>(in.p.x, in.p.y);
@@ -306,7 +344,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         let p2 = vec2<f32>(in.q.x, in.q.y);
         cov = clamp(0.5 - sd_triangle(in.pos.xy, p0, p1, p2), 0.0, 1.0);
     }
-    return vec4<f32>(srgb_to_linear(in.color.rgb) * in.color.a * cov, in.color.a * cov);
+    return vec4<f32>(out_rgb(in.color.rgb) * in.color.a * cov, in.color.a * cov);
 }
 
 // C1.5：blit 呈现路径 —— 交换链不支持 COPY_DST（无法 copy_texture_to_texture）时，
@@ -328,7 +366,8 @@ fn blit_vs(@builtin(vertex_index) vi: u32) -> BlitOut {
 }
 @fragment
 fn blit_fs(in: BlitOut) -> @location(0) vec4<f32> {
-    // target 与交换链同格式（sRGB）：采样解码 → 写入再编码，A/B 两档走同一往返，可逐位比较。
+    // target 与交换链同格式：sRGB 格式时采样解码 → 写入再编码；非 sRGB 格式时原样搬运。
+    // A/B 两档走同一往返，可逐位比较。
     return textureSampleLevel(glyph_tex, samp, in.uv, 0.0);
 }
 "#;

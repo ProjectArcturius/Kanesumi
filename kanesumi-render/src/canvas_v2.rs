@@ -364,6 +364,26 @@ pub struct CanvasV2 {
     height: f32,
 }
 
+/// 着色器源：按目标格式前置混合口径常量（参 shaders.wgsl.rs 文件头）。
+/// 非 sRGB 目标 → `ENC = true`（编码空间混合，2026-12-08 裁定）；sRGB 目标 → 旧线性光口径。
+fn shader_source(target: wgpu::TextureFormat) -> String {
+    format!("const ENC: bool = {};\n{}", !target.is_srgb(), CANVAS2_SHADER)
+}
+
+/// 混合口径：画布要的目标格式 = 共享上下文格式去掉 sRGB 后缀（字节相同，合成器看到的像素语义不变；
+/// 只是硬件混合改在编码空间）。`supported` 里没有时回落原格式（旧线性口径，着色器 ENC=false）。
+fn blend_target_format(
+    ctx_format: wgpu::TextureFormat,
+    supported: &[wgpu::TextureFormat],
+) -> wgpu::TextureFormat {
+    let enc = ctx_format.remove_srgb_suffix();
+    if supported.contains(&enc) {
+        enc
+    } else {
+        ctx_format
+    }
+}
+
 /// sRGB 分量 → 线性。与 WGSL `srgb_to_linear` 同公式。
 /// CanvasV2 的着色器把 Scene 的 sRGB 颜色解码成线性再写 sRGB 目标；清屏色也必须走同一条
 /// 变换，否则 `LoadOp::Clear` 会把 sRGB 值当线性值再编码一次（0.05 → 0.24，金样实测差 62）。
@@ -639,7 +659,7 @@ fn encode_scene(
         let t_caps = std::time::Instant::now();
         let caps = surface.get_capabilities(&ctx.adapter);
         let caps_ms = t_caps.elapsed().as_secs_f64() * 1000.0;
-        let format = ctx.format;
+        let format = blend_target_format(ctx.format, &caps.formats);
         if !caps.formats.contains(&format) {
             return Err(RendererError::IncompatibleFormat { wanted: format });
         }
@@ -697,7 +717,8 @@ fn encode_scene(
         scale: f32,
     ) -> Result<Self, RendererError> {
         let (pw, ph) = (width * scale, height * scale);
-        let format = ctx.format;
+        // 离屏目标是自建纹理，非 sRGB 格式恒可用。
+        let format = ctx.format.remove_srgb_suffix();
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             format,
@@ -742,7 +763,7 @@ fn encode_scene(
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("kanesumi-c2-shader"),
-            source: wgpu::ShaderSource::Wgsl(CANVAS2_SHADER.into()),
+            source: wgpu::ShaderSource::Wgsl(shader_source(config.format).into()),
         });
         let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("kanesumi-c2-bgl"),
@@ -2252,11 +2273,11 @@ impl CanvasV2 {
         // 分段诊断缺省关：只写首尾两枚时间戳，正常闸门不多付 GPU / CPU。
         let passes = crate::util::gpu_passes_enabled();
         let clear_color = clear_bg.map_or([0.0; 4], |c| [c.r, c.g, c.b, c.a]);
-        let wgpu_clear = clear_bg.map_or(wgpu::Color::TRANSPARENT, |c| wgpu::Color {
-            r: f64::from(srgb_to_linear(c.r)),
-            g: f64::from(srgb_to_linear(c.g)),
-            b: f64::from(srgb_to_linear(c.b)),
-            a: f64::from(c.a),
+        // 清屏色与着色器同口径：编码空间目标原样写，sRGB 目标先解码（见 `srgb_to_linear` 注释）。
+        let enc_target = !self.config.format.is_srgb();
+        let wgpu_clear = clear_bg.map_or(wgpu::Color::TRANSPARENT, |c| {
+            let ch = |v: f32| if enc_target { f64::from(v) } else { f64::from(srgb_to_linear(v)) };
+            wgpu::Color { r: ch(c.r), g: ch(c.g), b: ch(c.b), a: f64::from(c.a) }
         });
 
         // 1. 准备上传数据（在 render pass 之前完成）
@@ -3006,8 +3027,8 @@ mod tests {
             .next()
             .expect("清除分支应有结束");
         assert!(
-            body.contains("srgb_to_linear(in.color.rgb) * in.color.a"),
-            "清除实例必须写入实例色（与填充同一条 sRGB→线性路径）：{body}"
+            body.contains("out_rgb(in.color.rgb) * in.color.a"),
+            "清除实例必须写入实例色（与填充同一条颜色路径 out_rgb）：{body}"
         );
         assert!(
             !body.contains("vec4<f32>(0.0)"),

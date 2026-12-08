@@ -5,11 +5,12 @@
 // （不渲染 / 静态 / 不可交互 / 延迟）。本实现零同步点、零 map/unmap、零首帧预热：
 // 唯一失败模式是「没 commit = 没内容」，一眼可见。参 TOPBAR_RENDER_REFACTOR §一。
 //
-// 颜色契约（§4.4）：复刻 wgpu 管线逐像素语义 —— 混合在**线性**空间逐样本执行，
-// 存储值 = sRGB 编码。不透明快路径（a==1）退化为编码空间 lerp（与 GPU MSAA resolve
-// 语义一致，截图零容差）；半透明走完整预乘（±1 灰度容差）。
-// 与 tiny_skia 方案的差异（有意偏离）：tiny_skia 在 sRGB 空间预乘，无法复刻
-// 「线性空间预乘 → sRGB 编码」契约；此处自实现 4× 超采样光栅器与 GPU MSAA 4× 同构。
+// 颜色契约：混合在 **sRGB 编码空间**执行（用户 2026-12-08 裁定，对齐 Windows D2D / XAML；
+// 参 Ether docs/DECISIONS_2026-12-08.md）。旧契约（§4.4「线性空间预乘 → sRGB 编码」）让半透明
+// 叠层亮 2~3 倍：ListLow 9.4% 白叠 #1a1a1a 渲成 #5b，Windows 是 #2e。GPU 画布（CanvasV2）
+// 用非 sRGB 目标格式实现同一口径。字形例外：浓度补偿是在线性口径下调定的（DECISIONS_2026-12-04），
+// 用 `text_encoded_alpha` 把旧口径的结果反演成编码空间覆盖率，字形像素基本不变。
+// 自实现 4× 超采样光栅器与 GPU 覆盖率口径同构。
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
@@ -105,11 +106,11 @@ fn lerp_u8(v0: u8, v1: f32, t: f32) -> u8 {
     (v0 as f32 * (1.0 - t) + v1 * t).round().clamp(0.0, 255.0) as u8
 }
 
-/// 逐像素混合（复刻 GPU MSAA 语义）：
+/// 逐像素混合（sRGB 编码空间 source-over，见文件头颜色契约）：
 /// - `color`：sRGB 直通 + alpha（Scene 命令颜色）。
 /// - `cov`：覆盖率 0..=1（超采样计数 / 4 或字形位图 / 255）。
-///   不透明（a==1）：编码空间 lerp（= MSAA resolve 对编码值的平均）。
-///   半透明：逐样本线性预乘 → sRGB 编码 → 与未覆盖样本平均。
+///   不透明（a==1）：编码空间 lerp。半透明：编码空间混合，再按覆盖率与原值 lerp。
+///   目标透明时存储值是编码空间预乘（rgb ≤ a），与 Wayland 预乘缓冲语义一致。
 #[inline]
 fn blend_px(px: &mut [u8; 4], color: [f32; 4], cov: f32) {
     if cov <= 0.0 {
@@ -123,28 +124,39 @@ fn blend_px(px: &mut [u8; 4], color: [f32; 4], cov: f32) {
         px[3] = lerp_u8(px[3], 255.0, cov);
         return;
     }
-    // 预乘线性（复刻 shader：rgb = decode(color.rgb) * color.a）。
-    let p = [
-        srgb_decode_f32(color[0]) * a,
-        srgb_decode_f32(color[1]) * a,
-        srgb_decode_f32(color[2]) * a,
-    ];
-    let d = [
-        srgb_decode_u8(px[0]),
-        srgb_decode_u8(px[1]),
-        srgb_decode_u8(px[2]),
-    ];
-    // 覆盖样本存储值 = 线性混合后 sRGB 编码（GPU 逐样本混合 + 存储编码）。
+    // 编码空间预乘混合（与 CanvasV2 非 sRGB 目标上的硬件混合同式）。
     let s = [
-        srgb_encode_fast(p[0] + d[0] * (1.0 - a)),
-        srgb_encode_fast(p[1] + d[1] * (1.0 - a)),
-        srgb_encode_fast(p[2] + d[2] * (1.0 - a)),
+        color[0] * a + px[0] as f32 / 255.0 * (1.0 - a),
+        color[1] * a + px[1] as f32 / 255.0 * (1.0 - a),
+        color[2] * a + px[2] as f32 / 255.0 * (1.0 - a),
     ];
     px[0] = lerp_u8(px[0], s[0] * 255.0, cov);
     px[1] = lerp_u8(px[1], s[1] * 255.0, cov);
     px[2] = lerp_u8(px[2], s[2] * 255.0, cov);
     let a_stored = a + (px[3] as f32 / 255.0) * (1.0 - a);
     px[3] = lerp_u8(px[3], a_stored * 255.0, cov);
+}
+
+/// 字形：旧（线性光）口径下的覆盖率 `alpha` → 编码空间混合的等效覆盖率。
+///
+/// 为什么：字形浓度补偿（tp-c4b、gamma，DECISIONS_2026-12-04 §1/§2）是在线性光混合下调定的；
+/// 混合改到编码空间后，若原样用覆盖率，字形边缘会变暗变细。这里求 k 使
+/// `lerp_enc(bg, luma, k) == encode(lerp_lin(bg, luma, alpha))`。背景估成与字色相反的端点
+/// （亮字 → 黑底、暗字 → 白底）：深色 / 浅色主题下的字与旧口径一致。曾按 tp-c4b 的 `1 − luma`
+/// 估，深底灰字（#9f）背景被估成 0.38，实测字形墨量少 7.5%（2026-12-08 Ether 无头 Reveal 页）。
+/// 彩色底（强调色按钮）上的字落差在估法误差内。GPU 着色器 `text_enc_alpha` 是同一公式。
+#[inline]
+pub(crate) fn text_encoded_alpha(alpha: f32, luma: f32) -> f32 {
+    let bg = if luma >= 0.5 { 0.0 } else { 1.0 };
+    let den = luma - bg;
+    let t = srgb_decode_f32(luma) * alpha + srgb_decode_f32(bg) * (1.0 - alpha);
+    ((srgb_encode_f32(t) - bg) / den).clamp(0.0, 1.0)
+}
+
+/// 与着色器同一亮度估计（sRGB 值的 Rec.709 加权，夹到 0..=1）。
+#[inline]
+fn text_luma(c: [f32; 4]) -> f32 {
+    (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]).clamp(0.0, 1.0)
 }
 
 // ── 光栅化器 ───────────────────────────────────────────────────────────────
@@ -1364,6 +1376,7 @@ impl CpuRenderer {
         }
         let x0 = (x * scale).round() as i64;
         let y0 = (y * scale).round() as i64;
+        let luma = text_luma(color);
         // 裁剪边界（物理）。
         let (mut cx0, mut cy0, mut cx1, mut cy1) = (0i64, 0i64, self.w as i64, self.h as i64);
         if let Some(cl) = clip {
@@ -1400,7 +1413,7 @@ impl CpuRenderer {
                     self.buf[idx + 2],
                     self.buf[idx + 3],
                 ];
-                let eff_color = [color[0], color[1], color[2], color[3] * cov];
+                let eff_color = [color[0], color[1], color[2], text_encoded_alpha(color[3] * cov, luma)];
                 blend_px(&mut px4, eff_color, 1.0);
                 self.buf[idx..idx + 4].copy_from_slice(&px4);
             }
@@ -1990,22 +2003,63 @@ mod tests {
         assert_eq!(p2, [0, 0, 0, 0]);
     }
 
+    // 下面三条是混合契约本身（2026-12-08 用户裁定改为 sRGB 编码空间混合）。旧两条
+    // `translucent_premul_matches_gpu_contract` / `translucent_over_opaque_uses_linear_blend`
+    // 断言的是旧的线性光契约（白 50% → 188），随契约一起替换，不是放宽。
     #[test]
-    fn translucent_premul_matches_gpu_contract() {
-        // 白 50% 叠透明：rgb = encode(decode(1.0)*0.5) = encode(0.5) = 188；a = 128。
+    fn translucent_over_transparent_stores_encoded_premul() {
+        // 白 50% 叠透明：编码空间预乘 rgb = 1.0 × 0.5 → 128，a = 128（rgb ≤ a，合法预乘）。
+        // 旧契约存 188 / 128，预乘 rgb 大于 alpha，合成器会把它当成过亮的颜色。
         let mut px = [0u8, 0, 0, 0];
         blend_px(&mut px, [1.0, 1.0, 1.0, 0.5], 1.0);
-        assert_eq!(px[0], 188);
+        assert_eq!(px[0], 128);
         assert_eq!(px[3], 128);
     }
 
     #[test]
-    fn translucent_over_opaque_uses_linear_blend() {
-        // 白 50% 叠黑不透明（MSAA 覆盖样本语义）：样本 = encode(decode(1)*0.5 + 0*0.5) = 188。
+    fn translucent_over_opaque_blends_in_srgb_space() {
+        // 白 50% 叠黑不透明：编码空间 0.5 → 128（Windows D2D / XAML 同值；旧线性口径 188）。
         let mut px = [0u8, 0, 0, 255];
         blend_px(&mut px, [1.0, 1.0, 1.0, 0.5], 1.0);
-        assert_eq!(px[0], 188);
-        assert_eq!(px[3], 255); // a = 0.5 + 1*(1-0.5) = 1
+        assert_eq!(px[0], 128);
+        assert_eq!(px[3], 255);
+    }
+
+    #[test]
+    fn reveal_list_low_over_dark_matches_windows() {
+        // rl-2 实测的偏亮案例：SystemRevealListLowColor #18FFFFFF 叠 #1a1a1a。
+        // sRGB 空间：26 + (255 − 26) × 24/255 = 47.6 → 48（#30）；旧线性口径渲成 91（#5b）。
+        let mut px = [0x1a, 0x1a, 0x1a, 255];
+        blend_px(&mut px, [1.0, 1.0, 1.0, 24.0 / 255.0], 1.0);
+        assert_eq!(px[0], 48);
+    }
+
+    #[test]
+    fn text_encoded_alpha_reproduces_linear_result_for_white_on_black() {
+        // 白字（luma 1，估背景 0）：编码空间混合结果必须等于旧口径 encode(线性混合)。
+        for i in 0..=255u32 {
+            let a = i as f32 / 255.0;
+            let k = text_encoded_alpha(a, 1.0);
+            let old = srgb_encode_f32(a);
+            assert!((k - old).abs() < 1e-5, "a={a} k={k} old={old}");
+        }
+        // 黑字（luma 0，估背景 1）同理：结果 = 1 − k，应等于 encode(1 − a)。
+        for i in 0..=255u32 {
+            let a = i as f32 / 255.0;
+            let k = text_encoded_alpha(a, 0.0);
+            let old = srgb_encode_f32(1.0 - a);
+            assert!(((1.0 - k) - old).abs() < 1e-5, "a={a}");
+        }
+        // 深底灰字（#9f，深色主题次要文字）：估背景 0，结果 = luma × k 应等于 encode(decode(luma) × a)。
+        let l = 159.0 / 255.0;
+        for i in 0..=255u32 {
+            let a = i as f32 / 255.0;
+            let got = l * text_encoded_alpha(a, l);
+            let old = srgb_encode_f32(srgb_decode_f32(l) * a);
+            assert!((got - old).abs() < 1e-5, "a={a}");
+        }
+        assert_eq!(text_encoded_alpha(0.0, 1.0), 0.0);
+        assert!((text_encoded_alpha(1.0, 1.0) - 1.0).abs() < 1e-6);
     }
 
     /// 不透明测试图：每像素 RGB 由坐标决定（保证行内、行间都不同），α 恒 255。
@@ -2251,8 +2305,10 @@ mod tests {
             "opacity 1 = 原色"
         );
         assert_eq!(
+            // 编码空间预乘（2026-12-08 混合契约）：白 × 0.5 = 127.5，旧线性契约为 188。
+            // 图片路径经 `srgb_encode_fast` 回编码，1.0 落在 0.99999…，半格舍向 127。
             px_at(&render(0.5), 0, 0),
-            [188, 188, 188, 128],
+            [127, 127, 127, 128],
             "opacity 0.5 = 半透明"
         );
         assert_eq!(
