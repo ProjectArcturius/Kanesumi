@@ -140,3 +140,12 @@ screencopy，录制可能扰动，开拍前须实测）、12 个镜头、材料�
 
 派工日志 `~/.local/state/kanesumi/dispatch-<id>.log`。**后续顺序**：dn-1b（CommandBar）← dn-1a 合入；dg-11a → b → c 串行（每批再拆两半）；
 pf-7 改由调度者做。宣传片改为方案一（KDE 里嵌套 Ether + OBS），准备稿已改。
+
+## 十二、12-08 19:00 用户裁定与落地
+
+- **模型不换**（用户：没有别的预算），继续 deepseek-v4.1-flash，按 §十一 新口径派。
+- **半透明改 sRGB 混合**：已做并合入（`c76375f`；裁定记 Ether `DECISIONS_2026-12-08` §3）。workspace 2932 测试全过；
+  Reveal 页 ListLow 90 → 45；深底白字 / 灰字逐位一致。证据 t14p `~/.local/state/kanesumi/srgb-blend/{before,main}/`。
+  顺带补了 e818b32 漏的 api_surface 快照（`9f465bc`）。dn-1a / dn-3 起点在此之前，合入时变基即可。
+- **宣传片配乐**：四个候选段已切（`PROMO_GALLERY_PLAN.md` 第六节第 5 条），等用户听后定。
+- 新发现：侧栏悬停光峰值仍很亮，把项文字洗白（sRGB 混合后依旧）；属光强 / 衰减取值，未查一手源，未改。

@@ -13,8 +13,10 @@
 - ✅ **真实路径缺陷已修**：指针移动只推进 `RevealMachine`、不置脏，主循环不出帧，光要等别的原因刷新才跟上。
   Ether 无头真实指针扫动（侧栏 120 次移动 / 5 s）：修前约 580 ms 一帧；修后 120 帧，单帧 total p50 0.65 / p99 0.92 ms，
   损伤中位数 12.9%。回归测试 `reveal::tests::wants_tick_until_enter_and_leave_animations_settle`。
-- ⚠️ **亮度偏高（未修，待用户裁）**：渲染器在线性光空间混合（`kanesumi-render/src/cpu_raster.rs:9-12`），Windows 在 sRGB
-  空间混合。同一 `SystemRevealListLowColor`（#18FFFFFF，值与一手源一致）在 #1a1a1a 上渲出 #5b（sRGB 混合应为 #2e），
+- ✅ **亮度偏高 → 用户 12-08 裁定改 sRGB 混合，已修（`c76375f`，Ether `DECISIONS_2026-12-08` §3）**：Reveal 页 ListLow 色块 90 → 45。
+  以下为当时的诊断原文。
+- 诊断：渲染器在线性光空间混合（`kanesumi-render/src/cpu_raster.rs:9-12`），Windows 在 sRGB
+  空间混合。同一 `SystemRevealListLowColor`（#18FFFFFF，值与一手源一致）在 #1a1a1a 上渲出 #5b（sRGB 混合应为 #30；原稿误写 #2e），
   悬停光也把侧栏文字洗白（`~/.local/state/kanesumi/rl-2/ether-sweep3/hover-rail.png`）。属渲染器混合口径问题，
   main 上已有的半透明选中底同样偏亮，不是本卡引入。
 - ❌ KDE 真机悬停 CPU p99：没做（KDE 下无可用的指针注入；闸门 hover 段走 `tree.pointer_move`，绕过外壳光状态机，量不到 Reveal）。
