@@ -13,8 +13,8 @@
 // 模板里的 `OverflowCheckGlyph` 只在溢出菜单中使用；本控件是主命令区形态，
 // 不画勾（选中由强调色底表达）。dn-1b 的 CommandBar 溢出区若要勾，需另接线。
 
-use kanesumi_canvas::text::TextEngine;
 use kanesumi_canvas::Scene;
+use kanesumi_canvas::text::TextEngine;
 use kanesumi_core::{Color, CornerRadius, MetroTheme, Rect, Size};
 use kanesumi_element::Align;
 
@@ -22,6 +22,7 @@ use crate::app_bar_button::{
     AppBarIcon, AppBarLabelPosition, AppBarShortcut, measure_app_bar, render_app_bar_content,
 };
 use crate::state::{ControlState, control_state};
+use crate::symbol::Symbol;
 
 /// 元素树动作：选中态变化。`None` = 不确定态（仅三态按钮会出现）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,7 +50,7 @@ pub struct MetroAppBarToggleButton {
 
 impl MetroAppBarToggleButton {
     /// 按 `Symbol` 构建（UWP `Icon="Shuffle"` 的等价写法）。
-    pub fn new(symbol: crate::symbol::Symbol, label: impl Into<String>) -> Self {
+    pub fn new(symbol: Symbol, label: impl Into<String>) -> Self {
         Self::with_icon(AppBarIcon::Symbol(symbol), label)
     }
 
@@ -163,7 +164,14 @@ impl MetroAppBarToggleButton {
             if matches!(self.state, ControlState::Hovered | ControlState::Pressed) {
                 // 表里是 `HighlightTransparentRevealBorder`（底透明）；本库边框刷只有统一
                 // 光色，取 Transparent 档近似，差异记 dn-1a 报告。
-                border(scene, rect, CornerRadius::Square, 1.0, theme, RevealBrush::Transparent);
+                border(
+                    scene,
+                    rect,
+                    CornerRadius::Square,
+                    1.0,
+                    theme,
+                    RevealBrush::Transparent,
+                );
             }
         } else if let Some(c) = hc {
             if c.background.a > 0.0 {
@@ -299,24 +307,31 @@ mod tests {
 
     #[test]
     fn click_cycles_two_state_and_emits() {
-        let (mut h, id) = harness(MetroAppBarToggleButton::new(
-            crate::symbol::Symbol::Shuffle,
-            "随机",
-        ));
+        let (mut h, id) = harness(MetroAppBarToggleButton::new(Symbol::Shuffle, "随机"));
         h.click(id);
         let acts = h.take::<AppBarToggleChanged>();
         assert_eq!(acts[0].1.checked, Some(true));
-        assert!(h.tree.get::<MetroAppBarToggleButton>(id).unwrap().is_checked());
+        assert!(
+            h.tree
+                .get::<MetroAppBarToggleButton>(id)
+                .unwrap()
+                .is_checked()
+        );
 
         h.click(id);
         assert_eq!(h.take::<AppBarToggleChanged>()[0].1.checked, Some(false));
-        assert!(!h.tree.get::<MetroAppBarToggleButton>(id).unwrap().is_checked());
+        assert!(
+            !h.tree
+                .get::<MetroAppBarToggleButton>(id)
+                .unwrap()
+                .is_checked()
+        );
     }
 
     #[test]
     fn three_state_cycle_reaches_indeterminate() {
         let (mut h, id) = harness(
-            MetroAppBarToggleButton::new(crate::symbol::Symbol::Shuffle, "三态")
+            MetroAppBarToggleButton::new(Symbol::Shuffle, "三态")
                 .with_checked(true)
                 .with_three_state(true),
         );
@@ -332,8 +347,8 @@ mod tests {
     fn checked_paints_accent_with_base_high_foreground() {
         let theme = MetroTheme::ether_dark();
         let engine = kanesumi_element::testing::test_engine();
-        let button = MetroAppBarToggleButton::with_icon(AppBarIcon::Glyph('A'), "选中")
-            .with_checked(true);
+        let button =
+            MetroAppBarToggleButton::with_icon(AppBarIcon::Glyph('A'), "选中").with_checked(true);
         let mut scene = Scene::default();
         button.render(&theme, &engine, Rect::new(0.0, 0.0, 68.0, 56.0), &mut scene);
 
@@ -357,8 +372,7 @@ mod tests {
     fn unchecked_paints_no_accent() {
         let theme = MetroTheme::ether_dark();
         let engine = kanesumi_element::testing::test_engine();
-        let button =
-            MetroAppBarToggleButton::with_icon(AppBarIcon::Glyph('A'), "未选");
+        let button = MetroAppBarToggleButton::with_icon(AppBarIcon::Glyph('A'), "未选");
         let mut scene = Scene::default();
         button.render(&theme, &engine, Rect::new(0.0, 0.0, 68.0, 56.0), &mut scene);
         assert!(
@@ -372,17 +386,14 @@ mod tests {
 
     #[test]
     fn sizes_match_app_bar_button() {
-        let (h, id) = harness(MetroAppBarToggleButton::new(
-            crate::symbol::Symbol::Shuffle,
-            "随机",
-        ));
+        let (h, id) = harness(MetroAppBarToggleButton::new(Symbol::Shuffle, "随机"));
         assert_eq!(h.rect(id).size, Size::new(68.0, 56.0));
         h.assert_contained();
         h.assert_no_hit_outside(id);
         h.assert_paint_within(id, kanesumi_element::Insets::ZERO);
 
         let (h, id) = harness(
-            MetroAppBarToggleButton::new(crate::symbol::Symbol::Shuffle, "随机")
+            MetroAppBarToggleButton::new(Symbol::Shuffle, "随机")
                 .with_label_position(AppBarLabelPosition::Collapsed),
         );
         assert_eq!(h.rect(id).size, Size::new(68.0, 40.0));
@@ -393,10 +404,7 @@ mod tests {
 
     #[test]
     fn disabled_ignores_activation() {
-        let (mut h, id) = harness(MetroAppBarToggleButton::new(
-            crate::symbol::Symbol::Shuffle,
-            "随机",
-        ));
+        let (mut h, id) = harness(MetroAppBarToggleButton::new(Symbol::Shuffle, "随机"));
         h.tree.set_enabled(id, false);
         h.frame();
         h.click(id);
@@ -405,8 +413,7 @@ mod tests {
 
     #[test]
     fn accessibility_reports_checked_state() {
-        let button = MetroAppBarToggleButton::new(crate::symbol::Symbol::Shuffle, "静音")
-            .with_checked(true);
+        let button = MetroAppBarToggleButton::new(Symbol::Shuffle, "静音").with_checked(true);
         let info = button.accessibility().expect("可访问节点");
         assert_eq!(info.role, kanesumi_element::AccessRole::Button);
         assert_eq!(info.name, "静音");
@@ -417,7 +424,7 @@ mod tests {
     fn reveal_keeps_accent_and_emits_light() {
         let theme = MetroTheme::ether_dark();
         let engine = kanesumi_element::testing::test_engine();
-        let mut button = MetroAppBarToggleButton::new(crate::symbol::Symbol::Shuffle, "随机")
+        let mut button = MetroAppBarToggleButton::new(Symbol::Shuffle, "随机")
             .with_checked(true)
             .with_reveal(true);
         button.state = ControlState::Hovered;
@@ -439,4 +446,3 @@ mod tests {
         );
     }
 }
-

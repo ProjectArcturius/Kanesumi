@@ -166,13 +166,7 @@ impl MetroAppBarButton {
     }
 
     /// 渲染：底 / Reveal → 图标 →（标签）。
-    pub fn render(
-        &self,
-        theme: &MetroTheme,
-        engine: &TextEngine,
-        rect: Rect,
-        scene: &mut Scene,
-    ) {
+    pub fn render(&self, theme: &MetroTheme, engine: &TextEngine, rect: Rect, scene: &mut Scene) {
         self.render_chrome(theme, rect, scene);
         let fg = self.foreground(theme);
         render_app_bar_content(
@@ -203,7 +197,14 @@ impl MetroAppBarButton {
                 // v1 表里 Over / Pressed 的边框是 `TransparentRevealListLowBorder`（底透明、
                 // 光色 ListLow）。本库边框刷只有统一光色，取 Transparent 档近似；
                 // 差异写在 dn-1a 报告「未完成 / 不确定」。
-                border(scene, rect, CornerRadius::Square, 1.0, theme, RevealBrush::Transparent);
+                border(
+                    scene,
+                    rect,
+                    CornerRadius::Square,
+                    1.0,
+                    theme,
+                    RevealBrush::Transparent,
+                );
             }
         } else if let Some(c) = hc {
             if c.background.a > 0.0 {
@@ -253,7 +254,9 @@ pub(crate) fn measure_app_bar(
     let height = match position {
         AppBarLabelPosition::Collapsed => APP_BAR_COMPACT_HEIGHT,
         AppBarLabelPosition::Bottom => {
-            let line = kanesumi_core::MetroTypography::metro().body_small.line_height;
+            let line = kanesumi_core::MetroTypography::metro()
+                .body_small
+                .line_height;
             let lines = label_lines(engine, label) as f32;
             (APP_BAR_ICON_TOP
                 + APP_BAR_ICON
@@ -336,7 +339,11 @@ fn draw_app_bar_icon(scene: &mut Scene, icon: &AppBarIcon, rect: Rect, fg: Color
 
 /// 图标字形样式：16 px（v1 `AppBarButtonContentHeight`）。
 fn icon_style() -> TextStyle {
-    TextStyle::new(APP_BAR_ICON, APP_BAR_ICON, kanesumi_core::FontWeight::Normal)
+    TextStyle::new(
+        APP_BAR_ICON,
+        APP_BAR_ICON,
+        kanesumi_core::FontWeight::Normal,
+    )
 }
 
 impl kanesumi_element::Widget for MetroAppBarButton {
@@ -467,10 +474,7 @@ mod tests {
         assert_eq!(text.len(), 2, "图标字形 + 标签各一条");
         assert_eq!(text[0].0, "A");
         assert_eq!(text[1].0, "标签");
-        assert!(
-            text[1].1.origin.y >= 32.0,
-            "标签应排在图标下（12+16+4）"
-        );
+        assert!(text[1].1.origin.y >= 32.0, "标签应排在图标下（12+16+4）");
     }
 
     #[test]
@@ -498,11 +502,13 @@ mod tests {
     #[test]
     fn shortcut_only_matches_exact_modifiers() {
         let (mut h, _id) = harness(
-            MetroAppBarButton::new(Symbol::Save, "保存")
-                .with_shortcut(AppBarShortcut::ctrl('s')),
+            MetroAppBarButton::new(Symbol::Save, "保存").with_shortcut(AppBarShortcut::ctrl('s')),
         );
         h.tab();
-        assert!(!h.key_with(Key::Char('s'), Modifiers::NONE), "无 Ctrl 不匹配");
+        assert!(
+            !h.key_with(Key::Char('s'), Modifiers::NONE),
+            "无 Ctrl 不匹配"
+        );
         assert!(h.key_with(
             Key::Char('s'),
             Modifiers {
