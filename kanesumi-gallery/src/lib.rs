@@ -4,6 +4,7 @@
 // 对照 WinUI-Gallery：每页 = 控件展示 + 交互示例。
 // 三层阶梯：日常开发（Plasma）→ 集成（Ether 嵌套 winit）→ 验证（TTY/DRM）。
 
+pub mod body;
 pub mod cards;
 pub mod catalog;
 pub mod demo;
@@ -13,6 +14,8 @@ pub mod frame;
 pub mod page;
 pub mod pages;
 pub mod prefetch;
+pub mod rail;
+pub mod rail_data;
 pub mod search;
 pub mod shell;
 pub mod source;

@@ -53,7 +53,7 @@ pub fn hits(query: &str) -> Vec<SearchHit> {
     if query.trim().is_empty() {
         return Vec::new();
     }
-    catalog::all_by_title()
+    catalog::all_by_english()
         .into_iter()
         .filter(|info| control_matches(query, info))
         .map(|info| SearchHit {

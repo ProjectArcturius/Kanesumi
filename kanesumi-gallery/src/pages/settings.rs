@@ -14,8 +14,8 @@ pub const REPOSITORY_URL: &str = "https://github.com/ProjectArcturius/Kanesumi";
 
 /// 设置页。
 pub fn settings(p: &mut PageBuilder<'_>) {
+    // 页标题进页头带（dg-10：真机标题是页级固定行），说明留在正文首行。
     p.title("gallery-settings");
-    p.gap(8.0);
     p.summary("gallery-settings-summary");
     p.gap(32.0);
 

@@ -22,6 +22,8 @@ use crate::catalog::{self, ControlInfo};
 pub const CARD_W: f32 = 345.0;
 /// 控件卡高（真机 140，T86）。
 pub const CARD_H: f32 = 140.0;
+/// 窄档卡高：真机窄档单列卡 697 × 150 物理 = 558 × 120 逻辑（dg-10 §四-2）。
+pub const CARD_H_NARROW: f32 = 120.0;
 /// 卡内边距（真机图标内边 12）。
 pub const CARD_PAD: f32 = 12.0;
 /// 卡与卡的**额外**间距：GridView 的项壳自带 4 px 外边距，故 16 + 4 = 视觉 20（真机）。
@@ -38,20 +40,34 @@ const TEXT_GAP: f32 = 2.0;
 const SUMMARY_LINES: usize = 4;
 
 /// 卡的 GridView 单元格（内容尺寸，不含 GridViewItem 的 4 px 外边距）。
-pub const fn cell() -> Size {
-    Size::new(CARD_W, CARD_H)
+///
+/// 宽是**最小列宽**：宽 / 中档固定 345（真机两列左对齐），窄档由
+/// `GridView::with_fluid(true)` 拉满可用宽（真机 558），高降为 120。
+pub const fn cell_for(class: kanesumi_core::sizes::WidthClass) -> Size {
+    match class {
+        kanesumi_core::sizes::WidthClass::Minimal => Size::new(CARD_W, CARD_H_NARROW),
+        kanesumi_core::sizes::WidthClass::Compact
+        | kanesumi_core::sizes::WidthClass::Expanded => Size::new(CARD_W, CARD_H),
+    }
 }
 
-/// 一张控件卡。`b` 是 GridView 的项模板插入器，卡尺寸由 `b.push_with` 钉死。
+/// 宽档单元格（旧调用点 / 预热用的缺省）。
+pub const fn cell() -> Size {
+    cell_for(kanesumi_core::sizes::WidthClass::Expanded)
+}
+
+/// 一张控件卡。`b` 是 GridView 的项模板插入器；卡宽取 [`ItemBuilder::cell`]
+/// （流体网格里随视口变），高度按内容尺寸钉死。
 pub fn control_card(b: &mut ItemBuilder<'_, '_>, info: &'static ControlInfo) {
     let theme = *b.theme();
-    let text_w = text_width();
+    let cell = b.cell();
+    let text_w = text_width_for(cell.width);
 
     let card = b.push_with(
         Border::new().padding(Insets::all(CARD_PAD)),
         LayoutProps::default()
-            .with_width(Some(CARD_W))
-            .with_height(Some(CARD_H)),
+            .with_width(Some(cell.width))
+            .with_height(Some(cell.height)),
     );
     let row = b.push_into(card, Stack::row().with_spacing(ICON_TEXT_GAP));
     b.push_into_with(
@@ -84,10 +100,10 @@ pub fn control_card(b: &mut ItemBuilder<'_, '_>, info: &'static ControlInfo) {
 
 /// 控件卡「文字列」的宽度：卡宽减去内边距 / 图标 / 间距 / 右内边距。
 ///
-/// 卡在 `Stack::row` 里、文字列宽度又被显式钉死，所以这个数与窗口尺寸无关 ——
-/// 运行时预热（[`prewarm_text`]）可以照同一个数先把文字排好。
-fn text_width() -> f32 {
-    CARD_W - 2.0 * CARD_PAD - ICON_SIZE - ICON_TEXT_GAP - TEXT_PAD_R
+/// 卡在 `Stack::row` 里、文字列宽度又被显式钉死，所以这个数只随卡片宽变 ——
+/// 流体网格的窄档卡（宽 558）文字列因此比宽档（宽 345）多 213。
+fn text_width_for(card_w: f32) -> f32 {
+    card_w - 2.0 * CARD_PAD - ICON_SIZE - ICON_TEXT_GAP - TEXT_PAD_R
 }
 
 /// 运行时预热：把目录里每张卡的标题 / 说明按真实宽度先排一遍（pf-4）。
@@ -99,10 +115,10 @@ fn text_width() -> f32 {
 /// 真实首帧的同一调用只要 0.02 ms（实测 100× 差）。
 ///
 /// 参数必须与控件逐字一致（函数 / 字号 / 字距 / 字重 / 宽度），否则缓存键不同、
-/// 预热等于白做；因此宽度取自 [`text_width`] 而不是另写一份。
+/// 预热等于白做；因此宽度取自 [`text_width_for`] 而不是另写一份。
 pub fn prewarm_text(engine: &TextEngine, theme: &MetroTheme) {
     let body = theme.typography.body;
-    let width = text_width().max(1.0);
+    let width = text_width_for(CARD_W).max(1.0);
     for info in catalog::CONTROLS {
         let title = kanesumi_i18n::tr(info.title_key);
         engine.measure_with_spacing_weighted(
@@ -204,7 +220,7 @@ mod tests {
         };
         let theme = kanesumi_core::MetroTheme::default();
         let info = &catalog::CONTROLS[0];
-        let width = text_width().max(1.0);
+        let width = text_width_for(CARD_W).max(1.0);
         let body = theme.typography.body;
         let summary = kanesumi_i18n::tr(info.summary_key);
 
