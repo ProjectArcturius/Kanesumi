@@ -1678,6 +1678,7 @@ pub fn key_down_ex(&mut self, key: Key, modifiers: Modifiers, repeat: bool) -> b
 pub fn key_with(&mut self, key: Key, modifiers: Modifiers) -> bool { [hidden]
 pub fn label(self) -> &'static str {
 pub fn last_hit(&self) -> Option<WidgetId> {
+pub fn layers_supported(&self) -> bool {
 pub fn len(&self) -> usize {
 pub fn lookup_mnemonic(&self, mnemonic: char) -> Option<&ActionEntry> {
 pub fn lookup_shortcut(&self, key: Key, modifiers: Modifiers) -> Option<&ActionEntry> {

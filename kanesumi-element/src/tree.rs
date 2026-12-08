@@ -4153,7 +4153,7 @@ impl Tree {
     }
 
     /// 本树是否有合成图层可用（外壳首帧前告知的能力）。
-    pub(crate) fn layers_supported(&self) -> bool {
+    pub fn layers_supported(&self) -> bool {
         self.layers_supported
     }
 
