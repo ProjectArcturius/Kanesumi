@@ -2,7 +2,8 @@
 
 > 本文件是 2026-08-10 视觉审计的产出。**参考目标严格限定 Metro / WinUI 2（Windows 8 – 10 时代）**，
 > 具体锚点 = `microsoft-ui-xaml v2.8.7` + WinUI-Gallery `winui2` 分支。
-> **Fluent（Win10 后期外观 / Win11 UI）仅作反面教材，不是复刻目标。**
+> ~~Fluent（Win10 后期外观 / Win11 UI）仅作反面教材~~ —— 2026-12-08 起桌面参考改为 Fluent 1（Win10 1709–21H2），
+> 只有 Win11 Fluent 仍是反面教材（Ether `docs/DECISIONS_2026-12-08.md` §1）。下文是 08-10 审计原文，按当时口径。
 > 规格自足档见 `docs/CONTROL_SPEC.md` / `docs/CONTROL_MATRIX.md`，本文件只列**实现与规格 / 视觉的偏离**。
 
 审计方法：Gallery 在 Plasma Wayland 上以 `KANESUMI_DEMO_STATE=<state>` 打十种交互态，截图 + 代码交叉核对。

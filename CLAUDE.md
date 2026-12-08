@@ -181,12 +181,14 @@ wayland-backend/wayland-scanner/zbus5/async-io 全 Linux-gated），eframe 应�
 
 ## 设计铁律
 
-1. **Kanesumi Design，而非 Fluent** —— 轻盈短促、0.25s、Quadratic/EaseOut。参考 UWP/Metro 时代；Win11 Fluent 仅作反面教材。
+1. **Kanesumi Design，而非 Win11 Fluent** —— 轻盈短促、0.25s、Quadratic/EaseOut。控件规格取 UWP（`*_v1.xaml`）；
+   桌面观感参考 **Fluent 1**（Win10 1709–21H2：Reveal 光、亚克力、浮出层投影暗示 Z，真机参照 XCG 1.1.1.0）；
+   移动端参考 Lumia 950；Win11 Fluent 仅作反面教材。参 Ether `docs/KANESUMI_DESIGN.md` §Ⅱ、§Ⅲ-5（2026-12-08 修订）。
 2. **Sokuou 动画唯一真源** —— 动画一律走 `kanesumi-anim`（消费 sokuou），禁止自造动画原语。
 3. **状态驱动渲染** —— `state → progress → resolved spatial state → render`。
 4. **动画只动视觉属性，不动布局** —— 位移/缩放/透明走快速路径，绝不触发 Measure/Arrange。
 5. **无隐藏控件** —— reconciler 逻辑组件不产生额外原生控件。
-6. **纯色无渐变** —— 直角或极轻微圆角、强调色 + 半透明面板。圆角以 `CornerRadius` 枚举
+6. **纯色无渐变** —— 光照结果（Reveal）与亚克力材质不算装饰渐变（正典 §Ⅲ-5）。直角或极轻微圆角、强调色 + 半透明面板。圆角以 `CornerRadius` 枚举
    （`Square`/`Slight`/`Capsule`）类型级约束，**禁止 Fluent 式大圆角（4px/8px）**；`Capsule` 仅限
    全圆角形态（Switch 轨道/Knob、ProgressBar 指示条）。
 

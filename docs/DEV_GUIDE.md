@@ -1076,13 +1076,13 @@ pub fn overflowing(&self, engine: &TextEngine, rect: Rect) -> bool {
 
 已收敛的旧名（2026-11-07）：`overflowing` → `has_overflow`、`visible_rows` →
 `compute_visible_rows`、`path_at` → `try_path_at`（`MetroDropdownMenu` / `MetroContextMenu`）。## 九、设计铁律速查
-1. **Kanesumi Design，而非 Fluent**——轻盈短促 0.25s、Quadratic/EaseOut；Win11
-   Fluent 仅作反面教材。
+1. **Kanesumi Design，而非 Win11 Fluent**——轻盈短促 0.25s、Quadratic/EaseOut；桌面参考
+   Fluent 1（Win10 1709–21H2），Win11 Fluent 仅作反面教材（Ether 正典 §Ⅱ、§Ⅲ-5）。
 2. **Sokuou 动画唯一真源**——禁止自造动画原语。
 3. **状态驱动渲染**——`state → progress → resolved → render`。
 4. **动画只动视觉属性，不动布局**——绝不触发 Measure/Arrange。
 5. **无隐藏控件**——reconciler 逻辑组件不产生额外原生控件。
-6. **纯色无渐变**——直角或极轻微圆角；`Capsule` 仅限全圆角形态（Switch 轨道等）。
+6. **纯色无渐变**（光照与亚克力除外）——直角或极轻微圆角；`Capsule` 仅限全圆角形态（Switch 轨道等）。
 7. **字体不得静默回退**、**单一渲染权威**、**进度驱动不时间轴**。
 
 ---
