@@ -199,3 +199,14 @@ Gallery desktop 条目 + 矩隅图标（`6938137`；装法 `scripts/install-gall
 结论：翻页那次 0.4 s 尖峰是未优化构建的成本，release 在 60 Hz 预算内绰绰有余，不需要改代码。
 `CLAUDE.md` 的 Gallery 运行命令已改 `--release` 并写明调试构建的代价；日志在
 `~/.local/state/kanesumi/org.ether.gallery/ether-harness-frames.log`（逐帧，KANESUMI_FRAME_TRACE=1）。
+
+## 追加：切页「损伤」= 页面图层动画下主表面没有背景（2026-12-08 深夜，已修）
+
+合成器背板可用时根 Border 是透明的（模糊要透出来），页面的不透明底又跟着页面图层做入场动画。
+页面被提升成合成图层后，主表面在切页首帧没有任何背景：无头 Ether 量到内容区 alpha=0
+（亮色下黑闪）；把内容区垫一层随主题解析的 Background（不随图层动画，`shell.rs`）后
+alpha 恒为 255，转场期间旧页残影从「整场空白」缩到 ≤2 帧（合成器呈现时序，headless 量尺）。
+
+同一组量尺：Ether 内切页转场帧间隔 16–20 ms（一处 102 ms 跳变属 headless 节拍），
+导航指示条点击即起动画（200 ms 拉伸 + 400 ms 收缩）。**独立 KWin 窗口没有
+`ether_composition_v1`，页面转场按设计整段跳过** —— 「没有平滑过渡」要在 Ether 里看。

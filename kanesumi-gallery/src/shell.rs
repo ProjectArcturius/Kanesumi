@@ -667,6 +667,17 @@ impl TreeApp for GalleryV2 {
         );
         self.search = Some(search);
 
+        // 内容区底：合成器背板可用时根 Border 是透明的（模糊要透出来），页面的不透明底
+        // 又在页面自己的图层里。转场把页面提升成图层后，这个图层的不透明度从 0 淡入，
+        // 主表面就会露出透明区（真机 2026-12-08：切页瞬间整块内容变空，亮色下是黑闪）。
+        // 在内容区垫一层随主题解析的 Background，且它不随页面图层动画。
+        let _content_bg = tree.insert_with(
+            nav_id,
+            Border::new().background(ThemeColor::Background),
+            LayoutProps::default()
+                .with_h_align(Align::Stretch)
+                .with_v_align(Align::Stretch),
+        );
         let frame_id = tree.insert_with(
             nav_id,
             MetroFrame::new(GalleryPages {
