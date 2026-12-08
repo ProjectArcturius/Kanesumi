@@ -518,6 +518,10 @@ pub fn english(id: &str) -> &'static str {
         "dropdown-menu" => "DropdownMenu",
         "drop-down-button" => "DropDownButton",
         "split-button" => "SplitButton",
+        "toggle-button" => "ToggleButton",
+        "hyperlink-button" => "HyperlinkButton",
+        "repeat-button" => "RepeatButton",
+        "toggle-split-button" => "ToggleSplitButton",
         // Collections
         "combo-box" => "ComboBox",
         "grid-view" => "GridView",

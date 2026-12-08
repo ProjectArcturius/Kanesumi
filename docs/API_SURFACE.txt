@@ -2360,6 +2360,7 @@ MetroNavigationView.back_enabled: bool [NE]
 MetroNavigationView.back_visible: bool [NE]
 MetroNavigationView.compact_mode_threshold_width: f32 [NE]
 MetroNavigationView.compact_pane_length: f32 [NE]
+MetroNavigationView.content_origin: (f32, f32) [NE]
 MetroNavigationView.expanded_mode_threshold_width: f32 [NE]
 MetroNavigationView.footer_items: Vec<NavigationViewItem> [NE]
 MetroNavigationView.footer_selected: Option<usize> [NE]
@@ -2369,6 +2370,7 @@ MetroNavigationView.mode: NavigationPaneMode [NE]
 MetroNavigationView.open_pane_length: f32 [NE]
 MetroNavigationView.pane_expanded: bool [NE]
 MetroNavigationView.selected: Option<Vec<usize>> [NE]
+MetroNavigationView.settings_label: Option<String> [NE]
 MetroNavigationView.settings_visible: bool [NE]
 MetroNavigationView.toggle_hovered: bool [NE]
 MetroNumberBox.down_hovered: bool [NE]
@@ -3247,6 +3249,7 @@ pub fn caret_visible(&self) -> bool {
 pub fn caret_x(&self, theme: &MetroTheme, engine: &TextEngine, body: Rect) -> f32 {
 pub fn caret_x_at(&self, index: usize) -> f32 {
 pub fn caret_xy(&self, cursor: usize, chars: &[char]) -> (usize, f32) {
+pub fn cell(&self) -> Size {
 pub fn cell(&self, index: usize) -> Option<Rect> {
 pub fn cells(mut self, cells: Vec<String>) -> Self {
 pub fn check_gutter(&self) -> f32 {
@@ -3918,6 +3921,7 @@ pub fn session(&self) -> Option<&SpellSession> {
 pub fn set(&mut self, name: &str, properties: StateProperties) -> bool {
 pub fn set_anchor_if_none(&mut self, anchor: usize) {
 pub fn set_back_enabled(&mut self, enabled: bool) {
+pub fn set_cell_size(&mut self, cell: Size) {
 pub fn set_checked(&mut self, checked: Option<bool>) {
 pub fn set_checked(&mut self, checked: bool) {
 pub fn set_checker(&mut self, checker: SpellChecker) {
@@ -3934,6 +3938,7 @@ pub fn set_disabled(&mut self, index: usize, disabled: bool) {
 pub fn set_enabled(&mut self, enabled: bool) {
 pub fn set_expanded(&mut self, expanded: bool) {
 pub fn set_factory(&mut self, factory: impl ItemFactory) {
+pub fn set_fluid(&mut self, on: bool) {
 pub fn set_ghosts(&mut self, ghosts: &[String]) {
 pub fn set_groups(&mut self, groups: Vec<WallGroup>, viewport: Rect) {
 pub fn set_hover(&mut self, hit: Option<NotifyHit>) {
@@ -4124,6 +4129,7 @@ pub fn with_color(mut self, color: impl Into<Brush>) -> Self {
 pub fn with_compact(mut self, compact: bool) -> Self {
 pub fn with_compact_mode_threshold_width(mut self, width: f32) -> Self {
 pub fn with_compact_pane_length(mut self, width: f32) -> Self {
+pub fn with_content_origin(mut self, origin: (f32, f32)) -> Self {
 pub fn with_delay(mut self, delay_ms: u32) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<Icon>) -> Self {
 pub fn with_delete_icon(mut self, icon: Option<kanesumi_canvas::Icon>) -> Self {
@@ -4133,6 +4139,7 @@ pub fn with_entrance(mut self, on: bool) -> Self {
 pub fn with_expandable(mut self, expanded: bool) -> Self {
 pub fn with_expanded(mut self, expanded: bool) -> Self {
 pub fn with_expanded_mode_threshold_width(mut self, width: f32) -> Self {
+pub fn with_fluid(mut self, on: bool) -> Self {
 pub fn with_gap(mut self, gap: f32) -> Self {
 pub fn with_header(header: impl Into<String>) -> Self {
 pub fn with_header(mut self, header: impl Into<String>) -> Self {
@@ -4165,6 +4172,7 @@ pub fn with_name(name: impl Into<String>) -> Self {
 pub fn with_on(mut self, index: usize, on: bool) -> Self {
 pub fn with_open_pane_length(mut self, width: f32) -> Self {
 pub fn with_overflow(mut self, overflow: TextOverflow) -> Self {
+pub fn with_overlay_scrollbar(mut self, on: bool) -> Self {
 pub fn with_overscan(mut self, ratio: f32) -> Self {
 pub fn with_padding(mut self, top: f32, bottom: f32) -> Self {
 pub fn with_placeholder(mut self, text: impl Into<String>) -> Self {
@@ -4179,6 +4187,7 @@ pub fn with_selected(mut self, date: Date) -> Self {
 pub fn with_selected(mut self, selected: bool) -> Self {
 pub fn with_selection(mut self, lo: usize, hi: usize) -> Self {
 pub fn with_selection_mode(mut self, mode: SelectionMode) -> Self {
+pub fn with_settings_label(mut self, label: impl Into<String>) -> Self {
 pub fn with_settings_visible(mut self, visible: bool) -> Self {
 pub fn with_shape(mut self, shape: SwitchShape) -> Self {
 pub fn with_shortcut(mut self, text: impl Into<String>) -> Self {

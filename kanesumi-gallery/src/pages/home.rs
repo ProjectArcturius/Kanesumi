@@ -19,6 +19,9 @@ use crate::search;
 pub const BANNER_H: f32 = 250.0;
 /// 横幅内边距。
 const BANNER_PAD: f32 = 16.0;
+/// 横幅拼贴让出的标题带高度。真机是位图照片、无需让位；本仓撤掉拼贴后恒为 0，
+/// 仅保留给 `page::apply_width_class` 的窄档钩子（参 12-07 真机裁定）。
+pub const BANNER_TITLE_BAND: f32 = 0.0;
 /// 横幅标题内边距：真机标题在横幅左上（x ≈ 14.4、y ≈ 4.8 逻辑像素），取 16 / 8。
 const BANNER_TITLE_PAD: Insets = Insets::new(16.0, 8.0, 16.0, 0.0);
 /// 横幅底：真机是一张位图照片，本仓没有授权资产，用纯色中性深灰当「照片替身」。
@@ -37,7 +40,7 @@ fn banner_title_color() -> Color {
 /// 落地页 All controls：250 高横幅 + 页标题压在横幅左上 + 全部目录项（标题字母序）网格。
 pub fn all_controls(p: &mut PageBuilder<'_>) {
     banner(p, "gallery-all-controls");
-    let items = catalog::all_by_title();
+    let items = catalog::all_by_english();
     let id = control_grid(p, &items);
     p.shared().borrow_mut().all_controls_grid = Some(id);
 }
@@ -283,7 +286,7 @@ mod tests {
         let (h, shared) = build(all_controls, 900.0);
         let id = shared.borrow().all_controls_grid.expect("全部控件页缺网格");
         assert_eq!(grid_count(&h, Some(id)), catalog::CONTROLS.len());
-        let titles: Vec<String> = catalog::all_by_title()
+        let titles: Vec<String> = catalog::all_by_english()
             .iter()
             .map(|info| kanesumi_i18n::tr(info.title_key))
             .collect();
