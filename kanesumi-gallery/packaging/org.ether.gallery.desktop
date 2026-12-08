@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Kanesumi Gallery
+Comment=Kanesumi controls gallery
+Comment[zh_CN]=Kanesumi 控件展示
+Exec=kanesumi-gallery
+Icon=org.ether.gallery
+StartupWMClass=org.ether.gallery
+StartupNotify=true
+Terminal=false
+Categories=Development;
+X-Kanesumi-AppId=org.ether.gallery
