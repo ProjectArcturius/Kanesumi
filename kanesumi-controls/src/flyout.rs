@@ -122,7 +122,7 @@ pub struct FlyoutClosed {
 /// 通用浮层的内容面板（XAML `FlyoutPresenter`）。
 ///
 /// 只做面板层：底色 / 描边 / 内边距 / 尺寸约束 / 投影。内容子树由 [`MetroFlyout::show_at`]
-/// 的 `build` 填入，面板按内容量测（夹在 96×40 … 456×758 之间）。
+/// 的 `build` 填入，面板按内容量测（夹在 96×40 … 456×758 之间；`Full` 铺满放置区除外）。
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct MetroFlyout {
@@ -224,8 +224,8 @@ impl MetroFlyout {
 
     /// 关闭浮层（先发 `FlyoutClosed`，再由框架交还焦点 / 发 `PopupClosed`）。
     ///
-    /// 不清除应用侧保存的 id：重复调用只会让框架的空操作路径再走一次，不会二次发关闭通知；
-    /// 应用应在收到关闭信号后丢弃 id。
+    /// 应用应在收到关闭信号后丢弃 `popup` id；对已关闭的 id 再调一次会**再发一条**
+    /// `FlyoutClosed`（框架侧的关闭本身是空操作），这也是本函数不做「是否已关」判断的原因。
     pub fn hide(ctx: &mut EventCtx, popup: WidgetId) {
         ctx.emit(FlyoutClosed { popup });
         ctx.close_popup(popup);
