@@ -240,3 +240,11 @@ Ether 内侧仍走图层动画。回归用例 `entrance_without_layers_slides_pa
 - 临时口径未登记：主画面转场透明度按图元相乘（非组不透明度），须进 CANON_VS_TEMPORARY。
 - 改动 1 未上真机看；弹层（xdg_popup 表面级）在 KDE 是否有动画未查。
 - 开拍前：用户开着的两个嵌套 Ether 是 `target/debug/ether`，须换 release。
+
+## 发布收束：0.2.0（2026-12-08 深夜）
+
+- ix/kde-damage-anim（3228682）已快进并入 main；48 个提交之后的收束提交为 46ae8ac（版本、CHANGELOG、README / 模板）。
+- 标签 0.2.0，main 与标签已推 origin（GitHub）。crates.io 未上传（本机无 token），步骤同 docs/RELEASE_0.1.0.md。
+- 验收：A / B 未全绿（真实页 58 / 78），按有证据的已知偏差发布；明细记 docs/RELEASE_0.2.0.md §五。
+- Windows 侧测试：core / element / render 全过；canvas 与 controls 各 1 项因系统字体差异红，非回归；harness / gallery 依赖 Wayland，须在 Linux 真机跑全量。
+- 宣传片按用户 12-08 指示停做，准备稿 docs/elegance/PROMO_GALLERY_PLAN.md 留档。

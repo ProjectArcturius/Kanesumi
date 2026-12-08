@@ -41,3 +41,15 @@
 ## 四、0.2.0 之后（用户 2026-12-05，Ether DECISIONS_2026-12-05 §5）
 
 本轮完成后先做 **Terminal**，再服务 PezMax、Ncrust 等应用。Terminal 立项与仓位另行定卡。
+
+## 五、发布记录（2026-12-08）
+
+- 版本 `0.2.0`：11 个 crate 同版本，`kanesumi-gallery` 仍 `publish = false`。
+- 源码发布：`main` 提交 `46ae8ac` + 标签 `v0.2.0`，已推 `origin`（GitHub）；`origin/main` 与本地同步。
+- crates.io：本机无 token，本轮未上传；`cargo login` 后按依赖序上传，步骤同 `docs/RELEASE_0.1.0.md`。
+- 验收状态：条目 A / B 未全绿（真实页 58 / 78、示例约 101 / 211），按「有证据的已知偏差」发布；
+  Reveal（M）、KDE 转场与损伤的证据见 `STATE_KANESUMI_2026-12-08.md` 与 `reports/rl-1` / `rl-2` / `dn-1a`。
+- 测试（Windows 侧）：`core` / `element` / `render` 全过；`canvas` 仅
+  `rich_text::line_height_takes_max_run` 因系统字体行高差 1.92 px 失败、`controls` 仅
+  `textbox_vcenter` 像素门因 Windows 字体无墨迹失败，均属环境差异非回归；
+  `harness` / `gallery` 依赖 Wayland，须在 Linux 真机跑全量（`cargo test --workspace`）。
