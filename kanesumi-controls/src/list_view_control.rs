@@ -60,9 +60,19 @@ pub struct ItemBuilder<'a, 'b> {
     ctx: &'a mut RealizeCtx<'b>,
     host: WidgetId,
     axis: StackAxis,
+    /// 本项内容框尺寸（模板按它排版；流体网格里随视口变）。
+    cell: Size,
 }
 
 impl ItemBuilder<'_, '_> {
+    /// 本项内容框尺寸（已扣项壳的 4 px 右下外边距）。
+    ///
+    /// 固定格 `GridView::new(count, cell, …)` 里就是传入的 `cell`；`with_fluid(true)`
+    /// 时宽随视口流体变化（高仍是 cell 高），模板在 `push_with` 里用这个宽定卡片宽。
+    pub fn cell(&self) -> Size {
+        self.cell
+    }
+
     /// 追加一个子元素；交叉轴按项类型给默认对齐（List 竖向 Center、Grid 横向 Center）。
     pub fn push(&mut self, widget: impl Widget) -> WidgetId {
         self.push_with(widget, LayoutProps::default())
@@ -185,6 +195,12 @@ pub struct ListView {
     /// `paint` 里先画、模板子树后画 —— 模板自带的实心卡底会把它整块盖掉。卡片类模板
     /// （Gallery 目录卡 345×140）需要实心底又要保留悬停反馈，故底色上移一层由壳持有。
     item_fill: Option<Brush>,
+    /// 网格项是否按可用宽**流体**铺满（`GridView::with_fluid(true)`）。
+    ///
+    /// 列数仍由 `cell.width` 当最小宽算出；每列的外框宽改成「可用宽 − 间距」的均分，
+    /// 模板经 [`ItemBuilder::cell`] 拿到实际内容宽，自己按该宽排版（Gallery 窄档卡片
+    /// 拉满 558 宽就是这条路径）。列表模式忽略本字段。
+    fluid: bool,
 }
 
 impl ListView {
@@ -224,6 +240,7 @@ impl ListView {
             gutter: 0.0,
             last_modifiers: Modifiers::NONE,
             item_fill: None,
+            fluid: false,
         }
     }
 
@@ -420,15 +437,49 @@ impl ListView {
     fn item_size(&self) -> Size {
         match self.kind {
             ListKind::List { item_height } => Size::new(self.content_width(), item_height),
-            ListKind::Grid { cell, .. } => Size::new(
-                cell.width + sizes::GRID_ITEM_MARGIN,
-                cell.height + sizes::GRID_ITEM_MARGIN,
+            ListKind::Grid { cell, spacing } => {
+                let outer_w = self.item_outer_width(spacing);
+                Size::new(outer_w, cell.height + sizes::GRID_ITEM_MARGIN)
+            }
+        }
+    }
+
+    /// 网格项外框宽（含 4 px 外边距）。固定格 = cell + 4；流体 = 可用宽均分。
+    fn item_outer_width(&self, spacing: f32) -> f32 {
+        let columns = self.columns.max(1);
+        let base = match self.kind {
+            ListKind::Grid { cell, .. } => cell.width + sizes::GRID_ITEM_MARGIN,
+            ListKind::List { .. } => return self.content_width().max(0.0),
+        };
+        if !self.fluid {
+            return base;
+        }
+        let gaps = spacing * (columns - 1) as f32;
+        // 可用宽小于最小格宽时列数 = 1，外框就是可用宽（卡片缩进视口，不溢出）。
+        ((self.content_width() - gaps) / columns as f32).max(0.0)
+    }
+
+    /// 模板看到的内容框尺寸（项壳扣掉 4 px 右下外边距后的宽）。
+    fn item_cell(&self) -> Size {
+        match self.kind {
+            ListKind::List { item_height } => {
+                Size::new(self.content_width(), item_height)
+            }
+            ListKind::Grid { cell, spacing } => Size::new(
+                (self.item_outer_width(spacing) - sizes::GRID_ITEM_MARGIN).max(0.0),
+                cell.height,
             ),
         }
     }
 
-    /// 同步视口 / 列数 / 内容长 / 滚动夹紧。返回「列数或让位变了」——调用方据此重新 realize。
+    /// 同步视口 / 列数 / 内容长 / 滚动夹紧。返回「列数、让位或流体项宽变了」——
+    /// 调用方据此重新 realize（流体网格的卡片宽随视口变，模板必须重跑）。
     fn sync_geometry(&mut self, viewport: Size) -> bool {
+        let spacing = match self.kind {
+            ListKind::Grid { spacing, .. } => spacing,
+            ListKind::List { .. } => 0.0,
+        };
+        let old_item_w = self.item_outer_width(spacing);
         self.viewport = viewport;
         let old_columns = self.columns;
         let old_gutter = self.gutter;
@@ -452,7 +503,9 @@ impl ListView {
         if self.scroll.offset > max {
             self.scroll.offset = max;
         }
-        self.columns != old_columns || self.gutter != old_gutter
+        self.columns != old_columns
+            || self.gutter != old_gutter
+            || (self.item_outer_width(spacing) - old_item_w).abs() > 0.01
     }
 
     /// 项 `index` 的槽位矩形（表面坐标；已扣滚动偏移）。
@@ -468,7 +521,7 @@ impl ListView {
                 let columns = self.columns.max(1);
                 let col = index % columns;
                 let row = index / columns;
-                let outer_w = cell.width + sizes::GRID_ITEM_MARGIN;
+                let outer_w = self.item_outer_width(spacing);
                 let outer_h = cell.height + sizes::GRID_ITEM_MARGIN;
                 Rect::new(
                     viewport.origin.x + col as f32 * (outer_w + spacing),
@@ -756,7 +809,10 @@ impl Widget for ListView {
             self.viewport.height
         };
         if self.sync_geometry(Size::new(width, viewport_h)) {
-            // 列数 / 让位变了：下一帧按新几何重新实现（本帧已有项先按旧节点量测）。
+            // 列数 / 让位 / 流体项宽变了：下一帧按新几何重新实现（本帧已有项先按旧节点量测）。
+            // 必须置 dirty：仅 `invalidate_realize` 会调度 realize，但 dirty=false 时
+            // realize 不会重跑模板，卡片宽会停在旧视口（窄档实测 535 而非 555）。
+            self.dirty = true;
             ctx.invalidate_realize();
         }
         let item = self.item_size();
@@ -776,6 +832,10 @@ impl Widget for ListView {
     fn arrange(&mut self, ctx: &mut ArrangeCtx, rect: Rect) {
         let viewport_changed = rect.size != self.viewport;
         let geometry_changed = self.sync_geometry(rect.size);
+        if geometry_changed {
+            // 同 measure：列数 / 让位 / 流体项宽变了，已实现项必须重跑模板。
+            self.dirty = true;
+        }
         let shells: Vec<(usize, WidgetId)> = self
             .realized
             .iter()
@@ -991,7 +1051,12 @@ impl Widget for ListView {
         if viewport.width <= 0.0 || viewport.height <= 0.0 {
             return;
         }
-        let _ = self.sync_geometry(viewport);
+        // 列数 / 让位 / 流体项宽变了：已实现项必须按新 cell 重跑模板，否则卡片宽停在
+        // 旧视口（窄档 resize 实测 535 而非 555）。`invalidate_realize` 只调度 realize，
+        // 不会替这里置 dirty。
+        if self.sync_geometry(viewport) {
+            self.dirty = true;
+        }
         if self.dirty {
             let old: Vec<WidgetId> = self.realized.values().copied().collect();
             for shell in old {
@@ -1021,8 +1086,9 @@ impl Widget for ListView {
             let shell = ctx.insert_child(self.shell_for(index));
             let host = ctx.insert_child_at(shell, self.content_host());
             let axis = self.axis();
+            let cell = self.item_cell();
             {
-                let mut builder = ItemBuilder { ctx, host, axis };
+                let mut builder = ItemBuilder { ctx, host, axis, cell };
                 if let Some(template) = self.template.as_mut() {
                     template(&mut builder, index);
                 }
@@ -1340,6 +1406,36 @@ impl GridView {
         self
     }
 
+    /// 流体项宽（默认关）：列数仍按 `cell` 宽当最小宽算，每列外框改成可用宽均分，
+    /// 模板用 [`ItemBuilder::cell`] 取实际内容宽。窄档「一张卡拉满」用它。
+    pub fn with_fluid(mut self, on: bool) -> Self {
+        self.inner.fluid = on;
+        self.inner.dirty = true;
+        self
+    }
+
+    /// 运行时切流体项宽（尺寸档变化时由宿主调；下一帧重新 realize）。
+    pub fn set_fluid(&mut self, on: bool) {
+        if self.inner.fluid != on {
+            self.inner.fluid = on;
+            self.inner.dirty = true;
+        }
+    }
+
+    /// 运行时改格尺寸（`cell` 是内容尺寸，外边距 4 由项壳加）。宽当最小列宽用。
+    pub fn set_cell_size(&mut self, cell: Size) {
+        if let ListKind::Grid { cell: c, .. } = &mut self.inner.kind {
+            let next = Size::new(
+                cell.width.max(1.0),
+                cell.height.max(sizes::GRID_ITEM_MIN_HEIGHT),
+            );
+            if *c != next {
+                *c = next;
+                self.inner.dirty = true;
+            }
+        }
+    }
+
     pub fn with_selection_mode(mut self, mode: SelectionMode) -> Self {
         self.inner = self.inner.with_selection_mode(mode);
         self
@@ -1498,7 +1594,7 @@ mod tree_tests {
     use std::rc::Rc;
 
     use kanesumi_element::testing::TestHarness;
-    use kanesumi_element::widgets::Label;
+    use kanesumi_element::widgets::{Border, Label};
     use kanesumi_element::{Key, LayoutProps};
 
     const VIEWPORT_H: f32 = 400.0;
@@ -1658,6 +1754,67 @@ mod tree_tests {
         assert_eq!(gv.realized_count(), 8);
         let shell = gv.inner.realized_node(0).unwrap();
         assert_eq!(h.rect(shell).size, Size::new(180.0, 236.0));
+    }
+
+    /// 流体网格：列数仍按 cell 宽当最小宽，外框按可用宽均分；模板经
+    /// `ItemBuilder::cell()` 拿到实际内容宽（Gallery 窄档 558 卡走这条路径）。
+    /// `set_fluid` / `set_cell_size` 是宽度档变化时的运行时入口。
+    #[test]
+    fn fluid_grid_fills_width_and_cell_tracks_it() {
+        let mut h = TestHarness::new(400.0, VIEWPORT_H);
+        let grid = GridView::new(24, Size::new(176.0, 100.0), |b, _| {
+            let cell = b.cell();
+            b.push_with(
+                Border::new(),
+                LayoutProps::default()
+                    .with_width(Some(cell.width))
+                    .with_height(Some(cell.height)),
+            );
+        })
+        .with_spacing(16.0)
+        .with_fluid(true);
+        let id = h.tree.insert_with(
+            h.root(),
+            grid,
+            LayoutProps::default()
+                .with_width(Some(400.0))
+                .with_height(Some(VIEWPORT_H)),
+        );
+        h.frame();
+        // 内容 400 − 12 滚动条 = 388；2 列，列间距 16 → 外框 (388−16)/2 = 186，
+        // 模板内容 = 186 − 4 项壳外边距 = 182。
+        let gv = h.tree.get::<GridView>(id).unwrap();
+        assert_eq!(gv.inner.columns, 2, "列数仍按 176 + 4 + 16 的最小宽算");
+        let shell = gv.inner.realized_node(0).unwrap();
+        assert_eq!(h.rect(shell).size, Size::new(186.0, 104.0), "流体外框");
+        let host = h.tree.children(shell)[0];
+        let first = h.tree.children(host)[0];
+        assert_eq!(h.rect(first).size, Size::new(182.0, 100.0), "模板拿到的内容宽");
+
+        // 关流体：回到固定 180 外框。
+        h.tree.edit::<GridView, _>(id, |v, ctx| {
+            v.set_fluid(false);
+            ctx.invalidate_measure();
+        });
+        h.frame();
+        let gv = h.tree.get::<GridView>(id).unwrap();
+        let shell = gv.inner.realized_node(0).unwrap();
+        assert_eq!(h.rect(shell).size, Size::new(180.0, 104.0), "固定格 176+4");
+
+        // 改最小格宽：200 + 4 + 16 → 1 列；流体外框吃满 388，内容 384。
+        h.tree.edit::<GridView, _>(id, |v, ctx| {
+            v.set_cell_size(Size::new(200.0, 100.0));
+            v.set_fluid(true);
+            ctx.invalidate_measure();
+        });
+        h.frame();
+        let gv = h.tree.get::<GridView>(id).unwrap();
+        assert_eq!(gv.inner.columns, 1, "200 最小宽只放得下 1 列");
+        let shell = gv.inner.realized_node(0).unwrap();
+        assert_eq!(h.rect(shell).size, Size::new(388.0, 104.0), "1 列吃满可用宽");
+        let host = h.tree.children(shell)[0];
+        let first = h.tree.children(host)[0];
+        assert_eq!(h.rect(first).size, Size::new(384.0, 100.0));
     }
 
     #[test]

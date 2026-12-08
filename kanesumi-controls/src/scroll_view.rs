@@ -68,6 +68,12 @@ pub struct MetroScrollView {
     pub mode: ScrollMode,
     /// 滚动条可见性。
     pub scrollbar_visibility: ScrollBarVisibility,
+    /// 滚动条是否叠在内容上（默认 false：可见时内容右缘让出 12px）。
+    ///
+    /// Gallery 的通栏横幅 / 窄档卡片要贴到窗口右缘，而页面右侧内边距已足够容纳
+    /// 8px 拇指；`with_overlay_scrollbar(true)` 让内容保持全宽、拇指叠在右内边距上
+    /// （XCG 1.1.1.0 的浮层滚动条）。缺省 false，v1 的让位行为不变。
+    overlay_scrollbar: bool,
     /// 是否使用平滑滚动（默认开）。关时滚轮 / 键盘瞬时定位。
     /// 触控板松手惯性**不受此开关约束**：它是手指离开（`axis_stop`）的物理延续，不是滚轮平滑；
     /// 旧实现把两者绑在一起，Ether Settings 为滚轮跟手关了平滑，连惯性一起没了
@@ -111,6 +117,7 @@ impl PartialEq for MetroScrollView {
             && self.offset == other.offset
             && self.mode == other.mode
             && self.scrollbar_visibility == other.scrollbar_visibility
+            && self.overlay_scrollbar == other.overlay_scrollbar
             && self.smooth_scroll == other.smooth_scroll
     }
 }
@@ -123,6 +130,7 @@ impl Default for MetroScrollView {
             offset: 0.0,
             mode: ScrollMode::Auto,
             scrollbar_visibility: ScrollBarVisibility::Auto,
+            overlay_scrollbar: false,
             smooth_scroll: true,
             wheel: new_wheel_anim(),
             wheel_target: 0.0,
@@ -153,6 +161,15 @@ impl MetroScrollView {
             viewport_size: viewport,
             ..Self::default()
         }
+    }
+
+    /// 滚动条叠在内容上（缺省 false：可见时内容右缘让出 12px）。
+    ///
+    /// 页面右侧已有 ≥14px 内边距时用它：通栏横幅 / 流体卡片能贴到窗口右缘，
+    /// 拇指只压在内边距上（Gallery dg-10 §一 / §四-2）。缺省行为不变。
+    pub fn with_overlay_scrollbar(mut self, on: bool) -> Self {
+        self.overlay_scrollbar = on;
+        self
     }
 
     /// 可滚主轴长（内容超视口的部分）。对齐 `ScrollableHeight = Extent − Viewport`。
@@ -516,7 +533,9 @@ impl kanesumi_element::Widget for MetroScrollView {
         let content_h = self.content_size.height.max(rect.size.height);
         // 滚动条可见 → 内容右侧让出轨道 + 间距（滚动条不压内容）。量测仍按整宽进行：
         // 外层尺寸不因「这一帧刚好可滚」而缩一圈，避免容器尺寸随内容高度来回抖。
-        let content_w = if self.scrollbar_visible() {
+        // 浮层模式（`with_overlay_scrollbar(true)`）不让位：页面内边距足够宽，拇指叠在
+        // 内边距上，通栏横幅 / 流体卡片因此能贴到窗口右缘。
+        let content_w = if self.scrollbar_visible() && !self.overlay_scrollbar {
             (rect.size.width - SCROLLBAR_CONTENT_GUTTER).max(0.0)
         } else {
             rect.size.width
@@ -768,11 +787,17 @@ mod tree_tests {
 
     /// 视口 200×100，内容 = 10 个 40 高的按钮（共 400）。
     fn harness() -> (TestHarness, WidgetId, Vec<WidgetId>) {
+        harness_with(false)
+    }
+
+    /// 同上，可指定滚动条是否叠在内容上。
+    fn harness_with(overlay_scrollbar: bool) -> (TestHarness, WidgetId, Vec<WidgetId>) {
         let mut h = TestHarness::new(300.0, 300.0);
         let sv = MetroScrollView {
             smooth_scroll: false,
             ..MetroScrollView::default()
-        };
+        }
+        .with_overlay_scrollbar(overlay_scrollbar);
         let sv = h.tree.insert_with(
             h.root(),
             sv,
@@ -852,6 +877,23 @@ mod tree_tests {
         h.frame();
         assert!(h.take::<ScrollOffsetChanged>().is_empty());
         assert_eq!(h.tree.get::<MetroScrollView>(sv).unwrap().offset, 0.0);
+    }
+
+    /// 浮层滚动条（可选）：可滚时内容保持整宽，拇指叠在内容右侧；缺省仍让位 12px。
+    #[test]
+    fn overlay_scrollbar_keeps_content_full_width() {
+        let (h, _, items) = harness();
+        assert!(
+            (h.rect(items[0]).size.width - (200.0 - SCROLLBAR_CONTENT_GUTTER)).abs() < 0.5,
+            "缺省让位 12px：{}",
+            h.rect(items[0]).size.width
+        );
+        let (h, _, items) = harness_with(true);
+        assert!(
+            (h.rect(items[0]).size.width - 200.0).abs() < 0.5,
+            "浮层模式内容全宽：{}",
+            h.rect(items[0]).size.width
+        );
     }
 
     #[test]
