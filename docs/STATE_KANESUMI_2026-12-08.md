@@ -51,3 +51,23 @@ t14p 本地 main 上（经 git bundle 快进，哈希相同）；`origin/main` �
 ## 五、Windows 侧
 
 - Ether 仓 `assets/ether-theme` 的旧未提交改动与若干未跟踪文件（`c1.bundle`、`docs/research/e495_2026-11/`、`scripts/tmp-*` 等）未动，等用户处置。
+
+## 五、rl-1 已合入（t14p，未推送）
+
+`oc/rl-1` 续跑后交件 4 提交，调度者重跑六条验收全绿（canvas 173、render 14、harness 349、
+workspace 全过、clippy exit 0、api_surface 已重生成），合并为 `91680fe`，合并后在 main 复跑
+harness 349 / gallery / api_surface 全绿。
+
+- 内容：`SceneCommand::RevealBorder/RevealFill`、`Spotlight` / `RevealLight` / `RevealPalette`、
+  CPU 光栅聚光、GPU kind 8/9、`RevealMachine` / `RevealFixture`；取证 `docs/research/reveal/README.md`
+  逐项带 `文件:行号`。
+- 实测（CPU 光栅夹具）：扫动 p99 0.262 ms、dmg 0.46%、场景重建 0；暗主题 center 188 / 亮 178，
+  1× 与 2× 同值。截图已亲看（亮主题是「黑光压暗」的边框反相近似，报告 §六 已注明）。
+- **待用户裁**：T89（锥间曲线 / 衰减归一化 / Direction / 二次衰减）、T90（失活关光）、
+  T91（底光按指针矩形 gating）三个临时口径；rl-2 会直接依赖。
+- 上一轮被切断的 WIP 已备份：`~/.local/state/kanesumi/rl-1-wip-20261208.{patch,tgz}`（合入后仅留档）。
+
+## 六、dg-10 仍在跑
+
+3h30m，未提交；现场 21 个文件改动，已另存 `dg-10-wip-20261208.{patch,tgz}`。日志仍在写（不是卡死），
+等它到终态再审。rl-2 继续排队（与 dg-10 同改 `navigation_view.rs` / `catalog.rs`，合完再派）。
