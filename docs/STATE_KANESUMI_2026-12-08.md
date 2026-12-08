@@ -149,3 +149,26 @@ pf-7 改由调度者做。宣传片改为方案一（KDE 里嵌套 Ether + OBS�
   顺带补了 e818b32 漏的 api_surface 快照（`9f465bc`）。dn-1a / dn-3 起点在此之前，合入时变基即可。
 - **宣传片配乐**：四个候选段已切（`PROMO_GALLERY_PLAN.md` 第六节第 5 条），等用户听后定。
 - 新发现：侧栏悬停光峰值仍很亮，把项文字洗白（sRGB 混合后依旧）；属光强 / 衰减取值，未查一手源，未改。
+
+## 十三、交接（12-08 20:00，Windows 机要腾出；工程在 t14p，监工由用户之后再开）
+
+**真源**：t14p Arch `~/projects/Arcturius/Ether/shared/kanesumi` 的 `main`（`6938137` 起），**未推送**。
+Windows 侧只同步到同一提交，无未提交改动。Ether 外层仓 Windows 有一条本地提交 `e4c9cfea`（DECISIONS 12-08 §3），未推送、t14p 没有。
+
+**今天已合入**：rl-2 + 排帧修复、sRGB 混合（`c76375f`）、dn-3 Flyout（`38e8941`）、dn-1a AppBar 三件（`c4c3a87`）、
+Gallery desktop 条目 + 矩隅图标（`6938137`；装法 `scripts/install-gallery-desktop.sh`，t14p Arch 已装）。
+
+**监工下一步（按顺序）**：
+1. 派 dn-1b（CommandBar + 页）：任务书 = `docs/elegance/tasks/dn-1-command-bar.md` 里 CommandBar 部分，照 §十一 口径加范围须知
+   （工人只跑 controls / gallery / api_surface 三条；参 `~/kt/tasks/dn-1a-1208.md` 的写法）。起点 = 当前 main。
+2. 派 dg-11a 前半（MenuFlyout / SwipeControl / ListBox / ListView / TreeView，约 9 例），合入后派后半，再 b、c。
+3. **合入验收必须由调度者在主检出跑全量**：工作树缺 `assets` 子模块，workspace 测试编不过；今天两张卡都是全量测试才抓到
+   size_discipline / token_discipline 违规（尺寸常量须进 `kanesumi_core::sizes`，强度须用具名令牌）——派工须知里点名这两条可以省一轮。
+4. 两张卡并行时 CONTROL_SPEC 章节号与 CANON_VS_TEMPORARY 的 T 编号会撞：后合者改号（今天 dn-1a 改成 §65–§67、T93/T94）。
+5. pf-7（空闲事件唤醒）改由调度者自己做，未开始。
+
+**待用户定**：
+- Gallery 图标深底版式：深色标题栏 / 面板上黑矩尺看不见、只剩橙块。品牌正典 §Ⅵ 写「深底矩尺转白」，但应用图标同时出现在深浅两种底上，
+  可选：深底版（白矩尺）/ 加底板 / 加描边。
+- 配乐四个候选选哪段（`PROMO_GALLERY_PLAN.md` 第六节第 5 条）。
+- 侧栏悬停光峰值偏亮、洗白文字（光强 / 衰减取值，未查一手源）。
