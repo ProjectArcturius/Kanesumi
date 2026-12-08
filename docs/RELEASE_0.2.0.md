@@ -9,8 +9,10 @@
 
 - **在范围内**：基准表 `scope = in` 的 78 页。不在范围内的 14 页逐条写了理由（GAP §五 🚫 十项 +
   Reveal / 径向渐变 / Composition 互操作 / 紧凑密度四项）。改范围要用户裁定。
+- **2026-12-08 改范围**（Ether `docs/DECISIONS_2026-12-08.md` §2）：Reveal 移入范围（条目 M），Gallery 加 `Reveal` 页；
+  `RevealFocus` 仍不在范围（待用户裁）。径向渐变 / Composition 互操作 / 紧凑密度仍排除。
 - Kanesumi 自有页（tile / title-bar / status-bar / surface / candidate-window / window 等）照样要做，但不计入分母。
-- 不在范围：Win11 Fluent 观感、Mica、圆角 4 / 8 px。
+- 不在范围：Win11 Fluent 观感、Mica、圆角 4 / 8 px。0.2.0 起桌面观感参考 Fluent 1（正典 §Ⅱ、§Ⅲ-5）。
 
 ## 二、验收条目（全部满足才发 0.2.0）
 
@@ -28,6 +30,7 @@
 | J | 跨桌面门 | `cross_de_gate.sh` 全量（4 个合成器 × 2 种渲染 × 2 种缩放）通过，声明跳过的项写明理由 |
 | K | 性能 | de-p1 基线有数；切页与滚动帧时间不劣于 0.1.0（同机、同场景） |
 | L | 文案 | Gallery 文案全部走 i18n，同屏不出现简繁混排；四种语言文件同步 |
+| M | Reveal | rl-1、rl-2 验收通过：取证表齐全（`docs/research/reveal/README.md`）；Win10 默认用 Reveal 的控件已接线；触摸无光；指针移动不重建场景，release 下悬停 CPU p99 有数；Gallery Reveal 页与 XCG 1.1.1.0 同页对照截图 |
 
 ## 三、对照方法
 
