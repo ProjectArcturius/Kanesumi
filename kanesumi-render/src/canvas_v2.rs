@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use kanesumi_canvas::{RichTextLayout, Scene, SceneCommand, TextAlign, layout_rich_text};
+use kanesumi_canvas::{RevealLight, RichTextLayout, Scene, SceneCommand, Spotlight, TextAlign, layout_rich_text};
 use kanesumi_core::{Color, Rect, TextStyle};
 
 use crate::glyph_layout::{GlyphKey, TextRenderTuning, layout_text_glyphs_tuned};
@@ -41,6 +41,10 @@ pub(crate) const KIND_IMAGE: u32 = 5;
 pub(crate) const KIND_CLEAR: u32 = 6;
 /// 软投影：圆角矩形 SDF 的平滑衰减（与 CPU `fill_shadow` 同公式）。
 pub(crate) const KIND_SHADOW: u32 = 7;
+/// Reveal 边框光（与 CPU `fill_reveal(Some(t))` 同公式）。
+pub(crate) const KIND_REVEAL_BORDER: u32 = 8;
+/// Reveal 悬停光（与 CPU `fill_reveal(None)` 同公式）。
+pub(crate) const KIND_REVEAL_FILL: u32 = 9;
 
 /// 每图元一个实例。96 字节（WGSL vec4 对齐；末尾 8 字节补位）。
 /// `rect` 为**物理像素**包围盒（逻辑 × scale 在编码时算好）：
@@ -56,21 +60,29 @@ pub(crate) struct Inst {
     q: [f32; 4],
     color: [f32; 4],
     clip: [f32; 4],
-    _pad: [f32; 2],
+    /// Reveal 光色（`RevealBorder/Fill` 用；其余 kind 为 0）。
+    light: [f32; 4],
+    /// Reveal 静态参数：(height, inner_cone_deg, outer_cone_deg@scale=1, constant_attenuation)。
+    params: [f32; 4],
+    /// Reveal 衰减：(linear, quadratic)。
+    lq: [f32; 2],
 }
 
-const _: () = assert!(std::mem::size_of::<Inst>() == 96);
+const _: () = assert!(std::mem::size_of::<Inst>() == 128);
 
 /// 实例顶点属性（offset 显式对齐 `Inst` 真实布局：repr(C)，[f32;4] 对齐 4）。
-/// kind+flags @0（8B）、rect@8、p@24、q@40、color@56、clip@72、_pad@88。
+/// kind+flags @0（8B）、rect@8、p@24、q@40、color@56、clip@72、light@88、params@104、lq@120。
 /// 用 `offset_of!` 取值守住（`inst_布局大小与对齐` 测试）。三条实例管线共用。
-static INST_ATTRS: [wgpu::VertexAttribute; 6] = [
+static INST_ATTRS: [wgpu::VertexAttribute; 9] = [
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32x2, offset: std::mem::offset_of!(Inst, kind) as u64, shader_location: 0 },
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, rect) as u64, shader_location: 1 },
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, p) as u64, shader_location: 2 },
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, q) as u64, shader_location: 3 },
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, color) as u64, shader_location: 4 },
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, clip) as u64, shader_location: 5 },
+    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, light) as u64, shader_location: 6 },
+    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, params) as u64, shader_location: 7 },
+    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x2, offset: std::mem::offset_of!(Inst, lq) as u64, shader_location: 8 },
 ];
 
 /// 实例顶点缓冲布局（实例步进）。
@@ -286,6 +298,9 @@ pub struct CanvasV2 {
     bind_group: wgpu::BindGroup,
     sampler: wgpu::Sampler,
     uniform: wgpu::Buffer,
+    /// Reveal 每帧输入（指针 x/y、底光强度、OuterAngleScale、边框光强度）—— 不进 Scene（任务书 §三-1）。
+    reveal_uniform: wgpu::Buffer,
+    reveal_light: RevealLight,
     glyphs: GlyphAtlas,
     images: ImageAtlas,
     /// 独立纹理图片（超图集边 / 图集满）：key → 绑定组（同布局，binding 1 挂独立纹理）。
@@ -451,7 +466,9 @@ fn encode_scene(
                     q: [0.0; 4],
                     color: color(c),
                     clip,
-                    _pad: [0.0; 2],
+                    light: [0.0; 4],
+                    params: [0.0; 4],
+                    lq: [0.0; 2],
                 }, cull);
             }
             SceneCommand::StrokeRect { color: c, rect, thickness, corner_radius } => {
@@ -467,7 +484,9 @@ fn encode_scene(
                     q: [0.0; 4],
                     color: color(c),
                     clip,
-                    _pad: [0.0; 2],
+                    light: [0.0; 4],
+                    params: [0.0; 4],
+                    lq: [0.0; 2],
                 }, cull);
             }
             SceneCommand::Arc { center, radius, thickness, color: c, start_deg, end_deg } => {
@@ -486,7 +505,9 @@ fn encode_scene(
                     q: [a0, a1, 0.0, 0.0],
                     color: color(c),
                     clip,
-                    _pad: [0.0; 2],
+                    light: [0.0; 4],
+                    params: [0.0; 4],
+                    lq: [0.0; 2],
                 }, cull);
             }
             SceneCommand::Triangle { p0, p1, p2, color: c } => {
@@ -501,7 +522,9 @@ fn encode_scene(
                     q: [p2.x * s, p2.y * s, 0.0, 0.0],
                     color: color(c),
                     clip,
-                    _pad: [0.0; 2],
+                    light: [0.0; 4],
+                    params: [0.0; 4],
+                    lq: [0.0; 2],
                 }, cull);
             }
             SceneCommand::Shadow { rect, corner_radius, blur, color: c } => {
@@ -531,7 +554,53 @@ fn encode_scene(
                     q: [0.0; 4],
                     color: color(c),
                     clip,
-                    _pad: [0.0; 2],
+                    light: [0.0; 4],
+                    params: [0.0; 4],
+                    lq: [0.0; 2],
+                }, cull);
+            }
+            SceneCommand::RevealBorder { rect, corner_radius, thickness, base_color, light_color } => {
+                let Some(clip) = clips.current() else { continue };
+                if rect.is_empty() || *thickness <= 0.0 {
+                    continue;
+                }
+                // 边框光的外锥是固定值（`RevealBorderLight.cpp:25`）；`OuterAngleScale` 不参与。
+                let spot = Spotlight::border();
+                push_inst(insts, Inst {
+                    kind: KIND_REVEAL_BORDER,
+                    flags: 0,
+                    rect: [rect.origin.x * s, rect.origin.y * s, rect.size.width * s, rect.size.height * s],
+                    p: [*corner_radius * s, *thickness * s, 0.0, 0.0],
+                    q: [0.0; 4],
+                    color: color(base_color),
+                    clip,
+                    light: color(light_color),
+                    params: [spot.height, spot.inner_cone_deg, spot.outer_cone_deg, spot.constant_attenuation],
+                    lq: [spot.linear_attenuation, spot.quadratic_attenuation],
+                }, cull);
+            }
+            SceneCommand::RevealFill { rect, corner_radius, base_color, light_color } => {
+                let Some(clip) = clips.current() else { continue };
+                if rect.is_empty() {
+                    continue;
+                }
+                // 悬停光外锥按元素尺寸现算（`RevealHoverLight.cpp:158`）；逐帧的
+                // `OuterAngleScale` 由 uniform 乘进来，命令里只存 scale=1 的基准角。
+                // p.z 存按下光的基准外锥（固定 47.25 半径，`:159`），跑按下 / 释放
+                // 动画时由 uniform 的 `press` 标志切过去 —— 命令仍不随指针变化。
+                let spot = Spotlight::hover_for_size(rect.size, 1.0);
+                let press_spot = Spotlight::press(1.0);
+                push_inst(insts, Inst {
+                    kind: KIND_REVEAL_FILL,
+                    flags: 0,
+                    rect: [rect.origin.x * s, rect.origin.y * s, rect.size.width * s, rect.size.height * s],
+                    p: [*corner_radius * s, 0.0, press_spot.outer_cone_deg, 0.0],
+                    q: [0.0; 4],
+                    color: color(base_color),
+                    clip,
+                    light: color(light_color),
+                    params: [spot.height, spot.inner_cone_deg, spot.outer_cone_deg, spot.constant_attenuation],
+                    lq: [spot.linear_attenuation, spot.quadratic_attenuation],
                 }, cull);
             }
             SceneCommand::Text { .. } => {
@@ -715,6 +784,17 @@ fn encode_scene(
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    // Reveal 每帧光输入（指针 x/y、底光强度、OuterAngleScale、边框光强度）。
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(32),
+                    },
+                    count: None,
+                },
             ],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -820,6 +900,12 @@ fn encode_scene(
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let reveal_uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("kanesumi-c2-reveal-uniform"),
+            size: 32,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let text_tuning = TextRenderTuning::default();
         let glyphs = GlyphAtlas {
             page: AtlasPage::new(device, ATLAS_PAGE_SIZES[0], false),
@@ -853,6 +939,7 @@ fn encode_scene(
             &bgl,
             &sampler,
             &uniform,
+            &reveal_uniform,
             &glyphs.page.texture,
             &images.page.texture,
         );
@@ -877,6 +964,8 @@ fn encode_scene(
             bind_group,
             sampler,
             uniform,
+            reveal_uniform,
+            reveal_light: RevealLight::OFF,
             glyphs,
             images,
             own_images: HashMap::new(),
@@ -946,6 +1035,7 @@ fn make_atlas_bind_group(
     bgl: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
     uniform: &wgpu::Buffer,
+    reveal_uniform: &wgpu::Buffer,
     glyph_tex: &wgpu::Texture,
     image_tex: &wgpu::Texture,
 ) -> wgpu::BindGroup {
@@ -970,6 +1060,10 @@ fn make_atlas_bind_group(
             wgpu::BindGroupEntry {
                 binding: 3,
                 resource: uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: reveal_uniform.as_entire_binding(),
             },
         ],
     })
@@ -1366,7 +1460,9 @@ fn push_rule_inst(
             q: [0.0; 4],
             color: [color.r, color.g, color.b, color.a],
             clip,
-            _pad: [0.0; 2],
+            light: [0.0; 4],
+            params: [0.0; 4],
+            lq: [0.0; 2],
         },
         cull,
     );
@@ -1472,7 +1568,9 @@ impl CanvasV2 {
                 ],
                 color: [color.r, color.g, color.b, color.a],
                 clip,
-                _pad: [0.0; 2],
+                light: [0.0; 4],
+                params: [0.0; 4],
+                lq: [0.0; 2],
             }, cull);
         }
     }
@@ -1572,7 +1670,9 @@ impl CanvasV2 {
                     ],
                     color,
                     clip,
-                    _pad: [0.0; 2],
+                    light: [0.0; 4],
+                    params: [0.0; 4],
+                    lq: [0.0; 2],
                 },
                 cull,
             );
@@ -1669,6 +1769,7 @@ impl CanvasV2 {
             &self.bgl,
             &self.sampler,
             &self.uniform,
+            &self.reveal_uniform,
             &self.glyphs.page.texture,
             &self.images.page.texture,
         );
@@ -1751,7 +1852,9 @@ impl CanvasV2 {
             q: uv,
             color: [c.r, c.g, c.b, c.a],
             clip,
-            _pad: [0.0; 2],
+            light: [0.0; 4],
+            params: [0.0; 4],
+            lq: [0.0; 2],
         };
         if cull.is_none_or(|d| inst_intersects(inst.rect, d)) {
             if let Some(k) = own_key {
@@ -1886,6 +1989,10 @@ impl CanvasV2 {
                     binding: 3,
                     resource: self.uniform.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: self.reveal_uniform.as_entire_binding(),
+                },
             ],
         });
         self.own_views.insert(key, view);
@@ -1939,12 +2046,21 @@ impl CanvasV2 {
                     binding: 3,
                     resource: self.uniform.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: self.reveal_uniform.as_entire_binding(),
+                },
             ],
         });
         self.target = Some(target);
         self.target_view = Some(target_view);
         self.blit_bind_group = Some(blit_bind_group);
         self.target_valid = false;
+    }
+
+    /// 设置本帧的 Reveal 指针光。与 CPU 路径同名同义：只改每帧输入，不动 Scene。
+    pub fn set_reveal_light(&mut self, light: RevealLight) {
+        self.reveal_light = light;
     }
 
     // ── 渲染入口（接口与 v1 对齐） ──────────────────────────────────────────
@@ -2065,6 +2181,22 @@ impl CanvasV2 {
                 self.text_tuning.gamma,
             ]),
         );
+        // Reveal：指针（逻辑）、强度、OuterAngleScale、表面缩放每帧一写；Scene 不变。
+        let light = self.reveal_light;
+        self.ctx.queue.write_buffer(
+            &self.reveal_uniform,
+            0,
+            bytemuck::cast_slice(&[
+                light.pointer.x,
+                light.pointer.y,
+                if light.enabled { light.intensity } else { 0.0 },
+                light.outer_angle_scale,
+                if light.enabled { light.border_intensity } else { 0.0 },
+                self.scale,
+                if light.press { 1.0 } else { 0.0 },
+                0.0,
+            ]),
+        );
 
         // 编码（场景 → 实例，含图集上传）到此结束；后面是取缓冲 / 提交 / 呈现。
         self.last_phases.encode_ms = t_encode.elapsed().as_secs_f32() * 1000.0;
@@ -2138,7 +2270,9 @@ impl CanvasV2 {
                 q: [0.0; 4],
                 color: clear_color,
                 clip: pd,
-                _pad: [0.0; 2],
+                light: [0.0; 4],
+                params: [0.0; 4],
+                lq: [0.0; 2],
             };
             self.ctx.queue.write_buffer(&self.clear_buf, 0, bytemuck::bytes_of(&clear_inst));
         }
@@ -3063,12 +3197,16 @@ mod tests {
     /// `Inst` 布局与对齐：96 字节（WGSL 侧 vec4 对齐），字段偏移与 attributes 一致。
     #[test]
     fn inst_布局大小与对齐() {
-        assert_eq!(std::mem::size_of::<Inst>(), 96);
+        assert_eq!(std::mem::size_of::<Inst>(), 128);
         assert_eq!(std::mem::offset_of!(Inst, rect), 8);
         assert_eq!(std::mem::offset_of!(Inst, p), 24);
         assert_eq!(std::mem::offset_of!(Inst, q), 40);
         assert_eq!(std::mem::offset_of!(Inst, color), 56);
         assert_eq!(std::mem::offset_of!(Inst, clip), 72);
+        // Reveal 新增的三个属性：光色 / 静态参数 / 衰减系数。
+        assert_eq!(std::mem::offset_of!(Inst, light), 88);
+        assert_eq!(std::mem::offset_of!(Inst, params), 104);
+        assert_eq!(std::mem::offset_of!(Inst, lq), 120);
     }
 
     /// 排版缓存键对内容与样式敏感（防错字渲染）。
@@ -3147,7 +3285,9 @@ mod tests {
             q: [0.0; 4],
             color: [0.0; 4],
             clip: [0.0, 0.0, 100.0, 100.0],
-            _pad: [0.0; 2],
+            light: [0.0; 4],
+            params: [0.0; 4],
+            lq: [0.0; 2],
         };
         // 5 个图元：第 0(x=15 相交)、第 1(x=50 不相交)、第 2(x=20 相交)、第 3(x=80 不相交)、第 4(x=22 相交)
         push_inst(&mut list, make_inst(0, 15.0), Some(d));
@@ -3339,3 +3479,138 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod reveal_gpu_tests {
+    use super::*;
+    use crate::cpu_raster::CpuRenderer;
+    use kanesumi_core::Point;
+
+    fn font_path() -> Option<std::path::PathBuf> {
+        [
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+        .into_iter()
+        .map(std::path::PathBuf::from)
+        .find(|p| p.exists())
+    }
+
+    /// 同一 Scene + 同一 RevealLight：GPU 离屏读回与 CPU 光栅逐像素对比。
+    /// 覆盖 1× / 2× 两种表面缩放与释放态 `OuterAngleScale=4.44` —— 只测 1×/1.0 时
+    /// 「把 OuterAngleScale 当表面缩放」的 bug 恰好被两个 1 掩盖。
+    /// 差异写进 `docs/elegance/reports/rl-1.md`（最大通道差 / 超阈像素占比）。
+    #[test]
+    fn gpu_reveal_matches_cpu_raster() {
+        let Some(font) = font_path() else {
+            eprintln!("跳过：没有测试字体");
+            return;
+        };
+        let Ok(ctx) = crate::context::GpuContext::headless() else {
+            eprintln!("跳过：无 wgpu 适配器");
+            return;
+        };
+        let engine = kanesumi_canvas::text::TextEngine::load(&font).expect("字体加载失败");
+        let (w, h) = (160.0f32, 100.0f32);
+        let mut scene = Scene::default();
+        scene.fill_rect(Color::rgb(0.08, 0.09, 0.10), Rect::new(0.0, 0.0, w, h));
+        scene.reveal_fill(
+            Rect::new(20.0, 20.0, 60.0, 30.0),
+            kanesumi_core::CornerRadius::Slight,
+            Color::new(0.0, 0.0, 0.0, 0.0),
+            Color::WHITE,
+        );
+        scene.reveal_border(
+            Rect::new(100.0, 20.0, 40.0, 60.0),
+            kanesumi_core::CornerRadius::Square,
+            2.0,
+            Color::new(1.0, 1.0, 1.0, 0.1),
+            Color::WHITE,
+        );
+        // 指针必须在 fill 矩形内（半开区间）：y=50 正好是底边，会触发 gating 把底光关掉。
+        let base = RevealLight::at(Point::new(50.0, 40.0));
+
+        let mut hover_ref: Option<Vec<u8>> = None;
+        for (scale, angle_scale, press) in [
+            (1.0f32, 1.0f32, false),
+            (2.0, 1.0, false),
+            (1.0, 4.44, false),
+            (2.0, 4.44, false),
+            // 按下态的锥由 uniform 的 press 标志切到 p.z，必须与 CPU 同一条路径。
+            (1.0, 1.0, true),
+            (2.0, 1.0, true),
+            (1.0, 4.44, true),
+            (2.0, 4.44, true),
+        ] {
+            let light = RevealLight::new(
+                base.pointer,
+                base.intensity,
+                base.border_intensity,
+                angle_scale,
+                true,
+            )
+            .with_press(press);
+            let mut cpu = CpuRenderer::new(w, h, scale);
+            cpu.set_reveal_light(light);
+            let cpu_px = cpu.render(&engine, &scene, None).to_vec();
+
+            let gpu_ctx = ctx.clone();
+            let mut gpu = CanvasV2::offscreen(gpu_ctx, w, h, scale).expect("离屏画布创建失败");
+            gpu.set_reveal_light(light);
+            gpu.render(&engine, &scene);
+            let gpu_px = gpu.read_back();
+            assert_eq!(cpu_px.len(), gpu_px.len(), "{scale}× 物理尺寸不一致");
+
+            let mut max_edge = 0i32;
+            let mut max_interior = 0i32;
+            let mut sum_diff = 0i64;
+            let mut over_px = 0usize;
+            let fill_rect = Rect::new(20.0, 20.0, 60.0, 30.0);
+            let border_rect = Rect::new(100.0, 20.0, 40.0, 60.0);
+            let phys_w = (w * scale).round() as usize;
+            for (i, (a, b)) in cpu_px.chunks_exact(4).zip(gpu_px.chunks_exact(4)).enumerate() {
+                // 边缘覆盖率口径 CPU（sRGB lerp）与 GPU（线性 alpha）本就不同；
+                // 按「距命令边界 ≤ 2 px」分类，内部才能守住逐像素同公式。
+                let lx = (i % phys_w) as f32 / scale;
+                let ly = (i / phys_w) as f32 / scale;
+                let near = |r: Rect| {
+                    lx >= r.origin.x - 2.0
+                        && lx <= r.right() + 2.0
+                        && ly >= r.origin.y - 2.0
+                        && ly <= r.bottom() + 2.0
+                };
+                let edge = near(fill_rect) || near(border_rect);
+                let mut over = false;
+                for ch in 0..4 {
+                    let d = (a[ch] as i32 - b[ch] as i32).abs();
+                    if edge {
+                        max_edge = max_edge.max(d);
+                    } else {
+                        max_interior = max_interior.max(d);
+                    }
+                    sum_diff += d as i64;
+                    over |= d > 8;
+                }
+                over_px += usize::from(over);
+            }
+            let pixels = cpu_px.len() / 4;
+            let pct = over_px as f64 * 100.0 / pixels as f64;
+            eprintln!(
+                "reveal GPU/CPU scale={scale} angle_scale={angle_scale} press={press}: interior_max={max_interior} edge_max={max_edge} mean={:.3} over8_px={over_px}/{pixels} ({pct:.3}%)",
+                sum_diff as f64 / cpu_px.len() as f64
+            );
+            // 内部逐像素同公式：只允许 8 bit 舍入（实测 ≤ 2）。
+            assert!(max_interior <= 2, "{scale}× 内部通道差 {max_interior} 过大");
+            // 边缘：覆盖率在 sRGB（CPU）与线性（GPU）里落地，拐角单像素差可到 ~34；
+            // 超过 8 的像素必须 < 0.1%（实测 0.025%）。
+            assert!(max_edge <= 48, "{scale}× 边缘通道差 {max_edge} 过大");
+            assert!(pct < 0.1, "{scale}× 超阈像素 {pct:.3}% 过多");
+            if press && scale == 1.0 && angle_scale == 1.0 {
+                let hover = hover_ref.as_ref().expect("非按下态基准已渲染");
+                assert_ne!(hover, &cpu_px, "press 标志必须改变底光几何");
+            } else if !press && scale == 1.0 && angle_scale == 1.0 {
+                hover_ref = Some(cpu_px.clone());
+            }
+        }
+    }
+}

@@ -755,6 +755,26 @@ fn shift(cmd: &SceneCommand, dx: f32, dy: f32, opacity: f32) -> SceneCommand {
             *rect = mv(rect);
             *color = fade(color);
         }
+        SceneCommand::RevealBorder {
+            rect,
+            base_color,
+            light_color,
+            ..
+        } => {
+            *rect = mv(rect);
+            *base_color = fade(base_color);
+            *light_color = fade(light_color);
+        }
+        SceneCommand::RevealFill {
+            rect,
+            base_color,
+            light_color,
+            ..
+        } => {
+            *rect = mv(rect);
+            *base_color = fade(base_color);
+            *light_color = fade(light_color);
+        }
         // `SceneCommand` 是 non_exhaustive：新增变体先原样保留（不平移），加变体时补这里。
         _ => {}
     }
@@ -930,6 +950,107 @@ fn line_diff(a: &str, b: &str) -> String {
         }
     }
     out
+}
+
+// ── Reveal 指针注入夹具（rl-1 §三-6）──────────────────────────────────────
+
+/// 给 rl-2 写行为转录用的最小夹具：注入指针位置 / 类型 / 按下与离开，
+/// 按固定帧步长推进 Reveal 状态机，输出「输入 → 状态 / 光强」的一行。
+///
+/// 为什么独立于 `AppDriver`：Reveal 目前**不接任何控件**（rl-1 只做能力），
+/// 没有可驱动的 App 行为；这里直接驱动 `RevealMachine`，与线上外壳同一个状态机。
+pub struct RevealFixture {
+    machine: crate::reveal::RevealMachine,
+    now_ms: f64,
+    transcript: String,
+}
+
+impl Default for RevealFixture {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RevealFixture {
+    pub fn new() -> Self {
+        Self {
+            machine: crate::reveal::RevealMachine::new(),
+            now_ms: 0.0,
+            transcript: String::new(),
+        }
+    }
+
+    /// 指针进入 / 移动到 `(x, y)`。类型取 [`crate::reveal::PointerKind`]。
+    pub fn pointer(&mut self, kind: crate::reveal::PointerKind, x: f32, y: f32) -> &str {
+        self.machine.enter(kind, kanesumi_core::Point::new(x, y));
+        self.record(&format!("pointer {kind:?} ({x},{y})"))
+    }
+
+    pub fn move_to(&mut self, x: f32, y: f32) -> &str {
+        self.machine.move_to(kanesumi_core::Point::new(x, y));
+        self.record(&format!("move ({x},{y})"))
+    }
+
+    pub fn leave(&mut self) -> &str {
+        self.machine.leave();
+        self.record("leave")
+    }
+
+    pub fn press(&mut self) -> &str {
+        self.machine.press();
+        self.record("press")
+    }
+
+    pub fn release(&mut self) -> &str {
+        self.machine.release();
+        self.record("release")
+    }
+
+    /// 透明效果关闭 / 高对比 / 窗口失活都走这一条。
+    pub fn set_enabled(&mut self, enabled: bool) -> &str {
+        self.machine.set_enabled(enabled);
+        self.record(&format!("enabled={enabled}"))
+    }
+
+    /// 推进 `ms` 毫秒（内部按 1/60 s 一步，和 `AppDriver::FRAME_DT` 同口径）。
+    pub fn run_ms(&mut self, ms: f64) -> &str {
+        let mut left: f64 = ms;
+        while left > 0.0 {
+            let dt = (1.0f64 / 60.0).min(left / 1000.0);
+            self.machine.update(dt);
+            self.now_ms += dt * 1000.0;
+            left -= dt * 1000.0;
+        }
+        self.record(&format!("run {ms}ms"))
+    }
+
+    pub fn light(&self) -> kanesumi_canvas::RevealLight {
+        self.machine.light()
+    }
+
+    pub fn state(&self) -> crate::reveal::RevealLightState {
+        self.machine.state()
+    }
+
+    pub fn transcript(&self) -> &str {
+        &self.transcript
+    }
+
+    fn record(&mut self, input: &str) -> &str {
+        let l = self.machine.light();
+        use std::fmt::Write as _;
+        let _ = writeln!(
+            self.transcript,
+            "{input} | t={:.0}ms state={:?} fill={:.3} border={:.3} scale={:.3} press={}",
+            self.now_ms,
+            self.machine.state(),
+            l.intensity,
+            l.border_intensity,
+            l.outer_angle_scale,
+            l.press
+        );
+        self.transcript.lines().last().unwrap_or("")
+    }
 }
 
 #[cfg(test)]
@@ -1207,5 +1328,36 @@ mod tests {
         text(&mut sc, "Wi-Fi", Rect::new(1000.0, 40.0, 80.0, 20.0));
         assert_eq!(texts(&sc), vec!["12:34", "Wi-Fi"]);
         assert_eq!(texts_in(&sc, Rect::new(0.0, 30.0, 1280.0, 800.0)), vec!["Wi-Fi"]);
+    }
+}
+
+#[cfg(test)]
+mod reveal_fixture_tests {
+    use super::*;
+    use crate::reveal::PointerKind;
+
+    #[test]
+    fn fixture_transcript_has_one_line_per_input() {
+        let mut f = RevealFixture::new();
+        let line = f.pointer(PointerKind::Mouse, 10.0, 20.0);
+        assert!(line.contains("pointer Mouse"), "{line}");
+        assert!(line.contains("AnimToHover"), "{line}");
+        f.run_ms(300.0);
+        let l = f.light();
+        assert!((l.intensity - 1.0).abs() < 0.01);
+        assert!((l.border_intensity - 1.0).abs() < 0.01);
+        assert_eq!(f.transcript().lines().count(), 2);
+    }
+
+    #[test]
+    fn fixture_disable_turns_everything_off() {
+        let mut f = RevealFixture::new();
+        f.pointer(PointerKind::Mouse, 5.0, 5.0);
+        f.run_ms(200.0);
+        f.set_enabled(false);
+        let l = f.light();
+        assert!(!l.enabled);
+        assert_eq!(l.intensity, 0.0);
+        assert_eq!(l.border_intensity, 0.0);
     }
 }

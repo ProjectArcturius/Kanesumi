@@ -2463,6 +2463,8 @@ fn command_rect(c: &SceneCommand) -> Option<Rect> {
             let (y0, y1) = (p0.y.min(p1.y).min(p2.y), p0.y.max(p1.y).max(p2.y));
             Some(Rect::new(x0, y0, x1 - x0, y1 - y0))
         }
+        // Reveal 光只画在命令矩形内（边框带在矩形边、底色在矩形内）。
+        RevealBorder { rect, .. } | RevealFill { rect, .. } => Some(*rect),
         // 投影按「形状 + 过渡半宽」的外框记账（与 `EncodedScene` 的实例外框同一口径）。
         Shadow { rect, blur, .. } => {
             let pad = blur * 0.5 + 1.0;
@@ -2556,6 +2558,36 @@ fn same_command(a: &SceneCommand, b: &SceneCommand) -> bool {
             Shadow { rect: r1, corner_radius: c1, blur: b1, color: k1 },
             Shadow { rect: r2, corner_radius: c2, blur: b2, color: k2 },
         ) => r1 == r2 && c1 == c2 && b1 == b2 && k1 == k2,
+        (
+            RevealBorder {
+                rect: r1,
+                corner_radius: c1,
+                thickness: t1,
+                base_color: b1,
+                light_color: l1,
+            },
+            RevealBorder {
+                rect: r2,
+                corner_radius: c2,
+                thickness: t2,
+                base_color: b2,
+                light_color: l2,
+            },
+        ) => r1 == r2 && c1 == c2 && t1 == t2 && b1 == b2 && l1 == l2,
+        (
+            RevealFill {
+                rect: r1,
+                corner_radius: c1,
+                base_color: b1,
+                light_color: l1,
+            },
+            RevealFill {
+                rect: r2,
+                corner_radius: c2,
+                base_color: b2,
+                light_color: l2,
+            },
+        ) => r1 == r2 && c1 == c2 && b1 == b2 && l1 == l2,
         (PushClip { rect: r1 }, PushClip { rect: r2 }) => r1 == r2,
         (PopClip, PopClip) => true,
         (

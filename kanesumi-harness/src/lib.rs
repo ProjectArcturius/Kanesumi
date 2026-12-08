@@ -76,6 +76,7 @@ pub mod session_lock;
 
 #[cfg(target_os = "linux")]
 pub mod render;
+pub mod reveal;
 
 // 快照工具按外壳契约（`App`）驱动应用，K4 起显式豁免弃用告警。
 #[allow(deprecated)]

@@ -162,6 +162,30 @@ pub fn command_is_finite(cmd: &SceneCommand) -> bool {
                 && *height > 0
                 && tint.as_ref().is_none_or(color_ok_default)
         }
+        SceneCommand::RevealBorder {
+            rect,
+            corner_radius,
+            thickness,
+            base_color,
+            light_color,
+        } => {
+            rect_ok(rect)
+                && finite(*corner_radius)
+                && finite(*thickness)
+                && color_ok(base_color)
+                && color_ok(light_color)
+        }
+        SceneCommand::RevealFill {
+            rect,
+            corner_radius,
+            base_color,
+            light_color,
+        } => {
+            rect_ok(rect)
+                && finite(*corner_radius)
+                && color_ok(base_color)
+                && color_ok(light_color)
+        }
         // 画布新增图元时落到这里：宁可漏报也不能在这里分配 —— 严格模式若自己分配，
         // 就把「帧分配预算」这项测量本身污染了（实测过：全页扫描下每帧多 7 次）。
         _ => true,

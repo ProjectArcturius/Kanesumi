@@ -193,6 +193,14 @@ impl SurfaceRenderer {
         }
     }
 
+    /// Reveal 每帧光输入（V1 无此能力，保持空实现；V2 / CPU 走同一状态机输出）。
+    pub fn set_reveal_light(&mut self, light: kanesumi_canvas::RevealLight) {
+        match self {
+            SurfaceRenderer::V1(_) => {}
+            SurfaceRenderer::V2(r) => r.set_reveal_light(light),
+        }
+    }
+
     pub fn render_with_damage(
         &mut self,
         engine: &kanesumi_canvas::text::TextEngine,
@@ -1096,6 +1104,17 @@ pub(crate) struct Shell {
     /// 输入按帧合并队列（移动 / 滚动合并，出帧前一次性交付）。
     coalescer: InputCoalescer,
     pointer_pos: (f32, f32),
+    /// 指针设备类型。Wayland `wl_pointer` 不区分鼠标 / 笔（笔按鼠标报），触摸走 `wl_touch`。
+    pointer_kind: crate::reveal::PointerKind,
+    /// Reveal 光状态机：指针 / 类型 / 按下 / 失活 / 透明效果都是外壳输入。
+    /// 指针移动只改这里，**不改 Scene**（任务书 §三-1）。
+    reveal: crate::reveal::RevealMachine,
+    /// 上一帧的光输入：损伤 =（旧光圈 ∪ 新光圈）∩ Reveal 矩形。
+    reveal_prev: kanesumi_canvas::RevealLight,
+    /// 窗口激活态（xdg configure `is_activated`）：失活关光。
+    window_active: bool,
+    /// 透明效果是否开启（R0 §七：关闭则无光）。当前来源 `KANESUMI_TRANSPARENCY=off`。
+    transparency_enabled: bool,
     /// 当前按下的指针键数（S1 输入门控：按键期间 Move 恒置脏，拖拽/滑动逐帧回馈）。
     pointer_buttons: u32,
     /// S4 局部损坏矩形（本帧 CPU 光栅只重绘该区，其余像素保留上帧；None = 全量）。
@@ -2131,6 +2150,11 @@ impl Shell {
             floating_throttle: vec![PacingThrottle::new(); floating.len()],
             coalescer: InputCoalescer::new(),
             pointer_pos: (-1.0, -1.0),
+            pointer_kind: crate::reveal::PointerKind::Mouse,
+            reveal: crate::reveal::RevealMachine::new(),
+            reveal_prev: kanesumi_canvas::RevealLight::OFF,
+            window_active: true,
+            transparency_enabled: std::env::var("KANESUMI_TRANSPARENCY").as_deref() != Ok("off"),
             pointer_buttons: 0,
             pending_damage: None,
             pending_opaque_region: None,
@@ -2742,6 +2766,15 @@ impl Shell {
         self.chrome
             .as_ref()
             .map_or(r, |c| c.chrome.content_rect_to_window(r))
+    }
+
+    /// Reveal 的关光条件（R0 §七）：高对比、窗口失活、透明效果关闭。
+    /// 触摸由状态机自己处理（不产生悬停光），不在这里关全局。
+    fn refresh_reveal_enabled(&mut self) {
+        let enabled = self.transparency_enabled
+            && self.window_active
+            && self.app.theme().high_contrast.is_none();
+        self.reveal.set_enabled(enabled);
     }
 
     /// S4：累积局部损坏矩形（取并集；用于菜单悬停高亮这类小区域变化）。
@@ -3529,6 +3562,9 @@ impl Shell {
             );
             return;
         }
+        // Reveal 动画推进（Sokuou）+ 策略开关（高对比 / 失活 / 透明效果关闭）。
+        self.reveal.update(clock_dt);
+        self.refresh_reveal_enabled();
         // 合成图层命令（G3-b）：App 本帧推的建层 / 内容 / 动画请求。
         self.process_layer_commands(qh);
         // 右键菜单动画 tick（弹出/关闭轨道，与 App 状态解耦）。
@@ -3828,15 +3864,29 @@ impl Shell {
         // 输出分派：layer-shell → CPU 光栅化 + SHM 提交；xdg-shell → wgpu 直出。
         // S4：本帧局部损坏矩形（CPU 光栅只重绘该区；GPU 直出全量，恒定消费）。
         let mut damage = self.take_damage();
+        // 损伤与内容坐标同源：先加回内容原点。必须放在 Reveal 合并之前 ——
+        // Scene 已在上面整体平移，`reveal_damage` 返回的是窗口坐标；旧写法在 Reveal
+        // 分支里先转一次、这里又转一次，外框有内缩时 Reveal 损伤会二次平移落到错位。
+        if content_origin != Point::new(0.0, 0.0) {
+            damage = damage.map(|d| self.content_rect_to_window(d));
+        }
+        // Reveal：指针在动时，损伤 =（旧光圈 ∪ 新光圈）∩ 带 Reveal 命令的矩形。
+        // 只会在 Scene 里确实有 Reveal 命令时返回；不触发布局、不重建 Scene。
+        let reveal_light = self.reveal.light();
+        if reveal_light != self.reveal_prev {
+            if let Some(d) = self.scene_buf.reveal_damage(&self.reveal_prev, &reveal_light) {
+                damage = Some(match damage {
+                    Some(p) => union_rect(p, d),
+                    None => d,
+                });
+            }
+            self.reveal_prev = reveal_light;
+        }
         // 外框重画（悬停 / 主题 / 配置变化）必然改动内容区之外：局部损伤覆盖不到，
         // 本帧退回整幅。
         let chrome_dirty = self.chrome.as_mut().is_some_and(|state| state.take_dirty());
         if chrome_dirty {
             damage = None;
-        }
-        // 损伤与内容坐标同源：先平移再加回内容原点，CPU 光栅才落在正确像素上。
-        if content_origin != Point::new(0.0, 0.0) {
-            damage = damage.map(|d| self.content_rect_to_window(d));
         }
         if !target_valid {
             damage = None;
@@ -3874,6 +3924,7 @@ impl Shell {
         // 写进逐帧日志（`inc=` / `dmg_pct=`）后，性能闸门才能按驱动段判「悬停是否仍整幅」。
         let mut c15_stats: Option<(bool, f32)> = None;
         if let Some(cpu) = self.cpu.as_mut() {
+            cpu.set_reveal_light(reveal_light);
             let (pw, ph) = cpu.physical_size();
             let t = Instant::now();
             let rgba = cpu.render(&self.engine, &self.scene_buf, damage);
@@ -3918,6 +3969,7 @@ impl Shell {
             commit_ms = t.elapsed().as_secs_f32() * 1000.0;
             self.main_throttle.on_frame_rendered();
         } else if let Some(r) = self.renderer.as_mut() {
+            r.set_reveal_light(reveal_light);
             let t = Instant::now();
             r.render_with_damage(&self.engine, &self.scene_buf, damage);
             raster_ms = t.elapsed().as_secs_f32() * 1000.0;
@@ -4835,6 +4887,9 @@ impl WindowHandler for Shell {
                 if client { "绘制自绘外框" } else { "沿用服务端装饰" }
             );
         }
+        // Reveal：失活关光（任务书 §三-3）。Wayland 的 xdg configure 带 activated。
+        self.window_active = configure.is_activated();
+        self.refresh_reveal_enabled();
         // CSD：主表面就是整窗。`sync_chrome` 按外框内缩算内容矩形、设窗口几何、
         // 按整窗尺寸重配缓冲（尺寸语义见 `chrome::content_size_from_window`）。
         self.last_chrome_configure = Some((
@@ -5364,6 +5419,9 @@ impl PointerHandler for Shell {
             } else {
                 self.floating_idx(&event.surface)
             };
+            // Reveal 的光必须和 Scene 同坐标系：Scene 在绘制前整体平移到窗口坐标，
+            // 下面的 `pos` 会转成内容坐标给 App，所以这里先把窗口坐标留一份。
+            let window_pos = pos;
             // 主表面坐标 → 内容坐标（按外框内缩）；浮层表面没有外框，原样。
             let pos = if event.surface == self.surface {
                 let p = self.content_point(kanesumi_core::Point::new(pos.0, pos.1));
@@ -5374,6 +5432,15 @@ impl PointerHandler for Shell {
             match &event.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     self.pointer_pos = pos;
+                    if target.is_none() {
+                        self.pointer_kind = crate::reveal::PointerKind::Mouse;
+                        let p = kanesumi_core::Point::new(window_pos.0, window_pos.1);
+                        if matches!(event.kind, PointerEventKind::Enter { .. }) {
+                            self.reveal.enter(self.pointer_kind, p);
+                        } else {
+                            self.reveal.move_to(p);
+                        }
+                    }
                     let kind = if event.surface == self.surface {
                         self.app.cursor_kind(kanesumi_core::Point::new(pos.0, pos.1))
                     } else {
@@ -5384,6 +5451,9 @@ impl PointerHandler for Shell {
                 }
                 PointerEventKind::Leave { .. } => {
                     self.pointer_pos = (-1.0, -1.0);
+                    if target.is_none() {
+                        self.reveal.leave();
+                    }
                     self.apply_cursor(conn, CursorKind::Default);
                     // 离开表面复位双击跟踪（跨表面快速点击不算双击）。
                     self.click_tracker.reset();
@@ -5391,6 +5461,11 @@ impl PointerHandler for Shell {
                 }
                 PointerEventKind::Press { time, button, .. } => {
                     self.pointer_pos = pos;
+                    if target.is_none() {
+                        self.reveal
+                            .set_pointer(kanesumi_core::Point::new(window_pos.0, window_pos.1));
+                        self.reveal.press();
+                    }
                     let button = map_button(*button);
                     self.route_input(
                         target,
@@ -5416,6 +5491,11 @@ impl PointerHandler for Shell {
                 }
                 PointerEventKind::Release { button, .. } => {
                     self.pointer_pos = pos;
+                    if target.is_none() {
+                        self.reveal
+                            .set_pointer(kanesumi_core::Point::new(window_pos.0, window_pos.1));
+                        self.reveal.release();
+                    }
                     let button = map_button(*button);
                     self.route_input(
                         target,
@@ -5475,6 +5555,8 @@ impl TouchHandler for Shell {
         }
         self.last_input_serial = Some(serial);
         let p = self.content_point(Point::new(position.0 as f32, position.1 as f32));
+        // Reveal 用窗口坐标（Scene 绘制前整体平移到窗口），App 输入用内容坐标。
+        let window = Point::new(position.0 as f32, position.1 as f32);
         // 同一 id 重复落下（上次漏收 up/cancel）：以新位置覆盖，元素树侧会先取消旧状态。
         if let Some(slot) = self.touch_points.iter_mut().find(|(t, _)| *t == id) {
             slot.1 = p;
@@ -5482,6 +5564,9 @@ impl TouchHandler for Shell {
             self.touch_points.push((id, p));
         }
         self.pointer_pos = (p.x, p.y);
+        self.pointer_kind = crate::reveal::PointerKind::Touch;
+        self.reveal.enter(self.pointer_kind, window);
+        self.reveal.press();
         self.route_input(
             None,
             InputEvent::TouchDown {
@@ -5510,6 +5595,8 @@ impl TouchHandler for Shell {
         else {
             return;
         };
+        self.pointer_kind = crate::reveal::PointerKind::Touch;
+        self.reveal.release();
         self.route_input(
             None,
             InputEvent::TouchUp {
@@ -5536,6 +5623,9 @@ impl TouchHandler for Shell {
         };
         slot.1 = p;
         self.pointer_pos = (p.x, p.y);
+        // 触摸拖动时按下光跟着手指走（R0 的光源位置 = 指针位置）。
+        self.reveal
+            .move_to(Point::new(position.0 as f32, position.1 as f32));
         self.route_input(
             None,
             InputEvent::TouchMove {
@@ -5554,6 +5644,7 @@ impl TouchHandler for Shell {
         _touch: &wl_touch::WlTouch,
     ) {
         // `wl_touch.cancel` 是整段语义：把本外壳在按的每个触点各结算一次。
+        self.reveal.leave();
         for (id, _) in std::mem::take(&mut self.touch_points) {
             self.route_input(None, InputEvent::TouchCancel { id: id as u32 });
         }
