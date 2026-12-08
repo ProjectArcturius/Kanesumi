@@ -1105,26 +1105,9 @@ impl MetroNavigationView {
         self.render_scaled(theme, engine, rect, scene, kanesumi_canvas::surface_scale());
     }
 
-    /// [`render`](Self::render) 的显式倍率版本：2× 快照 / 导出走这里。
-    /// `icons::draw` 只认外壳注入的当前表面缩放，别的倍率必须显式传 `scale`。
-    fn render_scaled(
-        &self,
-        theme: &MetroTheme,
-        engine: &TextEngine,
-        rect: Rect,
-        scene: &mut Scene,
-        scale: f32,
-    ) {
+    /// 返回键与汉堡键。单独成一趟，供元素树在内容之后画（`paint_after`）。
+    fn render_chrome(&self, theme: &MetroTheme, rect: Rect, scene: &mut Scene, scale: f32) {
         let colors = &theme.colors;
-        let style = Self::item_style();
-
-        scene.push_clip(rect);
-        // Toggle：L0 汉堡图形（旧版是三根 14×1.5 的内联 rect）。
-        // 32 母版按 32 pt 出图：实测 alpha 包围盒 16×14（1×）、32×28（2×），
-        // 旧 e830107 是 14×14 / 28×28。用户裁定 C2 批准母版几何（参 Ether
-        // docs/DECISIONS_2026-11-17.md §265 与 docs/CONTROL_SPEC.md §28）：
-        // 可视 14×14/线宽 1.5 → 16×14/线宽 2 是明确的行为变更，不是等价门；
-        // 控件侧不靠改 rect 或乘系数把包围盒凑回 14。命中区仍是 40×40，图形居中。
         if let Some(br) = self.back_rect(rect) {
             // 返回键图标：本库 L0 无 Back 箭头，用 ChevronLeft 代（40×40 命中、16 px 图形）。
             let fg = if self.back_enabled {
@@ -1150,14 +1133,45 @@ impl MetroNavigationView {
             ICON_32,
             ICON_32,
         );
-        icons::draw_scaled(
-            scene,
-            GlyphName::Hamburger,
-            hamburger,
-            colors.on_surface,
-            scale,
-        );
+        icons::draw_scaled(scene, GlyphName::Hamburger, hamburger, colors.on_surface, scale);
+    }
 
+    /// [`render`](Self::render) 的显式倍率版本：2× 快照 / 导出走这里。
+    /// `icons::draw` 只认外壳注入的当前表面缩放，别的倍率必须显式传 `scale`。
+    pub fn render_scaled(
+        &self,
+        theme: &MetroTheme,
+        engine: &TextEngine,
+        rect: Rect,
+        scene: &mut Scene,
+        scale: f32,
+    ) {
+        self.render_body(theme, engine, rect, scene, scale);
+        self.render_chrome(theme, rect, scene, scale);
+    }
+
+    /// 除返回 / 汉堡之外的正文（项列表 / 页脚）。
+    fn render_body(
+        &self,
+        theme: &MetroTheme,
+        engine: &TextEngine,
+        rect: Rect,
+        scene: &mut Scene,
+        scale: f32,
+    ) {
+        let colors = &theme.colors;
+        let style = Self::item_style();
+
+        scene.push_clip(rect);
+        // Toggle：L0 汉堡图形（旧版是三根 14×1.5 的内联 rect）。
+        // 32 母版按 32 pt 出图：实测 alpha 包围盒 16×14（1×）、32×28（2×），
+        // 旧 e830107 是 14×14 / 28×28。用户裁定 C2 批准母版几何（参 Ether
+        // docs/DECISIONS_2026-11-17.md §265 与 docs/CONTROL_SPEC.md §28）：
+        // 可视 14×14/线宽 1.5 → 16×14/线宽 2 是明确的行为变更，不是等价门；
+        // 控件侧不靠改 rect 或乘系数把包围盒凑回 14。命中区仍是 40×40，图形居中。
+        // 返回 / 汉堡由 `paint_after` 画在内容之上：窄档（LeftMinimal）页头带铺的是不透明
+        // 页背景，画在 `paint` 里会被页面盖住（2026-12-08 现场：587 宽下两个键消失）。
+        // 这里只保留项列表与页脚，chrom 交给 [`render_chrome`]。
         // 项列表裁到 pane 区：LeftMinimal 收起（pane 宽 0）时不得让图标漏到内容上；
         // Top 模式裁到顶栏高。Toggle 已在此之外画好，始终可见。
         let mode = self.display_mode();
@@ -1523,7 +1537,23 @@ impl kanesumi_element::Widget for MetroNavigationView {
         let rect = ctx.rect();
         // 顺手把「路径 → 行矩形」存下来给无障碍快照用（Top 模式量文字需要引擎，见字段注释）。
         self.last_geometry = self.item_geometry(ctx.engine(), rect);
-        self.render(ctx.theme(), ctx.engine(), rect, scene);
+        // 正文（项列表 / 页脚）在内容之下，返回 / 汉堡在 `paint_after` 画到内容之上。
+        self.render_body(
+            ctx.theme(),
+            ctx.engine(),
+            rect,
+            scene,
+            kanesumi_canvas::surface_scale(),
+        );
+    }
+
+    fn paint_after(&mut self, ctx: &mut kanesumi_element::PaintCtx, scene: &mut Scene) {
+        self.render_chrome(
+            ctx.theme(),
+            ctx.rect(),
+            scene,
+            kanesumi_canvas::surface_scale(),
+        );
     }
 
     /// 合成项：把导航项（含展开的子项）报成 AT 子项 —— 侧边栏对读屏此前只是一个 Group。
