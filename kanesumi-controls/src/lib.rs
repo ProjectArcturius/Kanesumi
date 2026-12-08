@@ -9,6 +9,7 @@
 // 状态驱动渲染：控件持有状态，`render(theme, engine, rect, scene)` 把当前状态解析为 Scene 命令。
 
 pub mod animated_icon;
+pub mod app_bar_button;
 pub mod auto_suggest_box;
 pub mod breadcrumb_bar;
 pub mod button;
@@ -117,6 +118,9 @@ pub mod tree_view;
 pub mod two_pane_view;
 
 pub use animated_icon::{IconDirection, MetroAnimatedIcon};
+pub use app_bar_button::{
+    AppBarButtonClicked, AppBarIcon, AppBarLabelPosition, AppBarShortcut, MetroAppBarButton,
+};
 pub use auto_suggest_box::{AutoSuggestAction, MetroAutoSuggestBox, QuerySubmitted, SuggestionChosen};
 pub use breadcrumb_bar::{BreadcrumbClick, BreadcrumbClicked, MetroBreadcrumbBar};
 pub use button::{ButtonClicked, ButtonKind, MetroButton};
