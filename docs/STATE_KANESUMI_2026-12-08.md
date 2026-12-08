@@ -114,3 +114,29 @@ harness 349 / gallery / api_surface 全绿。
 
 准备稿 `docs/elegance/PROMO_GALLERY_PLAN.md`：保真原则、开拍前置门 8 条、KDE / Ether 录制链路（Ether 用 wf-recorder，只有 shm 整帧
 screencopy，录制可能扰动，开拍前须实测）、12 个镜头、材料清单；用户已定：只录窗口、KDE 只拍显示效果、16:9 60fps、Ether 用 wf-recorder。
+
+## 十一、rl-2 收口与重规划（12-08 18:20）
+
+**rl-2 已合入 t14p main（未推送）**：工人第 2 次尝试 3h32m 时取消，调度者接手补完（`f67b05c`），修真实外壳排帧缺陷
+（`e818b32`：指针移动不出帧，修前约 580 ms 一帧、修后每次移动一帧，单帧 p99 0.92 ms），报告 `docs/elegance/reports/rl-2.md`。
+**亮度偏高待用户裁**（线性光混合 vs Windows sRGB 混合，见报告）。
+
+**为什么慢**（Saiku 历史）：单卡 47 min~2h35m 是常态；超长的是 rl-2（3h32m，取消）与 dg-10（4h 超时），共同点是一卡多件
+（多控件 + 页 + 截图 + 性能）且验收里有 `--workspace` 全量测试与 clippy，工人在验收循环里反复跑全量。
+
+**新派工口径**（12-08 起）：
+1. 一卡一件（一个控件族或 ≤ 10 例的一批页），超出就拆 a / b，后一件从前一件合入后的 main 起。
+2. 工人验收只跑本包测试 + `api_surface`；workspace 全量测试与 clippy 由调度者合入时跑一次。
+3. 卡住 30 min 的点写进报告「缺口」继续往下，不原地重试。
+4. 关键路径与牵动外壳主循环 / 渲染器的活调度者自己做（pf-7、混合口径修复），工人只拿独立的批量活。
+5. 超时仍 4h（`saiku.json` 未改；拆小后不该再碰到）。
+
+**在跑**（18:15 派，同机两件，起点 `67243be`）：
+
+| id | 工作树 / 分支 | 任务书 |
+|---|---|---|
+| dn-1a | `~/kt/dn-1a` / `oc/dn-1a` | `~/kt/tasks/dn-1a-1208.md` = dn-1 原书 + 范围须知（只做 AppBarButton / Toggle / Separator 三件三页） |
+| dn-3 | `~/kt/dn-3` / `oc/dn-3` | `~/kt/tasks/dn-3-1208.md` = 原书 + 须知 |
+
+派工日志 `~/.local/state/kanesumi/dispatch-<id>.log`。**后续顺序**：dn-1b（CommandBar）← dn-1a 合入；dg-11a → b → c 串行（每批再拆两半）；
+pf-7 改由调度者做。宣传片改为方案一（KDE 里嵌套 Ether + OBS），准备稿已改。

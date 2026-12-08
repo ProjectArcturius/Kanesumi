@@ -26,14 +26,13 @@
 
 | # | 条件 | 现状（12-08） |
 |---|---|---|
-| 1 | rl-2 合入且验收过（Reveal 接线 + Gallery Reveal 页） | 在跑，第 2 次尝试 |
+| 1 | rl-2 合入且验收过（Reveal 接线 + Gallery Reveal 页） | ✅ 12-08 合入（`f67b05c`）+ 排帧修复（`e818b32`）；**亮度偏高待裁**（rl-2 报告） |
 | 2 | 首页横幅定稿：今天截图里横幅是半屏空纯色块 | 横幅位图 vs 拼贴待用户裁（12-07 遗留） |
 | 3 | 首页卡片图标无重复（今天「亚克力」与「边框」同为眼睛图标） | 未立卡 |
-| 4 | 亚克力两端真机验过：Ether 实时取样身后窗口、KWin 走 kwin blur | ac-1 已合，t14p 真机项待验 |
-| 5 | 两个桌面各跑一次闸门（含 Reveal），作为字幕数字的出处 | KDE 今天 13/14（未含 Reveal）；Ether 未跑 |
-| 6 | **录制本身不扰动**：同一闸门「录制开 / 关」各跑一次，帧时间 p99 差 ≤ 0.5 ms、漏帧率仍 < 1% | 未测 |
-| 7 | t14p 能稳定进 Ether 会话（Arch 上有 `ether.desktop`） | 未在本轮确认 |
-| 8 | `wf-recorder` 已装、允许名单生效（重进 Ether 后试录 10 s 能出文件） | 名单已写；未装 |
+| 4 | 亚克力真机验过：嵌套 Ether 实时取样身后窗口、KWin 走 kwin blur | 无头下 Ether 亚克力已见（rl-2 截图）；嵌套与 KDE 待彩排看 |
+| 5 | 字幕数字的出处：KDE 真机闸门 + Debian 真机 Ether 闸门（嵌套模式的数字不进字幕） | KDE 12-08 13/14（未含 Reveal）；Debian 未跑 |
+| 6 | **录制本身不扰动**：同一闸门「OBS 录制开 / 关」各跑一次，帧时间 p99 差 ≤ 0.5 ms、漏帧率仍 < 1% | 未测 |
+| 7 | 嵌套 Ether 起得来、能显示 TopBar / Gallery，且标题栏应用名正确（今天显示成「Kirigami Gallery」） | 12-08 嵌套 Ether 起来并建了 socket；Gallery 进嵌套**未验证、没有出图**；应用名缺陷未修 |
 
 ## 三、录制链路
 
@@ -53,28 +52,16 @@
 - 编码走 VAAPI（ffmpeg 列出 `h264_vaapi` / `hevc_vaapi` / `av1_vaapi`）；OBS 里的 VAAPI 编码器是否可用，彩排时确认。
 - 备选：Spectacle 自带录屏（kpipewire 6.8.3），适合短镜头。
 
-**Ether（自有合成器）**——链路是本片最大的风险：
-- Ether 没有 ScreenCast portal（`docs/SCREENSHOT_DESIGN.md` §Ⅴ C3「以后」），OBS 取不到屏。
-- 现有 `wlr-screencopy` 只有 C0：`wl_shm` 缓冲，`copy_with_damage` 每帧整屏
-  （`compositor/src/screencopy.rs:17`、`:534`）；整屏 3072×1920×4 ≈ 23.6 MB / 帧（本片只录窗口，见下条）。
-- 只录窗口时可用 `capture_output_region`（合成器已实现，`screencopy.rs:476`）只拷窗口矩形：
-  2560×1440×4 ≈ 14.7 MB / 帧，60 fps ≈ 0.9 GB/s 的 shm 拷贝，仍要先过前置门 6。
-- **用户 12-08 定：Ether 用 `wf-recorder`**（A 外部采集、C 补录屏能力不走）。准备状态：
-  - 允许名单：t14p `~/.config/ether/screencopy-allow` 已写入 `/usr/bin/wf-recorder`（`screencopy.rs:10–11`；
-    合成器**启动时**读一次，写入后要重进 Ether 会话才生效）。
-  - 安装：Arch `extra/wf-recorder 0.6.0` **尚未安装**，需要用户 sudo：`sudo pacman -S --needed wf-recorder`。
-  - 依赖协议：`-g` 要 xdg-output，合成器已有（`compositor/src/state/mod.rs:400` `new_with_xdg_output`）；
-    选区用已装的 `slurp`。
-  - 命令模板（彩排时核对参数，0.6.0 的 `--help` 为准）：
-
-    ```bash
-    wf-recorder -g "$(slurp)" -r 60 -c h264_vaapi -d /dev/dri/renderD128 \
-      -f ~/.local/state/kanesumi/promo/<日期>/raw/<镜头>-ether-<序号>.mkv
-    ```
-
-    `-g` 取 Gallery 窗口矩形（app menu 镜头取「顶栏 + 窗口」16:9 区域）；不录音轨（不加 `-a`）。
-  - 风险：Ether 只给 `wl_shm`，每帧走 CPU 拷贝再上传 VAAPI；前置门 6 量出来如果扰动超线，停下把数字报给用户，
-    不自行改合成器、不自行换录制方式。
+**Ether：用户 12-08 改定方案一——在 KDE 里嵌套跑 Ether**（不切 Debian 会话、不用 wf-recorder；只要录出来看起来是 Ether）：
+- Ether 合成器检测到 `WAYLAND_DISPLAY` 即走 winit 嵌套后端（`compositor/src/lib.rs:2`、`:124`），在 KDE 里开一个窗口；
+  Gallery 以嵌套 socket 为 `WAYLAND_DISPLAY` 启动。12-08 在 t14p Arch 用 Ether main `ae947a85` release 起来、建了 socket（`wayland-5`）；Gallery 进嵌套未验证，没有出图。
+- 录制：KDE 端 OBS **按窗口录嵌套 Ether 窗口**（与 KDE 镜头同一条链路，dmabuf 零拷贝）；画面里是 Ether 合成器自己画的
+  标题栏、亚克力、TopBar。嵌套窗口内容区设成 16:9，Gallery 在里面按 1280×720 摆放。
+- 12-08 在嵌套 Ether 里用 grim 截图卡住（grim 不在 screencopy 允许名单里，是否就是原因未确认）；录制**只走 OBS**，不依赖 Ether 内截图。
+- 限制：嵌套不是直连显示器的 DRM 路径，帧节奏跟随 KDE；性能字幕一律取 Debian 真机会话的闸门（前置门 5）。
+- 启动顺序（彩排时固化成脚本 `~/.local/state/kanesumi/promo/run-nested.sh`，未写）：起嵌套 Ether → 等新 socket →
+  起 Gallery；TopBar / Dock 是否随嵌套自动拉起待彩排确认，不起就手动拉。
+- 早先为 wf-recorder 写进 t14p Arch `~/.config/ether/screencopy-allow` 的一行保留不动（无害）；wf-recorder 不再需要安装。
 
 ## 四、镜头清单（主片在 Ether；「KDE」列打 ✓ 的镜头另在 KDE 录一版，表达其他桌面上的显示效果）
 
@@ -106,7 +93,7 @@
 
 ## 六、待用户裁
 
-1. ~~Ether 录制走哪条~~ → 用户 12-08 定 `wf-recorder`（见第三节）。
+1. ~~Ether 录制走哪条~~ → 用户 12-08 先定 wf-recorder，随后改定方案一：KDE 里嵌套 Ether + OBS（见第三节）。
 2. 成片界面语言（zh-CN / en-US / 多语分版）。
 3. 是否加 XCG 1.1.1.0 并排对照段。
 4. 窗口逻辑 1280×720（宽档，母版 1440p 缩 1080p）是否照准；Ether 侧要不要立「初始窗口尺寸」小卡。
