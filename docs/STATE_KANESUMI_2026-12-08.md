@@ -87,3 +87,30 @@ harness 349 / gallery / api_surface 全绿。
   度量，均超出本卡授权。**调度者按「有证据的已知偏差」接受**，未改正文节奏；用户可推翻。
 - 截图已看：宽档 All controls（纯色横幅 + 通栏标题 + 卡片）、宽档控件页（右栏 文档/相关控件）、
   窄档（顶栏返回+汉堡+标题、横幅下全宽流体卡片）。
+
+## 八、调度者 15:40 复查（Windows 会话，经 ssh）
+
+- **用户反馈「界面还是 Metro、没有 Reveal」**：rl-2 当时仍在跑（第 2 次尝试），main 上没有任何控件接 Reveal，属预期。
+  注意 R0 §9.1：Win10 默认发光的只有侧栏项 / 菜单项 / TreeView 项 / 日历日格 / GridView 项，按钮类是可选
+  `with_reveal(true)`；合入后按钮页仍是平的，已向用户说明。
+- **真机闸门**（`9cc93b3`，release，KDE 120 Hz）：13/14 ✅，切页 GPU p99 6.23 → 3.23 ms 转绿；仅静置 CPU 0.20 % ❌，
+  根因 `IDLE_MAX` 50 ms 轮询 → 立卡 pf-7。产物 `~/.local/state/kanesumi/perf/2026-12-08-real-1208/`。
+- **覆盖**（静态计数）：真实页 58 / 78，示例约 101 / 211；缺 20 页（多数要新控件），浅页 24。图标 197/197 已由 ic-1 完成。
+- 截图 `~/.local/state/kanesumi/check-1208/{home,button}.png`：首页横幅半屏空纯色；「亚克力」「边框」卡片同为眼睛图标
+  （未立卡）；侧栏中灰，是否 kwin blur 透出浅色桌面未核实。
+
+## 九、新立（只写未派，rl-2 合入后再派）
+
+| 卡 | 内容 | 顺序 |
+|---|---|---|
+| `dn-1-command-bar.md` | CommandBar / AppBarButton / AppBarToggleButton / AppBarSeparator + 四页 | 与 dn-3 并行 |
+| `dn-3-flyout.md` | 通用 Flyout + 1 页 | 与 dn-1 并行 |
+| `dg-11-deepen-pages.md` | 浅页加深三批 a / b / c（20 + 18 + 17 例） | dn-1/dn-3 合入后串行 |
+| `pf-7-event-driven-idle.md` | 空闲事件唤醒（缺省行为不变，Gallery 声明不轮询） | 可与 dn-* 并行 |
+
+未立卡：过渡四页、DatePicker / TimePicker、FlipView / PullToRefresh / DataGrid、Sound（待裁）、`Rect::new` 清理（判据待裁）。
+
+## 十、宣传片（用户 12-08：只准备，不开拍）
+
+准备稿 `docs/elegance/PROMO_GALLERY_PLAN.md`：保真原则、开拍前置门 7 条、KDE / Ether 录制链路（Ether 只有 shm 整帧
+screencopy，录制可能扰动，三条路待用户选）、12 个镜头、材料清单、待裁 5 项。
