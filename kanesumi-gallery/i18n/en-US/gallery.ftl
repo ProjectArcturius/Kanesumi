@@ -28,3 +28,25 @@ reveal-list-list = ListViewItem, with_reveal(true)
 reveal-list-grid = GridViewItem (Reveal by default)
 reveal-markup-nav = NavigationViewItem
 reveal-markup-tree = TreeViewItem
+
+# dn-3: generic flyout.
+control-flyout = Flyout
+control-flyout-summary = A generic flyout attached to any trigger control, with an arbitrary content subtree.
+flyout-example-basic = A button with a flyout
+flyout-example-placement = A flyout with a selectable placement
+flyout-button-confirm = Empty cart
+flyout-body-confirm = All items will be removed. Do you want to continue?
+flyout-action-confirm = Yes, empty my cart
+flyout-caption-basic = A flyout can host anything (text, buttons, inputs). Click outside or press Esc to close.
+flyout-button-open = Open flyout
+flyout-body-placement = This is a flyout.
+flyout-caption-placement = Change the placement in the options; it flips to the opposite side when space runs out.
+flyout-option-placement = Placement
+flyout-placement-top = Top
+flyout-placement-bottom = Bottom
+flyout-placement-left = Left
+flyout-placement-right = Right
+flyout-placement-full = Full
+flyout-output-opened = Flyout opened.
+flyout-output-closed = Flyout closed (Esc / close button).
+flyout-output-dismissed = Flyout closed (clicked outside).

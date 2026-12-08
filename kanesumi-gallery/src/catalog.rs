@@ -328,6 +328,12 @@ pub static CONTROLS: &[ControlInfo] = &[
         page: Some(crate::pages::expander::page),
         ..control!("expander", Layout, OpenPane, None)
     },
+    // 通用浮层（dn-3）：基准归 Dialogs and Flyouts，dg-9 §一-1 的真机组表落到 Layout controls
+    // （同组 TeachingTip 已在 Layout），故跟随。
+    ControlInfo {
+        page: Some(crate::pages::flyout::page),
+        ..control!("flyout", Layout, Message, New)
+    },
     // ── Rich Content（真机 5 项，我们 2 项按 json 原序）──
     // Image 首次进 Gallery，标 New。
     ControlInfo {
@@ -399,7 +405,7 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
     use crate::pages::{
         acrylic, animated_icon, border, breadcrumb_bar, button, calendar_date_picker,
         calendar_view, candidate_window, color_picker, command_bar_flyout, dropdown_menu,
-        expander, frame, grid, grid_view, image, info_badge, info_bar, list_view, menu_bar,
+        expander, flyout, frame, grid, grid_view, image, info_badge, info_bar, list_view, menu_bar,
         menu_flyout, migrated, navigation_view, pager_control, parallax_view, person_picture,
         pips_pager, radio_buttons, rating_control, scroll_view, split_button, stack_panel,
         surface, swipe_control, tab_view, table, teaching_tip, text_block, title_bar,
@@ -416,6 +422,7 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "command-bar-flyout" => command_bar_flyout::page,
         "image" => image::page,
         "expander" => expander::page,
+        "flyout" => flyout::page,
         "info-badge" => info_badge::page,
         "info-bar" => info_bar::page,
         "tooltip" => tooltip::page,
@@ -563,6 +570,7 @@ pub fn english(id: &str) -> &'static str {
         "teaching-tip" => "TeachingTip",
         "pips-pager" => "PipsPager",
         "expander" => "Expander",
+        "flyout" => "Flyout",
         // Rich Content
         "image" => "Image",
         "person-picture" => "PersonPicture",
