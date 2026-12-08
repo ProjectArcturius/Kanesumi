@@ -17,15 +17,15 @@ use kanesumi_element::Align;
 use crate::state::{ControlState, control_state};
 
 /// 线宽（`AppBarSeparatorWidth = 1`）。
-pub(crate) const APP_BAR_SEPARATOR_LINE: f32 = 1.0;
+pub(crate) const APP_BAR_SEPARATOR_LINE: f32 = kanesumi_core::sizes::app_bar::SEPARATOR_LINE;
 /// 左边距（`AppBarSeparatorMargin` 左 16）。
-pub(crate) const APP_BAR_SEPARATOR_LEFT: f32 = 16.0;
+pub(crate) const APP_BAR_SEPARATOR_LEFT: f32 = kanesumi_core::sizes::app_bar::SEPARATOR_LEFT;
 /// 右边距（`AppBarSeparatorMargin` 右 15）。
-pub(crate) const APP_BAR_SEPARATOR_RIGHT: f32 = 15.0;
+pub(crate) const APP_BAR_SEPARATOR_RIGHT: f32 = kanesumi_core::sizes::app_bar::SEPARATOR_RIGHT;
 /// 上下边距（`AppBarSeparatorMargin` 上 / 下 12）。
-pub(crate) const APP_BAR_SEPARATOR_VERTICAL: f32 = 12.0;
+pub(crate) const APP_BAR_SEPARATOR_VERTICAL: f32 = kanesumi_core::sizes::app_bar::SEPARATOR_VERTICAL;
 /// 固有高（`AppBarThemeCompactHeight` 40；FullSize 下由宿主拉伸）。
-pub(crate) const APP_BAR_SEPARATOR_HEIGHT: f32 = 40.0;
+pub(crate) const APP_BAR_SEPARATOR_HEIGHT: f32 = kanesumi_core::sizes::app_bar::SEPARATOR_HEIGHT;
 
 /// MetroAppBarSeparator —— 命令栏竖线分隔。参 CONTROL_SPEC §67。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,8 +84,8 @@ impl MetroAppBarSeparator {
                 p.button_text
             };
         }
-        // `on_surface` 是 BaseHigh（100%），× 0.4 即一手源的 `SystemBaseMediumLowColor`。
-        let base = theme.colors.on_surface.with_alpha(0.4);
+        // `on_surface` 是 BaseHigh（100%），× BaseMediumLow（40%）即一手源的 `SystemBaseMediumLowColor`。
+        let base = theme.colors.on_surface.with_alpha(theme.indication.base_medium_low);
         if self.state == ControlState::Disabled {
             base.with_alpha(base.a * theme.indication.disabled_opacity)
         } else {

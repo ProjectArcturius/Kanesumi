@@ -23,21 +23,21 @@ use crate::state::{ControlState, control_state};
 use crate::symbol::Symbol;
 
 /// AppBarButton 宽（v1 `Width=68`，L112）。
-pub(crate) const APP_BAR_WIDTH: f32 = 68.0;
+pub(crate) const APP_BAR_WIDTH: f32 = kanesumi_core::sizes::app_bar::WIDTH;
 /// 带标签时的最小高（`AppBarThemeMinHeight`，v1 时代值 56）。
-pub(crate) const APP_BAR_MIN_HEIGHT: f32 = 56.0;
+pub(crate) const APP_BAR_MIN_HEIGHT: f32 = kanesumi_core::sizes::app_bar::MIN_HEIGHT;
 /// 标签折叠时的高（`AppBarThemeCompactHeight`，v1 时代值 40）。
-pub(crate) const APP_BAR_COMPACT_HEIGHT: f32 = 40.0;
+pub(crate) const APP_BAR_COMPACT_HEIGHT: f32 = kanesumi_core::sizes::app_bar::COMPACT_HEIGHT;
 /// 图标边长（`AppBarButtonContentHeight` = 16）。
-pub(crate) const APP_BAR_ICON: f32 = 16.0;
+pub(crate) const APP_BAR_ICON: f32 = kanesumi_core::sizes::app_bar::ICON;
 /// 图标上边距（`AppBarButtonContentViewboxCollapsedMargin` 0,12,0,4 的上边）。
-pub(crate) const APP_BAR_ICON_TOP: f32 = 12.0;
+pub(crate) const APP_BAR_ICON_TOP: f32 = kanesumi_core::sizes::app_bar::ICON_TOP;
 /// 图标与标签间的下边距（同上资源的下边 4）。
-pub(crate) const APP_BAR_LABEL_GAP: f32 = 4.0;
+pub(crate) const APP_BAR_LABEL_GAP: f32 = kanesumi_core::sizes::app_bar::LABEL_GAP;
 /// 标签左右内边距（`AppBarButtonTextLabelMargin` 2,0,2,8 的左右 2）。
-pub(crate) const APP_BAR_LABEL_PAD: f32 = 2.0;
+pub(crate) const APP_BAR_LABEL_PAD: f32 = kanesumi_core::sizes::app_bar::LABEL_PAD;
 /// 标签下边距（同上资源的下边 8）。
-pub(crate) const APP_BAR_LABEL_BOTTOM: f32 = 8.0;
+pub(crate) const APP_BAR_LABEL_BOTTOM: f32 = kanesumi_core::sizes::app_bar::LABEL_BOTTOM;
 
 /// 图标来源（UWP `IconElement` 的三种可用形态）。
 #[derive(Debug, Clone, PartialEq)]
