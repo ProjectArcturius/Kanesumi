@@ -3,6 +3,65 @@
 本文件只记对外版本的用户可见变化。开发期的逐日记录在 git log 与 `docs/STATE_*`；
 公共面规则在 `docs/API_STABILITY.md`。
 
+## 0.2.0 — 2026-12-08
+
+> 本轮把 Gallery 对齐 WinUI 2 Gallery 作为验收标尺（`docs/RELEASE_0.2.0.md`），同时按 12-08 裁定把桌面观感
+> 从平面 Metro 转到 **Fluent 1**（Win10 1709–21H2）：Reveal 光、亚克力材质、投影暗示 Z 轴；移动端仍以 Lumia 950
+> 为参考。版本号由 0.1.0 升到 0.2.0，11 个 crate 同版本。
+
+### 桌面方向与材质
+
+- 设计正典改版：新增「深度」一节（光、材质、投影），Reveal 进 0.2.0 范围（`KANESUMI_DESIGN.md` §Ⅲ-5，Ether `DECISIONS_2026-12-08` §1–§2）。
+- Reveal：`SceneCommand::RevealBorder` / `RevealFill`、`Spotlight` / `RevealLight` / `RevealPalette`、CPU 聚光与 GPU kind 8/9、
+  `RevealMachine` / `RevealFixture`；侧栏项 / 菜单项 / TreeView / 日历日格 / GridView 项默认接光，按钮类可选 `with_reveal(true)`。
+- 亚克力按 Win10 配方补饱和 / 亮度层 / 颗粒；背板材质支持 `behind` 源，接 `ext_background_effect_v1` 让合成器做模糊。
+- 半透明颜色改在 **sRGB 编码空间**混合，对齐 Windows（`fix(render)!`）；深底白字 / 灰字逐位一致。
+
+### 窗口与外壳
+
+- 内容延伸进标题栏、接入 `ether_titlebar_v1` 服务端标题栏延伸；自绘外框（CSD）后备与 `ChromeInsets` 坐标统一。
+- 外观包（`WindowAppearance` / `AppearancePack`）贯通 core / controls / harness / Gallery；宿主主题与截图确定性。
+- 宽度三档（窄 / 中 / 宽）与 `on_width_class` 钩子；NavigationView 的 Auto 三档、两级子项、返回键、PaneSearch 与 Settings。
+- 导航转场：`MetroFrame` 页面宿主与指示条两段动画；**无合成图层时（如 KWin 独立窗口）转场改在主画面播**
+  （整体平移 + 透明度，按帧 dt 累计），不再硬切；损伤按节点实际命令外接框记，悬停整窗重画与切页整幅重绘消除。
+- 首帧背景：内容区垫主题 `Background`，切页转场不再露出透明底或旧页残影；窄档返回 / 汉堡改到内容之后绘制。
+
+### 控件库
+
+- NavigationView 全量：Auto 三档、两级子项、ItemHeader / Separator、PaneSearch 与 Settings。
+- ListView / GridView 与 `ItemTemplate` 虚拟化；`ItemsRepeater` 运行时选择模式。
+- 命令栏三件：`MetroAppBarButton` / `MetroAppBarToggleButton` / `MetroAppBarSeparator`，照 v1 尺寸与状态表。
+- 通用 `Flyout` 与 `FlyoutPresenter` 面板；四个基础按钮页配套的 `MetroToggleButton`（两态 / 三态）、
+  `MetroHyperlinkButton`、`MetroRepeatButton`、`MetroToggleSplitButton`。
+- `Symbol` 197 枚全部有图（含 28 枚自带兜底）；`SymbolIcon` 与按钮图标接入、图标可预热。
+- 九宫格 `NineGrid` 绘制；单行文字光学中线，单行控件统一高 32。
+
+### Gallery
+
+- Gallery V2：目录表驱动的 NavigationView + MetroFrame，`PageBuilder` / `ExampleBuilder` 页面范式，每例带源码。
+- 目录与落地页照 XCG 1.1.1.0 Store 真机重排（9 组 + Kanesumi）；内容起点可配置、按英文名排序、
+  宽档控件页右栏（文档 / 相关控件）、窄档流体卡片。
+- 真实页 58 / 78、示例约 101 / 211（`docs/elegance/GALLERY_GAP_2026-12-04.md` §十）；未落地页在目录里保留占位并在报告登记。
+
+### 渲染与性能
+
+- 逐帧损伤日志、GPU 分段计时、单节点绘制耗时归因；`scripts/perf/gate.sh` 一键性能闸门与 `--judge` 判门。
+- 导航全幅帧背景改清屏；`KANESUMI_CANVAS_VERIFY=all` 逐帧对拍增量与整幅。
+- KDE 真机闸门（release，120 Hz）：切页 GPU p99 6.23 → 3.23 ms；悬停平均损伤 55% → 14.1%；
+  静置 CPU 0.20% 仍未过门（根因 50 ms 轮询，立卡 pf-7）。
+
+### 无障碍、国际化与平台
+
+- 无障碍桥：元素树快照 → AccessKit → AT-SPI，Click / Focus 回灌；高对比四套色板接 portal `contrast`。
+- 国际化：Fluent 四语言资源、回落链、运行时语言包；Gallery 文案全部走 i18n。
+- 平台：portal（外观 / 文件选择 / 打开 URI）、通知、拖放、剪贴板与主选区、光标形状、图标主题、托盘、
+  单实例与 D-Bus 激活、区域格式、减少动效、触摸手势。
+
+### 发布工程
+
+- 11 个 crate 同版本 0.2.0；`kanesumi-gallery` 仍为演示程序（`publish = false`）。
+- 已知缺口按 `docs/CANON_VS_TEMPORARY.md` 逐条登记，不以「对齐 WinUI」为由引入 Fluent 取值。
+
 ## 0.1.0 — 2026-12-03
 
 > 11 个 crate 已在最终代码上通过整链 dry-run，并**已按依赖序上传 crates.io**（2026-12-03）。

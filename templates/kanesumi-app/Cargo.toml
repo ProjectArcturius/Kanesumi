@@ -1,6 +1,6 @@
 [package]
 name = "kanesumi-app-template"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Kanesumi 第三方应用模板：TreeApp + 两页导航 + 表单 + 列表 + 平台服务"
@@ -13,10 +13,10 @@ path = "src/main.rs"
 # 发布形态：应用只依赖 crates.io 上的 Kanesumi 包（版本号即发布名单）。
 # MSRV 1.88 是整条 Kanesumi 依赖链的下界（参 Kanesumi 仓 docs/third_party/reports/tp-d1.md）。
 [dependencies]
-kanesumi-harness = "0.1"
-kanesumi-controls = "0.1"
-kanesumi-core = "0.1"
-kanesumi-platform = "0.1"
+kanesumi-harness = "0.2"
+kanesumi-controls = "0.2"
+kanesumi-core = "0.2"
+kanesumi-platform = "0.2"
 
 # 本地开发用：Kanesumi 的 crate 尚未上架 crates.io，用 patch 把上面四条 registry 依赖
 # 指到仓内路径，模拟「已发布」。**复制到仓外后只改这四行路径**（参 docs/GETTING_STARTED.md）。

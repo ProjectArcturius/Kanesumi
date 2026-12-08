@@ -43,10 +43,10 @@ cd ~/kt/tpl-test/kanesumi-app
 
 ```toml
 [dependencies]
-kanesumi-harness = "0.1"     # 外壳 + TreeApp + 元素树
-kanesumi-controls = "0.1"    # 控件（按钮 / 输入框 / 列表 / form 页面语法）
-kanesumi-core = "0.1"        # 主题令牌与基础类型
-kanesumi-platform = "0.1"    # 与窗口无关的平台服务
+kanesumi-harness = "0.2"     # 外壳 + TreeApp + 元素树
+kanesumi-controls = "0.2"    # 控件（按钮 / 输入框 / 列表 / form 页面语法）
+kanesumi-core = "0.2"        # 主题令牌与基础类型
+kanesumi-platform = "0.2"    # 与窗口无关的平台服务
 ```
 
 其余 crate（canvas / element / anim / a11y / i18n / appmenu）经这四条传递引入。

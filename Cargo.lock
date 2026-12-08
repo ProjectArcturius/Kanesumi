@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-a11y"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -1314,14 +1314,14 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-anim"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "sokuou",
 ]
 
 [[package]]
 name = "kanesumi-appmenu"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-io",
  "log",
@@ -1333,7 +1333,7 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-canvas"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ab_glyph_rasterizer",
  "kanesumi-core",
@@ -1347,7 +1347,7 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "kanesumi-platform",
@@ -1355,7 +1355,7 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-controls"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kanesumi-anim",
  "kanesumi-canvas",
@@ -1369,11 +1369,11 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-core"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "kanesumi-element"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kanesumi-anim",
  "kanesumi-canvas",
@@ -1383,7 +1383,7 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-gallery"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kanesumi-anim",
  "kanesumi-canvas",
@@ -1399,7 +1399,7 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-harness"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "env_logger",
@@ -1432,7 +1432,7 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-i18n"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -1442,7 +1442,7 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kanesumi-appmenu",
  "kanesumi-canvas",
@@ -1453,7 +1453,7 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "kanesumi-canvas",
@@ -1466,7 +1466,7 @@ dependencies = [
 
 [[package]]
 name = "kanesumi-structure"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kanesumi-canvas",
  "kanesumi-core",

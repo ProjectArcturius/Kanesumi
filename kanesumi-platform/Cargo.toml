@@ -1,7 +1,7 @@
 [package]
 name = "kanesumi-platform"
 description = "Kanesumi（矩隅）· 平台服务层：设置来源 / portal / 图标 / 通知 / 应用生命周期的统一请求-事件层（与窗口无关，参 docs/third_party/ARCHITECTURE.md §1/§4/§5）"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
@@ -16,10 +16,10 @@ include = ["src/**", "Cargo.toml", "README.md"]
 log = "0.4"
 # 托盘（tp-d12）：菜单复用 appmenu 的 dbusmenu 树模型，图标走 canvas 的统一解码链。
 # 两者都是本工作区 crate（非新增外部依赖），路径依赖与其余 crate 的写法一致。
-kanesumi-appmenu = { path = "../kanesumi-appmenu", version = "0.1.0" }
-kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.1.0" }
+kanesumi-appmenu = { path = "../kanesumi-appmenu", version = "0.2.0" }
+kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.2.0" }
 # 外观标识与结构包（docs/APPEARANCE.md）：core 只提供数据，不把 UI 渲染带进来。
-kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
+kanesumi-core = { path = "../kanesumi-core", version = "0.2.0" }
 
 # zbus 只挂 Linux 目标：非 Linux 平台编得过、所有 D-Bus 服务直接回 Unavailable
 #（架构 §5 失败语义）。与 kanesumi-appmenu 同版本同特性（工作区统一 5.x 全缺省，

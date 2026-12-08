@@ -1,7 +1,7 @@
 [package]
 name = "kanesumi-a11y"
 description = "Kanesumi（矩隅）· 无障碍平台桥：元素树快照 → AccessKit 树（AT-SPI / UIA 的共同输入）"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
@@ -13,8 +13,8 @@ rust-version = "1.88"
 include = ["src/**", "Cargo.toml", "README.md"]
 
 [dependencies]
-kanesumi-core = { path = "../kanesumi-core", version = "0.1.0" }
-kanesumi-element = { path = "../kanesumi-element", version = "0.1.0" }
+kanesumi-core = { path = "../kanesumi-core", version = "0.2.0" }
+kanesumi-element = { path = "../kanesumi-element", version = "0.2.0" }
 # AccessKit 的**数据层**（Node / TreeUpdate / Role）：纯数据、无平台依赖，Windows 与 Linux
 # 都能编。平台适配器（accesskit_unix 的 AT-SPI、accesskit_windows 的 UIA）单独加 ——
 # 数据层可在任意平台单测，适配器只能在目标平台验运行时。
