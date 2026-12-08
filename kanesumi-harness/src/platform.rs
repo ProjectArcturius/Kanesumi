@@ -742,7 +742,7 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
         // （I-2 不冻结）；否则阻塞到「最近定时器」与「主题检测节流点」较早者，
         // 两者皆无则交给 Wayland 事件唤醒。参 crate::idle。
         let now = Instant::now();
-        let main_anim = shell.app.needs_redraw();
+        let main_anim = shell.app.needs_redraw() || shell.reveal_wants_frame();
         let (can_render_main, _) = shell.main_throttle.can_render(now, main_anim);
         let can_render_any_floating = shell.floating.iter().enumerate().any(|(i, _)| {
             let anim = shell.app.floating_needs_redraw(i);
@@ -2768,6 +2768,23 @@ impl Shell {
             .map_or(r, |c| c.chrome.content_rect_to_window(r))
     }
 
+    /// Reveal 光变了且照得到 Scene 里的 Reveal 命令 → 本帧要画。
+    ///
+    /// 为什么要单独排帧：指针移动只推进 `RevealMachine`，不碰元素树，`dirty` 不置位；
+    /// 166 ms 渐隐等光动画也不在 `App::needs_redraw` 里。旧主循环因此不出帧，光要等别的
+    /// 原因刷新才跟上（2026-12-08 Ether 无头真实指针扫动：约 400 ms 一帧）。
+    /// 只在照得到 Reveal 命令时排帧，没有 Reveal 命令的界面移动指针不会多画。
+    fn reveal_wants_frame(&self) -> bool {
+        let light = self.reveal.light();
+        if light == self.reveal_prev && !self.reveal.wants_tick() {
+            return false;
+        }
+        // 动画中光值要等 `update` 才变，用「上一帧光」与「当前光」各自的照射范围判断
+        // Scene 里有没有被照到的 Reveal 命令。
+        self.scene_buf.reveal_damage(&self.reveal_prev, &light).is_some()
+            || self.scene_buf.reveal_damage(&light, &light).is_some()
+    }
+
     /// Reveal 的关光条件（R0 §七）：高对比、窗口失活、透明效果关闭。
     /// 触摸由状态机自己处理（不产生悬停光），不在这里关全局。
     fn refresh_reveal_enabled(&mut self) {
@@ -3512,7 +3529,10 @@ impl Shell {
             return;
         }
         let now = Instant::now();
-        let can_render_main = self.main_throttle.can_render(now, self.app.needs_redraw()).0;
+        let can_render_main = self
+            .main_throttle
+            .can_render(now, self.app.needs_redraw() || self.reveal_wants_frame())
+            .0;
         let can_render_floating = self.floating.iter().enumerate().any(|(i, _)| {
             self.floating_throttle
                 .get_mut(i)
@@ -3619,6 +3639,11 @@ impl Shell {
         }
         if self.ctx_menu.is_animating() {
             // 右键菜单开/关动画推进中 → 逐帧呈现；静态 Open 不再锁帧（S1）。
+            self.dirty = true;
+        }
+        // Reveal：指针移动 / 光动画只改光输入、不碰元素树，必须在这里置脏才会出帧
+        //（损伤只取光圈，不重建 Scene）。参 `reveal_wants_frame`。
+        if self.reveal_wants_frame() {
             self.dirty = true;
         }
     }

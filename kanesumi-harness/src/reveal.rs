@@ -261,6 +261,12 @@ impl RevealMachine {
         .with_press(press_spot)
     }
 
+    /// 光还在动（三条光轨道或边框开关未落定）→ 外壳要继续排帧推进 `update`。
+    /// 外壳只在渲染时调 `update`，若不据此排帧，渐隐会停在半途（参 platform.rs `reveal_wants_frame`）。
+    pub fn wants_tick(&self) -> bool {
+        self.is_animating() || !self.border.is_steady()
+    }
+
     fn is_animating(&self) -> bool {
         matches!(
             self.state,
@@ -469,6 +475,20 @@ mod tests {
             m.update(dt);
             t += dt;
         }
+    }
+
+    #[test]
+    fn wants_tick_until_enter_and_leave_animations_settle() {
+        let mut m = RevealMachine::new();
+        assert!(!m.wants_tick(), "静止关光不排帧");
+        m.enter(PointerKind::Mouse, Point::new(10.0, 10.0));
+        assert!(m.wants_tick(), "进入后悬停光 / 边框光都在动");
+        step(&mut m, 0.3);
+        assert!(!m.wants_tick(), "悬停稳态不排帧（指针不动时）");
+        m.leave();
+        assert!(m.wants_tick(), "离开后渐隐要排帧");
+        step(&mut m, 0.3);
+        assert!(!m.wants_tick());
     }
 
     #[test]
