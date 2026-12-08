@@ -34,6 +34,7 @@ pub mod pips_pager;
 pub mod radio_buttons;
 pub mod rating_control;
 pub mod repeat_button;
+pub mod reveal;
 pub mod scroll_view;
 pub mod settings;
 pub mod split_button;

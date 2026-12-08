@@ -38,6 +38,8 @@ pub struct MetroToggleButton {
     pub checked: Option<bool>,
     /// `IsThreeState`：点击循环是否经过不确定态（UWP 缺省 false）。
     pub is_three_state: bool,
+    /// 可选 Reveal 样式（R0 §9.2 `ToggleButtonRevealStyle`，默认关）。
+    pub reveal: bool,
 }
 
 impl Default for MetroToggleButton {
@@ -47,6 +49,7 @@ impl Default for MetroToggleButton {
             state: ControlState::Normal,
             checked: Some(false),
             is_three_state: false,
+            reveal: false,
         }
     }
 }
@@ -68,6 +71,15 @@ impl MetroToggleButton {
     /// builder：允许三态循环。
     pub fn with_three_state(mut self, three_state: bool) -> Self {
         self.is_three_state = three_state;
+        self
+    }
+
+    /// 可选 Reveal 样式（R0 §9.2 `ToggleButtonRevealStyle`，默认关）。
+    ///
+    /// 未选三态同 Button；选中 / 选中悬停底 Accent，选中按下底 Accent 而回退
+    /// BaseMediumLow（`HighlightBaseMediumLowRevealAccent`）。
+    pub fn with_reveal(mut self, on: bool) -> Self {
+        self.reveal = on;
         self
     }
 
@@ -134,25 +146,49 @@ impl MetroToggleButton {
         let palette = theme.high_contrast_palette();
         let hc = palette.map(|p| self.hc_colors(p));
 
-        let bg = hc.map_or_else(|| self.background(theme), |c| c.background);
-        let bg = if self.state == ControlState::Disabled {
-            bg.with_alpha(bg.a * indication.disabled_opacity)
-        } else {
-            bg
-        };
-        scene.fill_rounded_rect(bg, rect, theme.tokens.corner_radius);
-
-        // 非高对比：未选悬停 / 按下叠 tint；选中悬停已是 accent 派生档、按下走
-        // BaseMediumLow（底取 `control_fill` 再叠 press_tint），与一手状态表一致。
-        if hc.is_none() {
-            match (self.checked, self.state) {
+        // 可选 `ToggleButtonRevealStyle`（R0 §9.2）：未选三态同 Button；选中 / 选中悬停
+        // 底 Accent，选中按下底 Accent（回退 BaseMediumLow）；不确定态按未选处理。
+        let reveal = self.reveal && hc.is_none() && self.state != ControlState::Disabled;
+        if reveal {
+            use crate::reveal_style::{RevealBrush, border, fill};
+            let corner = theme.tokens.corner_radius;
+            let (fill_brush, border_brush) = match (self.checked, self.state) {
                 (Some(true), ControlState::Pressed) => {
-                    scene.fill_rect(indication.press_tint, rect);
+                    (RevealBrush::BaseMediumLowAccent, RevealBrush::Transparent)
                 }
-                (Some(true), _) => {}
-                (_, ControlState::Hovered) => scene.fill_rect(indication.hover_tint, rect),
-                (_, ControlState::Pressed) => scene.fill_rect(indication.press_tint, rect),
-                _ => {}
+                (Some(true), _) => (RevealBrush::Accent, RevealBrush::Transparent),
+                (_, ControlState::Pressed) => {
+                    (RevealBrush::BaseMediumLowBaseLow, RevealBrush::Transparent)
+                }
+                (_, ControlState::Hovered) => {
+                    (RevealBrush::BaseLow, RevealBrush::BaseMediumLowBaseLow)
+                }
+                _ => (RevealBrush::BaseLow, RevealBrush::Transparent),
+            };
+            fill(scene, rect, corner, theme, fill_brush);
+            // 与 Button 同族厚度（`ButtonRevealBorderThemeThickness = 2`）。
+            border(scene, rect, corner, 2.0, theme, border_brush);
+        } else {
+            let bg = hc.map_or_else(|| self.background(theme), |c| c.background);
+            let bg = if self.state == ControlState::Disabled {
+                bg.with_alpha(bg.a * indication.disabled_opacity)
+            } else {
+                bg
+            };
+            scene.fill_rounded_rect(bg, rect, theme.tokens.corner_radius);
+
+            // 非高对比：未选悬停 / 按下叠 tint；选中悬停已是 accent 派生档、按下走
+            // BaseMediumLow（底取 `control_fill` 再叠 press_tint），与一手状态表一致。
+            if hc.is_none() {
+                match (self.checked, self.state) {
+                    (Some(true), ControlState::Pressed) => {
+                        scene.fill_rect(indication.press_tint, rect);
+                    }
+                    (Some(true), _) => {}
+                    (_, ControlState::Hovered) => scene.fill_rect(indication.hover_tint, rect),
+                    (_, ControlState::Pressed) => scene.fill_rect(indication.press_tint, rect),
+                    _ => {}
+                }
             }
         }
 

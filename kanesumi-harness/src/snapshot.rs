@@ -97,13 +97,24 @@ pub fn render_png(
         }
     }
     let (w, h) = cpu.physical_size();
+    save_rgba_png(rgba, w, h, out)
+}
+
+/// 把 RGBA8 缓冲写成 PNG。夹具自己驱动帧（需要中途注入指针）时复用这一条，
+/// 与 [`render_png`] 的编码路径完全一致。
+pub fn save_rgba_png(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    out: &Path,
+) -> Result<(u32, u32), String> {
     let pixmap = resvg::tiny_skia::Pixmap::from_vec(
         rgba,
-        resvg::tiny_skia::IntSize::from_wh(w, h).ok_or("尺寸为零")?,
+        resvg::tiny_skia::IntSize::from_wh(width, height).ok_or("尺寸为零")?,
     )
     .ok_or("像素缓冲尺寸不符")?;
     pixmap.save_png(out).map_err(|e| e.to_string())?;
-    Ok((w, h))
+    Ok((width, height))
 }
 
 #[cfg(test)]

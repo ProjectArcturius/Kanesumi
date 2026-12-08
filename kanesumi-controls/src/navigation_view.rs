@@ -395,6 +395,14 @@ pub struct MetroNavigationView {
     /// `gallery` 域）：设置项是应用级入口，文案应由应用给。缺省行为不变。
     pub settings_label: Option<String>,
     pub toggle_hovered: bool,
+    /// 指针悬停的顶层项（R0 §9.1：PointerOver = HighlightListLowReveal）。
+    ///
+    /// 旧实现不跟踪项悬停（导航项没有悬停底）；接 Reveal 后必须知道当前项才能选
+    /// `ListLow` 底。只在项索引变化时重画，指针在同一项内移动不触发（与 rl-1 的
+    /// 「指针移动不重建 Scene」一致）。
+    hovered_item: Option<usize>,
+    /// 按下中的顶层项（Pressed = HighlightListMediumReveal）。
+    pressed_item: Option<usize>,
     pub footer_selected: Option<usize>,
     /// 最近一帧算出的「路径 → 行矩形」。
     ///
@@ -431,6 +439,8 @@ impl Default for MetroNavigationView {
             content_origin: (NAV_HEADER_MARGIN.0, NAV_HEADER_MARGIN.1 + NAV_ITEM_H),
             settings_label: None,
             toggle_hovered: false,
+            hovered_item: None,
+            pressed_item: None,
             footer_selected: None,
             last_geometry: Vec::new(),
         }
@@ -1100,6 +1110,18 @@ impl MetroNavigationView {
         self.toggle_hovered = self.toggle_rect(rect).contains(pos);
     }
 
+    /// 指针命中的顶层导航项（Header / Separator 不算）。
+    fn item_index_at(&self, engine: &TextEngine, rect: Rect, pos: Point) -> Option<usize> {
+        self.top_item_rects(engine, rect)
+            .iter()
+            .position(|r| r.contains(pos))
+            .filter(|i| {
+                self.items
+                    .get(*i)
+                    .is_some_and(|item| item.kind == NavigationItemKind::Item)
+            })
+    }
+
     /// 渲染 Pane / Top 栏（Toggle + 项列表 + Footer）。
     pub fn render(&self, theme: &MetroTheme, engine: &TextEngine, rect: Rect, scene: &mut Scene) {
         self.render_scaled(theme, engine, rect, scene, kanesumi_canvas::surface_scale());
@@ -1279,8 +1301,37 @@ impl MetroNavigationView {
                 });
             let row_selected = selected
                 || (child_selected_here.is_some() && !(self.pane_expanded && item.expanded));
-            // 底
-            if row_selected {
+            // 底：R0 §9.1 的 NavigationViewItem 六态 —— 常态 / 悬停 / 按下 =
+            // Transparent / HighlightListLow / HighlightListMedium，选中态也用 ListLow
+            // （OS 侧逐键映射待 Windows 补核，报告里单列）。
+            // 高对比没有 Reveal 刷，沿用既有选中底色。
+            if theme.high_contrast_palette().is_none() {
+                let hovered = self.hovered_item == Some(i);
+                let pressed = self.pressed_item == Some(i);
+                let brush = if pressed {
+                    crate::reveal_style::RevealBrush::ListMedium
+                } else if hovered || row_selected {
+                    crate::reveal_style::RevealBrush::ListLow
+                } else {
+                    crate::reveal_style::RevealBrush::Transparent
+                };
+                crate::reveal_style::fill(
+                    scene,
+                    r,
+                    kanesumi_core::CornerRadius::Square,
+                    theme,
+                    brush,
+                );
+                // 常态边框也是 TransparentRevealBorder（透明底 + 光带）。
+                crate::reveal_style::border(
+                    scene,
+                    r,
+                    kanesumi_core::CornerRadius::Square,
+                    1.0,
+                    theme,
+                    crate::reveal_style::RevealBrush::Transparent,
+                );
+            } else if row_selected {
                 scene.fill_rect(theme.indication.subtle_tint, r);
             }
             // 选中指示条（3×16 强调色，左侧）；动画中由循环后的插值条替代。
@@ -1618,25 +1669,43 @@ impl kanesumi_element::Widget for MetroNavigationView {
         let rect = ctx.rect();
         match event {
             Event::PointerMove { pos } => {
-                // 只有 Toggle 的悬停态影响绘制（项悬停在 render 里不画）。指针在内容区
-                // 移动时 `toggle_hovered` 不变，若无条件重画，导航栏这块**整窗**节点每帧
-                // 都进待绘集合 → 损伤恒为整表面（pf-3 实测悬停 dmg_pct=100%）。
-                let before = self.toggle_hovered;
+                // 指针在内容区移动时 `toggle_hovered` 不变，若无条件重画，导航栏这块
+                // **整窗**节点每帧都进待绘集合 → 损伤恒为整表面（pf-3 实测悬停 dmg_pct=100%）。
+                // 接 Reveal 后项悬停也影响绘制（PointerOver 的 ListLow 底），但只在
+                // **项索引变化**时重画；同一项内移动交给每帧 `RevealLight`，不进 Scene。
+                let before_toggle = self.toggle_hovered;
+                let before_item = self.hovered_item;
                 self.hover(rect, *pos);
-                if self.toggle_hovered != before {
+                if let Some(engine) = ctx.engine() {
+                    self.hovered_item = self.item_index_at(engine, rect, *pos);
+                }
+                if self.toggle_hovered != before_toggle || self.hovered_item != before_item {
                     ctx.invalidate_paint();
                 }
             }
             Event::PointerLeave => {
-                if std::mem::take(&mut self.toggle_hovered) {
+                let item = self.hovered_item.take();
+                self.pressed_item = None;
+                if std::mem::take(&mut self.toggle_hovered) || item.is_some() {
                     ctx.invalidate_paint();
                 }
+            }
+            Event::PointerDown {
+                pos,
+                button: PointerButton::Left,
+                ..
+            } => {
+                if let Some(engine) = ctx.engine() {
+                    self.pressed_item = self.item_index_at(engine, rect, *pos);
+                }
+                ctx.invalidate_paint();
             }
             Event::PointerUp {
                 pos,
                 button: PointerButton::Left,
                 ..
             } => {
+                self.pressed_item = None;
                 // 旧 `handle_click` 需要排版引擎量 Top 模式标签宽；首帧之前引擎为 None。
                 let action = match ctx.engine() {
                     Some(engine) => self.handle_click(engine, rect, *pos),

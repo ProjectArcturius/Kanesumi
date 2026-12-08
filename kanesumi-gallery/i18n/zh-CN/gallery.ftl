@@ -675,3 +675,25 @@ toggle-split-button-state-on = 开
 toggle-split-button-state-off = 关
 toggle-split-button-output-state = 自动保存：{ $state }
 toggle-split-button-output-menu = 已选择：{ $label }
+
+# Reveal（rl-2）。出处：docs/research/reveal/README.md §九 / §十一。
+control-reveal = Reveal
+control-reveal-summary = Win10 默认控件样式里跟随指针的光。
+reveal-example-basic = 默认与可选 Reveal 样式
+reveal-example-color = Reveal 刷层
+reveal-example-fallback = 回退纯色
+reveal-example-list = 列表与网格
+reveal-example-markup = 默认就使用 Reveal 的样式
+reveal-basic-default = 默认（无 Reveal）
+reveal-basic-reveal = 可选 Reveal 样式
+reveal-layer-list-low = ListLow
+reveal-layer-list-medium = ListMedium
+reveal-layer-base-low = BaseLow
+reveal-layer-base-medium-low = BaseMediumLow
+reveal-layer-light = Light
+reveal-color-note = 填色层取自 SystemReveal*Color；最后一格是光色。
+reveal-fallback-note = 关闭透明效果或 Reveal 不可用时的颜色。高对比会把 Reveal 换成纯色并关光。
+reveal-list-list = ListViewItem，with_reveal(true)
+reveal-list-grid = GridViewItem（默认 Reveal）
+reveal-markup-nav = NavigationViewItem
+reveal-markup-tree = TreeViewItem

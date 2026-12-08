@@ -29,6 +29,7 @@ pub mod frame;
 pub mod focus;
 pub mod form;
 mod hc;
+mod reveal_style;
 pub mod hyperlink_button;
 pub mod icon_button;
 pub mod icon_slot;

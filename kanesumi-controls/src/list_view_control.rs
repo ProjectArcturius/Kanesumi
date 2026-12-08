@@ -201,6 +201,11 @@ pub struct ListView {
     /// 模板经 [`ItemBuilder::cell`] 拿到实际内容宽，自己按该宽排版（Gallery 窄档卡片
     /// 拉满 558 宽就是这条路径）。列表模式忽略本字段。
     fluid: bool,
+    /// Reveal 可选样式（R0 §9.2 的 `ListViewItemRevealStyle` / `GridViewItemRevealStyle`）。
+    ///
+    /// `None` = 按控件缺省：GridViewItem 默认用 Reveal（R0 §9.1，WinUI 2.x 源；
+    /// OS 侧待补核），ListViewItem 默认不用。`with_reveal(true)` 可让列表行也走 Reveal。
+    reveal: Option<bool>,
 }
 
 impl ListView {
@@ -241,6 +246,7 @@ impl ListView {
             last_modifiers: Modifiers::NONE,
             item_fill: None,
             fluid: false,
+            reveal: None,
         }
     }
 
@@ -298,6 +304,14 @@ impl ListView {
     /// 首次入场动画开关（默认开；WinUI `ItemContainerTransitions` 的 Entrance）。
     pub fn with_entrance(mut self, on: bool) -> Self {
         self.entrance = on;
+        self
+    }
+
+    /// 可选 Reveal 样式（R0 §9.2 `ListViewItemRevealStyle`，默认关）。
+    ///
+    /// `GridView` 另有缺省开（R0 §9.1）；列表行要 Reveal 时显式开。
+    pub fn with_reveal(mut self, on: bool) -> Self {
+        self.reveal = Some(on);
         self
     }
 
@@ -584,6 +598,10 @@ impl ListView {
             ListKind::Grid { .. } => ListViewItem::grid(index),
         };
         shell.fill = self.item_fill;
+        // 缺省：GridViewItem 用 Reveal（R0 §9.1），ListViewItem 不用（§9.2 只在可选样式里）。
+        shell.reveal = self
+            .reveal
+            .unwrap_or(matches!(self.kind, ListKind::Grid { .. }));
         shell
     }
 
@@ -1206,6 +1224,8 @@ struct ListViewItem {
     content: Size,
     /// 壳底色（卡片类模板的实心底；见 `ListView::item_fill`）。
     fill: Option<Brush>,
+    /// 本项是否画 Reveal（容器按 `ListView::reveal` / 网格缺省决定）。
+    reveal: bool,
 }
 
 impl ListViewItem {
@@ -1218,6 +1238,7 @@ impl ListViewItem {
             grid: false,
             content: Size::ZERO,
             fill: None,
+            reveal: false,
         }
     }
 
@@ -1230,6 +1251,7 @@ impl ListViewItem {
             grid: true,
             content: Size::ZERO,
             fill: None,
+            reveal: true,
         }
     }
 
@@ -1250,6 +1272,70 @@ impl ListViewItem {
     /// 内容可用矩形：List 去掉左右 Padding；Grid 再去掉右 / 下 Margin。
     fn content_box(&self, rect: Rect) -> Rect {
         self.padding.deflate(self.paint_box(rect))
+    }
+
+    /// 画项壳的底（悬停 / 选中 / Reveal）。拆出来是为了让单测能只测状态 → 刷，
+    /// 不搭整棵元素树（合成滚动器下项壳内容不进主 Scene）。
+    fn paint_background(
+        &self,
+        theme: &MetroTheme,
+        box_rect: Rect,
+        state: kanesumi_element::ControlStates,
+        scene: &mut Scene,
+    ) {
+        if self.reveal && !state.disabled && theme.high_contrast_palette().is_none() {
+            // R0 §9.1 / §9.2：网格项与 `*ItemRevealStyle` 的六态刷。选中档网格用
+            // Accent，列表行用 Accent3（两条可选样式的差别只在选中首档）。
+            let brush = if self.selected {
+                if state.pressed {
+                    crate::reveal_style::RevealBrush::Accent3Accent2
+                } else if state.hovered {
+                    crate::reveal_style::RevealBrush::Accent2
+                } else if self.grid {
+                    crate::reveal_style::RevealBrush::Accent
+                } else {
+                    crate::reveal_style::RevealBrush::Accent3
+                }
+            } else if state.pressed {
+                crate::reveal_style::RevealBrush::ListMediumListLow
+            } else if state.hovered {
+                crate::reveal_style::RevealBrush::ListLow
+            } else {
+                crate::reveal_style::RevealBrush::Transparent
+            };
+            crate::reveal_style::fill(
+                scene,
+                box_rect,
+                kanesumi_core::CornerRadius::Square,
+                theme,
+                brush,
+            );
+            // GridViewItem 的边框各态都是 TransparentRevealBorder；列表行只在
+            // Over / Pressed 挂边框（选中态透明）。
+            if self.grid || state.hovered || state.pressed {
+                crate::reveal_style::border(
+                    scene,
+                    box_rect,
+                    kanesumi_core::CornerRadius::Square,
+                    1.0,
+                    theme,
+                    crate::reveal_style::RevealBrush::Transparent,
+                );
+            }
+        } else {
+            // 选中 = 强调色低透明底（与 MetroList 同一取值）；悬停 = 中性 10%；两者可并存。
+            if self.selected {
+                scene.fill_rect(theme.colors.selection_tint, box_rect);
+            }
+            if !state.disabled {
+                if state.hovered {
+                    scene.fill_rect(theme.indication.hover_tint, box_rect);
+                }
+                if state.pressed {
+                    scene.fill_rect(theme.indication.press_tint, box_rect);
+                }
+            }
+        }
     }
 }
 
@@ -1320,19 +1406,8 @@ impl Widget for ListViewItem {
         if let Some(fill) = self.fill {
             scene.fill_rect(fill.resolve(theme), box_rect);
         }
-        // 选中 = 强调色低透明底（与 MetroList 同一取值）；悬停 = 中性 10%；两者可并存。
-        if self.selected {
-            scene.fill_rect(theme.colors.selection_tint, box_rect);
-        }
         let state = ctx.state();
-        if !state.disabled {
-            if state.hovered {
-                scene.fill_rect(theme.indication.hover_tint, box_rect);
-            }
-            if state.pressed {
-                scene.fill_rect(theme.indication.press_tint, box_rect);
-            }
-        }
+        self.paint_background(theme, box_rect, state, scene);
         if self.selected {
             // 选中边框厚 4 的 Kanesumi 表达 = 左侧强调条（值取 LIST_ITEM_SELECTED_BAR）。
             scene.fill_rect(
@@ -1411,6 +1486,14 @@ impl GridView {
     pub fn with_fluid(mut self, on: bool) -> Self {
         self.inner.fluid = on;
         self.inner.dirty = true;
+        self
+    }
+
+    /// 可选 Reveal 样式（R0 §9.2 `GridViewItemRevealStyle`）。
+    ///
+    /// 缺省已开（R0 §9.1 的 WinUI 2.x 默认样式）；传 `false` 可回到纯色悬停底。
+    pub fn with_reveal(mut self, on: bool) -> Self {
+        self.inner.reveal = Some(on);
         self
     }
 
