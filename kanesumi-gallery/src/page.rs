@@ -224,7 +224,15 @@ impl<'a> PageBuilder<'a> {
             host,
             MetroScrollView::new(Size::new(0.0, 0.0), Size::ZERO).with_overlay_scrollbar(true),
         );
-        let outer = tree.insert(scroll, Stack::column().with_spacing(0.0));
+        // 页底：滚动内容先铺一层页背景。页头带（88 / 53）与通栏横幅下方的 24 间距都没有
+        // 自己的底，ScrollView 也不画底；缺这层时真机窗口露出合成器清屏色（亮主题下是
+        // 页头黑带、横幅下黑带与短页底部黑带，2026-12-08 现场截图证实）。滚动器把内容
+        // 最少排到视口高，所以内容短于一屏时这一层仍铺满。
+        let page_bg = tree.insert(
+            scroll,
+            Border::new().background(ThemeColor::Background),
+        );
+        let outer = tree.insert(page_bg, Stack::column().with_spacing(0.0));
         let band = tree.insert_with(
             outer,
             Border::new(),
