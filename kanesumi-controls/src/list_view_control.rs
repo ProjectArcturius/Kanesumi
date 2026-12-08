@@ -1273,6 +1273,70 @@ impl ListViewItem {
     fn content_box(&self, rect: Rect) -> Rect {
         self.padding.deflate(self.paint_box(rect))
     }
+
+    /// 画项壳的底（悬停 / 选中 / Reveal）。拆出来是为了让单测能只测状态 → 刷，
+    /// 不搭整棵元素树（合成滚动器下项壳内容不进主 Scene）。
+    fn paint_background(
+        &self,
+        theme: &MetroTheme,
+        box_rect: Rect,
+        state: kanesumi_element::ControlStates,
+        scene: &mut Scene,
+    ) {
+        if self.reveal && !state.disabled && theme.high_contrast_palette().is_none() {
+            // R0 §9.1 / §9.2：网格项与 `*ItemRevealStyle` 的六态刷。选中档网格用
+            // Accent，列表行用 Accent3（两条可选样式的差别只在选中首档）。
+            let brush = if self.selected {
+                if state.pressed {
+                    crate::reveal_style::RevealBrush::Accent3Accent2
+                } else if state.hovered {
+                    crate::reveal_style::RevealBrush::Accent2
+                } else if self.grid {
+                    crate::reveal_style::RevealBrush::Accent
+                } else {
+                    crate::reveal_style::RevealBrush::Accent3
+                }
+            } else if state.pressed {
+                crate::reveal_style::RevealBrush::ListMediumListLow
+            } else if state.hovered {
+                crate::reveal_style::RevealBrush::ListLow
+            } else {
+                crate::reveal_style::RevealBrush::Transparent
+            };
+            crate::reveal_style::fill(
+                scene,
+                box_rect,
+                kanesumi_core::CornerRadius::Square,
+                theme,
+                brush,
+            );
+            // GridViewItem 的边框各态都是 TransparentRevealBorder；列表行只在
+            // Over / Pressed 挂边框（选中态透明）。
+            if self.grid || state.hovered || state.pressed {
+                crate::reveal_style::border(
+                    scene,
+                    box_rect,
+                    kanesumi_core::CornerRadius::Square,
+                    1.0,
+                    theme,
+                    crate::reveal_style::RevealBrush::Transparent,
+                );
+            }
+        } else {
+            // 选中 = 强调色低透明底（与 MetroList 同一取值）；悬停 = 中性 10%；两者可并存。
+            if self.selected {
+                scene.fill_rect(theme.colors.selection_tint, box_rect);
+            }
+            if !state.disabled {
+                if state.hovered {
+                    scene.fill_rect(theme.indication.hover_tint, box_rect);
+                }
+                if state.pressed {
+                    scene.fill_rect(theme.indication.press_tint, box_rect);
+                }
+            }
+        }
+    }
 }
 
 impl Widget for ListViewItem {
@@ -1343,59 +1407,7 @@ impl Widget for ListViewItem {
             scene.fill_rect(fill.resolve(theme), box_rect);
         }
         let state = ctx.state();
-        if self.reveal && !state.disabled && theme.high_contrast_palette().is_none() {
-            // R0 §9.1 / §9.2：网格项与 `*ItemRevealStyle` 的六态刷。选中档网格用
-            // Accent，列表行用 Accent3（两条可选样式的差别只在选中首档）。
-            let brush = if self.selected {
-                if state.pressed {
-                    crate::reveal_style::RevealBrush::Accent3Accent2
-                } else if state.hovered {
-                    crate::reveal_style::RevealBrush::Accent2
-                } else if self.grid {
-                    crate::reveal_style::RevealBrush::Accent
-                } else {
-                    crate::reveal_style::RevealBrush::Accent3
-                }
-            } else if state.pressed {
-                crate::reveal_style::RevealBrush::ListMediumListLow
-            } else if state.hovered {
-                crate::reveal_style::RevealBrush::ListLow
-            } else {
-                crate::reveal_style::RevealBrush::Transparent
-            };
-            crate::reveal_style::fill(
-                scene,
-                box_rect,
-                kanesumi_core::CornerRadius::Square,
-                theme,
-                brush,
-            );
-            // GridViewItem 的边框各态都是 TransparentRevealBorder；列表行只在
-            // Over / Pressed 挂边框（选中态透明）。
-            if self.grid || state.hovered || state.pressed {
-                crate::reveal_style::border(
-                    scene,
-                    box_rect,
-                    kanesumi_core::CornerRadius::Square,
-                    1.0,
-                    theme,
-                    crate::reveal_style::RevealBrush::Transparent,
-                );
-            }
-        } else {
-            // 选中 = 强调色低透明底（与 MetroList 同一取值）；悬停 = 中性 10%；两者可并存。
-            if self.selected {
-                scene.fill_rect(theme.colors.selection_tint, box_rect);
-            }
-            if !state.disabled {
-                if state.hovered {
-                    scene.fill_rect(theme.indication.hover_tint, box_rect);
-                }
-                if state.pressed {
-                    scene.fill_rect(theme.indication.press_tint, box_rect);
-                }
-            }
-        }
+        self.paint_background(theme, box_rect, state, scene);
         if self.selected {
             // 选中边框厚 4 的 Kanesumi 表达 = 左侧强调条（值取 LIST_ITEM_SELECTED_BAR）。
             scene.fill_rect(
