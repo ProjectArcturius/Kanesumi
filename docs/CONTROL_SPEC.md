@@ -3010,3 +3010,102 @@ MetroSsdChrome::new() / ::with_metrics(m)
   主区选中态不变；Esc / 点外部关闭并复位；
 - Down 键：打开菜单并把焦点移入首项（与 `MetroSplitButton` 同）；
 - 无障碍：`AccessRole::Button`，名字 = 标签，`checked` 上报 `IsChecked`。
+
+## 64 · Flyout（通用浮层 · FlyoutPresenter 参考）
+
+> 数据源：
+> - `microsoft-ui-xaml/dev/CommonStyles/FlyoutPresenter_themeresources_v1.xaml`（v1 模板：`Background` /
+>   `BorderBrush` / `BorderThickness` / `Padding` / 四向 Min|Max / `OverlayCornerRadius` / 内容外包 `ScrollViewer`）；
+> - OS UWP `themeresources.xaml` 的 Flyout 常量（转录：`docs/research/2026-09-22_uwp_constants.md` §2.12、
+>   §3 的 `FlyoutContentThemePadding`；原行 L45 / L44 / L43 / L42 / L148）：
+>   `FlyoutThemeMinWidth 96`、`FlyoutThemeMinHeight 40`、`FlyoutThemeMaxWidth 456`、
+>   `FlyoutThemeMaxHeight 758`、`FlyoutContentThemePadding 12,11,12,12`、
+>   `FlyoutThemeTouchMinWidth 240`；
+> - 方位取 Win10 1809+ 的 `FlyoutPlacementMode`（共 14 项；本库实现 13 项显式方位，`Auto` 不实现）；
+> - 用法参考 `microsoft/WinUI-Gallery` `winui2@820a8e9` `WinUIGallery/ControlPages/FlyoutPage.xaml`
+>   （两例：带按钮的确认浮层、可切换 ShowMode 的浮层）。
+
+### 结构
+
+```text
+┌ FlyoutPresenter（本库 MetroFlyout；底色 + 1px 描边 + Elevation::FLYOUT 投影）┐
+│  Padding 12,11,12,12                                                          │
+│  ┌ 内容根（任意子树，XAML ContentPresenter Content）────────────────────────┐ │
+│  └───────────────────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────────────────────┘
+```
+
+v1 的 `ScrollViewer` 只负责内容超高时滚动；本库不做内建滚动，内容超出 Max 时由
+`clips_children` 裁到面板内（登记 **T92**）。
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 内边距 | **12, 11, 12, 12**（左 / 上 / 右 / 下） | `FlyoutContentThemePadding` |
+| 最小宽 × 高 | **96 × 40** | `FlyoutThemeMinWidth` / `FlyoutThemeMinHeight` |
+| 最大宽 × 高 | **456 × 758** | `FlyoutThemeMaxWidth` / `FlyoutThemeMaxHeight` |
+| 边框 | **1 px** | `FlyoutBorderThemeThickness = 1` |
+| 圆角 | `theme.tokens.corner_radius`（Kanesumi：默认直角） | v1 `OverlayCornerRadius`；铁律「不用 Fluent 大圆角」 |
+| 底色 | `colors.surface` | `FlyoutPresenterBackground` = `SystemControlBackgroundChromeMediumLowBrush`（v1 的 contract7 分支是亚克力；本库用纯色，见 T92） |
+| 描边色 | `colors.divider`（高对比 = `ButtonText`） | `FlyoutBorderThemeBrush` = `SystemControlTransientBorderBrush` |
+| 投影 | `Elevation::FLYOUT`（blur 12 / offsetY 4） | 正典 §Ⅲ-5「浮出层档」；复用 `popup::render_panel_base` |
+| 触摸最小宽 | **未实现**（240） | `FlyoutThemeTouchMinWidth`；本库无触摸专用度量，登记 T92 |
+| 与目标间隙 | **4** | 复用 `popup::POPUP_GAP`（菜单族同值）；v1 不定义定位间隙 |
+
+### 方位（`FlyoutPlacement`）
+
+主方位与交叉轴对齐分别映射到框架唯一的定位实现
+[`placement::place`](../../kanesumi-element/src/placement.rs)（经 `PopupSpec` 的
+`side` + `align` + `gap`）。空间不足时按同一套规则**翻到对侧**，再滑移 / 夹紧，绝不画到放置区外。
+
+| `FlyoutPlacement` | 主方位 `PopupSide` | 交叉轴 `Align` |
+|---|---|---|
+| `Top` | `Top` | `Center` |
+| `Bottom`（缺省） | `Bottom` | `Center` |
+| `Left` | `Left` | `Center` |
+| `Right` | `Right` | `Center` |
+| `Full` | `Center`（居中） | —（面板铺满放置区） |
+| `TopEdgeAlignedLeft` | `Top` | `Start` |
+| `TopEdgeAlignedRight` | `Top` | `End` |
+| `BottomEdgeAlignedLeft` | `Bottom` | `Start` |
+| `BottomEdgeAlignedRight` | `Bottom` | `End` |
+| `LeftEdgeAlignedTop` | `Left` | `Start` |
+| `LeftEdgeAlignedBottom` | `Left` | `End` |
+| `RightEdgeAlignedTop` | `Right` | `Start` |
+| `RightEdgeAlignedBottom` | `Right` | `End` |
+
+> 普通四向的「居中」是推断：`FlyoutPlacementMode` 文档只写方位，没有写对齐；*EdgeAligned 变体
+> 的存在说明普通变体不贴边。待真机核对（T92）。
+
+### 交互与事件
+
+- 打开：`MetroFlyout::show_at(ctx, target, build)` —— 以 `target` 为锚点、`light_dismiss = true`、
+  非模态；`build` 拿到内容根（面板自身 id），往里插任意子树，并返回首焦点控件（`None` = 焦点落在面板上）。
+  发 `FlyoutOpened { target, popup }`。
+- 焦点：打开后焦点进入浮层（首焦点控件，或面板本身）；面板 `focus_visual = false`（不画焦点框）。
+  关闭时框架把焦点交还 `target`（`Tree::close_popup` 的既有语义）。
+- 轻触外部：框架 light dismiss（整次点击被吞掉，不落到底下控件），焦点交还锚点；
+  关闭信号是框架动作 `PopupDismissed`（来源 id = 弹层 id）。
+- **Esc**：浮层自己处理（发 `FlyoutClosed { popup }` 后关闭）；内容控件先拿到 Esc，未消费才冒泡到浮层。
+- `MetroFlyout::hide(ctx, popup)`：程序化关闭，先发 `FlyoutClosed { popup }`。
+- 模态与否：本控件**非模态**（`modal = false`）——模态会禁掉点外部关闭，与 light dismiss 互斥。
+  Tab 序按框架非模态规则：`[弹层, 根]`。
+- 无障碍：`AccessRole::Group`，名字由 `with_accessible_name` 提供（缺省「浮层」）。
+
+### API
+
+| 项 | 签名 |
+|---|---|
+| 构造 | `MetroFlyout::new()` / `.with_placement(FlyoutPlacement)` / `.with_gap(f32)` / `.with_accessible_name(impl Into<String>)` |
+| 打开 | `show_at(ctx, target, build) -> WidgetId`（指针）；`show_at_keyboard(...)`（键盘）；`show_at_with(ctx, target, keyboard, build)` |
+| 关闭 | `hide(ctx, popup)` |
+| 事件 | `FlyoutOpened { target, popup }` / `FlyoutClosed { popup }` |
+
+### 未实现 / 差异（T92）
+
+- 亚克力底 → 纯色 `surface` + `Elevation::FLYOUT`；
+- 内容 `ScrollViewer` → 裁剪；
+- `FlyoutThemeTouchMinWidth 240` → 未接（无触摸专用度量）；
+- `FlyoutBase.ShowMode`（1809 / 2004 的 Auto / Standard / Transient / …）→ 未实现；Gallery 第二例
+  改演示 `Placement` 选项；
+- `FlyoutPlacementMode.Auto` → 未实现（本库实现 13 项显式方位的其余全部；缺省 `Bottom`）；
+- 普通四向的居中对齐待真机核对。

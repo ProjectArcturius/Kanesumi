@@ -26,6 +26,7 @@ pub mod drop_down_button;
 pub mod dropdown_menu;
 pub mod expander;
 pub mod frame;
+pub mod flyout;
 pub mod focus;
 pub mod form;
 mod hc;
@@ -150,6 +151,10 @@ pub use drop_down_button::MetroDropDownButton;
 pub use form::{Form, FormLinkClicked, MetroFormLink, MetroRowButton, RowButtonClicked};
 pub use dropdown_menu::{MenuItem, MenuPath, MenuInteractionSignature, MetroDropdownMenu, SubmenuState};
 pub use expander::{ExpandDirection, ExpanderToggled, MetroExpander};
+pub use flyout::{
+    FLYOUT_MAX_HEIGHT, FLYOUT_MAX_WIDTH, FLYOUT_MIN_HEIGHT, FLYOUT_MIN_WIDTH, FLYOUT_PADDING,
+    FLYOUT_TOUCH_MIN_WIDTH, FlyoutClosed, FlyoutOpened, FlyoutPlacement, MetroFlyout,
+};
 pub use frame::{
     FrameNavigated, MetroFrame, NavigationTransition, PageFactory, go_back, navigate,
 };
