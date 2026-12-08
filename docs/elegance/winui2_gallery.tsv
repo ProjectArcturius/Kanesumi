@@ -73,6 +73,7 @@ Sound	Media	3	in
 WebView	Media	1	out	GAP§五🚫
 WebView2	Media	?	out	GAP§五🚫
 Acrylic	Styles	5	in	
+Reveal	Styles	5	in	XCG 1.1.1.0 / TestUI（Reveal{Basic,Color,Fallback,List,Markup}Page）
 AnimatedIcon	Styles	2	in	
 IconElement	Styles	6	in	
 RadialGradientBrush	Styles	1	out	渐变，违 Kanesumi 铁律 6

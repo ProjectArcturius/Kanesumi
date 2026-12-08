@@ -338,10 +338,15 @@ pub static CONTROLS: &[ControlInfo] = &[
         page: Some(crate::pages::person_picture::page),
         ..control!("person-picture", RichContent, Contact, None)
     },
-    // ── Styles（真机 3 项，我们 1 项；动效五项并入本组，不新开 Motion）──
+    // ── Styles（真机 3 项，我们 2 项：Acrylic / Reveal；动效五项并入本组，不新开 Motion）──
     ControlInfo {
         page: Some(crate::pages::acrylic::page),
         ..control!("acrylic", Styles, View, None)
+    },
+    // Reveal 在真机目录里紧跟 Acrylic（`xcg_1.1.1.0/ia_store.tsv:58`）；RevealFocus 仍 out。
+    ControlInfo {
+        page: Some(crate::pages::reveal::page),
+        ..control!("reveal", Styles, View, None)
     },
     // 以下 4 项真机没有：AnimatedIcon / EasingFunction 按基准归 Styles（动效五项进 Styles 是
     // 调度者裁量，任务书 §六-1）；Typography / Color 是本仓两个样式演示页，随组安放。
@@ -400,7 +405,7 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         surface, swipe_control, tab_view, table, teaching_tip, text_block, title_bar,
         toggle_button, toggle_split_button, tooltip, tree_view, two_pane_view,
         variable_sized_wrap_grid,
-        hyperlink_button, repeat_button,
+        hyperlink_button, repeat_button, reveal,
     };
     Some(match id {
         "button" => button::page,
@@ -462,6 +467,7 @@ pub fn page_fn(id: &str) -> Option<fn(&mut PageBuilder<'_>)> {
         "combo-box" => migrated::combo_box,
         "context-menu" => migrated::context_menu,
         "acrylic" => acrylic::page,
+        "reveal" => reveal::page,
         "content-dialog" => migrated::content_dialog,
         "text-box" => migrated::text_box,
         "password-box" => migrated::password_box,
@@ -562,6 +568,7 @@ pub fn english(id: &str) -> &'static str {
         "person-picture" => "PersonPicture",
         // Styles
         "acrylic" => "Acrylic",
+        "reveal" => "Reveal",
         "animated-icon" => "AnimatedIcon",
         "easing" => "EasingFunction",
         "typography" => "Typography",
