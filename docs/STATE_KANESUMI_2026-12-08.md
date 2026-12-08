@@ -172,3 +172,17 @@ Gallery desktop 条目 + 矩隅图标（`6938137`；装法 `scripts/install-gall
   可选：深底版（白矩尺）/ 加底板 / 加描边。
 - 配乐四个候选选哪段（`PROMO_GALLERY_PLAN.md` 第六节第 5 条）。
 - 侧栏悬停光峰值偏亮、洗白文字（光强 / 衰减取值，未查一手源）。
+
+## 追加：真机窗口两处首帧缺陷（2026-12-08 晚，已修）
+
+离屏截图验收看不见、只有真机窗口能暴露的两处：
+
+1. **亮主题页头 / 横幅下 / 短页底部露黑**：页头带（宽中档 88、窄档 53）与通栏横幅下方的 24 间距都没有自己的底，
+   `MetroScrollView` 也不画底，真机窗口因此露出合成器清屏色。修：滚动内容外先铺一层 `ThemeColor::Background`
+   （`9cc93b3`）。离屏快照的清屏色是白，所以工人 18 张截图全绿也看不出这条。
+2. **窄档（587）导航键被页头盖住**：返回 / 汉堡原先画在 `paint` 里，页头带有了不透明底后被子树盖掉，整条导航消失。
+   修：两个键抽成 `render_chrome` 改到 `paint_after`（`e2f4210`）。
+
+验收：gallery 185 / controls 1228 / api_surface 1 全绿，clippy 162 = 基线；亮暗 × 宽中窄真机窗口逐张看过，
+证据 `~/.local/state/kanesumi/gallery-run/`（`final-wide-half` / `final-dark-half` / `v3-narrow-half` / `final-light-mid-half`）。
+**结论：离屏快照不能当界面交付的唯一证据；界面卡须附真机窗口截图。**
