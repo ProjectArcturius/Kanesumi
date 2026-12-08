@@ -82,6 +82,8 @@ pub struct MetroTreeView {
     pub toggled: Option<Vec<usize>>,
     /// hover 行路径。
     pub hovered: Option<Vec<usize>>,
+    /// 按下中的行路径（R0 §9.1：Pressed = HighlightListMediumReveal / 选中按下同档）。
+    pressed: Option<Vec<usize>>,
     toggle_anim: MetroAnim,
     /// 滚动偏移（px）。正值 = 内容上移（显示更靠后行）。
     /// 元素树接入新增（自绘虚拟化的滚动由控件自持），旧 API 默认为 0 不受影响。
@@ -95,6 +97,7 @@ impl Default for MetroTreeView {
             selected: None,
             toggled: None,
             hovered: None,
+            pressed: None,
             toggle_anim: MetroAnim::new(0.1, UwpEasing::Quadratic, EasingMode::EaseOut),
             scroll: 0.0,
         }
@@ -224,11 +227,15 @@ impl MetroTreeView {
 
     /// 悬停路由。
     pub fn hover(&mut self, rect: Rect, pos: Point) {
-        self.hovered = match self.hit(rect, pos) {
-            TreeAction::Select(p) => Some(p),
-            TreeAction::Toggle(p) => Some(p),
+        self.hovered = self.hovered_for(rect, pos);
+    }
+
+    /// 指针下的行路径（不改状态；按下态与悬停共用同一命中规则）。
+    fn hovered_for(&self, rect: Rect, pos: Point) -> Option<Vec<usize>> {
+        match self.hit(rect, pos) {
+            TreeAction::Select(p) | TreeAction::Toggle(p) => Some(p),
             TreeAction::None => None,
-        };
+        }
     }
 
     /// 展开/收起某路径的节点。
@@ -348,12 +355,45 @@ impl MetroTreeView {
             let Some(&r) = rects.get(i) else { break };
             let selected = self.selected.as_deref() == Some(row.path.as_slice());
             let hovered = self.hovered.as_deref() == Some(row.path.as_slice());
+            let pressed = self.pressed.as_deref() == Some(row.path.as_slice());
 
-            // 底：选中用强调色 AccentLow，悬停用中性 ListLow（一手源 themeresources L1838-1841：
-            // `TreeViewItemBackgroundPointerOver` = `SystemControlHighlightListLowBrush` = 10%，
-            // `TreeViewItemBackgroundSelected` = `SystemControlHighlightAccent3RevealBrush`）。
-            // 旧实现两态都用「白 15%」（§936 的 SubtleFill 说法），一手字典里 TreeView 行没有该档。
-            if selected {
+            // 底：R0 §9.1 TreeViewItem 六态 —— 常态 / 悬停 / 按下 =
+            // Transparent / ListLow / ListMedium；选中 / 选中悬停 / 选中按下 =
+            // Accent3 / Accent2 / ListMedium。高对比没有 Reveal 刷，沿用既有底色。
+            if theme.high_contrast_palette().is_none() {
+                let brush = if selected {
+                    if hovered {
+                        crate::reveal_style::RevealBrush::Accent2
+                    } else if pressed {
+                        crate::reveal_style::RevealBrush::ListMedium
+                    } else {
+                        crate::reveal_style::RevealBrush::Accent3
+                    }
+                } else if pressed {
+                    crate::reveal_style::RevealBrush::ListMedium
+                } else if hovered {
+                    crate::reveal_style::RevealBrush::ListLow
+                } else {
+                    crate::reveal_style::RevealBrush::Transparent
+                };
+                crate::reveal_style::fill(
+                    scene,
+                    r,
+                    kanesumi_core::CornerRadius::Square,
+                    theme,
+                    brush,
+                );
+                if hovered || pressed || selected {
+                    crate::reveal_style::border(
+                        scene,
+                        r,
+                        kanesumi_core::CornerRadius::Square,
+                        1.0,
+                        theme,
+                        crate::reveal_style::RevealBrush::Transparent,
+                    );
+                }
+            } else if selected {
                 scene.fill_rect(theme.colors.selection_tint, r);
             } else if hovered {
                 scene.fill_rect(theme.indication.hover_tint, r);
@@ -496,17 +536,31 @@ impl kanesumi_element::Widget for MetroTreeView {
         match event {
             Event::PointerMove { pos } => {
                 self.hover(rect, *pos);
+                if self.pressed != self.hovered {
+                    self.pressed = None;
+                }
+                ctx.invalidate_paint();
+            }
+            Event::PointerDown {
+                pos,
+                button: PointerButton::Left,
+                ..
+            } => {
+                self.pressed = self.hovered_for(rect, *pos);
                 ctx.invalidate_paint();
             }
             Event::PointerLeave => {
                 self.hovered = None;
+                self.pressed = None;
                 ctx.invalidate_paint();
             }
             Event::PointerUp {
                 pos,
                 button: PointerButton::Left,
                 ..
-            } => match self.handle_click(rect, *pos) {
+            } => {
+                self.pressed = None;
+                match self.handle_click(rect, *pos) {
                 TreeAction::Select(path) => {
                     ctx.emit(TreeItemInvoked(path));
                     ctx.invalidate_paint();
@@ -519,7 +573,8 @@ impl kanesumi_element::Widget for MetroTreeView {
                     ctx.set_handled();
                 }
                 TreeAction::None => {}
-            },
+                }
+            }
             Event::Scroll { dy, .. } => {
                 let viewport_h = rect.size.height;
                 let before = self.scroll;

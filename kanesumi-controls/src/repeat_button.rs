@@ -46,6 +46,8 @@ pub struct MetroRepeatButton {
     pub interval_ms: u32,
     /// 指针按住中；`false` 时定时器到期不发声。
     held: bool,
+    /// 可选 Reveal 样式（R0 §9.2 `RepeatButtonRevealStyle`，默认关；四态同 Button）。
+    pub reveal: bool,
 }
 
 impl Default for MetroRepeatButton {
@@ -56,6 +58,7 @@ impl Default for MetroRepeatButton {
             delay_ms: DEFAULT_DELAY_MS,
             interval_ms: DEFAULT_INTERVAL_MS,
             held: false,
+            reveal: false,
         }
     }
 }
@@ -75,6 +78,12 @@ impl MetroRepeatButton {
 
     pub fn with_interval(mut self, interval_ms: u32) -> Self {
         self.interval_ms = interval_ms;
+        self
+    }
+
+    /// 可选 Reveal 样式（R0 §9.2 `RepeatButtonRevealStyle`，默认关）。
+    pub fn with_reveal(mut self, on: bool) -> Self {
+        self.reveal = on;
         self
     }
 
@@ -108,6 +117,7 @@ impl MetroRepeatButton {
     fn as_button(&self) -> MetroButton {
         let mut button = MetroButton::new(self.label.clone());
         button.state = self.state;
+        button.reveal = self.reveal;
         button
     }
 

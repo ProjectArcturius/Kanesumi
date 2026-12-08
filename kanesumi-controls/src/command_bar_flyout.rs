@@ -120,6 +120,10 @@ pub struct MetroCommandBarFlyout {
     pub panel_rect: Rect,
     /// 悬停按钮。
     pub hovered: Option<usize>,
+    /// 按下中的按钮（R0 §9.2 `AppBarButtonRevealStyle` 的 Pressed 刷）。
+    pressed: Option<usize>,
+    /// 可选 Reveal 样式（AppBar 按钮族，默认关）。
+    pub reveal: bool,
     /// 动画。
     pub anim: PopupAnim,
     /// 元素树下打开本命令条的控件（动作携带它，App 据此分派）；旧路径不用。
@@ -133,8 +137,19 @@ impl MetroCommandBarFlyout {
             commands,
             panel_rect: Rect::new(0.0, 0.0, 0.0, 0.0),
             hovered: None,
+            pressed: None,
+            reveal: false,
             anim: PopupAnim::new(),
         }
+    }
+
+    /// 可选 Reveal 样式（R0 §9.2 的 `AppBarButtonRevealStyle` 族，默认关）。
+    ///
+    /// 本仓没有独立的 AppBarButton；命令条上的 40×40 按钮就是 AppBar 按钮，
+    /// 因此开关落在 `MetroCommandBarFlyout` 上。
+    pub fn with_reveal(mut self, on: bool) -> Self {
+        self.reveal = on;
+        self
     }
 
     /// 默认文本命令条（Copy/Cut/Paste/SelectAll）。
@@ -254,8 +269,37 @@ impl MetroCommandBarFlyout {
                 COMMANDBAR_BUTTON_SIZE,
                 COMMANDBAR_BUTTON_SIZE,
             );
-            if self.hovered == Some(i) {
-                // AppBarButton PointerOver = HighlightListLow（白 10%）
+            if self.reveal && theme.high_contrast_palette().is_none() {
+                // R0 §9.2 AppBarButtonRevealStyle：Over = ListLow，Pressed =
+                // ListMedium（`HighlightListMediumRevealListLow` 的 Color 仍是 ListLow）；
+                // 边框 Over / Pressed 用 `TransparentRevealListLowBorder`。
+                let pressed = self.pressed == Some(i);
+                let brush = if pressed {
+                    crate::reveal_style::RevealBrush::ListMediumListLow
+                } else if self.hovered == Some(i) {
+                    crate::reveal_style::RevealBrush::ListLow
+                } else {
+                    crate::reveal_style::RevealBrush::Transparent
+                };
+                crate::reveal_style::fill(
+                    scene,
+                    btn,
+                    kanesumi_core::CornerRadius::Square,
+                    theme,
+                    brush,
+                );
+                if pressed || self.hovered == Some(i) {
+                    crate::reveal_style::border(
+                        scene,
+                        btn,
+                        kanesumi_core::CornerRadius::Square,
+                        1.0,
+                        theme,
+                        crate::reveal_style::RevealBrush::ListLow,
+                    );
+                }
+            } else if self.hovered == Some(i) {
+                // 非 Reveal 样式：AppBarButton PointerOver = HighlightListLow（白 10%）
                 scene.fill_rect(theme.indication.hover_tint, btn);
             }
             // 图标（16px 居中）
@@ -380,19 +424,33 @@ impl kanesumi_element::Widget for MetroCommandBarFlyout {
             Event::PointerMove { pos } => {
                 let before = self.hovered;
                 self.hover(*pos);
+                if self.pressed.is_some() && self.command_index_at(*pos) != self.pressed {
+                    self.pressed = None;
+                }
                 if self.hovered != before {
                     ctx.invalidate_paint();
                 }
             }
-            Event::PointerLeave if self.hovered.is_some() => {
-                self.hovered = None;
+            Event::PointerDown {
+                pos,
+                button: PointerButton::Left,
+                ..
+            } => {
+                self.pressed = self.command_index_at(*pos);
                 ctx.invalidate_paint();
+            }
+            Event::PointerLeave => {
+                self.pressed = None;
+                if self.hovered.take().is_some() {
+                    ctx.invalidate_paint();
+                }
             }
             Event::PointerUp {
                 pos,
                 button: PointerButton::Left,
                 ..
             } => {
+                self.pressed = None;
                 // 命令点击：发动作并关闭自身（关闭后 owner 收 PopupClosed、焦点交还）。
                 if let Some(idx) = self.command_index_at(*pos) {
                     // tree_owner 仅在经 open_* 打开时为 Some；直接插入覆盖层时以自身为 owner。

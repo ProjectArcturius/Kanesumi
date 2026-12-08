@@ -252,6 +252,9 @@ pub struct MetroDropdownMenu {
     hint_drag: bool,
     /// Alt 助记符下划线是否可见（由 `PaintCtx::mnemonics_visible` 每帧写入，只视觉）。
     mnemonics_visible: bool,
+    /// 按下中的项（含级联子项路径）。R0 §9.1：按下态用 `HighlightListMediumReveal`
+    /// （子菜单父项用 `HighlightAccentReveal`），松开或移出该项即清。
+    pressed: Option<MenuPath>,
 }
 
 impl MetroDropdownMenu {
@@ -271,6 +274,7 @@ impl MetroDropdownMenu {
             submenu_gap: 2.0,
             hint_drag: false,
             mnemonics_visible: false,
+            pressed: None,
         }
     }
 
@@ -645,10 +649,46 @@ impl MetroDropdownMenu {
                 (next - y).max(0.0),
             );
 
-            // 悬停高亮（中性）+ 级联展开项也高亮（禁用项不亮，见 `hover_inner`）。
-            if self.hovered == Some(i)
-                || self.submenu.as_ref().map(|s| s.parent) == Some(i)
-            {
+            // 悬停高亮 + 级联展开项也高亮（禁用项不亮，见 `hover_inner`）。
+            // R0 §9.1：正常 / 悬停 / 按下 = Transparent / HighlightListLow /
+            // HighlightListMedium 的 Reveal 刷；子菜单父项按下用 HighlightAccent。
+            // 高对比没有 Reveal 刷，沿用既有纯色高亮（`hc::item` 随后改字色）。
+            let opened = self.submenu.as_ref().map(|s| s.parent) == Some(i);
+            let active = self.hovered == Some(i) || opened;
+            let pressed = self
+                .pressed
+                .as_ref()
+                .is_some_and(|p| p.parent.is_none() && p.index == i);
+            if item.enabled && theme.high_contrast_palette().is_none() {
+                let brush = if pressed {
+                    if item.is_submenu() {
+                        crate::reveal_style::RevealBrush::Accent
+                    } else {
+                        crate::reveal_style::RevealBrush::ListMedium
+                    }
+                } else if active {
+                    crate::reveal_style::RevealBrush::ListLow
+                } else {
+                    crate::reveal_style::RevealBrush::Transparent
+                };
+                crate::reveal_style::fill(
+                    scene,
+                    item_rect,
+                    kanesumi_core::CornerRadius::Square,
+                    theme,
+                    brush,
+                );
+                if active || pressed {
+                    crate::reveal_style::border(
+                        scene,
+                        item_rect,
+                        kanesumi_core::CornerRadius::Square,
+                        1.0,
+                        theme,
+                        crate::reveal_style::RevealBrush::Transparent,
+                    );
+                }
+            } else if active {
                 scene.fill_rect(theme.indication.hover_tint, item_rect);
             }
 
@@ -1166,6 +1206,20 @@ impl Widget for MetroDropdownMenu {
                         ctx.invalidate_paint();
                     }
                     ctx.set_handled();
+                    return;
+                }
+                // 按下态（R0 §9.1 的 Pressed 刷）：只认可用项；移出该项 / 松开即清。
+                let pressed = self
+                    .try_path_at(*pos)
+                    .filter(|p| self.item(*p).is_some_and(|it| it.enabled));
+                if self.pressed != pressed {
+                    self.pressed = pressed;
+                    if let Some(s) = self.submenu.as_mut() {
+                        s.menu.pressed = pressed
+                            .filter(|p| p.parent.is_some())
+                            .map(|p| MenuPath::new(None, p.index));
+                    }
+                    ctx.invalidate_paint();
                 }
             }
             Event::PointerMove { pos } => {
@@ -1178,6 +1232,16 @@ impl Widget for MetroDropdownMenu {
                     ctx.set_handled();
                     return;
                 }
+                // 按下后拖出该项：Pressed 刷不再成立（R0 的 Pressed 只在指针仍压着时）。
+                if let Some(p) = self.pressed
+                    && self.try_path_at(*pos) != Some(p)
+                {
+                    self.pressed = None;
+                    if let Some(s) = self.submenu.as_mut() {
+                        s.menu.pressed = None;
+                    }
+                    ctx.invalidate_paint();
+                }
                 if let Some(engine) = ctx.engine().cloned()
                     && self.hover(&engine, ctx.surface(), *pos)
                 {
@@ -1186,6 +1250,7 @@ impl Widget for MetroDropdownMenu {
             }
             Event::PointerLeave => {
                 self.last_pointer = None;
+                self.pressed = None;
                 let hovered = self.hovered.take();
                 let submenu = self.submenu.take();
                 if hovered.is_some() || submenu.is_some() {
@@ -1213,6 +1278,10 @@ impl Widget for MetroDropdownMenu {
                     self.hint_drag = false;
                     ctx.set_handled();
                     return;
+                }
+                self.pressed = None;
+                if let Some(s) = self.submenu.as_mut() {
+                    s.menu.pressed = None;
                 }
                 if let Some(path) = self.try_path_at(*pos) {
                     self.activate_at(ctx, path);

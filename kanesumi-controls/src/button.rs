@@ -39,6 +39,8 @@ pub struct MetroButton {
     /// `with_symbol` 设置的图标；`None` = 纯文字按钮。查不到图标时量测与绘制都退化为
     /// 纯文字（同一判据 `shows_symbol`），字段保留原值不改写。
     pub symbol: Option<Symbol>,
+    /// 可选 Reveal 样式（R0 §9.2 `ButtonRevealStyle`，默认关）。
+    pub reveal: bool,
 }
 
 impl MetroButton {
@@ -48,6 +50,7 @@ impl MetroButton {
             state: ControlState::Normal,
             kind: ButtonKind::Standard,
             symbol: None,
+            reveal: false,
         }
     }
 
@@ -57,6 +60,7 @@ impl MetroButton {
             state: ControlState::Normal,
             kind: ButtonKind::Accent,
             symbol: None,
+            reveal: false,
         }
     }
 
@@ -70,7 +74,17 @@ impl MetroButton {
             state: ControlState::Normal,
             kind: ButtonKind::Standard,
             symbol: Some(symbol),
+            reveal: false,
         }
+    }
+
+    /// 可选 Reveal 样式（R0 §9.2 `ButtonRevealStyle`，默认关）。
+    ///
+    /// Normal / PointerOver 底 `BaseLowReveal`、Pressed 底 `BaseMediumLowRevealBaseLow`；
+    /// 边框 Normal 透明、PointerOver `BaseMediumLow`、Pressed 透明（见 `render_chrome`）。
+    pub fn with_reveal(mut self, on: bool) -> Self {
+        self.reveal = on;
+        self
     }
 
     /// 当前图标主题里有没有这颗图标（没有就按纯文字量测 / 绘制）。
@@ -190,26 +204,48 @@ impl MetroButton {
         let palette = theme.high_contrast_palette();
         let hc = palette.map(|p| crate::hc::surface(p, self.state));
 
-        let bg = match self.state {
-            ControlState::Disabled => {
-                let bg = hc.map_or_else(|| self.background(theme), |c| c.background);
-                bg.with_alpha(bg.a * indication.disabled_opacity)
-            }
-            _ => hc.map_or_else(|| self.background(theme), |c| c.background),
-        };
-        scene.fill_rounded_rect(bg, rect, theme.tokens.corner_radius);
+        // 可选 `ButtonRevealStyle`（R0 §9.2）：Normal / PointerOver 底 BaseLow，
+        // Pressed 底 BaseMediumLow；边框 Normal 透明、PointerOver BaseMediumLow、
+        // Pressed 透明。禁用态按样式表回 `BaseLowBrush`（非 Reveal），走下面的旧路径。
+        let reveal = self.reveal && hc.is_none() && self.state != ControlState::Disabled;
+        if reveal {
+            use crate::reveal_style::{RevealBrush, border, fill};
+            let corner = theme.tokens.corner_radius;
+            let fill_brush = if self.state == ControlState::Pressed {
+                RevealBrush::BaseMediumLowBaseLow
+            } else {
+                RevealBrush::BaseLow
+            };
+            fill(scene, rect, corner, theme, fill_brush);
+            // `ButtonRevealBorderThemeThickness = 2`（README §9.3 的 OS 常量）。
+            let border_brush = if self.state == ControlState::Hovered {
+                RevealBrush::BaseMediumLowBaseLow
+            } else {
+                RevealBrush::Transparent
+            };
+            border(scene, rect, corner, 2.0, theme, border_brush);
+        } else {
+            let bg = match self.state {
+                ControlState::Disabled => {
+                    let bg = hc.map_or_else(|| self.background(theme), |c| c.background);
+                    bg.with_alpha(bg.a * indication.disabled_opacity)
+                }
+                _ => hc.map_or_else(|| self.background(theme), |c| c.background),
+            };
+            scene.fill_rounded_rect(bg, rect, theme.tokens.corner_radius);
 
-        match self.state {
-            // 高对比的悬停 / 按下由字与边表达（见 `foreground` / `high_contrast_border`）。
-            ControlState::Hovered | ControlState::Pressed if hc.is_none() => {
-                let tint = if self.state == ControlState::Pressed {
-                    indication.press_tint
-                } else {
-                    indication.hover_tint
-                };
-                scene.fill_rect(tint, rect);
+            match self.state {
+                // 高对比的悬停 / 按下由字与边表达（见 `foreground` / `high_contrast_border`）。
+                ControlState::Hovered | ControlState::Pressed if hc.is_none() => {
+                    let tint = if self.state == ControlState::Pressed {
+                        indication.press_tint
+                    } else {
+                        indication.hover_tint
+                    };
+                    scene.fill_rect(tint, rect);
+                }
+                _ => {}
             }
-            _ => {}
         }
 
         // 高对比：透明边框变可见（正典 §Ⅵ-5 第 2 条；按钮边框厚度三种方案都是 2）。

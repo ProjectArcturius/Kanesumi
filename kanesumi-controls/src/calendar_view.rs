@@ -707,6 +707,27 @@ impl MetroCalendarView {
             } else if !in_month {
                 scene.fill_rounded_rect(colors.track_subtle, inner, CornerRadius::Square);
             }
+            // R0 §9.1：CalendarView 日格的 Normal 底 / 边框是
+            // `CalendarViewCalendarItemRevealBackground`（TransparentReveal）与
+            // `TransparentRevealBorder`；状态色（悬停 / 溢出月 / 选中）仍是纯色，
+            // 光叠在它们之上。高对比（`CalendarView…:59` 用 AltHigh）不发光。
+            if !selected && theme.high_contrast_palette().is_none() {
+                crate::reveal_style::fill(
+                    scene,
+                    inner,
+                    CornerRadius::Square,
+                    theme,
+                    crate::reveal_style::RevealBrush::Transparent,
+                );
+                crate::reveal_style::border(
+                    scene,
+                    inner,
+                    CornerRadius::Square,
+                    1.0,
+                    theme,
+                    crate::reveal_style::RevealBrush::Transparent,
+                );
+            }
             // 今天：强调色描边（UWP `IsTodayHighlighted`）。
             if is_today && !selected {
                 scene.stroke_rect(colors.primary, inner, 2.0);
