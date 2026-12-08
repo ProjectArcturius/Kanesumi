@@ -153,7 +153,7 @@ pf-7 改由调度者做。宣传片改为方案一（KDE 里嵌套 Ether + OBS�
 ## 十三、交接（12-08 20:00，Windows 机要腾出；工程在 t14p，监工由用户之后再开）
 
 **真源**：t14p Arch `~/projects/Arcturius/Ether/shared/kanesumi` 的 `main`（`6938137` 起），**未推送**。
-Windows 侧只同步到同一提交，无未提交改动。Ether 外层仓 Windows 有一条本地提交 `e4c9cfea`（DECISIONS 12-08 §3），未推送、t14p 没有。
+Windows 侧只同步到同一提交，无未提交改动。Ether 外层仓的 DECISIONS 12-08 §3 已在 t14p Ether main（`51bded5f`，由 Windows 的 `e4c9cfea` 打补丁过来），两边均未推送。
 
 **今天已合入**：rl-2 + 排帧修复、sRGB 混合（`c76375f`）、dn-3 Flyout（`38e8941`）、dn-1a AppBar 三件（`c4c3a87`）、
 Gallery desktop 条目 + 矩隅图标（`6938137`；装法 `scripts/install-gallery-desktop.sh`，t14p Arch 已装）。
