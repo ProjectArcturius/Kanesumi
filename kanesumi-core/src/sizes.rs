@@ -433,6 +433,25 @@ pub mod navigation_view {
     pub const FOOTER_PAD_BOTTOM: f32 = 8.0;
 }
 
+// ── Flyout 面板（dn-3）─────────────────────────────────────────────────────
+
+/// `FlyoutPresenter` 面板尺寸约束。
+///
+/// 一手源：OS UWP `themeresources.xaml`（转录 `docs/research/2026-09-22_uwp_constants.md` §2.12）；
+/// 明细见 `docs/CONTROL_SPEC.md` §64。
+pub mod flyout {
+    /// 面板最小宽（`FlyoutThemeMinWidth = 96`）。
+    pub const MIN_WIDTH: f32 = 96.0;
+    /// 面板最小高（`FlyoutThemeMinHeight = 40`）。
+    pub const MIN_HEIGHT: f32 = 40.0;
+    /// 面板最大宽（`FlyoutThemeMaxWidth = 456`）。
+    pub const MAX_WIDTH: f32 = 456.0;
+    /// 面板最大高（`FlyoutThemeMaxHeight = 758`）。
+    pub const MAX_HEIGHT: f32 = 758.0;
+    /// 触摸最小宽（`FlyoutThemeTouchMinWidth = 240`）—— 规格值，本版未接（T92）。
+    pub const TOUCH_MIN_WIDTH: f32 = 240.0;
+}
+
 // ── 窗口宽度断点（WinUI 2 `AdaptiveTrigger` 对应物）──────────────────────────
 
 /// WinUI 2 `NavigationView` 的窗口宽度断点。

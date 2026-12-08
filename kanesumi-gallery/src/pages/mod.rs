@@ -14,6 +14,7 @@ pub mod color_picker;
 pub mod command_bar_flyout;
 pub mod dropdown_menu;
 pub mod expander;
+pub mod flyout;
 pub mod frame;
 pub mod grid;
 pub mod grid_view;

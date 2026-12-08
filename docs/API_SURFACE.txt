@@ -272,11 +272,15 @@ pub const LIST_ITEM_PAD_X: f32 = 12.0;
 pub const LIST_ITEM_SELECTED_BAR: f32 = 4.0;
 pub const LIST_ROW_MIN_H: f32 = 40.0;
 pub const LIST_ROW_MIN_HEIGHT: f32 = 40.0;
+pub const MAX_HEIGHT: f32 = 758.0;
+pub const MAX_WIDTH: f32 = 456.0;
 pub const MENU_CHECK_GUTTER: f32 = 16.0;
 pub const MENU_SCROLLBAR_INSET: f32 = 4.0;
 pub const MENU_SCROLLBAR_WIDTH: f32 = 3.0;
+pub const MIN_HEIGHT: f32 = 40.0;
 pub const MIN_HIT_POINTER: f32 = 32.0;
 pub const MIN_HIT_TOUCH: f32 = 44.0;
+pub const MIN_WIDTH: f32 = 96.0;
 pub const MONTH_BOTTOM: f32 = 4.0;
 pub const MONTH_H: f32 = 20.0;
 pub const MONTH_TOP: f32 = 16.0;
@@ -354,6 +358,7 @@ pub const TOOLTIP_HIDE_MS: u64 = 5000;
 pub const TOOLTIP_RESHOW_MS: u64 = 100;
 pub const TOPBAR_EXCLUSIVE_ZONE: f32 = TOPBAR_HEIGHT;
 pub const TOPBAR_HEIGHT: f32 = 30.0;
+pub const TOUCH_MIN_WIDTH: f32 = 240.0;
 pub const TRANSPARENT: Color = Color::new(0.0, 0.0, 0.0, 0.0);
 pub const WEEK_H: f32 = 28.0;
 pub const WHEEL_LINES: u32 = 3;
@@ -2200,6 +2205,9 @@ FileListRowSlot.name: Rect [NE]
 FileListRowSlot.name_elided: bool [NE]
 FileListRowSlot.rect: Rect [NE]
 FileListRowSlot.triangle: Option<Rect> [NE]
+FlyoutClosed.popup: WidgetId [NE]
+FlyoutOpened.popup: WidgetId [NE]
+FlyoutOpened.target: WidgetId [NE]
 FormExpander.body: WidgetId [NE]
 FormExpander.expander: WidgetId [NE]
 FormLinkClicked.target: Arc<str> [NE]
@@ -2320,6 +2328,9 @@ MetroExpander.direction: ExpandDirection [NE]
 MetroExpander.expanded: bool [NE]
 MetroExpander.header: String [NE]
 MetroExpander.state: ControlState [NE]
+MetroFlyout.accessible_name: String [NE]
+MetroFlyout.gap: f32 [NE]
+MetroFlyout.placement: FlyoutPlacement [NE]
 MetroFormLink.target: Arc<str> [NE]
 MetroFormLink.text: String [NE]
 MetroHyperlinkButton.label: String [NE]
@@ -2942,6 +2953,12 @@ pub const FILE_MIN_NAME_W: f32 = sizes::FILE_MIN_NAME_W;
 pub const FILE_PAD_H: f32 = sizes::TABLE_PAD_H;
 pub const FILE_ROW_H: f32 = sizes::TABLE_ROW_H;
 pub const FILE_TRI_W: f32 = sizes::TABLE_TRI_W;
+pub const FLYOUT_MAX_HEIGHT: f32 = kanesumi_core::sizes::flyout::MAX_HEIGHT;
+pub const FLYOUT_MAX_WIDTH: f32 = kanesumi_core::sizes::flyout::MAX_WIDTH;
+pub const FLYOUT_MIN_HEIGHT: f32 = kanesumi_core::sizes::flyout::MIN_HEIGHT;
+pub const FLYOUT_MIN_WIDTH: f32 = kanesumi_core::sizes::flyout::MIN_WIDTH;
+pub const FLYOUT_PADDING: Insets = Insets::new(12.0, 11.0, 12.0, 12.0);
+pub const FLYOUT_TOUCH_MIN_WIDTH: f32 = kanesumi_core::sizes::flyout::TOUCH_MIN_WIDTH;
 pub const GAP: f32 = sizes::TABLE_GAP;
 pub const GRID_PAD: f32 = sizes::GRID_PAD;
 pub const HEADER_H: f32 = 40.0;
@@ -3135,6 +3152,7 @@ pub enum DockItemState { [NE]
 pub enum DockZone { [NE]
 pub enum ExpandDirection { [NE]
 pub enum FileListColumn { [NE]
+pub enum FlyoutPlacement { [NE]
 pub enum IconButtonSize { [NE]
 pub enum IconDirection { [NE]
 pub enum InfoBadgeKind { [NE]
@@ -3215,6 +3233,7 @@ pub fn add_months(self, delta: i32) -> Self {
 pub fn add_rect(&self, rect: Rect) -> Option<Rect> {
 pub fn after_edit(&mut self) {
 pub fn align(mut self, align: ColumnAlign) -> Self {
+pub fn align(self) -> Align {
 pub fn alpha(&self) -> f32 {
 pub fn anchor(&self) -> Option<usize> {
 pub fn apply_move(&mut self, m: &WallRelease, viewport: Rect) -> bool {
@@ -3449,6 +3468,7 @@ pub fn header_width(&self, engine: &TextEngine, index: usize) -> f32 {
 pub fn height(&self) -> f32 {
 pub fn hex(&self) -> String {
 pub fn hide(&mut self) {
+pub fn hide(ctx: &mut EventCtx, popup: WidgetId) {
 pub fn high_contrast_border(&self, theme: &MetroTheme) -> Option<kanesumi_core::Color> {
 pub fn hit(&self, engine: &TextEngine, rect: Rect, pos: Point) -> BreadcrumbClick {
 pub fn hit(&self, engine: &TextEngine, rect: Rect, pos: Point) -> InfoBarClick {
@@ -3530,6 +3550,7 @@ pub fn is_explicit(self) -> bool {
 pub fn is_flyout_open(&self) -> bool {
 pub fn is_flyout_visible(&self) -> bool {
 pub fn is_focused(&self, id: FocusId) -> bool {
+pub fn is_full(self) -> bool {
 pub fn is_held(&self) -> bool {
 pub fn is_left(self) -> bool {
 pub fn is_on(&self, index: usize) -> bool {
@@ -3994,10 +4015,14 @@ pub fn shift(&self, scroll_offset: f32) -> f32 {
 pub fn show(&mut self) {
 pub fn show(&mut self, kind: OsdKind) {
 pub fn show(&self, ctx: &mut EventCtx, target: WidgetId) -> WidgetId {
+pub fn show_at<F>(&self, ctx: &mut EventCtx, target: WidgetId, build: F) -> WidgetId
+pub fn show_at_keyboard<F>(&self, ctx: &mut EventCtx, target: WidgetId, build: F) -> WidgetId
+pub fn show_at_with<F>(
 pub fn show_modal(&mut self, ctx: &mut EventCtx) -> WidgetId {
 pub fn show_modal_with(
 pub fn shown(&mut self, id: u64) {
 pub fn side(rect: Rect) -> f32 {
+pub fn side(self) -> PopupSide {
 pub fn sidebar_layout(input: &SidebarInput) -> SidebarLayout {
 pub fn single_line(mut self) -> Self {
 pub fn size(&self) -> f32 {
@@ -4121,6 +4146,7 @@ pub fn weekday(self) -> u8 {
 pub fn wheel_step_px(dy: f32, steps: f32) -> f32 {
 pub fn window(&self, row_h: f32, viewport_h: f32) -> Option<ListWindow> {
 pub fn windows(mut self, n: u32) -> Self {
+pub fn with_accessible_name(mut self, name: impl Into<String>) -> Self {
 pub fn with_action(label: impl Into<String>, action: SwipeItemAction) -> Self {
 pub fn with_align(mut self, align: TextAlign) -> Self {
 pub fn with_app_tabs(mut self, indicator: TabIndicator) -> Self {
@@ -4182,6 +4208,7 @@ pub fn with_overscan(mut self, ratio: f32) -> Self {
 pub fn with_padding(mut self, top: f32, bottom: f32) -> Self {
 pub fn with_placeholder(mut self, text: impl Into<String>) -> Self {
 pub fn with_placeholder(text: impl Into<String>) -> Self {
+pub fn with_placement(mut self, placement: FlyoutPlacement) -> Self {
 pub fn with_plate(mut self, width: f32, top: f32, height: f32) -> Self {
 pub fn with_plate_width(mut self, width: f32) -> Self {
 pub fn with_range(mut self, min: f64, max: f64) -> Self {
@@ -4276,6 +4303,8 @@ pub struct FileListItem { [NE]
 pub struct FileListLayout { [NE]
 pub struct FileListMetrics { [NE]
 pub struct FileListRowSlot { [NE]
+pub struct FlyoutClosed { [NE]
+pub struct FlyoutOpened { [NE]
 pub struct FocusId(pub u64);
 pub struct FocusRing { [NE]
 pub struct Form { [NE]
@@ -4321,6 +4350,7 @@ pub struct MetroDock { [NE]
 pub struct MetroDropDownButton { [NE]
 pub struct MetroDropdownMenu { [NE]
 pub struct MetroExpander { [NE]
+pub struct MetroFlyout { [NE]
 pub struct MetroFormLink { [NE]
 pub struct MetroFrame<K> {
 pub struct MetroHyperlinkButton { [NE]
@@ -4510,6 +4540,7 @@ pub use drop_down_button::MetroDropDownButton;
 pub use dropdown_menu::{MenuItem, MenuPath, MenuInteractionSignature, MetroDropdownMenu, SubmenuState};
 pub use expander::{ExpandDirection, ExpanderToggled, MetroExpander};
 pub use file_views::{
+pub use flyout::{
 pub use form::{Form, FormLinkClicked, MetroFormLink, MetroRowButton, RowButtonClicked};
 pub use frame::{
 pub use hyperlink_button::{HyperlinkInvoked, MetroHyperlinkButton};

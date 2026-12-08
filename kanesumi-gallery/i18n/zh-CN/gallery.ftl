@@ -697,3 +697,25 @@ reveal-list-list = ListViewItem，with_reveal(true)
 reveal-list-grid = GridViewItem（默认 Reveal）
 reveal-markup-nav = NavigationViewItem
 reveal-markup-tree = TreeViewItem
+
+# ── dn-3：通用浮层（Flyout）──
+control-flyout = 浮层
+control-flyout-summary = 挂在任意控件上的通用浮层，内容是任意子树。
+flyout-example-basic = 带确认按钮的浮层
+flyout-example-placement = 可切换方位的浮层
+flyout-button-confirm = 清空购物车
+flyout-body-confirm = 购物车里的商品将全部移除，是否继续？
+flyout-action-confirm = 是，清空购物车
+flyout-caption-basic = 浮层里可以放任意内容（文字、按钮、输入框）。点外部或按 Esc 关闭。
+flyout-button-open = 打开浮层
+flyout-body-placement = 这是一个浮层。
+flyout-caption-placement = 选项栏切换方位；空间不足时自动翻到对侧。
+flyout-option-placement = 方位
+flyout-placement-top = 上
+flyout-placement-bottom = 下
+flyout-placement-left = 左
+flyout-placement-right = 右
+flyout-placement-full = 铺满
+flyout-output-opened = 已打开浮层。
+flyout-output-closed = 浮层已关闭（Esc / 关闭按钮）。
+flyout-output-dismissed = 浮层已关闭（点外部）。
