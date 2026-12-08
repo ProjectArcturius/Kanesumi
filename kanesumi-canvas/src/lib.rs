@@ -46,7 +46,7 @@ pub use rich_text::{
     RichBackground, RichGlyph, RichLinkSpan, RichStrikeout, RichTextLayout, RichTextMetrics,
     RichUnderline, layout_rich_text, measure_rich_text,
 };
-pub use scene::{Scene, SceneCommand, TextAlign, TextRun};
+pub use scene::{Scene, SceneCommand, TextAlign, TextRun, commands_bounds};
 pub use text::{
     FontStyle, Line, LineBox, ShapedGlyph, TextEngine, TextLayout, TextLayoutOptions,
     TextLineGeometry, TextLoadError, TextOverflow,

@@ -484,8 +484,12 @@ struct Node {
     paint: Vec<SceneCommand>,
     /// `Widget::paint_after` 的命令缓存（子树之后输出）。
     paint_after: Vec<SceneCommand>,
-    /// 上次绘制覆盖范围（空 = 从未绘制 / 已清除）。
+    /// 上次绘制覆盖范围（空 = 从未绘制 / 已清除）。compose 剔除用，须罩住子树，偏大。
     painted_bounds: Option<Rect>,
+    /// 上次绘制**实际改动**的像素范围：本节点命令外接框 ∪ 当时显示的焦点框。只用于记损伤。
+    /// 与 `painted_bounds` 分开：宿主型控件（NavigationView 整窗大、只在侧栏画项）若按
+    /// 节点矩形记损伤，悬停一次就整窗重画（2026-12-08 KWin 真机悬停 dmg 90~100%）。
+    damage_bounds: Option<Rect>,
     state: ControlStates,
     /// 挂在本节点上的工具提示文字（`Tree::set_tooltip`）。空 / `None` = 无提示。
     tooltip: Option<String>,
@@ -517,6 +521,7 @@ impl Node {
             paint: Vec::new(),
             paint_after: Vec::new(),
             painted_bounds: None,
+            damage_bounds: None,
             state: ControlStates::default(),
             tooltip: None,
             focus_group: None,
@@ -644,6 +649,8 @@ pub struct Tree {
     pub(crate) transitions: std::collections::BTreeMap<WidgetId, ActiveTransition>,
     /// 图层尚未 Create 的转场起始命令（建层后发出）。
     pub(crate) pending_starts: std::collections::BTreeMap<WidgetId, PendingStart>,
+    /// 无合成图层时在主画面里播的转场（compose 时整体平移 + 乘透明度）。参 transitions.rs。
+    pub(crate) inline_transitions: std::collections::BTreeMap<WidgetId, crate::transitions::InlineTransition>,
     /// 等待内容就绪的动画（门控挂起队列）。就绪事件 / 超时后解挂。参 transitions.rs。
     pub(crate) gated_starts: std::collections::BTreeMap<WidgetId, GatedStart>,
     /// 等待内容就绪的裁剪动画（与 `gated_starts` 分开：同一图层的位移与裁剪可各挂一条）。
@@ -773,6 +780,7 @@ impl Tree {
             layer_ops: Vec::new(),
             transitions: std::collections::BTreeMap::new(),
             pending_starts: std::collections::BTreeMap::new(),
+            inline_transitions: std::collections::BTreeMap::new(),
             gated_starts: std::collections::BTreeMap::new(),
             gated_clips: std::collections::BTreeMap::new(),
             frame_painted: Vec::new(),
@@ -1723,6 +1731,7 @@ impl Tree {
         // 有挂起动画时须持续出帧以推进超时（空表判断，非遍历）。
         self.dirty
             || !self.anim.is_empty()
+            || !self.inline_transitions.is_empty()
             || !self.gated_starts.is_empty()
             || !self.gated_clips.is_empty()
 
@@ -1792,6 +1801,97 @@ impl Tree {
                 n.flags.needs_realize = false;
             }
         }
+    }
+
+    // ── 主画面转场（无合成图层）。参 transitions.rs `InlineTransition` ──────────
+
+    /// 发起主画面转场后保证有下一帧（树可能正静止）。
+    pub(crate) fn request_inline_frame(&mut self) {
+        self.mark_dirty();
+    }
+
+    /// 节点当前的主画面转场呈现值（偏移已对齐物理像素）；没有或已是中性值时为 `None`。
+    pub(crate) fn inline_visual(&self, id: WidgetId) -> Option<(Point, f32)> {
+        let t = self.inline_transitions.get(&id)?;
+        let (off, op) = t.visual;
+        // 偏移对齐物理像素：文字按整像素落位，滑动中不发虚、不抖（图层路径由合成器采样，
+        // 这里是客户端重画，必须自己对齐）。
+        let s = kanesumi_canvas::surface_scale().max(1.0);
+        let off = Point::new((off.x * s).round() / s, (off.y * s).round() / s);
+        if off.x == 0.0 && off.y == 0.0 && op >= 1.0 {
+            return None;
+        }
+        Some((off, op))
+    }
+
+    /// 子树实际绘制范围（各节点 `damage_bounds` 之并；裁剪子项的节点收进自身矩形）。
+    fn inline_extent(&self, id: WidgetId) -> Option<Rect> {
+        let n = self.node(id)?;
+        let clips = n.widget.as_ref().is_none_or(|w| w.clips_children());
+        let mut kids: Option<Rect> = None;
+        let mut stack: Vec<WidgetId> = n.children.clone();
+        while let Some(cur) = stack.pop() {
+            let Some(c) = self.node(cur) else { continue };
+            if !c.props.visible {
+                continue;
+            }
+            if let Some(b) = c.damage_bounds {
+                kids = Some(kids.map_or(b, |k| union(k, b)));
+            }
+            stack.extend(c.children.iter().copied());
+        }
+        if clips {
+            kids = kids.and_then(|k| k.intersect(n.rect));
+        }
+        match (n.damage_bounds, kids) {
+            (Some(a), Some(b)) => Some(union(a, b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// 推进全部主画面转场：首帧起跑（t=0 = 第一次合成，不是发起时刻 —— 建页本身可能
+    /// 花掉十几毫秒，按发起时刻计会吞掉开头几帧；之后按帧 dt 累计），每帧把新旧呈现位置都记成损伤，
+    /// 走完即移除（终值 = 原位、不透明，与图层路径终态一致）。
+    pub(crate) fn tick_inline_transitions(&mut self, dt: f64) {
+        if self.inline_transitions.is_empty() {
+            return;
+        }
+        let ids: Vec<WidgetId> = self.inline_transitions.keys().copied().collect();
+        for id in ids {
+            if !self.contains(id) {
+                self.inline_transitions.remove(&id);
+                continue;
+            }
+            let prev = self.inline_visual(id);
+            let Some(t) = self.inline_transitions.get_mut(&id) else { continue };
+            let done = t.advance(dt);
+            if done {
+                self.inline_transitions.remove(&id);
+            }
+            let next = self.inline_visual(id);
+            if prev == next && !done {
+                continue;
+            }
+            if let Some(ext) = self.inline_extent(id) {
+                for v in [prev, next] {
+                    let (off, _) = v.unwrap_or((Point::ORIGIN, 1.0));
+                    self.add_damage(Rect::new(ext.origin.x + off.x, ext.origin.y + off.y, ext.size.width, ext.size.height));
+                }
+            }
+            self.mark_dirty();
+        }
+    }
+
+    /// 是否有待实现的节点（判据与 `collect_realize` 相同，找到一个即返回）。
+    fn realize_pending(&self) -> bool {
+        let mut ids = Vec::new();
+        for r in [self.root, self.overlay] {
+            self.collect_realize(r, &mut ids);
+            if !ids.is_empty() {
+                return true;
+            }
+        }
+        false
     }
 
     fn collect_realize(&self, id: WidgetId, out: &mut Vec<WidgetId>) {
@@ -1958,6 +2058,22 @@ impl Tree {
         if let Some(c) = clock.as_mut() {
             c.mark(Stage::Arrange);
         }
+        // 3b. 同帧二次实现：首次出现的虚拟化容器在第 2 步还没有矩形，只能拿表面尺寸猜视口；
+        // 布局得到真实宽度后列数一变就再次请求实现。旧做法留到下一帧 —— 下一帧把整页卡片
+        // 删掉重建、重画一遍（2026-12-08 KWin 真机：每次切页第二帧卡片区整块重画、节点建两遍）。
+        // 这里当帧补一次实现 + 布局：第一轮建出的节点还没画过，删掉不记损伤，整页只画一次。
+        // 只补一轮，避免容器之间互相请求成环。
+        if self.realize_pending() {
+            self.realize_dirty(engine);
+            self.measure_node(self.root, size, engine);
+            self.arrange_node(self.root, full, engine);
+            let bounds = self.popup_bounds();
+            self.measure_node(self.overlay, bounds.size, engine);
+            self.arrange_node(self.overlay, bounds, engine);
+            if let Some(c) = clock.as_mut() {
+                c.mark(Stage::Realize);
+            }
+        }
         self.validate_focus();
         after_layout(self);
         if cfg!(debug_assertions) {
@@ -1973,6 +2089,9 @@ impl Tree {
         for id in std::mem::take(&mut self.paint_queue) {
             self.paint_node(id, engine);
         }
+        // 4b. 主画面转场（无合成图层）：按真实时钟推进呈现值，记新旧位置的损伤。放在绘制
+        // 之后：新页首帧刚画出来，子树范围此时才有，平移后的位置才能记进损伤。
+        self.tick_inline_transitions(dt);
         if let Some(c) = clock.as_mut() {
             c.mark(Stage::Paint);
         }
@@ -2043,7 +2162,7 @@ impl Tree {
             reused,
             damage: frame_damage,
             full,
-            animating: !self.anim.is_empty(),
+            animating: !self.anim.is_empty() || !self.inline_transitions.is_empty(),
             painted: std::mem::take(&mut self.frame_painted),
             phases: self.frame_phases,
         }
@@ -2060,6 +2179,7 @@ impl Tree {
             && self.damage.is_none()
             && self.paint_queue.is_empty()
             && self.anim.is_empty()
+            && self.inline_transitions.is_empty()
             && self.invalidate_epoch == epoch0
             && self.composed_len == out.commands.len()
             && self.composed_fingerprint == rect_fingerprint(out)
@@ -2325,12 +2445,24 @@ impl Tree {
         let prev_empty = self
             .node(id)
             .is_none_or(|n| n.paint.is_empty() && n.paint_after.is_empty());
+        // 本帧实际改动范围：命令外接框 ∪ 焦点框（焦点框由 compose 按当前焦点画在节点外一圈）。
+        let ring = (self.focus == Some(id) && self.focus_keyboard && w.focusable() && w.focus_visual())
+            .then(|| crate::props::Insets::all(FOCUS_VISUAL_THICKNESS).inflate(rect));
+        let drawn = match (
+            kanesumi_canvas::commands_bounds(scene.commands.iter().chain(after.commands.iter())),
+            ring,
+        ) {
+            (Some(a), Some(b)) => Some(union(a, b)),
+            (a, b) => a.or(b),
+        };
         if !in_layer_subtree && !(own_empty && prev_empty) {
-            let old = self.node(id).and_then(|n| n.painted_bounds);
+            let old = self.node(id).and_then(|n| n.damage_bounds);
             if let Some(o) = old {
                 self.add_damage(o);
             }
-            self.add_damage(bounds);
+            if let Some(d) = drawn {
+                self.add_damage(d);
+            }
         }
         // 非空绘制 = 本帧有内容进入提交缓冲。交给外壳提交后经 `report_content_committed` 汇报。
         if !scene.commands.is_empty() || !after.commands.is_empty() {
@@ -2341,6 +2473,7 @@ impl Tree {
             n.paint = scene.commands;
             n.paint_after = after.commands;
             n.painted_bounds = Some(bounds);
+            n.damage_bounds = drawn;
             // 不在此清 needs_paint / paint_queued —— 绘制期新产生的失效已在上面入队。
         }
         if let Some(rows) = content_rows
@@ -2379,7 +2512,22 @@ impl Tree {
     /// 节点绘制范围（`painted_bounds`，含 overflow）与 `cull` 不相交 → **整棵子树跳过**
     /// （含 `paint_after` 与焦点视觉）。进入裁剪子容器时与容器矩形求交，随深度收窄。
     /// 参 ELEMENT_TREE「compose 剔除」。
-    fn compose(&self, id: WidgetId, scene: &mut Scene, cull: Option<Rect>, mut keys: Option<&mut Vec<SceneCommandKey>>) {
+    fn compose(&self, id: WidgetId, scene: &mut Scene, cull: Option<Rect>, keys: Option<&mut Vec<SceneCommandKey>>) {
+        // 主画面转场：子树照常拼，再把本段命令整体平移 + 乘透明度。子树内另有转场的
+        // 已在递归里先变换过，这里再叠一层（位移相加、透明度相乘）。平移后的子树不再按
+        // 原位置剔除（cull 传 None）。
+        if let Some((off, op)) = self.inline_visual(id) {
+            let start = scene.commands.len();
+            self.compose_inner(id, scene, None, keys);
+            for c in &mut scene.commands[start..] {
+                c.offset_fade(off.x, off.y, op);
+            }
+            return;
+        }
+        self.compose_inner(id, scene, cull, keys);
+    }
+
+    fn compose_inner(&self, id: WidgetId, scene: &mut Scene, cull: Option<Rect>, mut keys: Option<&mut Vec<SceneCommandKey>>) {
         let Some(n) = self.node(id) else { return };
         if !n.props.visible {
             return;
@@ -4162,6 +4310,12 @@ impl Tree {
         if on && !self.layers_supported {
             return;
         }
+        // 状态没变就什么都不做：非 Ether 上每次转场都会走 `set_layer(id, false)`（transitions
+        // 的无图层分支），旧写法无条件整幅重画 —— KWin 上每次切页都多一帧整窗重画
+        // （2026-12-08 真机：切页首帧 inc=0、dmg 100%）。
+        if on == self.layers.contains_key(&id) {
+            return;
+        }
         if on {
             self.layers.entry(id).or_default();
         } else {
@@ -4190,9 +4344,11 @@ impl Tree {
     /// 时**不标记并返回 false** —— 调用方据此把控件留在自绘路径。
     pub fn set_scroller(&mut self, id: WidgetId, on: bool) -> bool {
         if !on {
-            if let Some(st) = self.scrollers.remove(&id)
-                && st.created
-            {
+            // 本来就不是滚动器：不动（理由同 `set_layer`）。
+            let Some(st) = self.scrollers.remove(&id) else {
+                return false;
+            };
+            if st.created {
                 self.layer_ops.push(LayerOp::Remove { id });
             }
             self.full_repaint = true;
@@ -4201,6 +4357,9 @@ impl Tree {
         }
         if !self.layers_supported || !composed_scroll_enabled() {
             return false;
+        }
+        if self.scrollers.contains_key(&id) {
+            return true;
         }
         self.scrollers.entry(id).or_default();
         self.full_repaint = true;

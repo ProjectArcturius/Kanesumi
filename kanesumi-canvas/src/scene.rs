@@ -220,6 +220,114 @@ pub struct Scene {
     pub commands: Vec<SceneCommand>,
 }
 
+impl SceneCommand {
+    /// 本命令可能改动的像素范围（逻辑坐标，已含 1 px 抗锯齿外扩）；`PopClip` 等不画像素的命令为 `None`。
+    ///
+    /// 用途：元素树按节点**实际画出**的范围记损伤，而不是节点矩形。宿主型控件（NavigationView
+    /// 整窗大，只在侧栏画项）旧做法悬停一次就整窗重画（2026-12-08 KWin 真机悬停 dmg 90~100%）。
+    /// 文本两种越界策略都裁进 `rect`，故文本取 `rect`；裁剪不收窄（偏保守，只会多报）。
+    pub fn bounds(&self) -> Option<Rect> {
+        const AA: f32 = 1.0;
+        let r = match self {
+            SceneCommand::FillRect { rect, .. }
+            | SceneCommand::Text { rect, .. }
+            | SceneCommand::RichText { rect, .. }
+            | SceneCommand::Image { rect, .. }
+            | SceneCommand::RevealFill { rect, .. } => *rect,
+            SceneCommand::StrokeRect { rect, thickness, .. }
+            | SceneCommand::RevealBorder { rect, thickness, .. } => {
+                let t = thickness.max(0.0);
+                Rect::new(rect.origin.x - t, rect.origin.y - t, rect.size.width + 2.0 * t, rect.size.height + 2.0 * t)
+            }
+            SceneCommand::Shadow { rect, blur, .. } => {
+                let b = blur.max(0.0);
+                Rect::new(rect.origin.x - b, rect.origin.y - b, rect.size.width + 2.0 * b, rect.size.height + 2.0 * b)
+            }
+            SceneCommand::Arc { center, radius, thickness, .. } => {
+                let e = radius + thickness.max(0.0);
+                Rect::new(center.x - e, center.y - e, 2.0 * e, 2.0 * e)
+            }
+            SceneCommand::Triangle { p0, p1, p2, .. } => {
+                let x0 = p0.x.min(p1.x).min(p2.x);
+                let y0 = p0.y.min(p1.y).min(p2.y);
+                let x1 = p0.x.max(p1.x).max(p2.x);
+                let y1 = p0.y.max(p1.y).max(p2.y);
+                Rect::new(x0, y0, x1 - x0, y1 - y0)
+            }
+            SceneCommand::PushClip { .. } | SceneCommand::PopClip => return None,
+        };
+        let finite = [r.origin.x, r.origin.y, r.size.width, r.size.height].iter().all(|v| v.is_finite());
+        if !finite || r.size.width <= 0.0 || r.size.height <= 0.0 {
+            return None;
+        }
+        Some(Rect::new(r.origin.x - AA, r.origin.y - AA, r.size.width + 2.0 * AA, r.size.height + 2.0 * AA))
+    }
+}
+
+impl SceneCommand {
+    /// 整体平移 `(dx, dy)` 并把不透明度乘以 `alpha`（0..=1）。
+    ///
+    /// 用途：没有合成图层的合成器（KWin / Mutter / sway）上，元素树把转场改在主画面里播
+    /// —— 子树命令逐条变换后拼回主场景。透明度按图元各自相乘，不是组不透明度：互相叠压的
+    /// 半透明图元在淡入中途会透出下层（临时口径，登记 CANON_VS_TEMPORARY），Ether 上的
+    /// 图层路径仍是整层合成。
+    pub fn offset_fade(&mut self, dx: f32, dy: f32, alpha: f32) {
+        let alpha = alpha.clamp(0.0, 1.0);
+        let mv = |r: &mut Rect| {
+            r.origin.x += dx;
+            r.origin.y += dy;
+        };
+        let fade = |c: &mut Color| c.a *= alpha;
+        match self {
+            SceneCommand::FillRect { rect, color, .. }
+            | SceneCommand::StrokeRect { rect, color, .. }
+            | SceneCommand::Text { rect, color, .. }
+            | SceneCommand::Shadow { rect, color, .. } => {
+                mv(rect);
+                fade(color);
+            }
+            SceneCommand::RichText { rect, runs, .. } => {
+                mv(rect);
+                for run in runs.iter_mut() {
+                    fade(&mut run.color);
+                }
+            }
+            SceneCommand::Arc { center, color, .. } => {
+                center.x += dx;
+                center.y += dy;
+                fade(color);
+            }
+            SceneCommand::PushClip { rect } => mv(rect),
+            SceneCommand::PopClip => {}
+            SceneCommand::Image { rect, opacity, .. } => {
+                mv(rect);
+                *opacity *= alpha;
+            }
+            SceneCommand::Triangle { p0, p1, p2, color } => {
+                for p in [p0, p1, p2] {
+                    p.x += dx;
+                    p.y += dy;
+                }
+                fade(color);
+            }
+            SceneCommand::RevealBorder { rect, base_color, light_color, .. }
+            | SceneCommand::RevealFill { rect, base_color, light_color, .. } => {
+                mv(rect);
+                fade(base_color);
+                fade(light_color);
+            }
+        }
+    }
+}
+
+/// 一组命令的像素外接框（见 [`SceneCommand::bounds`]）；一条都不画像素时为 `None`。
+pub fn commands_bounds<'a>(commands: impl IntoIterator<Item = &'a SceneCommand>) -> Option<Rect> {
+    commands
+        .into_iter()
+        .filter_map(SceneCommand::bounds)
+        .reduce(union_rect)
+}
+
 impl Scene {
     /// 空场景（`const` 构造，供 `static` 空场景使用；`#[non_exhaustive]` 后外部不能再写字面量）。
     pub const fn new() -> Self {

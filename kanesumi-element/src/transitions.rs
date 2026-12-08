@@ -147,6 +147,48 @@ pub(crate) struct ActiveTransition {
     pub(crate) keep_layer: bool,
 }
 
+/// 无合成图层时在**主画面**里播的转场（KWin / Mutter / sway 等没有 `ether_composition_v1`）。
+///
+/// 为什么不再直接跳终值（pf-2 原做法）：独立窗口里所有主题转场（切页、列表错位入场、
+/// PopIn）因此全部硬切（2026-12-08 用户在 KWin 上反馈「没有动画」）。也不走 CPU 光栅
+/// 图层（pf-2 消掉的原缺陷：每次导航 16 MB 上传、首帧 31 ms）。这里让子树照常留在主场景，
+/// compose 时整体平移 + 乘透明度（`SceneCommand::offset_fade`），由 GPU 主画面每帧重画
+/// 子树范围。曲线 / 时长 / 初终值与图层路径同一份（`Transition::resolve`）。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct InlineTransition {
+    pub(crate) anim: ActiveTransition,
+    /// 已推进的毫秒数；`None` = 还没被任何一帧推进（下一帧 t = 0）。
+    ///
+    /// 按帧 dt 累计而不是墙钟：起跑帧固定 t = 0，**不吃**起跑帧的 dt。12-08 的客户端滑动
+    /// 就是把空闲后第一帧的 dt（≈ 400 ms）算了进去，300 ms 的滑动一帧走完，等于硬切。
+    pub(crate) elapsed_ms: Option<f64>,
+    /// 本帧呈现值（偏移, 不透明度）。
+    pub(crate) visual: (Point, f32),
+}
+
+impl InlineTransition {
+    /// 推进 `dt` 秒并更新呈现值；返回是否已走完。
+    pub(crate) fn advance(&mut self, dt: f64) -> bool {
+        let e = match self.elapsed_ms {
+            None => 0.0,
+            Some(e) => e + dt.max(0.0) * 1000.0,
+        };
+        self.elapsed_ms = Some(e);
+        let a = &self.anim;
+        self.visual = lerp_visual(
+            a.curve,
+            a.duration_ms,
+            a.delay_ms,
+            a.from_offset,
+            a.from_opacity,
+            a.to_offset,
+            a.to_opacity,
+            e,
+        );
+        e >= a.delay_ms + a.duration_ms
+    }
+}
+
 /// 图层尚未 Create 时暂存的起始命令；`sync_layers` 建层后由 `flush_pending_starts` 发出。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PendingStart {
@@ -531,10 +573,36 @@ impl Tree {
         now: Instant,
     ) -> TransitionHandle {
         if !self.layers_supported() {
-            // 合成器没有 `ether_composition_v1`：不建图层、不挂动画，节点留在主场景的
-            // 自然排布（终值 = 原位、可见），与 `on_layer_unsupported` 的终态一致。
-            // serial = 0 表示没有可回报的动画；原缺陷是每次导航都照建一次 CPU 光栅层。
-            self.set_layer(id, false);
+            // 合成器没有 `ether_composition_v1`：不建图层（pf-2：不 CPU 光栅整页），改在主画面
+            // 里播（见 `InlineTransition`）。serial = 0：没有外壳回报的图层事件，走完自行移除。
+            let rect_origin = self.rect(id).map_or(Point::ORIGIN, |r| r.origin);
+            let mut r = t.resolve(p, rect_origin);
+            // 中断：从当前呈现值接续（不跳变），与图层路径同一语义。
+            if let Some(cur) = self.inline_transitions.get(&id) {
+                r.from_offset = cur.visual.0;
+                r.from_opacity = cur.visual.1;
+            }
+            let anim = ActiveTransition {
+                serial: 0,
+                start: now,
+                delay_ms: p.delay_ms as f64,
+                duration_ms: p.duration_ms.max(1) as f64,
+                curve: p.curve,
+                from_offset: r.from_offset,
+                from_opacity: r.from_opacity,
+                to_offset: r.to_offset,
+                to_opacity: r.to_opacity,
+                keep_layer: p.keep_layer,
+            };
+            self.inline_transitions.insert(
+                id,
+                InlineTransition {
+                    anim,
+                    elapsed_ms: None,
+                    visual: (r.from_offset, r.from_opacity),
+                },
+            );
+            self.request_inline_frame();
             return TransitionHandle {
                 id,
                 serial: 0,
@@ -623,13 +691,16 @@ impl Tree {
     pub fn current_layer_visual(&self, id: WidgetId, now: Instant) -> (Point, f32) {
         match self.transitions.get(&id) {
             Some(a) => estimate(a, now),
-            None => (Point::ORIGIN, 1.0),
+            None => self
+                .inline_transitions
+                .get(&id)
+                .map_or((Point::ORIGIN, 1.0), |t| t.visual),
         }
     }
 
     /// 是否仍有进行中的转场（诊断 / 测试）。
     pub fn has_active_transition(&self, id: WidgetId) -> bool {
-        self.transitions.contains_key(&id)
+        self.transitions.contains_key(&id) || self.inline_transitions.contains_key(&id)
     }
 
     /// 外壳回报图层动画完成 / 被打断（harness `TreeApp::on_layer_event` 转达）。
@@ -706,6 +777,7 @@ fn estimate(a: &ActiveTransition, now: Instant) -> (Point, f32) {
 /// 供 `tree.rs` 在节点移除时清理其转场状态（避免残留）。
 impl Tree {
     pub(crate) fn drop_transition_state(&mut self, id: WidgetId) {
+        self.inline_transitions.remove(&id);
         self.transitions.remove(&id);
         self.pending_starts.remove(&id);
         self.gated_starts.remove(&id);
@@ -1112,7 +1184,8 @@ mod tests {
             TransitionParams::ENTRANCE,
         );
         assert_eq!(handle.serial, 0, "无合成图层：没有可回报的动画序号");
-        assert!(!h.tree.has_active_transition(node), "不得挂起无法推进的动画");
+        // 12-08 起改为主画面转场（用户：KWin 上要有动画）：动画由树自己推进，不等外壳事件。
+        assert!(h.tree.has_active_transition(node), "无图层时在主画面里播");
         // 本帧及之后的每一帧都不得产出建层命令（原缺陷：Unsupported 之后照建 CPU 光栅层）。
         for frame in 0..3 {
             h.frame();
@@ -1125,6 +1198,12 @@ mod tests {
         assert!(!h.tree.is_layer(node), "节点留在主场景，不是图层");
         assert!(h.tree.is_visible(node), "节点保持可见");
         assert_eq!(h.tree.rect(node), Some(rect), "布局终值 = 自然位置，不被转场改动");
+        h.settle();
+        assert!(!h.tree.has_active_transition(node), "主画面转场自行走完");
+        assert!(
+            !h.tree.take_layer_ops().iter().any(|o| matches!(o, LayerOp::Create { .. } | LayerOp::ScrollerCreate { .. })),
+            "走完全程也不建层"
+        );
         assert_eq!(
             h.tree.current_layer_visual(node, Instant::now()),
             (Point::ORIGIN, 1.0),
@@ -1154,8 +1233,107 @@ mod tests {
             assert!(!h.tree.is_layer(node), "第 {nav} 次导航后仍不得成为图层");
             assert_eq!(h.tree.rect(node), Some(rect));
             assert!(h.tree.is_visible(node));
-            assert!(!h.tree.has_active_transition(node));
+            h.settle();
+            assert!(!h.tree.has_active_transition(node), "第 {nav} 次导航的主画面转场走完");
+            assert!(
+                !h.tree.take_layer_ops().iter().any(|o| matches!(o, LayerOp::Create { .. } | LayerOp::ScrollerCreate { .. })),
+                "第 {nav} 次导航走完全程也不建层"
+            );
         }
+    }
+
+    /// 本帧场景里 `node` 背景（唯一一条整节点宽的 FillRect）的 (y, alpha)。
+    fn bg_of(out: &crate::tree::FrameOutput, width: f32) -> Option<(f32, f32)> {
+        out.scene.commands.iter().find_map(|c| match c {
+            kanesumi_canvas::SceneCommand::FillRect { rect, color, .. }
+                if (rect.size.width - width).abs() < 0.01 =>
+            {
+                Some((rect.origin.y, color.a))
+            }
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn inline_entrance_slides_and_fades_in_main_scene() {
+        // 无合成图层（KWin 独立窗口）：Entrance 在主画面里播 —— 首帧下移 40、全透明，
+        // 中途在两者之间，走完回原位、不透明。用户 12-08 反馈「KDE 上没有动画」的回归门。
+        let (mut h, node) = setup_single();
+        h.tree.set_layers_supported(false);
+        let rest_y = h.tree.rect(node).unwrap().origin.y;
+        h.tree.play_transition(node, Transition::Entrance { stagger: false }, TransitionParams::ENTRANCE);
+        let (y0, a0) = bg_of(h.frame(), 120.0).expect("首帧场景里有节点背景");
+        assert_eq!(y0, rest_y + 40.0, "起跑帧 = 初值（下移 40），不吃起跑帧的 dt");
+        assert_eq!(a0, 0.0, "起跑帧全透明");
+        for _ in 0..6 {
+            h.frame();
+        }
+        let (y1, a1) = bg_of(h.frame(), 120.0).unwrap();
+        assert!(y1 > rest_y && y1 < rest_y + 40.0, "中途位移在初终值之间：{y1}");
+        assert!(a1 > 0.0 && a1 < 1.0, "中途半透明：{a1}");
+        h.settle();
+        let out = h.frame();
+        let (y2, a2) = bg_of(out, 120.0).unwrap();
+        assert_eq!((y2, a2), (rest_y, 1.0), "走完回原位、不透明");
+        assert!(!h.tree.needs_frame(), "走完后树静止（不空转出帧）");
+    }
+
+    #[test]
+    fn inline_transition_damage_covers_old_and_new_position() {
+        // 主画面转场每帧都要把子树的旧位置与新位置记进损伤，否则增量重画会留残影。
+        let (mut h, node) = setup_single();
+        h.tree.set_layers_supported(false);
+        let r = h.tree.rect(node).unwrap();
+        h.tree.play_transition(node, Transition::Entrance { stagger: false }, TransitionParams::ENTRANCE);
+        h.frame();
+        for _ in 0..3 {
+            let before = h.tree.current_layer_visual(node, Instant::now()).0.y.round();
+            let out = h.frame();
+            let d = out.damage.expect("动画帧必有损伤");
+            assert!(!out.full, "动画帧走局部重画，不退成整幅");
+            let after = h.tree.current_layer_visual(node, Instant::now()).0.y.round();
+            assert!(after < before, "本帧确有位移：{before} → {after}");
+            // 旧位置（before）与新位置（after）都在损伤里。
+            assert!(d.origin.y <= r.origin.y + after, "损伤覆盖新位置上缘：{d:?}");
+            assert!(d.bottom() >= r.bottom() + before, "损伤覆盖旧位置下缘：{d:?}");
+            assert!(d.size.width < 400.0, "损伤只是子树范围，不是整表面：{d:?}");
+        }
+    }
+
+    #[test]
+    fn inline_stagger_children_progress_in_order() {
+        let (mut h, container, kids) = setup_children(3);
+        h.tree.set_layers_supported(false);
+        h.tree.play_transition(container, Transition::Entrance { stagger: true }, TransitionParams::ENTRANCE);
+        h.frame();
+        h.frame();
+        h.frame();
+        let off: Vec<f32> = kids
+            .iter()
+            .map(|k| h.tree.current_layer_visual(*k, Instant::now()).0.y)
+            .collect();
+        assert!(off[0] < off[1] && off[1] <= off[2], "先发的子项走得更远：{off:?}");
+        h.settle();
+        for k in &kids {
+            assert_eq!(h.tree.current_layer_visual(*k, Instant::now()), (Point::ORIGIN, 1.0));
+        }
+    }
+
+    #[test]
+    fn inline_retrigger_continues_from_current_visual() {
+        // 快速连点切页：第二次起播从当前呈现值接续，不跳回 40 px 起点。
+        let (mut h, node) = setup_single();
+        h.tree.set_layers_supported(false);
+        h.tree.play_transition(node, Transition::Entrance { stagger: false }, TransitionParams::ENTRANCE);
+        for _ in 0..8 {
+            h.frame();
+        }
+        let (mid, _) = h.tree.current_layer_visual(node, Instant::now());
+        assert!(mid.y > 0.0 && mid.y < 40.0);
+        h.tree.play_transition(node, Transition::Entrance { stagger: false }, TransitionParams::ENTRANCE);
+        h.frame();
+        let (again, _) = h.tree.current_layer_visual(node, Instant::now());
+        assert!((again.y - mid.y).abs() < 0.01, "接续当前值 {mid:?}，实际 {again:?}");
     }
 
     #[test]

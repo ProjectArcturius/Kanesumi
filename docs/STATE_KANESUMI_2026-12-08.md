@@ -218,3 +218,25 @@ alpha 恒为 255，转场期间旧页残影从「整场空白」缩到 ≤2 帧�
 `layers_supported()` 为假时自己做客户端上位滑动（+40 px / 300 ms / 转场曲线），
 Ether 内侧仍走图层动画。回归用例 `entrance_without_layers_slides_page_into_place`。
 **此前那轮量尺（无头 Ether / 嵌套 Sway）不是用户眼前的窗口，结论已按本条修正。**
+
+## 追加：KDE 损伤 / 性能 / 动画收口（12-08 深夜，分支 `fix/kde-damage-anim`，**未验收、未合入 main**）
+
+用户要求按现状收，剩余由用户手动处理。分支在 Windows 与 t14p 本地仓（工作树 `~/kt/fix-kde`，target `~/kt/targets/fix-kde`）。
+
+**改了什么**
+1. KDE（无 `ether_composition_v1`）转场改在主画面播：`InlineTransition`（transitions.rs）+ `compose` 外包一层整体平移（对齐物理像素）+ 乘透明度（`SceneCommand::offset_fade`）；按帧 dt 累计、起跑帧 t=0。撤掉 de6f1cb 的客户端滑动（按 dt 累计，空闲后首帧 dt≈400 ms 一帧走完 = 硬切）。
+2. 损伤按节点**实际命令外接框**记（`damage_bounds`，`SceneCommand::bounds`）；NavigationView 悬停 / 选中不再整窗重画。
+3. `set_layer(id,false)` / `set_scroller` 状态不变时不再置 `full_repaint`（pf-2 降级路径导致 KWin 每次切页整幅重画）。
+4. 同帧二次实现（tree 3b）：新页 GridView 首帧按表面尺寸猜视口、下一帧整页卡片删掉重建重画的问题。
+5. `KANESUMI_CANVAS_VERIFY=all`：release 逐帧对拍，不一致写 `ether-canvas-verify.log`。
+
+**证据（真机 KWin wayland-1，release，改动 2~4 + 对拍；改动 1 尚未上真机）**：悬停平均 dmg 55% → 14.1%；切页 13 次 47 帧 → 14 帧、首帧不再 inc=0；
+对拍仅关弹层 2 帧 1 级灰度差（22 vs 23，修改前即有，未查）。现场 `~/.local/state/kanesumi/kde-repro/{real1,after1}/`，脚本 `kde-repro/{run.sh,real.sh}`。
+22:47 截图的「页头残留」在当前 main 无法复现（驱动切页 12 次逐帧落盘均正确）。
+
+**未做 / 待办**
+- ⚠️ 最终版**未编译、未跑测试**（最后一轮 kanesumi-element 180/181，红的是新测试预期写错，已改未复跑）；canvas / controls / gallery / clippy / api_surface 未跑。`SceneCommand` 新增 `bounds` / `offset_fade`、`commands_bounds`，API_SURFACE 需重生成。
+- 有意改契约的测试：transitions.rs 的 `unsupported_layers_*` 两条，从「不挂动画、立即终值」改为「主画面推进、settle 后终值且全程不建层」。
+- 临时口径未登记：主画面转场透明度按图元相乘（非组不透明度），须进 CANON_VS_TEMPORARY。
+- 改动 1 未上真机看；弹层（xdg_popup 表面级）在 KDE 是否有动画未查。
+- 开拍前：用户开着的两个嵌套 Ether 是 `target/debug/ether`，须换 release。

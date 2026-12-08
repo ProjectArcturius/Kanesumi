@@ -340,6 +340,32 @@ fn write_diag(name: &str, content: &str) {
     let _ = std::fs::write(std::path::Path::new(&session_dir).join(name), content);
 }
 
+/// `KANESUMI_CANVAS_VERIFY=all` 的逐帧对拍结果（只记不一致帧）。参 canvas_v2 `CanvasVerify`。
+/// 追加写持久目录；`t` 与 frames 日志同为 Unix 毫秒，便于和 `# drive=` 标记对齐。
+fn append_canvas_verify(frame_seq: u64, damage: Option<Rect>, bbox: [u32; 4], px: u64) {
+    use std::io::Write;
+    let Some(dir) = crate::state::dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let dmg = damage.map_or_else(
+        || "full".to_string(),
+        |d| format!("{:.1},{:.1},{:.1}x{:.1}", d.origin.x, d.origin.y, d.size.width, d.size.height),
+    );
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("ether-canvas-verify.log"))
+    {
+        let _ = writeln!(
+            f,
+            "t={t} frame={frame_seq} mismatch_px={px} bbox_phys={},{}-{},{} damage_logical={dmg}",
+            bbox[0], bbox[1], bbox[2], bbox[3]
+        );
+    }
+}
+
 /// 错误边界捕获 panic 后写结构化日志（`kanesumi-errors.log`）。
 ///
 /// 为什么要有：旧实现只写一行 `App::update panic，跳过本迭代` —— 没有 app、没有帧号、
@@ -4009,14 +4035,13 @@ impl Shell {
                 self.perf_main.record_c15(inc, dmg_pct, insts);
                 c15_stats = Some((inc, dmg_pct));
             }
-            #[cfg(debug_assertions)]
-            if crate::canvas_v2::canvas_verify_enabled() {
-                match r {
-                    SurfaceRenderer::V2(v2) if v2.should_verify() => {
-                        v2.verify_target_against_full(&self.engine, &self.scene_buf, damage);
-                    }
-                    _ => {}
-                }
+            if crate::canvas_v2::canvas_verify_enabled()
+                && let SurfaceRenderer::V2(v2) = r
+                && v2.should_verify()
+                && let Some((bbox, px)) =
+                    v2.verify_target_against_full(&self.engine, &self.scene_buf, damage)
+            {
+                append_canvas_verify(self.frame_count, damage, bbox, px);
             }
         }
         // 时间线：首次提交（CPU 主表面 → SHM/dmabuf；xdg → wgpu present）。

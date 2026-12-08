@@ -111,11 +111,31 @@ pub fn canvas_full_forced() -> bool {
     std::env::var_os("KANESUMI_CANVAS_FULL").is_some_and(|v| v == "1")
 }
 
-/// 自检开关：`KANESUMI_CANVAS_VERIFY=1`（仅 debug 构建生效）。参任务 c15 设计 4。
-#[cfg(debug_assertions)]
+/// 自检档位（`KANESUMI_CANVAS_VERIFY`）。参任务 c15 设计 4。
+///
+/// - `1`：每 30 个增量帧对拍一次；debug 构建不一致即 panic（单测 / 夹具用）。
+/// - `all`：**每个**增量帧都对拍，只记日志不 panic，release 也生效。
+///   为什么要 release 逐帧档：12-08 真机 KWin 窗口切页后残留旧页（页头「命令」配集合卡片），
+///   这种漏损伤只出现在切页的一两帧里，每 30 帧抽一次抓不到，debug 构建又慢到改变帧节奏。
+///   结果写 `ether-canvas-verify.log`（与 frames 日志同目录），每条带不一致像素的外接矩形。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CanvasVerify {
+    Off,
+    Sampled,
+    EveryFrame,
+}
+
+pub fn canvas_verify_mode() -> CanvasVerify {
+    static MODE: std::sync::OnceLock<CanvasVerify> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| match std::env::var("KANESUMI_CANVAS_VERIFY").as_deref() {
+        Ok("all") => CanvasVerify::EveryFrame,
+        Ok("1") if cfg!(debug_assertions) => CanvasVerify::Sampled,
+        _ => CanvasVerify::Off,
+    })
+}
+
 pub fn canvas_verify_enabled() -> bool {
-    cfg!(debug_assertions)
-        && std::env::var_os("KANESUMI_CANVAS_VERIFY").is_some_and(|v| v == "1")
+    canvas_verify_mode() != CanvasVerify::Off
 }
 
 /// 逻辑损伤 `d` → 物理损伤 D（x0,y0,x1,y1）：先 × scale 向外取整（floor / ceil），
@@ -353,11 +373,9 @@ pub struct CanvasV2 {
     upload_bytes: u64,
     upload_images: u32,
     upload_glyphs: u32,
-    /// 自检（仅 debug 构建）：第二张整幅目标纹理（与 target 逐字节比对）。
-    #[cfg(debug_assertions)]
+    /// 自检：第二张整幅目标纹理（与 target 逐字节比对）。
     verify_tex: Option<wgpu::Texture>,
-    /// 自检（仅 debug）：整幅编码的复用实例缓冲。
-    #[cfg(debug_assertions)]
+    /// 自检：整幅编码的复用实例缓冲。
     verify_insts: Vec<Inst>,
     scale: f32,
     width: f32,
@@ -1019,9 +1037,7 @@ fn encode_scene(
             upload_bytes: 0,
             upload_images: 0,
             upload_glyphs: 0,
-            #[cfg(debug_assertions)]
             verify_tex: None,
-            #[cfg(debug_assertions)]
             verify_insts: Vec::new(),
             scale,
             width,
@@ -2446,20 +2462,25 @@ impl CanvasV2 {
         self.frame_count = self.frame_count.wrapping_add(1);
     }
 
-    /// 自检判定：仅在开启 `KANESUMI_CANVAS_VERIFY=1`、增量帧、且帧数为 30 的倍数时触发。
-    #[cfg(debug_assertions)]
+    /// 自检判定：增量帧才对拍；`Sampled` 档只取帧数为 30 的倍数的帧。
     pub fn should_verify(&self) -> bool {
-        canvas_verify_enabled() && self.last_inc && self.frame_count > 0 && self.frame_count.is_multiple_of(30)
+        match canvas_verify_mode() {
+            CanvasVerify::Off => false,
+            CanvasVerify::EveryFrame => self.last_inc,
+            CanvasVerify::Sampled => {
+                self.last_inc && self.frame_count > 0 && self.frame_count.is_multiple_of(30)
+            }
+        }
     }
 
-    /// 自检：验证增量重画累积 target 与同帧整幅重画结果是否逐位一致（仅 debug 构建生效）。
-    #[cfg(debug_assertions)]
+    /// 自检：验证增量重画累积 target 与同帧整幅重画结果是否逐位一致。
+    /// 返回不一致像素的外接矩形（物理像素 x0,y0,x1,y1）与像素数；一致返回 `None`。
     pub fn verify_target_against_full(
         &mut self,
         engine: &kanesumi_canvas::text::TextEngine,
         scene: &Scene,
         damage: Option<Rect>,
-    ) {
+    ) -> Option<([u32; 4], u64)> {
         let (pw, ph) = (self.config.width, self.config.height);
         if self.verify_tex.is_none() {
             let tex = self.ctx.device.create_texture(&wgpu::TextureDescriptor {
@@ -2633,22 +2654,27 @@ impl CanvasV2 {
 
         let data_a = slice_a.get_mapped_range();
         let data_b = slice_b.get_mapped_range();
-
         let mut mismatch = 0u64;
+        let mut mismatch_px = 0u64;
+        let mut bbox = [u32::MAX, u32::MAX, 0u32, 0u32];
         let mut first_mismatch = None;
         for row in 0..ph as usize {
             let row_start = row * bytes_per_row as usize;
             let row_end = row_start + unaligned_bytes_per_row as usize;
             if data_a[row_start..row_end] != data_b[row_start..row_end] {
                 mismatch += 1;
-                if first_mismatch.is_none() {
-                    for col in 0..pw as usize {
-                        let px_start = row_start + col * 4;
-                        let pa = &data_a[px_start..px_start + 4];
-                        let pb = &data_b[px_start..px_start + 4];
-                        if pa != pb {
+                for col in 0..pw as usize {
+                    let px_start = row_start + col * 4;
+                    let pa = &data_a[px_start..px_start + 4];
+                    let pb = &data_b[px_start..px_start + 4];
+                    if pa != pb {
+                        mismatch_px += 1;
+                        bbox[0] = bbox[0].min(col as u32);
+                        bbox[1] = bbox[1].min(row as u32);
+                        bbox[2] = bbox[2].max(col as u32 + 1);
+                        bbox[3] = bbox[3].max(row as u32 + 1);
+                        if first_mismatch.is_none() {
                             first_mismatch = Some((col, row, [pa[0], pa[1], pa[2], pa[3]], [pb[0], pb[1], pb[2], pb[3]]));
-                            break;
                         }
                     }
                 }
@@ -2666,15 +2692,21 @@ impl CanvasV2 {
                 scene.commands.len()
             );
         }
-        assert_eq!(
-            mismatch, 0,
-            "CanvasV2 自检失败：增量 target 与整幅重画逐位对拍存在 {mismatch} 行像素不匹配！frame={}",
-            self.frame_count
-        );
-        log::info!(
-            "CanvasV2 自检（frame={}）：增量 target 与整幅重画逐位一致（0 mismatch，damage={damage:?}）",
-            self.frame_count
-        );
+        if canvas_verify_mode() == CanvasVerify::Sampled {
+            assert_eq!(
+                mismatch, 0,
+                "CanvasV2 自检失败：增量 target 与整幅重画逐位对拍存在 {mismatch} 行像素不匹配！frame={}",
+                self.frame_count
+            );
+        }
+        if mismatch == 0 {
+            log::info!(
+                "CanvasV2 自检（frame={}）：增量 target 与整幅重画逐位一致（0 mismatch，damage={damage:?}）",
+                self.frame_count
+            );
+            return None;
+        }
+        Some((bbox, mismatch_px))
     }
 
     // ── 对外接口（与 v1 `Renderer` 对齐，platform 侧经枚举分派） ─────────────
@@ -2730,10 +2762,7 @@ impl CanvasV2 {
         self.target_view = None;
         self.blit_bind_group = None;
         self.target_valid = false;
-        #[cfg(debug_assertions)]
-        {
-            self.verify_tex = None;
-        }
+        self.verify_tex = None;
     }
 
     /// 目标离屏缓冲 target 是否就绪且内容有效（内容完整、可直接做增量累积）。
