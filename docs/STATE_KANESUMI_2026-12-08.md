@@ -112,5 +112,5 @@ harness 349 / gallery / api_surface 全绿。
 
 ## 十、宣传片（用户 12-08：只准备，不开拍）
 
-准备稿 `docs/elegance/PROMO_GALLERY_PLAN.md`：保真原则、开拍前置门 7 条、KDE / Ether 录制链路（Ether 只有 shm 整帧
-screencopy，录制可能扰动，三条路待用户选）、12 个镜头、材料清单、待裁 5 项。
+准备稿 `docs/elegance/PROMO_GALLERY_PLAN.md`：保真原则、开拍前置门 8 条、KDE / Ether 录制链路（Ether 用 wf-recorder，只有 shm 整帧
+screencopy，录制可能扰动，开拍前须实测）、12 个镜头、材料清单；用户已定：只录窗口、KDE 只拍显示效果、16:9 60fps、Ether 用 wf-recorder。

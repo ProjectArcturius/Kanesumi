@@ -33,6 +33,7 @@
 | 5 | 两个桌面各跑一次闸门（含 Reveal），作为字幕数字的出处 | KDE 今天 13/14（未含 Reveal）；Ether 未跑 |
 | 6 | **录制本身不扰动**：同一闸门「录制开 / 关」各跑一次，帧时间 p99 差 ≤ 0.5 ms、漏帧率仍 < 1% | 未测 |
 | 7 | t14p 能稳定进 Ether 会话（Arch 上有 `ether.desktop`） | 未在本轮确认 |
+| 8 | `wf-recorder` 已装、允许名单生效（重进 Ether 后试录 10 s 能出文件） | 名单已写；未装 |
 
 ## 三、录制链路
 
@@ -56,12 +57,24 @@
 - Ether 没有 ScreenCast portal（`docs/SCREENSHOT_DESIGN.md` §Ⅴ C3「以后」），OBS 取不到屏。
 - 现有 `wlr-screencopy` 只有 C0：`wl_shm` 缓冲，`copy_with_damage` 每帧整屏
   （`compositor/src/screencopy.rs:17`、`:534`）；整屏 3072×1920×4 ≈ 23.6 MB / 帧（本片只录窗口，见下条）。
-- 客户端要进允许名单：`~/.config/ether/screencopy-allow` 每行一个可执行路径（`screencopy.rs:10–11`）；
-  `wf-recorder` 目前**未安装**。
 - 只录窗口时可用 `capture_output_region`（合成器已实现，`screencopy.rs:476`）只拷窗口矩形：
   2560×1440×4 ≈ 14.7 MB / 帧，60 fps ≈ 0.9 GB/s 的 shm 拷贝，仍要先过前置门 6。
-- 三条路（待用户选，见第六节）：A 外部采集（HDMI 采集卡录整屏，再在录制端按窗口矩形裁成 16:9，零扰动）；
-  B `wf-recorder -g <窗口矩形>` + 允许名单，先量扰动；C 先补 dmabuf screencopy / ScreenCast（Ether 侧工作，超出本稿范围）。
+- **用户 12-08 定：Ether 用 `wf-recorder`**（A 外部采集、C 补录屏能力不走）。准备状态：
+  - 允许名单：t14p `~/.config/ether/screencopy-allow` 已写入 `/usr/bin/wf-recorder`（`screencopy.rs:10–11`；
+    合成器**启动时**读一次，写入后要重进 Ether 会话才生效）。
+  - 安装：Arch `extra/wf-recorder 0.6.0` **尚未安装**，需要用户 sudo：`sudo pacman -S --needed wf-recorder`。
+  - 依赖协议：`-g` 要 xdg-output，合成器已有（`compositor/src/state/mod.rs:400` `new_with_xdg_output`）；
+    选区用已装的 `slurp`。
+  - 命令模板（彩排时核对参数，0.6.0 的 `--help` 为准）：
+
+    ```bash
+    wf-recorder -g "$(slurp)" -r 60 -c h264_vaapi -d /dev/dri/renderD128 \
+      -f ~/.local/state/kanesumi/promo/<日期>/raw/<镜头>-ether-<序号>.mkv
+    ```
+
+    `-g` 取 Gallery 窗口矩形（app menu 镜头取「顶栏 + 窗口」16:9 区域）；不录音轨（不加 `-a`）。
+  - 风险：Ether 只给 `wl_shm`，每帧走 CPU 拷贝再上传 VAAPI；前置门 6 量出来如果扰动超线，停下把数字报给用户，
+    不自行改合成器、不自行换录制方式。
 
 ## 四、镜头清单（主片在 Ether；「KDE」列打 ✓ 的镜头另在 KDE 录一版，表达其他桌面上的显示效果）
 
@@ -93,8 +106,7 @@
 
 ## 六、待用户裁
 
-1. Ether 录制走哪条：A 外部采集（整屏录、录制端裁窗口）/ B wf-recorder 按窗口矩形录（需在 t14p 装包并加允许名单）/
-   C 先做 Ether 录屏能力。
+1. ~~Ether 录制走哪条~~ → 用户 12-08 定 `wf-recorder`（见第三节）。
 2. 成片界面语言（zh-CN / en-US / 多语分版）。
 3. 是否加 XCG 1.1.1.0 并排对照段。
 4. 窗口逻辑 1280×720（宽档，母版 1440p 缩 1080p）是否照准；Ether 侧要不要立「初始窗口尺寸」小卡。
