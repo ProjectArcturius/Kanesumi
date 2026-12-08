@@ -32,9 +32,11 @@ cargo fmt
 
 ```bash
 # 需要在 Plasma（或任意支持 xdg-shell/layer-shell 的合成器）中运行
-cargo run -p kanesumi-gallery                # xdg-shell 窗口（Browser 角色）
-ETHER_ROLE=topbar cargo run -p kanesumi-gallery   # layer-shell TOP（测试 role 分派）
-KANESUMI_TEST_FONT=/path/to/font.ttf cargo run -p kanesumi-gallery  # 指定字体
+cargo run --release -p kanesumi-gallery      # xdg-shell 窗口（Browser 角色；交互验收用这条）
+ETHER_ROLE=topbar cargo run --release -p kanesumi-gallery   # layer-shell TOP（测试 role 分派）
+KANESUMI_TEST_FONT=/path/to/font.ttf cargo run --release -p kanesumi-gallery  # 指定字体
+# 调试构建（不带 --release）能编译、能跑测试，但翻页 p95 约 64 ms、尖峰约 0.4 s，手感明显卡；
+# 交互 / 体验验收一律用 release（2026-12-08 实测：release 翻页 p95 2.7 ms、滚动 p50 0.4 ms、静置 0 帧）。
 ```
 
 > 网络提示：`kanesumi-anim` 以 git 依赖拉取 sokuou。若环境代理导致 cargo 直连 git 失败，

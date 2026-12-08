@@ -186,3 +186,16 @@ Gallery desktop 条目 + 矩隅图标（`6938137`；装法 `scripts/install-gall
 验收：gallery 185 / controls 1228 / api_surface 1 全绿，clippy 162 = 基线；亮暗 × 宽中窄真机窗口逐张看过，
 证据 `~/.local/state/kanesumi/gallery-run/`（`final-wide-half` / `final-dark-half` / `v3-narrow-half` / `final-light-mid-half`）。
 **结论：离屏快照不能当界面交付的唯一证据；界面卡须附真机窗口截图。**
+
+## 追加：Gallery 交互「很卡」的根因 = 跑了调试构建（2026-12-08 晚，已量化）
+
+用 `KANESUMI_GALLERY_DRIVE` + `KANESUMI_FRAME_TRACE=1` 在最大窗口（3072×1860 物理）量 `total_ms`：
+
+| 构建 | 滚动 p50 / p95 | 翻页 p50 / p95 / max | 悬停 p95 | 静置 |
+|---|---|---|---|---|
+| debug | 1.9 / 2.2 ms | 4.3 / **64** / **387** ms | — | — |
+| release | 0.38 / 0.78 ms | 1.3 / 2.7 / 3.7 ms | 1.4 ms | 0 帧 / 0.1 % CPU |
+
+结论：翻页那次 0.4 s 尖峰是未优化构建的成本，release 在 60 Hz 预算内绰绰有余，不需要改代码。
+`CLAUDE.md` 的 Gallery 运行命令已改 `--release` 并写明调试构建的代价；日志在
+`~/.local/state/kanesumi/org.ether.gallery/ether-harness-frames.log`（逐帧，KANESUMI_FRAME_TRACE=1）。
