@@ -5259,6 +5259,7 @@ pub fn route_main_event(
 pub fn run(app: &'static mut dyn App, engine: TextEngine) -> ! {
 pub fn run(app: &mut dyn App) -> ! {
 pub fn run_ms(&mut self, ms: f64) -> &str { [hidden]
+pub fn save_rgba_png(
 pub fn scene(&self, surface: Surface) -> &Scene { [hidden]
 pub fn scroll(&mut self, label: &str, surface: Surface, dy: f32) { [hidden]
 pub fn set_a11y_window_focused(&mut self, focused: bool) {
