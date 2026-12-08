@@ -21,6 +21,7 @@ pub mod icon;
 pub mod icons;
 pub mod layout;
 pub mod scale;
+pub mod reveal;
 pub mod rich_text;
 pub mod scene;
 pub mod text;
@@ -35,6 +36,7 @@ pub use geometry::{
 pub use acrylic::{Acrylic, backdrop};
 pub use decode::{DecodeKey, DecodeOutput, DecodeService, DecodeStats, Job, Peek};
 pub use elevation::Elevation;
+pub use reveal::{RevealLight, Spotlight};
 pub use icon::{Icon, ImageKind, rasterize_image, rasterize_image_bytes, rasterize_png, rasterize_svg};
 pub use scale::{set_surface_scale, surface_scale};
 pub use layout::{

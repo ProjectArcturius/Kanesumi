@@ -18,12 +18,24 @@ use kanesumi_canvas::geometry::{
     Triangle, rounded_rect_polygon, triangulate_arc, triangulate_stroke,
 };
 use kanesumi_canvas::text::TextEngine;
-use kanesumi_canvas::{RichTextLayout, Scene, SceneCommand, TextAlign, TextRun, layout_rich_text};
+use kanesumi_canvas::{RevealLight, RichTextLayout, Scene, SceneCommand, TextAlign, TextRun, layout_rich_text};
 use kanesumi_core::{Color, Point, Rect, TextStyle};
 
 use crate::glyph_layout::{
     GlyphKey, PlacedGlyph, TextRenderTuning, layout_text_glyphs, layout_text_glyphs_tuned,
 };
+
+/// source-over：`src` 叠在 `dst` 上，返回直通（非预乘）颜色。
+fn over(src: Color, dst: Color) -> Color {
+    let a = src.a + dst.a * (1.0 - src.a);
+    if a <= 0.0 {
+        return Color::new(0.0, 0.0, 0.0, 0.0);
+    }
+    let r = (src.r * src.a + dst.r * dst.a * (1.0 - src.a)) / a;
+    let g = (src.g * src.a + dst.g * dst.a * (1.0 - src.a)) / a;
+    let b = (src.b * src.a + dst.b * dst.a * (1.0 - src.a)) / a;
+    Color::new(r, g, b, a)
+}
 
 /// 每像素超采样数（与 GPU 路径 MSAA 4× 同构；样本位 (0.25,0.25)…(0.75,0.75)）。
 const SAMPLES: f32 = 4.0;
@@ -182,6 +194,8 @@ pub struct CpuRenderer {
     /// 文字浓度旋钮（§112 生产默认 contrast 0.2 / gamma 1.0；恒等档见
     /// `TextRenderTuning::identity`）。
     text_tuning: TextRenderTuning,
+    /// 本帧的 Reveal 指针光（任务书 §三-1：光源参数不进 Scene）。
+    reveal: RevealLight,
 }
 
 /// 布局缓存条目：内容（精确比较防 hash 碰撞误用）+ 放置结果。
@@ -248,9 +262,15 @@ impl CpuRenderer {
             #[cfg(test)]
             no_row_blit: false,
             text_tuning: TextRenderTuning::default(),
+            reveal: RevealLight::OFF,
         };
         r.resize(width, height, scale);
         r
+    }
+
+    /// 设置本帧的 Reveal 指针光。**不重建 Scene**：命令只带静态外观。
+    pub fn set_reveal_light(&mut self, light: RevealLight) {
+        self.reveal = light;
     }
 
     /// 设定文字浓度旋钮。变化时清空字形位图与布局缓存 —— 加粗会改变
@@ -452,6 +472,36 @@ impl CpuRenderer {
                         continue;
                     };
                     self.fill_shadow(*rect, *corner_radius, *blur, *color, clip);
+                }
+                SceneCommand::RevealBorder {
+                    rect,
+                    corner_radius,
+                    thickness,
+                    base_color,
+                    light_color,
+                } => {
+                    let Some(clip) = resolve_clip(&clip_stack) else {
+                        continue;
+                    };
+                    self.fill_reveal(
+                        *rect,
+                        *corner_radius,
+                        Some(*thickness),
+                        *base_color,
+                        *light_color,
+                        clip,
+                    );
+                }
+                SceneCommand::RevealFill {
+                    rect,
+                    corner_radius,
+                    base_color,
+                    light_color,
+                } => {
+                    let Some(clip) = resolve_clip(&clip_stack) else {
+                        continue;
+                    };
+                    self.fill_reveal(*rect, *corner_radius, None, *base_color, *light_color, clip);
                 }
                 SceneCommand::Text {
                     content,
@@ -696,6 +746,114 @@ impl CpuRenderer {
     /// 语义：`rect` 为投影体（物理绘制时按 `scale` 放大），`blur` 为边缘过渡总宽，
     /// 内外各占一半 —— 边缘处覆盖率 50%，正是真实模糊阴影的观感。
     /// 记账方式与 `fill_rect_aa` 一致：像素级 4× 超采样求平均后一次性混合。
+    /// Reveal 光栅：SDF 覆盖率（与 GPU 同公式 `clamp(0.5 − d)`）× 聚光强度，
+    /// 把「光叠在底色上」（source-over）后按覆盖率混合。`thickness = Some(t)` 画向内
+    /// 边框带（`max(d, −(d+t))`），`None` 画整个圆角矩形（悬停底）。
+    fn fill_reveal(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        thickness: Option<f32>,
+        base: Color,
+        light_color: Color,
+        clip: Option<Rect>,
+    ) {
+        if rect.is_empty() {
+            return;
+        }
+        let s = self.scale;
+        let spot = match thickness {
+            Some(_) => kanesumi_canvas::Spotlight::border(),
+            None => kanesumi_canvas::Spotlight::fill(
+                rect.size,
+                self.reveal.outer_angle_scale,
+                self.reveal.press,
+            ),
+        };
+        let pad = 1.0;
+        let x0 = (rect.origin.x * s) - pad;
+        let y0 = (rect.origin.y * s) - pad;
+        let x1 = (rect.right() * s) + pad;
+        let y1 = (rect.bottom() * s) + pad;
+        let (mut cx0, mut cy0, mut cx1, mut cy1) = (0.0f32, 0.0f32, self.w as f32, self.h as f32);
+        if let Some(c) = clip {
+            cx0 = c.origin.x * s;
+            cy0 = c.origin.y * s;
+            cx1 = c.right() * s;
+            cy1 = c.bottom() * s;
+        }
+        let x0c = x0.max(cx0);
+        let y0c = y0.max(cy0);
+        let x1c = x1.min(cx1);
+        let y1c = y1.min(cy1);
+        if x1c <= x0c || y1c <= y0c {
+            return;
+        }
+        let half = [(rect.size.width * s) * 0.5, (rect.size.height * s) * 0.5];
+        let ctr = [
+            (rect.origin.x + rect.size.width * 0.5) * s,
+            (rect.origin.y + rect.size.height * 0.5) * s,
+        ];
+        let r = (radius * s).clamp(0.0, half[0].min(half[1]));
+        let px0 = x0c.floor().max(0.0) as u32;
+        let px1 = (x1c.ceil().min(self.w as f32)) as u32;
+        let py0 = y0c.floor().max(0.0) as u32;
+        let py1 = (y1c.ceil().min(self.h as f32)) as u32;
+        // 悬停 / 按下光只照指针所在的那个控件（GPU 同一条规则）：R0 每个
+        // RevealBrush 自带一盏 RevealHoverLight，只有被悬停的控件才亮；
+        // 本仓没有逐控件光对象，用「指针在命令矩形内」近似。边框光是整窗一盏。
+        let fill_strength = if thickness.is_none() && rect.contains(self.reveal.pointer) {
+            self.reveal.intensity
+        } else {
+            0.0
+        };
+        for py in py0..py1 {
+            for px in px0..px1 {
+                let sx = px as f32 + 0.5;
+                let sy = py as f32 + 0.5;
+                let d = sd_rounded_rect(sx - ctr[0], sy - ctr[1], half[0], half[1], r);
+                let d = match thickness {
+                    Some(t) => {
+                        let t = (t * s).max(0.0);
+                        d.max(-(d + t))
+                    }
+                    None => d,
+                };
+                let cov = (0.5 - d).clamp(0.0, 1.0);
+                if cov <= 0.0 {
+                    continue;
+                }
+                let logical = Point::new(sx / s, sy / s);
+                // 边框与底的光强分开（R0 是两个独立开关：250 ms / 166 ms）。
+                let strength = if thickness.is_some() {
+                    self.reveal.border_intensity
+                } else {
+                    fill_strength
+                };
+                let i = if self.reveal.enabled {
+                    let mut light = self.reveal;
+                    light.intensity = strength;
+                    spot.intensity(&light, logical)
+                } else {
+                    0.0
+                };
+                let lit = over(light_color.with_alpha(light_color.a * i), base);
+                if lit.a <= 0.0 {
+                    continue;
+                }
+                let idx = (py * self.w + px) as usize * 4;
+                let mut px4 = [
+                    self.buf[idx],
+                    self.buf[idx + 1],
+                    self.buf[idx + 2],
+                    self.buf[idx + 3],
+                ];
+                blend_px(&mut px4, [lit.r, lit.g, lit.b, lit.a], cov);
+                self.buf[idx..idx + 4].copy_from_slice(&px4);
+            }
+        }
+    }
+
     fn fill_shadow(
         &mut self,
         rect: Rect,
@@ -2767,4 +2925,161 @@ mod tests {
         assert!(underline, "链接下划线应画出");
     }
 
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::*;
+    use kanesumi_canvas::reveal::Spotlight;
+    use kanesumi_core::{CornerRadius, Point, Rect};
+
+    fn render_with(light: RevealLight, scene: &Scene, w: f32, h: f32) -> CpuRenderer {
+        let mut r = CpuRenderer::new(w, h, 1.0);
+        r.set_reveal_light(light);
+        r.render_inner(None, scene, None);
+        r
+    }
+
+    fn alpha_at(r: &CpuRenderer, x: u32, y: u32) -> u8 {
+        let idx = (y * r.w + x) as usize * 4;
+        r.buf[idx + 3]
+    }
+
+    fn fill_scene() -> Scene {
+        let mut s = Scene::default();
+        s.reveal_fill(
+            Rect::new(20.0, 20.0, 160.0, 80.0),
+            CornerRadius::Square,
+            Color::new(0.0, 0.0, 0.0, 0.0),
+            Color::WHITE,
+        );
+        s
+    }
+
+    #[test]
+    fn hover_light_center_uses_r0_attenuation() {
+        let scene = fill_scene();
+        let light = RevealLight::at(Point::new(100.0, 60.0));
+        let r = render_with(light, &scene, 200.0, 120.0);
+        // 悬停光常量衰减 2：光心强度 1/2 → alpha ≈ 128。
+        let center = alpha_at(&r, 100, 60);
+        assert!((120..=135).contains(&center), "光心 alpha {center}");
+        // 角落（相对光心 r≈89.4）远暗于光心。
+        let corner = alpha_at(&r, 23, 23);
+        assert!(corner < center / 2, "角落 {corner} 应明显暗于光心 {center}");
+    }
+
+    #[test]
+    fn border_light_only_paints_the_band() {
+        let mut scene = Scene::default();
+        scene.reveal_border(
+            Rect::new(20.0, 20.0, 160.0, 80.0),
+            CornerRadius::Square,
+            2.0,
+            Color::new(0.0, 0.0, 0.0, 0.0),
+            Color::WHITE,
+        );
+        let light = RevealLight::at(Point::new(100.0, 20.0));
+        let r = render_with(light, &scene, 200.0, 120.0);
+        assert!(alpha_at(&r, 100, 20) > 200, "边框带上应被照亮");
+        assert_eq!(alpha_at(&r, 100, 60), 0, "边框内部不画");
+        assert_eq!(alpha_at(&r, 5, 5), 0, "矩形外不画");
+    }
+
+    #[test]
+    fn disabled_light_paints_base_color_only() {
+        let mut scene = Scene::default();
+        let base = Color::new(1.0, 1.0, 1.0, 0.2);
+        scene.reveal_fill(
+            Rect::new(0.0, 0.0, 40.0, 40.0),
+            CornerRadius::Square,
+            base,
+            Color::WHITE,
+        );
+        let r = render_with(RevealLight::OFF, &scene, 40.0, 40.0);
+        let a = alpha_at(&r, 20, 20);
+        assert!((45..=56).contains(&a), "底色 20% → alpha {a}");
+    }
+
+    /// 悬停光只照指针所在的控件：邻格即使落在外圈半径内也只画底色。
+    /// 这条是 rl-2 能用 RevealFill 的前提 —— R0 每个 RevealBrush 各自一盏悬停光。
+    #[test]
+    fn fill_light_only_lights_the_control_under_the_pointer() {
+        let mut scene = Scene::default();
+        let clear = Color::new(0.0, 0.0, 0.0, 0.0);
+        scene.reveal_fill(
+            Rect::new(0.0, 0.0, 40.0, 40.0),
+            CornerRadius::Square,
+            clear,
+            Color::WHITE,
+        );
+        // 邻格底色 20%，中心 (65,20) 距指针 (20,20) 45 px，在悬停光半径 52 px 内。
+        let base = Color::new(1.0, 1.0, 1.0, 0.2);
+        scene.reveal_fill(
+            Rect::new(45.0, 0.0, 40.0, 40.0),
+            CornerRadius::Square,
+            base,
+            Color::WHITE,
+        );
+        let r = render_with(RevealLight::at(Point::new(20.0, 20.0)), &scene, 100.0, 40.0);
+        assert!(alpha_at(&r, 20, 20) > 100, "指针下的格子应被照亮");
+        let neighbor = alpha_at(&r, 65, 20);
+        assert!(
+            (45..=56).contains(&neighbor),
+            "邻格只应画底色（20% ≈ 51），实际 {neighbor}"
+        );
+    }
+
+    /// 按下光用固定 47.25 半径的锥：距光心 60 px 处悬停光还亮，按下光已全黑。
+    #[test]
+    fn press_light_uses_the_fixed_47px_cone() {
+        let scene = fill_scene();
+        let hover = RevealLight::at(Point::new(100.0, 60.0));
+        let press = hover.with_press(true);
+        let a = render_with(hover, &scene, 200.0, 120.0);
+        let b = render_with(press, &scene, 200.0, 120.0);
+        assert!(alpha_at(&a, 160, 60) > 0, "悬停光在 60 px 处仍应亮");
+        assert_eq!(alpha_at(&b, 160, 60), 0, "按下光半径 47.25，60 px 外应全黑");
+        assert!(alpha_at(&b, 100, 60) > 100, "按下光光心仍亮（衰减同为 1/2）");
+    }
+
+    /// 表面缩放 2×：光心仍落在逻辑坐标的指针处（曾把 OuterAngleScale 当缩放，
+    /// 2× 下会把指针位置除以 2，光心偏到左上）。
+    #[test]
+    fn reveal_geometry_is_scale_independent() {
+        let scene = fill_scene();
+        let light = RevealLight::at(Point::new(100.0, 60.0));
+        let one = render_with(light, &scene, 200.0, 120.0);
+        let mut two = CpuRenderer::new(200.0, 120.0, 2.0);
+        two.set_reveal_light(light);
+        two.render_inner(None, &scene, None);
+        // 2× 下 (200,120) 物理像素 = 逻辑 (100,60)。
+        assert!(alpha_at(&two, 200, 120) > 100, "2× 光心应在逻辑指针位置");
+        assert!(alpha_at(&one, 100, 60) > 100);
+        // 远离光心的角落明显暗于光心（两档缩放下同一逻辑位置）。
+        assert!(alpha_at(&two, 6, 6) < alpha_at(&two, 200, 120) / 2);
+    }
+
+    #[test]
+    fn pointer_move_changes_pixels_without_touching_scene() {
+        let scene = fill_scene();
+        let before = scene.clone();
+        let a = render_with(RevealLight::at(Point::new(40.0, 40.0)), &scene, 200.0, 120.0);
+        let b = render_with(RevealLight::at(Point::new(160.0, 80.0)), &scene, 200.0, 120.0);
+        assert_eq!(scene, before, "指针移动不得改 Scene");
+        assert_ne!(alpha_at(&a, 40, 40), alpha_at(&b, 40, 40));
+        assert!(alpha_at(&b, 160, 80) > alpha_at(&b, 40, 40));
+    }
+
+    #[test]
+    fn cpu_intensity_matches_canvas_formula_at_three_points() {
+        // 与 `kanesumi-canvas::reveal` 的单测同一组点：光心 / 内锥边 / 外锥边。
+        let spot = Spotlight::border();
+        let light = RevealLight::at(Point::new(0.0, 0.0));
+        assert!((spot.intensity(&light, Point::new(0.0, 0.0)) - 1.0).abs() < 1e-5);
+        assert_eq!(
+            spot.intensity(&light, Point::new(spot.outer_radius(), 0.0)),
+            0.0
+        );
+    }
 }

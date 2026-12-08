@@ -194,6 +194,23 @@ pub enum SceneCommand {
         blur: f32,
         color: Color,
     },
+    /// Reveal 边框光：只画边框带（向内厚度 `thickness`），光由每帧的
+    /// [`crate::reveal::RevealLight`] 决定 —— **光源参数不在命令里**（任务书 §三-1）。
+    /// `base_color` 是暗/亮主题的 Reveal 底色（透明 = 只画光），`light_color` 是锥色。
+    RevealBorder {
+        rect: Rect,
+        corner_radius: f32,
+        thickness: f32,
+        base_color: Color,
+        light_color: Color,
+    },
+    /// Reveal 悬停光：照亮控件底。矩形内按圆角 SDF 覆盖率 × 聚光强度叠光。
+    RevealFill {
+        rect: Rect,
+        corner_radius: f32,
+        base_color: Color,
+        light_color: Color,
+    },
 }
 
 /// 一帧场景 —— App / 控件的渲染产物，由 harness 外壳光栅化。
@@ -439,6 +456,91 @@ impl Scene {
             .push(SceneCommand::Triangle { p0, p1, p2, color });
     }
 
+    /// Reveal 边框光。`thickness` 为向内的边框带宽度（逻辑 px）。
+    pub fn reveal_border(
+        &mut self,
+        rect: Rect,
+        corner: CornerRadius,
+        thickness: f32,
+        base_color: Color,
+        light_color: Color,
+    ) {
+        if rect.is_empty() || thickness <= 0.0 {
+            return;
+        }
+        self.commands.push(SceneCommand::RevealBorder {
+            rect,
+            corner_radius: corner.px(rect.size),
+            thickness,
+            base_color,
+            light_color,
+        });
+    }
+
+    /// Reveal 悬停光（照亮矩形底）。
+    pub fn reveal_fill(
+        &mut self,
+        rect: Rect,
+        corner: CornerRadius,
+        base_color: Color,
+        light_color: Color,
+    ) {
+        if rect.is_empty() {
+            return;
+        }
+        self.commands.push(SceneCommand::RevealFill {
+            rect,
+            corner_radius: corner.px(rect.size),
+            base_color,
+            light_color,
+        });
+    }
+
+    /// 指针从 `old` 移到 `new` 时，Reveal 需要重画的区域：
+    /// `(旧光圈 ∪ 新光圈) ∩ 各 Reveal 命令矩形`（任务书 §三-4）。
+    /// 无 Reveal 命令 / 两帧光都关 → `None`（调用方按旧逻辑处理）。
+    pub fn reveal_damage(
+        &self,
+        old: &crate::reveal::RevealLight,
+        new: &crate::reveal::RevealLight,
+    ) -> Option<Rect> {
+        let mut out: Option<Rect> = None;
+        for cmd in &self.commands {
+            let rect = match cmd {
+                SceneCommand::RevealBorder { rect, .. } | SceneCommand::RevealFill { rect, .. } => *rect,
+                _ => continue,
+            };
+            let mut cmd_damage: Option<Rect> = None;
+            for light in [old, new] {
+                if !light.is_on() {
+                    continue;
+                }
+                let spot = match cmd {
+                    SceneCommand::RevealFill { rect, .. } => {
+                        // 底光只照指针所在的控件（渲染器同一条 gating）：指针不在矩形内
+                        // 就没有光，不必报损伤。
+                        if !rect.contains(light.pointer) {
+                            continue;
+                        }
+                        crate::reveal::Spotlight::fill(
+                            rect.size,
+                            light.outer_angle_scale,
+                            light.press,
+                        )
+                    }
+                    _ => crate::reveal::Spotlight::border(),
+                };
+                if let Some(hit) = spot.bounds(light).intersect(rect) {
+                    cmd_damage = Some(cmd_damage.map_or(hit, |a| union_rect(a, hit)));
+                }
+            }
+            if let Some(d) = cmd_damage {
+                out = Some(out.map_or(d, |a| union_rect(a, d)));
+            }
+        }
+        out
+    }
+
     pub fn is_empty(&self) -> bool {
         self.commands.is_empty()
     }
@@ -453,6 +555,8 @@ impl Scene {
                 | SceneCommand::Text { rect, .. }
                 | SceneCommand::RichText { rect, .. }
                 | SceneCommand::Shadow { rect, .. }
+                | SceneCommand::RevealBorder { rect, .. }
+                | SceneCommand::RevealFill { rect, .. }
                 | SceneCommand::PushClip { rect }
                 | SceneCommand::Image { rect, .. } => {
                     rect.origin = Point::new(rect.origin.x + offset.x, rect.origin.y + offset.y);
@@ -473,6 +577,21 @@ impl Scene {
             }
         }
     }
+}
+
+/// 两个矩形的并集（空矩形透明：0 面积不参与并）。
+fn union_rect(a: Rect, b: Rect) -> Rect {
+    if a.is_empty() {
+        return b;
+    }
+    if b.is_empty() {
+        return a;
+    }
+    let x0 = a.origin.x.min(b.origin.x);
+    let y0 = a.origin.y.min(b.origin.y);
+    let x1 = a.right().max(b.right());
+    let y1 = a.bottom().max(b.bottom());
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
 #[cfg(test)]
@@ -638,4 +757,67 @@ mod tests {
         assert!(matches!(scene.commands[1], SceneCommand::PopClip));
     }
 
+}
+
+#[cfg(test)]
+mod reveal_scene_tests {
+    use super::*;
+    use crate::reveal::RevealLight;
+
+    fn border_scene() -> Scene {
+        let mut s = Scene::default();
+        s.reveal_border(
+            Rect::new(100.0, 100.0, 200.0, 50.0),
+            CornerRadius::Square,
+            2.0,
+            Color::new(0.0, 0.0, 0.0, 0.0),
+            Color::WHITE,
+        );
+        s
+    }
+
+    #[test]
+    fn reveal_damage_is_old_and_new_circle_intersect_rect() {
+        let scene = border_scene();
+        let old = RevealLight::at(Point::new(110.0, 120.0));
+        let new = RevealLight::at(Point::new(150.0, 120.0));
+        let d = scene.reveal_damage(&old, &new).expect("应报损伤");
+        // 半径 = 128·tan(16.94532°) + 1 = 40；并集 x 70..190 ∩ 矩形 100..300 → 100..190。
+        assert!((d.origin.x - 100.0).abs() < 0.01);
+        assert!((d.origin.y - 100.0).abs() < 0.01);
+        assert!((d.right() - 190.0).abs() < 0.01, "right {}", d.right());
+        assert!((d.bottom() - 150.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn reveal_damage_is_none_without_commands_or_light() {
+        let empty = Scene::default();
+        assert!(empty
+            .reveal_damage(
+                &RevealLight::at(Point::new(10.0, 10.0)),
+                &RevealLight::at(Point::new(20.0, 20.0))
+            )
+            .is_none());
+        let scene = border_scene();
+        assert!(scene.reveal_damage(&RevealLight::OFF, &RevealLight::OFF).is_none());
+    }
+
+    #[test]
+    fn reveal_fill_damage_uses_hover_radius() {
+        let mut s = Scene::default();
+        s.reveal_fill(
+            Rect::new(0.0, 0.0, 100.0, 100.0),
+            CornerRadius::Square,
+            Color::new(0.0, 0.0, 0.0, 0.0),
+            Color::WHITE,
+        );
+        // 悬停光：max(100,100)+12 = 112 → 半径 112, 光圈远大于矩形 → 损伤 = 整个矩形。
+        let d = s
+            .reveal_damage(
+                &RevealLight::at(Point::new(50.0, 50.0)),
+                &RevealLight::at(Point::new(50.0, 50.0)),
+            )
+            .expect("应报损伤");
+        assert_eq!(d, Rect::new(0.0, 0.0, 100.0, 100.0));
+    }
 }

@@ -94,6 +94,17 @@ Point.x: f32
 Point.y: f32
 Rect.origin: Point
 Rect.size: Size
+RevealPalette.enabled: bool [NE]
+RevealPalette.fallback_base_low: Color [NE]
+RevealPalette.fallback_base_medium_low: Color [NE]
+RevealPalette.fallback_list_low: Color [NE]
+RevealPalette.fallback_list_medium: Color [NE]
+RevealPalette.invert_border: bool [NE]
+RevealPalette.light: Color [NE]
+RevealPalette.overlay_base_low: Color [NE]
+RevealPalette.overlay_base_medium_low: Color [NE]
+RevealPalette.overlay_list_low: Color [NE]
+RevealPalette.overlay_list_medium: Color [NE]
 Size.height: f32
 Size.width: f32
 SnapParams.distance: f64 [NE]
@@ -171,6 +182,7 @@ pub const CONTROL_PAD_BOTTOM: f32 = 6.0;
 pub const CONTROL_PAD_TOP: f32 = 5.0;
 pub const CONTROL_PAD_X: f32 = 8.0;
 pub const CONTROL_TEXT_SIZE: f32 = 14.0;
+pub const DARK: Self = Self {
 pub const DATE_GAP: f32 = 4.0;
 pub const DATE_H: f32 = 18.0;
 pub const DEFAULT_HEX: u32 = 0x2D_6F_E0;
@@ -237,6 +249,7 @@ pub const HC_WHITE: Self = Self {
 pub const HEADER_COLLAPSED_H: f32 = 20.0;
 pub const HEADER_H: f32 = 40.0;
 pub const HEADER_PAD_L: f32 = 10.0;
+pub const HIGH_CONTRAST: Self = Self {
 pub const HOVER_TOLERANCE_PX: f32 = 2.0;
 pub const HOVER_TRIGGER_MS: u32 = 400;
 pub const ICON_12: f32 = 12.0;
@@ -251,6 +264,7 @@ pub const INERTIA_STOP_VELOCITY: f32 = 30.0;
 pub const INERTIA_TAU_S: f32 = 0.3338;
 pub const KEY_REPEAT_DELAY_MS: u32 = 500;
 pub const KEY_REPEAT_RATE_HZ: u32 = 30;
+pub const LIGHT: Self = Self {
 pub const LINK_H: f32 = 44.0;
 pub const LIST_ITEM_CONTENT_GAP: f32 = 12.0;
 pub const LIST_ITEM_MIN_WIDTH: f32 = 88.0;
@@ -420,6 +434,7 @@ pub fn flick(&mut self, t: f64, x: f64, y: f64, vx: f64, vy: f64) {
 pub fn focus_inner_color(scheme: ColorScheme) -> Color {
 pub fn for_scheme(scheme: ColorScheme) -> Self {
 pub fn for_scheme(scheme: ColorScheme, accent: Accent) -> Self {
+pub fn for_theme(theme: &MetroTheme) -> Self {
 pub fn from_base(base: Color) -> Self {
 pub fn from_hex(hex: u32) -> Self {
 pub fn from_name(name: &str) -> Option<Self> {
@@ -478,6 +493,7 @@ pub struct MetroTheme { [NE]
 pub struct MetroTypography { [NE]
 pub struct Point {
 pub struct Rect {
+pub struct RevealPalette { [NE]
 pub struct ScrollTracker { [NE]
 pub struct Size {
 pub struct SnapParams { [NE]
@@ -500,6 +516,7 @@ pub use geometry::{CornerRadius, Point, Rect, Size};
 pub use high_contrast::HighContrastPalette;
 pub use indicator::MetroIndication;
 pub use interaction::InteractionSettings;
+pub use reveal::RevealPalette;
 pub use status::StatusColors;
 pub use theme::{HostBackdropBrush, MetroTheme};
 pub use tokens::{Spacing, Tokens};
@@ -749,6 +766,12 @@ PlacedGlyph.key: GlyphKey [NE]
 PlacedGlyph.w: f32 [NE]
 PlacedGlyph.x: f32 [NE]
 PlacedGlyph.y: f32 [NE]
+RevealLight.border_intensity: f32 [NE]
+RevealLight.enabled: bool [NE]
+RevealLight.intensity: f32 [NE]
+RevealLight.outer_angle_scale: f32 [NE]
+RevealLight.pointer: Point [NE]
+RevealLight.press: bool [NE]
 RichBackground.color: Color [NE]
 RichBackground.rect: Rect [NE]
 RichCaretMap.len: usize [NE]
@@ -788,6 +811,12 @@ ShapedGlyph.x_advance: f32 [NE]
 ShapedGlyph.x_offset: f32 [NE]
 ShapedGlyph.y_advance: f32 [NE]
 ShapedGlyph.y_offset: f32 [NE]
+Spotlight.constant_attenuation: f32 [NE]
+Spotlight.height: f32 [NE]
+Spotlight.inner_cone_deg: f32 [NE]
+Spotlight.linear_attenuation: f32 [NE]
+Spotlight.outer_cone_deg: f32 [NE]
+Spotlight.quadratic_attenuation: f32 [NE]
 TextLayout.lines: Vec<Line> [NE]
 TextLayout.size: kanesumi_core::Size [NE]
 TextLayout.truncated: bool [NE]
@@ -820,22 +849,40 @@ Triangle.p0: Point
 Triangle.p1: Point
 Triangle.p2: Point
 pub const ALL: [GlyphName; 16] = [
+pub const BORDER_HEIGHT: f32 = 128.0;
+pub const BORDER_LINEAR_ATTENUATION: f32 = 3.0;
+pub const BORDER_OUTER_CONE_DEG: f32 = 16.94532;
+pub const BORDER_WIDE_HEIGHT: f32 = 256.0;
+pub const BORDER_WIDE_LINEAR_ATTENUATION: f32 = 0.5;
+pub const BORDER_WIDE_OUTER_CONE_DEG: f32 = 16.7403;
 pub const CARD: Self = Self::new(6.0, 2.0, 0.34, 0.10);
 pub const COMP_THINNING_SCALE: f32 = 0.4;
 pub const DEFAULT_CACHE_BYTES: u64 = 64 * 1024 * 1024;
 pub const DIALOG: Self = Self::new(24.0, 8.0, 0.58, 0.22);
 pub const FLUSH_INTERVAL: Duration = Duration::from_secs(10);
 pub const FLYOUT: Self = Self::new(12.0, 4.0, 0.46, 0.16);
+pub const HOVER_CONSTANT_ATTENUATION: f32 = 2.0;
+pub const HOVER_HEIGHT: f32 = 256.0;
+pub const HOVER_LINEAR_ATTENUATION: f32 = 0.5;
+pub const HOVER_MAX_SIZE: f32 = 512.0;
+pub const HOVER_MIN_SIZE: f32 = 16.0;
+pub const HOVER_SIZE_ADJUSTMENT: f32 = 12.0;
 pub const LATENCY_WINDOW: usize = 512;
 pub const LUMA_SLOPE_LARGE: f32 = -0.64;
 pub const MAX_DIRFP_COUNT: usize = 64; [hidden]
 pub const MAX_LOG_BYTES: u64 = 1024 * 1024;
+pub const OFF: Self = Self {
+pub const PRESS_OUTER_SIZE: f32 = 47.25;
 pub const ROUNDED_SEGS: usize = 12;
 pub const WEIGHT_INSTANCES_TARGETS: [u16; 7] = [300, 400, 350, 500, 600, 700, 800]; [hidden]
+pub const fn at(pointer: Point) -> Self {
+pub const fn border() -> Self {
+pub const fn border_wide() -> Self {
 pub const fn identity() -> Self {
 pub const fn is_identity(&self) -> bool {
 pub const fn loose(max: Size) -> Self {
 pub const fn needs_glyph_tuning(&self) -> bool {
+pub const fn new(
 pub const fn new() -> Self {
 pub const fn new(blur: f32, offset_y: f32, alpha_dark: f32, alpha_light: f32) -> Self {
 pub const fn new(min: Size, max: Size) -> Self {
@@ -849,6 +896,7 @@ pub const fn with_italic(mut self, italic: bool) -> Self {
 pub const fn with_luma_slope_large(mut self, slope: f32) -> Self {
 pub const fn with_monospace(mut self, monospace: bool) -> Self {
 pub const fn with_outline_embolden_px(mut self, px: f32) -> Self {
+pub const fn with_press(mut self, press: bool) -> Self {
 pub const fn with_srgb_compensation(mut self, compensation: f32) -> Self {
 pub const fn with_stem_darken_px(mut self, px: f32) -> Self {
 pub enum CrossAlign { [NE]
@@ -869,6 +917,7 @@ pub fn area(&self) -> f32 {
 pub fn ascent(&self, size: f32) -> f32 {
 pub fn backdrop(src: &Icon, width: f32, height: f32, spec: &Acrylic) -> Icon {
 pub fn backdrop_at(
+pub fn bounds(&self, light: &RevealLight) -> Rect {
 pub fn bytes(kind: ImageKind, data: &[u8]) -> Self {
 pub fn cache_cap_bytes(&self) -> u64 {
 pub fn cached_glyphs() -> usize {
@@ -927,6 +976,7 @@ pub fn face_parse_calls() -> u64 {
 pub fn faces_in_file(bytes: &[u8]) -> u32 { [hidden]
 pub fn family_str(&self) -> Option<&'a str> { [hidden]
 pub fn file(self) -> &'static str {
+pub fn fill(size: Size, outer_angle_scale: f32, press: bool) -> Self {
 pub fn fill_rect(&mut self, color: Color, rect: Rect) {
 pub fn fill_rounded_rect(&mut self, color: Color, rect: Rect, corner: CornerRadius) {
 pub fn flexible(child: LayoutNode<L>, grow: f32, shrink: f32, min_main: f32) -> Self {
@@ -953,16 +1003,19 @@ pub fn header(&self) -> &IndexHeader { [hidden]
 pub fn hit(&self, point: Point) -> usize {
 pub fn hit_at(&self, pos: Point) -> Option<&L> {
 pub fn hit_test(&self, x: f32) -> usize {
+pub fn hover_for_size(size: Size, outer_angle_scale: f32) -> Self {
 pub fn identity(&self) -> u64 {
 pub fn image(&mut self, icon: &super::icon::Icon, rect: Rect, tint: Option<Color>) {
 pub fn image(path: &Path, target: Option<(u32, u32)>) -> Self {
 pub fn image_with_opacity(
 pub fn ink_center_y(&self) -> f32 {
 pub fn ink_height(&self) -> f32 {
+pub fn intensity(&self, light: &RevealLight, point: Point) -> f32 {
 pub fn is_absent_sentinel(&self) -> bool { [hidden]
 pub fn is_empty(&self) -> bool {
 pub fn is_empty(&self) -> bool { [hidden]
 pub fn is_geometric(self) -> bool {
+pub fn is_on(&self) -> bool {
 pub fn label(
 pub fn layout(&self, text: &str, size: f32, max_width: f32) -> Vec<Line> {
 pub fn layout<L: LayoutLeaf>(
@@ -1002,6 +1055,7 @@ pub fn normalized(self) -> Self {
 pub fn open(path: &std::path::Path) -> Result<Self, OpenError> { [hidden]
 pub fn optical_center(&self, style: TextStyle) -> f32 {
 pub fn optical_center_offset(&self, rect: Rect) -> f32 {
+pub fn outer_radius(&self) -> f32 {
 pub fn outline_embolden_for_size(&self, size_px: f32) -> f32 {
 pub fn paint(&self, scene: &mut Scene, scheme: ColorScheme, rect: Rect, corner: CornerRadius) {
 pub fn paragraph(
@@ -1014,6 +1068,7 @@ pub fn percentiles(samples: &[f32]) -> (f32, f32, f32) {
 pub fn poll_ready(&self) -> Vec<DecodeKey> {
 pub fn poll_ready() -> Vec<DecodeKey> {
 pub fn pop_clip(&mut self) {
+pub fn press(outer_angle_scale: f32) -> Self {
 pub fn push_clip(&mut self, rect: Rect) {
 pub fn rasterize_glyph(
 pub fn rasterize_glyph_emboldened(
@@ -1030,6 +1085,9 @@ pub fn request(self: &Arc<Self>, key: DecodeKey, job: Job) {
 pub fn request_bytes(self: &Arc<Self>, kind: ImageKind, data: Arc<[u8]>) -> DecodeKey {
 pub fn request_image(self: &Arc<Self>, path: impl Into<PathBuf>, target: Option<(u32, u32)>) {
 pub fn request_svg_longest(self: &Arc<Self>, path: impl Into<PathBuf>, px: u32) {
+pub fn reveal_border(
+pub fn reveal_damage(
+pub fn reveal_fill(
 pub fn rich_text(
 pub fn rich_text_carets(
 pub fn root(&self) -> usize {
@@ -1080,6 +1138,7 @@ pub fn with_highlight(mut self, color: Color) -> Self {
 pub fn with_italic(mut self, italic: bool) -> Self {
 pub fn with_link(mut self, id: u32) -> Self {
 pub fn with_luminosity(mut self, target: f32, opacity: f32) -> Self {
+pub fn with_pointer(mut self, pointer: Point) -> Self {
 pub fn with_saturation(mut self, saturation: f32) -> Self {
 pub fn with_source(icon: Icon, width: u32, height: u32) -> Self {
 pub fn with_strikethrough(mut self, strikethrough: bool) -> Self {
@@ -1115,6 +1174,7 @@ pub struct LineBox { [NE]
 pub struct OwnedCoverage { [hidden]
 pub struct OwnedIndex { [hidden]
 pub struct PlacedGlyph { [NE]
+pub struct RevealLight { [NE]
 pub struct RichBackground { [NE]
 pub struct RichCaretMap { [NE]
 pub struct RichGlyph { [NE]
@@ -1126,6 +1186,7 @@ pub struct RichTextMetrics { [NE]
 pub struct RichUnderline { [NE]
 pub struct Scene { [NE]
 pub struct ShapedGlyph { [NE]
+pub struct Spotlight { [NE]
 pub struct TextEngine { [NE]
 pub struct TextLayout { [NE]
 pub struct TextLayoutOptions { [NE]
@@ -1142,6 +1203,7 @@ pub use elevation::Elevation;
 pub use geometry::{
 pub use icon::{Icon, ImageKind, rasterize_image, rasterize_image_bytes, rasterize_png, rasterize_svg};
 pub use layout::{
+pub use reveal::{RevealLight, Spotlight};
 pub use rich_text::{
 pub use rustybuzz::ttf_parser;
 pub use scale::{set_surface_scale, surface_scale};
@@ -4913,6 +4975,7 @@ pub const PROBE_MAP: u8 = 4;
 pub const PROBE_NO_NODE: u8 = 1;
 pub const PROBE_OK: u8 = 0;
 pub const PROBE_TIMEOUT: u8 = 254;
+pub const RELEASE_OUTER_ANGLE_SCALE: f32 = 4.44;
 pub const RING: usize = 128;
 pub const SAMPLE_ERR_CAP: usize = 512;
 pub const SCROLLER_SINCE_VERSION: u32 = 3;
@@ -4951,7 +5014,9 @@ pub enum LayerKind { [NE]
 pub enum LayerParent { [NE]
 pub enum LockEvent { [NE]
 pub enum Phase { [NE]
+pub enum PointerKind { [NE]
 pub enum RendererKind { [NE]
+pub enum RevealLightState { [NE]
 pub enum Surface { [NE] [hidden]
 pub enum SurfaceClass { [NE]
 pub enum SurfaceKind { [NE]
@@ -5003,6 +5068,7 @@ pub fn each_frame(mut self, f: impl FnMut(&mut A) + 'static) -> Self { [hidden]
 pub fn enable_a11y(&mut self) {
 pub fn enable_platform(&mut self) {
 pub fn ensure_started(app_id: &str) {
+pub fn enter(&mut self, kind: PointerKind, pointer: Point) {
 pub fn external(&mut self, label: &str, f: impl FnOnce(&mut A)) { [hidden]
 pub fn fallback_clip_events(id: LayerId, anim: &LayerClipAnim) -> [LayerEvent; 1] {
 pub fn fallback_events(id: LayerId, anim: &LayerAnim) -> [LayerEvent; 1] {
@@ -5036,8 +5102,10 @@ pub fn into_inner(self) -> kanesumi_render::CanvasV2 {
 pub fn is_animating(&self) -> bool {
 pub fn is_dropped(interval_ms: f32, refresh_ms: f32) -> bool {
 pub fn is_empty(&self) -> bool {
+pub fn is_enabled(&self) -> bool {
 pub fn is_installed() -> bool {
 pub fn is_open(&self) -> bool {
+pub fn is_pressed(&self) -> bool {
 pub fn is_spike(t: &FrameTiming) -> bool {
 pub fn is_target_valid(&self) -> bool {
 pub fn is_visible(&self) -> bool {
@@ -5051,8 +5119,12 @@ pub fn kind(&self) -> &'static str {
 pub fn last_c15_stats(&self) -> Option<(bool, f32, u32)> {
 pub fn last_draws(&self) -> Option<u32> {
 pub fn last_frame_full(&self) -> bool {
+pub fn leave(&mut self) -> &str { [hidden]
+pub fn leave(&mut self) {
 pub fn leave(&mut self, surface: Surface) { [hidden]
 pub fn len(&self) -> usize {
+pub fn light(&self) -> RevealLight {
+pub fn light(&self) -> kanesumi_canvas::RevealLight { [hidden]
 pub fn load() -> InteractionSettings {
 pub fn load() -> MetroTheme {
 pub fn load_backdrop() -> Backdrop {
@@ -5068,10 +5140,13 @@ pub fn mimes(&self) -> Vec<String> {
 pub fn mono_base(&self) -> &MonoBase {
 pub fn mono_of(&self, t: Instant) -> Duration {
 pub fn monotonic_now() -> Duration {
+pub fn move_to(&mut self, pointer: Point) {
+pub fn move_to(&mut self, x: f32, y: f32) -> &str { [hidden]
 pub fn msaa_samples(&self) -> u32 {
 pub fn msaa_samples() -> u32 {
 pub fn new(
 pub fn new() -> Self {
+pub fn new() -> Self { [hidden]
 pub fn new(app: A, width: f32, height: f32) -> Self { [hidden]
 pub fn new(blur: f32, tint_rgb: u32, tint_opacity: f32, region: Option<Rect>) -> Self {
 pub fn new(config: RepeatConfig) -> Self {
@@ -5117,9 +5192,13 @@ pub fn period(&self) -> Duration {
 pub fn physical_size(&self) -> (u32, u32) {
 pub fn pin(theme: MetroTheme) {
 pub fn pinned() -> Option<MetroTheme> {
+pub fn pointer(&mut self, kind: crate::reveal::PointerKind, x: f32, y: f32) -> &str { [hidden]
+pub fn pointer_kind(&self) -> PointerKind {
 pub fn poll(&mut self, now: f64) -> Option<u64> {
 pub fn position(&self) -> Option<(f32, f32)> {
 pub fn predict_next_present(&mut self, now: Instant) -> Instant {
+pub fn press(&mut self) -> &str { [hidden]
+pub fn press(&mut self) {
 pub fn press(&mut self, id: u64, now: f64, repeatable: bool) {
 pub fn press(&mut self, label: &str, surface: Surface, at: Point) { [hidden]
 pub fn probe(mut self, name: &str, f: impl Fn(&A, &Frames) -> String + 'static) -> Self { [hidden]
@@ -5144,6 +5223,8 @@ pub fn record_gpu_sample(&mut self, s: &kanesumi_render::GpuSample) {
 pub fn record_phases(&mut self, t: &FrameTiming) {
 pub fn record_present(
 pub fn refresh_period_ms() -> f32 {
+pub fn release(&mut self) -> &str { [hidden]
+pub fn release(&mut self) {
 pub fn release(&mut self, id: u64) {
 pub fn release(&mut self, label: &str, surface: Surface, at: Point) { [hidden]
 pub fn render(
@@ -5163,22 +5244,29 @@ pub fn right_click(&mut self, label: &str, surface: Surface, at: Point) { [hidde
 pub fn route_main_event(
 pub fn run(app: &'static mut dyn App, engine: TextEngine) -> ! {
 pub fn run(app: &mut dyn App) -> ! {
+pub fn run_ms(&mut self, ms: f64) -> &str { [hidden]
 pub fn scene(&self, surface: Surface) -> &Scene { [hidden]
 pub fn scroll(&mut self, label: &str, surface: Surface, dy: f32) { [hidden]
 pub fn set_a11y_window_focused(&mut self, focused: bool) {
 pub fn set_config(&mut self, config: RepeatConfig) {
 pub fn set_content(&mut self, id: LayerId, scene: Scene) {
+pub fn set_enabled(&mut self, enabled: bool) -> &str { [hidden]
+pub fn set_enabled(&mut self, enabled: bool) {
 pub fn set_hook(hook: Hook) {
 pub fn set_log_path_for_test(path: Option<PathBuf>) { [hidden]
 pub fn set_period(&mut self, period: Duration) {
 pub fn set_platform(&mut self, platform: kanesumi_platform::Platform) {
+pub fn set_pointer(&mut self, pointer: Point) {
 pub fn set_refresh_period(&mut self, period_ms: f32) {
+pub fn set_reveal_light(&mut self, light: kanesumi_canvas::RevealLight) {
 pub fn set_strict_for_test(on: Option<bool>) { [hidden]
 pub fn set_text_tuning(&mut self, tuning: TextRenderTuning) {
 pub fn signal_name(sig: i32) -> String {
 pub fn spike_line(
 pub fn start(&mut self) { [hidden]
 pub fn start(app_id: &str) {
+pub fn state(&self) -> RevealLightState {
+pub fn state(&self) -> crate::reveal::RevealLightState { [hidden]
 pub fn state_log_path(name: &str) -> Option<PathBuf> {
 pub fn strict() -> bool {
 pub fn supports_v3(proxy_version: u32) -> bool {
@@ -5247,6 +5335,8 @@ pub struct PopupRequest { [NE]
 pub struct PresentationFeedbackData { [NE]
 pub struct Renderer { [NE]
 pub struct RepeatConfig { [NE]
+pub struct RevealFixture { [hidden]
+pub struct RevealMachine {
 pub struct Ring { [NE]
 pub struct RoleParseError;
 pub struct SurfacePerf { [NE]

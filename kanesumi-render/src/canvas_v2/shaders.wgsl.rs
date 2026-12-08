@@ -86,6 +86,9 @@ struct VsOut {
     @location(3) q: vec4<f32>,
     @location(4) color: vec4<f32>,
     @location(5) clip: vec4<f32>,
+    @location(6) light: vec4<f32>,
+    @location(7) lp: vec4<f32>,
+    @location(8) lq: vec2<f32>,
 };
 // 绑定组：整帧只绑一次。字形图集（R8）+ 图片图集（RGBA8 sRGB）+ 采样器 +
 // uniform (W, H, contrast, gamma)。独立纹理图片复用同布局的另一个绑定组
@@ -94,6 +97,15 @@ struct VsOut {
 @group(0) @binding(1) var img_tex: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var<uniform> u: vec4<f32>;
+// Reveal 每帧输入。指针 / 高度都是逻辑像素。
+// a = (指针 x, 指针 y, 底光强度, OuterAngleScale)；b = (边框光强度, 表面缩放, 按下标志, 0)。
+// 表面缩放必须单独传：曾把 a.w（OuterAngleScale）当缩放，1× 下两值同为 1 掩盖了
+// 错误，2× 与释放动画（4.44）下光圈位置 / 大小都会错。
+struct RevealU {
+    a: vec4<f32>,
+    b: vec4<f32>,
+};
+@group(0) @binding(4) var<uniform> reveal: RevealU;
 
 @vertex
 fn vs(
@@ -104,6 +116,9 @@ fn vs(
     @location(3) q: vec4<f32>,
     @location(4) color: vec4<f32>,
     @location(5) clip: vec4<f32>,
+    @location(6) light: vec4<f32>,
+    @location(7) lp: vec4<f32>,
+    @location(8) lq: vec2<f32>,
 ) -> VsOut {
     // 六顶点展开（与旧 push_quad 同序：00,10,11 / 00,11,01）。naga 不允许
     // 局部数组运行时索引，用算术展开：t = 三角形序，i = 三角形内顶点序。
@@ -128,6 +143,9 @@ fn vs(
     out.q = q;
     out.color = color;
     out.clip = clip;
+    out.light = light;
+    out.lp = lp;
+    out.lq = lq;
     return out;
 }
 
@@ -217,6 +235,70 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         let soft = max(in.p.y * 0.5, 0.5);
         let d = sd_rrect(in.pos.xy - ctr, half, in.p.x);
         cov = 1.0 - smoothstep(-soft, soft, d);
+    } else if (kind == 8u || kind == 9u) {
+        // Reveal 光（与 CPU `fill_reveal` 同公式）：SDF 覆盖率 × 聚光强度，
+        // 光 source-over 底色后按覆盖率混合。d / 覆盖率在**物理像素**里算（与 CPU 一致），
+        // 光几何在**逻辑像素**里算（指针与高度都是逻辑单位）。
+        let s = max(reveal.b.y, 0.0001);
+        let half = vec2<f32>(in.rect.z, in.rect.w) * 0.5;
+        let ctr = in.rect.xy + half;
+        var d = sd_rrect(in.pos.xy - ctr, half, in.p.x);
+        if (kind == 8u) {
+            d = max(d, -(d + in.p.y));
+        }
+        let cov = clamp(0.5 - d, 0.0, 1.0);
+        if (cov <= 0.0) {
+            discard;
+        }
+        let logical = in.pos.xy / s;
+        let h = max(in.lp.x, 1e-6);
+        let inner = in.lp.y;
+        // 悬停光的外锥随 OuterAngleScale 放大；边框光不吃缩放。
+        let scale = select(1.0, max(reveal.a.w, 0.0), kind == 9u);
+        // 按下 / 释放时底光切到固定 47.25 半径的锥（p.z），悬停时按元素尺寸（lp.z）。
+        let base_outer = select(in.lp.z, in.p.z, kind == 9u && reveal.b.z > 0.5);
+        let outer = atan(tan(radians(base_outer)) * scale);
+        // ⚠ 单位坑（rl-1 实测）：`outer` 是弧度，而 `inner` 与 `ang` 是度。
+        // 第一版直接 `ang < outer`，5.58° < 0.274 rad 为假 → 整盏光被丢弃（GPU 全黑、CPU 正常）。
+        let outer_deg = degrees(outer);
+        let radial = length(logical - reveal.a.xy);
+        var cone = 0.0;
+        if (outer_deg > inner) {
+            let ang = degrees(atan2(radial, h));
+            if (ang <= inner) {
+                cone = 1.0;
+            } else if (ang < outer_deg) {
+                cone = (outer_deg - ang) / (outer_deg - inner);
+            }
+        } else if (radial <= 0.0) {
+            cone = 1.0;
+        }
+        let radius = h * tan(outer);
+        let t = clamp(radial / max(radius, 1e-6), 0.0, 1.0);
+        let att = 1.0 / max(in.lp.w + in.lq.x * t + in.lq.y * t * t, 1e-6);
+        // 边框与底的光强分开（R0：边框 250 ms 开关、悬停 166 ms）。
+        var strength = select(reveal.b.x, reveal.a.z, kind == 9u);
+        // 悬停 / 按下光只照指针所在的那个控件。R0 里每个 RevealBrush 自带一盏
+        // RevealHoverLight（`RevealBrush.cpp` 的 internalHoverLight），只有被悬停的控件
+        // 才亮；本仓没有逐控件光对象，用「指针在命令矩形内」近似，避免邻格一起发亮。
+        // 边框光仍是整窗一盏（`RevealBorderLight.cpp`），不受此限。
+        if (kind == 9u) {
+            let lo = in.rect.xy / s;
+            let hi = (in.rect.xy + in.rect.zw) / s;
+            if (reveal.a.x < lo.x || reveal.a.x >= hi.x
+                || reveal.a.y < lo.y || reveal.a.y >= hi.y) {
+                strength = 0.0;
+            }
+        }
+        let i = clamp(cone * att * strength, 0.0, 1.0);
+        let a_l = in.light.a * i;
+        let a_b = in.color.a;
+        let a_out = a_l + a_b * (1.0 - a_l);
+        if (a_out <= 0.0) {
+            discard;
+        }
+        let rgb = (in.light.rgb * a_l + in.color.rgb * a_b * (1.0 - a_l)) / a_out;
+        return vec4<f32>(srgb_to_linear(rgb) * a_out * cov, a_out * cov);
     } else {
         // 三角形（p = p0.xy p1.xy，q.x/q.y = p2.xy；物理像素）。
         let p0 = vec2<f32>(in.p.x, in.p.y);
