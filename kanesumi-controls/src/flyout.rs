@@ -23,17 +23,17 @@ use kanesumi_element::{
 };
 
 /// 面板最小宽（`FlyoutThemeMinWidth = 96`）。
-pub const FLYOUT_MIN_WIDTH: f32 = 96.0;
+pub const FLYOUT_MIN_WIDTH: f32 = kanesumi_core::sizes::flyout::MIN_WIDTH;
 /// 面板最小高（`FlyoutThemeMinHeight = 40`）。
-pub const FLYOUT_MIN_HEIGHT: f32 = 40.0;
+pub const FLYOUT_MIN_HEIGHT: f32 = kanesumi_core::sizes::flyout::MIN_HEIGHT;
 /// 面板最大宽（`FlyoutThemeMaxWidth = 456`）。
-pub const FLYOUT_MAX_WIDTH: f32 = 456.0;
+pub const FLYOUT_MAX_WIDTH: f32 = kanesumi_core::sizes::flyout::MAX_WIDTH;
 /// 面板最大高（`FlyoutThemeMaxHeight = 758`）。
-pub const FLYOUT_MAX_HEIGHT: f32 = 758.0;
+pub const FLYOUT_MAX_HEIGHT: f32 = kanesumi_core::sizes::flyout::MAX_HEIGHT;
 /// 内容内边距（`FlyoutContentThemePadding = 12,11,12,12`，顺序 左 / 上 / 右 / 下）。
 pub const FLYOUT_PADDING: Insets = Insets::new(12.0, 11.0, 12.0, 12.0);
 /// 触摸最小宽（`FlyoutThemeTouchMinWidth = 240`）—— 规格值，本版未接（T92）。
-pub const FLYOUT_TOUCH_MIN_WIDTH: f32 = 240.0;
+pub const FLYOUT_TOUCH_MIN_WIDTH: f32 = kanesumi_core::sizes::flyout::TOUCH_MIN_WIDTH;
 
 /// 浮层相对锚点的方位（XAML `FlyoutPlacementMode`，Win10 1809+ 的 13 项显式方位）。
 ///
