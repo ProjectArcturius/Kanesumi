@@ -22,6 +22,8 @@ pub struct RevealPalette {
     /// 高对比 / 透明效果关闭时直接关光（任务书 §三-3）。
     pub enabled: bool,
     /// 锥色。源里内 / 外锥色都是白（`RevealHoverLight.cpp:42-43`）。
+    /// 亮主题的「反相」只作用于边框（`invert_border`）；底光仍用白光叠在主题的
+    /// 深色底上，不要拿黑光去画亮主题的 hover 底（截图夹具里的单色近似仅用于演示边框）。
     pub light: Color,
     /// `SystemRevealListLowColor`：列表行悬停（白 9.4% / 黑 9%）。
     pub overlay_list_low: Color,
