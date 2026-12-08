@@ -1,8 +1,8 @@
-// MetroAppBarButton —— 命令栏主按钮（图标 + 标签）。参 CONTROL_SPEC §64。
+// MetroAppBarButton —— 命令栏主按钮（图标 + 标签）。参 CONTROL_SPEC §65。
 //
 // 数据源：`microsoft-ui-xaml/dev/CommonStyles/AppBarButton_themeresources_v1.xaml`
 //（winui2 的 v1 字典；非 v1 是 Win11 一代，不取）：
-// - 宽 **68**（L112）；MinHeight `AppBarThemeMinHeight` = 56（值不在本文件，见 §64 / T92）；
+// - 宽 **68**（L112）；MinHeight `AppBarThemeMinHeight` = 56（值不在本文件，见 §65 / T93）；
 // - 底透明；悬停 `HighlightListLow`（10%）、按下 `HighlightListMedium`（20%）；
 // - 图标 16（`AppBarButtonContentHeight`），上 12、下 4；标签 12 pt，左右 2、下 8；
 // - `LabelPosition=Collapsed` 时隐藏标签，高取 `AppBarThemeCompactHeight` = 40；
@@ -101,7 +101,7 @@ impl AppBarShortcut {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AppBarButtonClicked;
 
-/// MetroAppBarButton —— 命令栏主按钮。参 CONTROL_SPEC §64。
+/// MetroAppBarButton —— 命令栏主按钮。参 CONTROL_SPEC §65。
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct MetroAppBarButton {

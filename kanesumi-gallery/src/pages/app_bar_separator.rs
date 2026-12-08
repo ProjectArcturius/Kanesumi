@@ -1,4 +1,4 @@
-// app_bar_separator.rs —— AppBarSeparator 页（dn-1a）。参 CONTROL_SPEC §66。
+// app_bar_separator.rs —— AppBarSeparator 页（dn-1a）。参 CONTROL_SPEC §67。
 //
 // 基准 `winui2_gallery.tsv` 的 AppBarSeparator 是 1 个示例，照
 // `microsoft/WinUI-Gallery@820a8e9` 的 `AppBarSeparatorPage.xaml`：

@@ -1,4 +1,4 @@
-// app_bar_toggle_button.rs —— AppBarToggleButton 页（dn-1a）。参 CONTROL_SPEC §65。
+// app_bar_toggle_button.rs —— AppBarToggleButton 页（dn-1a）。参 CONTROL_SPEC §66。
 //
 // 基准 `winui2_gallery.tsv` 的 AppBarToggleButton 是 4 个示例，照
 // `microsoft/WinUI-Gallery@820a8e9` 的 `AppBarToggleButtonPage.xaml`：

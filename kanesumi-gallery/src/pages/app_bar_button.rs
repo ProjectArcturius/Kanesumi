@@ -1,4 +1,4 @@
-// app_bar_button.rs —— AppBarButton 页（dn-1a）。参 CONTROL_SPEC §64。
+// app_bar_button.rs —— AppBarButton 页（dn-1a）。参 CONTROL_SPEC §65。
 //
 // 基准 `winui2_gallery.tsv` 的 AppBarButton 是 5 个示例，照
 // `microsoft/WinUI-Gallery@820a8e9` 的 `AppBarButtonPage.xaml`：

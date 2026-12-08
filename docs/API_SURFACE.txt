@@ -1999,6 +1999,12 @@ pub use widget::{
 pub use width_states::WidthStates;
 
 ## kanesumi-controls
+AppBarShortcut.alt: bool [NE]
+AppBarShortcut.ctrl: bool [NE]
+AppBarShortcut.key: char [NE]
+AppBarShortcut.shift: bool [NE]
+AppBarShortcut.super_key: bool [NE]
+AppBarToggleChanged.checked: Option<bool>
 BreadcrumbClicked.index: usize [NE]
 BreadcrumbClicked.owner: kanesumi_element::WidgetId [NE]
 BreadcrumbLayout.ellipsis: bool [NE]
@@ -2247,6 +2253,21 @@ MenuPath.parent: Option<usize> [NE]
 MetroAnimatedIcon.dir_off: IconDirection [NE]
 MetroAnimatedIcon.dir_on: IconDirection [NE]
 MetroAnimatedIcon.state_on: bool [NE]
+MetroAppBarButton.icon: AppBarIcon [NE]
+MetroAppBarButton.label: String [NE]
+MetroAppBarButton.label_position: AppBarLabelPosition [NE]
+MetroAppBarButton.reveal: bool [NE]
+MetroAppBarButton.shortcut: Option<AppBarShortcut> [NE]
+MetroAppBarButton.state: ControlState [NE]
+MetroAppBarSeparator.state: ControlState [NE]
+MetroAppBarToggleButton.checked: Option<bool> [NE]
+MetroAppBarToggleButton.icon: AppBarIcon [NE]
+MetroAppBarToggleButton.is_three_state: bool [NE]
+MetroAppBarToggleButton.label: String [NE]
+MetroAppBarToggleButton.label_position: AppBarLabelPosition [NE]
+MetroAppBarToggleButton.reveal: bool [NE]
+MetroAppBarToggleButton.shortcut: Option<AppBarShortcut> [NE]
+MetroAppBarToggleButton.state: ControlState [NE]
 MetroAutoSuggestBox.field: TextField [NE]
 MetroAutoSuggestBox.focused: bool [NE]
 MetroAutoSuggestBox.header: String [NE]
@@ -3125,6 +3146,8 @@ pub const fn row() -> Self {
 pub const fn units(self) -> (usize, usize) {
 pub const fn with_opacity(token: ThemeColor, opacity: f32) -> Self {
 pub const fn with_tint(mut self, tint: Color) -> Self {
+pub enum AppBarIcon { [NE]
+pub enum AppBarLabelPosition { [NE]
 pub enum AutoSuggestAction { [NE]
 pub enum BreadcrumbClick { [NE]
 pub enum BrushSlot { [NE]
@@ -3328,6 +3351,7 @@ pub fn content_rect(rect: Rect) -> Rect {
 pub fn content_size(&self, viewport: Size) -> Size {
 pub fn control_state(s: kanesumi_element::ControlStates) -> ControlState {
 pub fn count(&self) -> usize {
+pub fn ctrl(key: char) -> Self {
 pub fn current(&self) -> Option<&K> {
 pub fn current_mode(&self) -> TwoPaneMode {
 pub fn cursor(&self) -> usize {
@@ -3411,6 +3435,7 @@ pub fn focused_link(&self) -> Option<u32> {
 pub fn for_action(registry: &ActionRegistry, id: impl AsRef<str>) -> Option<Self> {
 pub fn for_tree(owner: WidgetId, items: Vec<MenuItem>) -> Self {
 pub fn force(&mut self, text: &str) -> bool {
+pub fn foreground(&self, theme: &MetroTheme) -> Color {
 pub fn foreground(&self, theme: &MetroTheme) -> kanesumi_core::Color {
 pub fn fraction(&self) -> f32 {
 pub fn freedesktop_names(self) -> &'static [&'static str] {
@@ -3608,6 +3633,7 @@ pub fn level(&self) -> f32 {
 pub fn line_bounds(&self, cursor: usize, chars: &[char]) -> (usize, usize) {
 pub fn line_of(&self, cursor: usize, chars: &[char]) -> usize {
 pub fn line_rect(&self, engine: &TextEngine, theme: &MetroTheme, body: Rect) -> Rect {
+pub fn line_rect(&self, rect: Rect) -> Rect {
 pub fn line_rect(area: Rect) -> Rect {
 pub fn link(&mut self, tree: &mut Tree, text: &str, target: &str) -> WidgetId {
 pub fn links(&self) -> &[RichLinkSpan] {
@@ -3709,6 +3735,7 @@ pub fn new(runs: Vec<TextRun>) -> Self {
 pub fn new(slot: DialogButton, label: impl Into<String>) -> Self {
 pub fn new(start: usize, end: usize) -> Self {
 pub fn new(symbol: Symbol) -> Self {
+pub fn new(symbol: Symbol, label: impl Into<String>) -> Self {
 pub fn new(tabs: Vec<MetroTab>) -> Self {
 pub fn new(tabs: Vec<String>) -> Self {
 pub fn new(text: &str, target: &str) -> Self {
@@ -4175,6 +4202,7 @@ pub fn with_gap(mut self, gap: f32) -> Self {
 pub fn with_header(header: impl Into<String>) -> Self {
 pub fn with_header(mut self, header: impl Into<String>) -> Self {
 pub fn with_header(text: impl Into<String>) -> Self {
+pub fn with_icon(icon: AppBarIcon, label: impl Into<String>) -> Self {
 pub fn with_icon(label: impl Into<String>, icon: impl Into<String>) -> Self {
 pub fn with_icon(mut self, icon: Icon) -> Self {
 pub fn with_icon_box(mut self, size: f32, pad_x: f32, pad_y: f32) -> Self {
@@ -4187,6 +4215,7 @@ pub fn with_item_height(mut self, height: f32) -> Self {
 pub fn with_items(mut self, items: Vec<StatusItem>) -> Self {
 pub fn with_label(icon: impl Into<String>, label: impl Into<String>) -> Self {
 pub fn with_label(label: impl Into<String>) -> Self {
+pub fn with_label_position(mut self, position: AppBarLabelPosition) -> Self {
 pub fn with_labels(mut self, labels: impl IntoIterator<Item = impl Into<String>>) -> Self {
 pub fn with_leading_icon(mut self, icon: Option<Icon>) -> Self {
 pub fn with_line_progress(mut self, id: impl Into<String>, progress: f32) -> Self {
@@ -4223,6 +4252,7 @@ pub fn with_selection_mode(mut self, mode: SelectionMode) -> Self {
 pub fn with_settings_label(mut self, label: impl Into<String>) -> Self {
 pub fn with_settings_visible(mut self, visible: bool) -> Self {
 pub fn with_shape(mut self, shape: SwitchShape) -> Self {
+pub fn with_shortcut(mut self, shortcut: AppBarShortcut) -> Self {
 pub fn with_shortcut(mut self, text: impl Into<String>) -> Self {
 pub fn with_size(mut self, pt: f32) -> Self {
 pub fn with_size(mut self, size: IconButtonSize) -> Self {
@@ -4255,6 +4285,9 @@ pub fn with_uri(mut self, uri: impl Into<String>) -> Self {
 pub fn with_week_start(mut self, start: u8) -> Self {
 pub fn year_at(&self, rect: Rect, pos: Point) -> Option<i32> {
 pub fn zone_at(&self, pos: Point) -> Option<DockZone> {
+pub struct AppBarButtonClicked;
+pub struct AppBarShortcut { [NE]
+pub struct AppBarToggleChanged {
 pub struct BreadcrumbClicked { [NE]
 pub struct BreadcrumbLayout { [NE]
 pub struct ButtonClicked;
@@ -4333,6 +4366,9 @@ pub struct MenuInvoked { [NE]
 pub struct MenuItem { [NE]
 pub struct MenuPath { [NE]
 pub struct MetroAnimatedIcon { [NE]
+pub struct MetroAppBarButton { [NE]
+pub struct MetroAppBarSeparator { [NE]
+pub struct MetroAppBarToggleButton { [NE]
 pub struct MetroAutoSuggestBox { [NE]
 pub struct MetroBreadcrumbBar { [NE]
 pub struct MetroButton { [NE]
@@ -4520,6 +4556,9 @@ pub trait PageFactory<K> {
 pub type ButtonState = ControlState;
 pub type MenuInteractionSignature = Option<(Option<usize>, Option<(usize, Option<usize>)>)>;
 pub use animated_icon::{IconDirection, MetroAnimatedIcon};
+pub use app_bar_button::{
+pub use app_bar_separator::MetroAppBarSeparator;
+pub use app_bar_toggle_button::{AppBarToggleChanged, MetroAppBarToggleButton};
 pub use auto_suggest_box::{AutoSuggestAction, MetroAutoSuggestBox, QuerySubmitted, SuggestionChosen};
 pub use breadcrumb_bar::{BreadcrumbClick, BreadcrumbClicked, MetroBreadcrumbBar};
 pub use button::{ButtonClicked, ButtonKind, MetroButton};

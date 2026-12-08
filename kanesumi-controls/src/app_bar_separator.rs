@@ -1,4 +1,4 @@
-// MetroAppBarSeparator —— 命令栏竖线分隔。参 CONTROL_SPEC §66。
+// MetroAppBarSeparator —— 命令栏竖线分隔。参 CONTROL_SPEC §67。
 //
 // 数据源：`microsoft-ui-xaml/dev/CommonStyles/AppBarSeparator_themeresources_v1.xaml`：
 // - `AppBarSeparatorWidth = 1`（线宽），`AppBarSeparatorMargin = 16,12,15,12`
@@ -27,7 +27,7 @@ pub(crate) const APP_BAR_SEPARATOR_VERTICAL: f32 = 12.0;
 /// 固有高（`AppBarThemeCompactHeight` 40；FullSize 下由宿主拉伸）。
 pub(crate) const APP_BAR_SEPARATOR_HEIGHT: f32 = 40.0;
 
-/// MetroAppBarSeparator —— 命令栏竖线分隔。参 CONTROL_SPEC §66。
+/// MetroAppBarSeparator —— 命令栏竖线分隔。参 CONTROL_SPEC §67。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct MetroAppBarSeparator {

@@ -1,4 +1,4 @@
-// MetroAppBarToggleButton —— 命令栏可切换按钮。参 CONTROL_SPEC §65。
+// MetroAppBarToggleButton —— 命令栏可切换按钮。参 CONTROL_SPEC §66。
 //
 // 数据源：`microsoft-ui-xaml/dev/CommonStyles/AppBarToggleButton_themeresources_v1.xaml`
 //（v1 字典；非 v1 是 Win11 一代）：
@@ -30,7 +30,7 @@ pub struct AppBarToggleChanged {
     pub checked: Option<bool>,
 }
 
-/// MetroAppBarToggleButton —— 命令栏可切换按钮。参 CONTROL_SPEC §65。
+/// MetroAppBarToggleButton —— 命令栏可切换按钮。参 CONTROL_SPEC §66。
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct MetroAppBarToggleButton {
