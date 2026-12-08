@@ -88,7 +88,7 @@ impl AppBarShortcut {
         }
     }
 
-    fn matches(self, key: char, m: kanesumi_element::Modifiers) -> bool {
+    pub(crate) fn matches(self, key: char, m: kanesumi_element::Modifiers) -> bool {
         self.key.eq_ignore_ascii_case(&key)
             && self.ctrl == m.ctrl
             && self.alt == m.alt
