@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn page_builds_with_five_examples() {
         let (h, _) = harness();
-        assert!(h.tree.children(h.root()).len() > 0);
+        assert!(!h.tree.children(h.root()).is_empty());
     }
 
     #[test]
