@@ -67,7 +67,11 @@ harness 349 / gallery / api_surface 全绿。
   T91（底光按指针矩形 gating）三个临时口径；rl-2 会直接依赖。
 - 上一轮被切断的 WIP 已备份：`~/.local/state/kanesumi/rl-1-wip-20261208.{patch,tgz}`（合入后仅留档）。
 
-## 六、dg-10 仍在跑
+## 六、dg-10：4h 超时，改派整合续跑
 
-3h30m，未提交；现场 21 个文件改动，已另存 `dg-10-wip-20261208.{patch,tgz}`。日志仍在写（不是卡死），
-等它到终态再审。rl-2 继续排队（与 dg-10 同改 `navigation_view.rs` / `catalog.rs`，合完再派）。
+- 第一轮跑到 4h 墙钟超时（TASK_TIMEOUT），但实际已提交 2 个 commit；报告称四项功能落地。
+- 变基到 12-08 main 时与用户改版（横幅纯色替身）、dn-2 四按钮、dg-9 目录冲突：已解决——
+  **横幅保持 main 的纯色替身**、保留英文名排序、API 快照重生成；整合中间态提交 `9bbe5e7`。
+- 整合后仍有 5 条 gallery 测试红（英文名反查、rail 相关数、home 标题序、窄档卡片尺寸、窄档标题位置），
+  另有报告 §七 的 0.5 逻辑像素相位差未消。已按上面的清单改派整合续跑（`~/kt/tasks/dg-10-integration-1208.md`）。
+- 现场备份：`dg-10-wip-20261208-final.{patch,tgz}`。rl-2 继续排队（合完 dg-10 再派）。
