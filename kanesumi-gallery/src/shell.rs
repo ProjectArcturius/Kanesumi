@@ -19,7 +19,6 @@ use kanesumi_core::sizes::WidthClass;
 use kanesumi_core::{AppearanceId, AppearancePack, Color, MetroTheme, Point, Rect, ThemeColor};
 use kanesumi_harness::element::Insets;
 use kanesumi_harness::element::layout::GridLength;
-use kanesumi_harness::element::widgets::Border as MarginBorder;
 use kanesumi_harness::element::widgets::{Border, Grid, Stack};
 use kanesumi_harness::element::{
     Action, Align, Key, LayoutProps, LayoutRole, Modifiers, PopupSide, PopupSpec, Tree, WidgetId,
@@ -257,11 +256,14 @@ impl GalleryV2 {
         let can_back = tree
             .get::<MetroFrame<PageId>>(frame)
             .is_some_and(|f| f.can_go_back());
+        // 窄档恒显示返回键：真机 XCG 1.1.1.0 窄档是「返回 + 汉堡并排、标题 x=104」，
+        // 深链直达也要占位；无栈时禁用。宽 / 中档沿用 dg-9「有栈才占位」（630 高小窗
+        // 多放一行分类）。`back_enabled` 仍只跟栈。
+        let narrow = self.page.borrow().width_class == Some(WidthClass::Minimal);
         tree.edit::<MetroNavigationView, _>(nav, |v, _| {
             v.selected = selected;
             v.footer_selected = footer;
-            // 返回键只在有栈时占位：630 高的小窗里能多放下一行分类。
-            v.back_visible = can_back;
+            v.back_visible = can_back || narrow;
             v.set_back_enabled(can_back);
         });
     }
@@ -492,7 +494,7 @@ impl GalleryV2 {
                 .map(|info| PageId::Control(info.id));
         }
         if Some(from) == shared.all_controls_grid {
-            return catalog::all_by_title()
+            return catalog::all_by_english()
                 .get(index)
                 .map(|info| PageId::Control(info.id));
         }
@@ -636,7 +638,12 @@ impl TreeApp for GalleryV2 {
         // pane 会把内容压到 164 px（报告「偏离」节记录）。
         let nav = MetroNavigationView::new(items)
             .with_mode(NavigationPaneMode::Auto)
-            .with_back_button(false);
+            .with_back_button(false)
+            // dg-10：内容贴 pane 右缘与窗口顶（横幅延伸进标题栏），不再让出 Header Margin。
+            // 这是可选 API，控件缺省 (56, 84) 未动（v1 正典）。
+            .with_content_origin((0.0, 0.0))
+            // footer 设置项跟 Gallery 自己的语言域走（dg-10 §四-1）。
+            .with_settings_label(kanesumi_i18n::tr("gallery-settings"));
         let nav_id = tree.insert_with(
             grid,
             nav,
@@ -727,12 +734,21 @@ impl TreeApp for GalleryV2 {
                 return;
             }
         }
-        // 仓库地址只展示：HyperlinkButton 尚未实现，不用 FormLink 冒充外链。
-        if let Some(link) = action.downcast_ref::<FormLinkClicked>()
-            && link.target.as_ref() == "all-controls"
-        {
-            self.go(tree, PageId::AllControls);
-            return;
+        if let Some(link) = action.downcast_ref::<FormLinkClicked>() {
+            let target = link.target.as_ref();
+            // 仓库地址只展示：HyperlinkButton 尚未实现，不用 FormLink 冒充外链。
+            if target == "all-controls" {
+                self.go(tree, PageId::AllControls);
+                return;
+            }
+            // 控件页右栏「相关控件」行：在 Gallery 内导航（dg-10 §三）。
+            if let Some(id) = target.strip_prefix("control:")
+                && let Some(info) = catalog::control(id)
+            {
+                self.go(tree, PageId::Control(info.id));
+                return;
+            }
+            // `doc:` 前缀的文档链接只发事件：Gallery 不打开外部程序，收到也不动作。
         }
         if let Some(ListItemInvoked(index)) = action.downcast_ref::<ListItemInvoked>()
             && let Some(page) = self.grid_target(from, *index)
@@ -849,19 +865,19 @@ impl TreeApp for GalleryV2 {
 
     fn on_width_class(&mut self, tree: &mut Tree, class: WidthClass) {
         // 真机 1.1.1.0：宽 / 中档都是 24，窄档 14（SAMPLING §二「页边距」）。
-        let pad = match class {
-            WidthClass::Expanded | WidthClass::Compact => PAGE_PAD_WIDE,
-            WidthClass::Minimal => PAGE_PAD_NARROW,
-        };
-        // 建页时读这份值：页边距节点随页创建，回调可能先于它（首帧窄档）。
-        self.page.borrow_mut().page_pad = Some(pad);
-        let margin = self.page.borrow().margin;
-        if let Some(margin) = margin {
-            tree.edit::<MarginBorder, _>(margin, |b, ctx| {
-                b.padding = Insets::all(pad);
-                ctx.invalidate_measure();
+        // dg-10：页头带高、标题位置 / 字号、横幅底边距、网格格尺寸 / 流体项宽、右栏显隐
+        // 也随档位改（都在 `page::apply_width_class` 里，正文内部相对布局不动）。
+        {
+            let mut shared = self.page.borrow_mut();
+            shared.width_class = Some(class);
+            shared.page_pad = Some(match class {
+                WidthClass::Expanded | WidthClass::Compact => PAGE_PAD_WIDE,
+                WidthClass::Minimal => PAGE_PAD_NARROW,
             });
         }
+        crate::page::apply_width_class(tree, &self.page, class);
+        // 窄档返回键的占位随档位变（深链无栈也要显示），立即同步一次。
+        self.sync_nav(tree);
     }
 
     /// 搜索建议的键盘导航必须在树之前截住：焦点留在 `MetroAutoSuggestBox`，
@@ -1171,6 +1187,8 @@ mod tests {
     }
 
     fn label_rect(h: &TestHarness, text: &str) -> kanesumi_core::Rect {
+        // 同一条文案可能有隐形态（横幅页的页头带标题在宽档 `visible = false`）；
+        // 取可见那枚，否则量到 (0,0,0,0)。
         let id = h
             .tree
             .all_ids()
@@ -1179,6 +1197,7 @@ mod tests {
                 h.tree
                     .get::<kanesumi_harness::element::widgets::Label>(*id)
                     .is_some_and(|label| label.text == text)
+                    && h.tree.props(*id).is_none_or(|p| p.visible)
             })
             .unwrap_or_else(|| panic!("找不到文案 {text}"));
         h.rect(id)
@@ -1188,7 +1207,7 @@ mod tests {
     /// 横向步进 365（345 + 4 外边距 + 16 间距）、纵向步进 160。
     #[test]
     fn all_controls_geometry_banner_title_and_cards() {
-        // 960 宽 = 48 pane（Compact）+ 56 nav content margin；Home 是 All controls 的别名。
+        // 960 宽 = 48 pane（Compact）+ 内容原点 0（dg-10 不再让 56 nav Header Margin）。
         let (app, h) = gallery_at(PageId::Home, 960.0);
         let shared = app.page.borrow();
         let grid = h.rect(shared.all_controls_grid.expect("全部控件网格"));
@@ -1205,8 +1224,8 @@ mod tests {
             .find(|r| (r.size.height - crate::pages::home::BANNER_H).abs() < 0.5)
             .expect("落地页应有 250 高的横幅");
         assert!(
-            (grid.origin.x - 128.0).abs() < 0.5,
-            "960 宽下网格左缘 = 48 pane + 56 nav content margin + 24 pad：{}",
+            (grid.origin.x - 72.0).abs() < 0.5,
+            "960 宽下网格左缘 = 48 pane + 0 内容原点 + 24 pad：{}",
             grid.origin.x
         );
         assert!(
@@ -1216,6 +1235,15 @@ mod tests {
         assert!(
             (banner.size.width - (grid.size.width + 48.0)).abs() < 0.5,
             "横幅 = 网格宽 + 两侧页边距：banner={banner:?} grid={grid:?}"
+        );
+        // 浮层滚动条（dg-10）：通栏横幅贴到窗口右缘，网格仍留 24 页边距。
+        assert!(
+            (banner.right() - 960.0).abs() < 0.5,
+            "960 宽下横幅应贴右缘：banner={banner:?}"
+        );
+        assert!(
+            (grid.right() - (960.0 - 24.0)).abs() < 0.5,
+            "网格右缘 = 窗口 − 24：grid={grid:?}"
         );
 
         let title = label_rect(&h, "全部控件");
@@ -1276,12 +1304,93 @@ mod tests {
         app.on_width_class(&mut h.tree, WidthClass::Minimal);
         h.frame();
         let grid = h.rect(app.page.borrow().all_controls_grid.expect("全部控件网格"));
-        // LeftMinimal：pane 推挤 0 + 导航 Header Margin 56 + 页边距 14。
+        // LeftMinimal：pane 推挤 0 + 内容原点 0 + 页边距 14（dg-10 起不再让 Header Margin 56）。
         assert!(
-            (grid.origin.x - 70.0).abs() < 0.5,
-            "587 宽下网格左缘应为 56 + 14 = 70：{}",
+            (grid.origin.x - 14.0).abs() < 0.5,
+            "587 宽下网格左缘应为 14：{}",
             grid.origin.x
         );
+    }
+
+    /// 窄档卡片拉满可用宽：587 − 2×14 = 559 外框，卡模板 559 − 4 项壳外边距 = 555；
+    /// 高 120（真机 GridViewItem 558 含 4px 外边距，可见卡 ≈554）。浮层滚动条不占宽。
+    #[test]
+    fn narrow_cards_fill_available_width() {
+        let (mut app, mut h) = gallery_at(PageId::AllControls, 587.0);
+        app.on_width_class(&mut h.tree, WidthClass::Minimal);
+        h.frame();
+        // 第一帧按旧视口 realize，arrange 更新视口后置 dirty；第二帧重跑模板拿到 555。
+        h.frame();
+        let grid = h.rect(app.page.borrow().all_controls_grid.expect("全部控件网格"));
+        assert!(
+            (grid.size.width - 559.0).abs() < 0.5,
+            "587 宽、14 页边距、浮层滚动条：网格宽 559，实际 {grid:?}"
+        );
+        let banner = h
+            .tree
+            .all_ids()
+            .into_iter()
+            .filter(|id| {
+                h.tree
+                    .get::<kanesumi_harness::element::widgets::Border>(*id)
+                    .is_some()
+            })
+            .map(|id| h.rect(id))
+            .find(|r| (r.size.height - crate::pages::home::BANNER_H).abs() < 0.5)
+            .expect("落地页应有横幅");
+        assert!(
+            (banner.right() - 587.0).abs() < 0.5,
+            "窄档横幅也应贴右缘：{banner:?}"
+        );
+        let mut cards: Vec<kanesumi_core::Rect> = h
+            .tree
+            .all_ids()
+            .into_iter()
+            .filter(|id| {
+                h.tree
+                    .get::<kanesumi_harness::element::widgets::Border>(*id)
+                    .is_some()
+            })
+            .map(|id| h.rect(id))
+            .filter(|r| (r.size.width - 555.0).abs() < 0.5 && (r.size.height - 120.0).abs() < 0.5)
+            .collect();
+        cards.sort_by(|a, b| a.origin.y.total_cmp(&b.origin.y));
+        assert!(!cards.is_empty(), "窄档应有 555 × 120 的卡");
+        let first = cards[0];
+        assert!((first.origin.x - 14.0).abs() < 0.5, "卡左缘 14：{first:?}");
+        assert!(
+            (first.origin.y - (banner.bottom() + 14.0)).abs() < 0.5,
+            "横幅下留 14 起卡：{first:?} banner={banner:?}"
+        );
+        assert!((first.right() - 569.0).abs() < 0.5, "卡右缘：{first:?}");
+    }
+
+    /// 窄档 nav：返回 + 汉堡并排（XCG 的 0..48 / 48..96），页标题同一行 x=104。
+    /// 深链无栈也显示返回键（禁用）；宽 / 中档仍「有栈才占位」。
+    #[test]
+    fn narrow_nav_has_back_and_toggle_side_by_side() {
+        let (mut app, mut h) = gallery_at(PageId::AllControls, 587.0);
+        app.on_width_class(&mut h.tree, WidthClass::Minimal);
+        h.frame();
+        let nav_id = app.nav.expect("侧栏");
+        let nav = h.tree.get::<MetroNavigationView>(nav_id).unwrap();
+        assert!(nav.back_visible, "窄档应显示返回键（无栈时禁用）");
+        assert!(!nav.back_enabled, "无栈时返回键禁用");
+        let nr = h.rect(nav_id);
+        let back = nav.back_rect(nr).expect("返回键 rect");
+        let toggle = nav.toggle_rect(nr);
+        assert_eq!((back.origin.x, back.origin.y), (nr.origin.x, nr.origin.y));
+        assert!(
+            (toggle.origin.x - back.right()).abs() < 0.5,
+            "汉堡应紧贴返回键右侧：back={back:?} toggle={toggle:?}"
+        );
+        assert_eq!(toggle.origin.y, back.origin.y, "两者同一行");
+        let title = label_rect(&h, &kanesumi_i18n::tr("gallery-all-controls"));
+        assert!(
+            (title.origin.x - 104.0).abs() < 0.5,
+            "窄档页标题 x=104：{title:?}"
+        );
+        assert!(title.origin.y < 20.0, "页标题在顶栏行：{title:?}");
     }
 
     /// 侧栏顺序照真机 1.1.1.0：All controls → What's New → 9 组 + Kanesumi，**没有分隔线**。
@@ -1344,6 +1453,74 @@ mod tests {
             (Some(vec![1]), None)
         );
         assert_eq!(GalleryV2::selection_for(&PageId::Search), (None, None));
+    }
+
+    /// 右栏「相关控件」行点进 Gallery 内的对应控件页（dg-10 §三）。
+    #[test]
+    fn related_control_link_navigates_within_gallery() {
+        let (mut app, mut h) = gallery_at(PageId::Control("button"), 1387.0);
+        let link = h
+            .tree
+            .all_ids()
+            .into_iter()
+            .find(|id| {
+                h.tree
+                    .get::<kanesumi_controls::MetroFormLink>(*id)
+                    .is_some_and(|l| l.target.as_ref() == "control:app-bar-button")
+            })
+            .expect("Button 页右栏应有 AppBarButton 相关行");
+        h.click_at(h.rect(link).center());
+        pump(&mut app, &mut h);
+        let current = h
+            .tree
+            .get::<MetroFrame<PageId>>(app.frame.unwrap())
+            .and_then(|f| f.current().copied());
+        assert_eq!(current, Some(PageId::Control("app-bar-button")));
+        // 正常导航有栈：返回键可见且可用（窄档的并排布局另测）。
+        let nav = h
+            .tree
+            .get::<MetroNavigationView>(app.nav.expect("侧栏"))
+            .expect("NavigationView");
+        assert!(nav.back_visible, "导航后应显示返回键");
+        assert!(nav.back_enabled, "有栈返回键应可用");
+    }
+
+    /// 文档链接只发事件，不在 Gallery 里打开外部程序、也不换页。
+    #[test]
+    fn documentation_link_does_not_navigate_or_open_external() {
+        let (mut app, mut h) = gallery_at(PageId::Control("button"), 1387.0);
+        let link = h
+            .tree
+            .all_ids()
+            .into_iter()
+            .find(|id| {
+                h.tree
+                    .get::<kanesumi_controls::MetroFormLink>(*id)
+                    .is_some_and(|l| l.target.starts_with("doc:"))
+            })
+            .expect("Button 页右栏应有文档链接");
+        h.click_at(h.rect(link).center());
+        pump(&mut app, &mut h);
+        let current = h
+            .tree
+            .get::<MetroFrame<PageId>>(app.frame.unwrap())
+            .and_then(|f| f.current().copied());
+        assert_eq!(current, Some(PageId::Control("button")), "文档链接不换页");
+        assert!(app.window_state_request().is_none(), "文档链接不动窗口");
+    }
+
+    /// footer 设置项文案取 Gallery 自己的语言域（dg-10 §四-1），不是控件缺省 `nav-settings`。
+    #[test]
+    fn footer_settings_label_uses_gallery_domain() {
+        let (app, h) = gallery(PageId::Home);
+        let nav = h
+            .tree
+            .get::<MetroNavigationView>(app.nav.expect("侧栏"))
+            .expect("NavigationView");
+        assert_eq!(
+            nav.settings_label.as_deref(),
+            Some(kanesumi_i18n::tr("gallery-settings").as_str())
+        );
     }
 
     /// 旧首页的「全部控件」链接已随三段页删除，但 `FormLinkClicked("all-controls")`

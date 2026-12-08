@@ -7,6 +7,10 @@ gallery-search-placeholder = 搜索控件
 gallery-search-results = 搜索结果
 gallery-search-summary = 与 “{ $query }” 匹配的控件。
 gallery-search-empty = 没有找到 “{ $query }”
+gallery-rail-documentation = 文档
+gallery-rail-related = 相关控件
+gallery-rail-guidelines = 设计指南
+
 gallery-settings = 设置
 gallery-settings-summary = 主题、外观包与版本信息。
 settings-theme = 主题

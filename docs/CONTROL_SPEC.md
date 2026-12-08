@@ -277,7 +277,8 @@
 | 内容对齐（横 / 竖） | Left / Center | Center / Center |
 | MinWidth / MinHeight | 88 / 40 | — / 44 |
 | 选中边框厚 | 4（`LIST_ITEM_SELECTED_BAR`，左侧强调条） | 同左 |
-| 项高 | `with_item_height(h)`，默认 40、下限 40 | `GridView::new(count, cell, template)` 的 cell 高 |
+| 项高 | `with_item_height(h)`，默认 40、下限 40 | `GridView::new(count, cell, template)` 的 cell 高；运行时可 `set_cell_size(Size)` |
+| 流体项宽 | — | `GridView::with_fluid(true)`：列数仍按 `cell.width` 当最小宽，每列外框改成「可用宽 − 间距」均分；模板用 `ItemBuilder::cell()` 取实际内容宽（Gallery 窄档 558×120 拉满）。`set_fluid(bool)` 随宽度档切 |
 | 项壳底色 | `with_item_fill(Option<Color>)`，默认 `None`（透明） | 同左（转发 `ListView::with_item_fill`） |
 
 - **项壳底色**（2026-12-07，dg-9）：项壳在 `paint` 里先画底色、再叠悬停 / 选中底，模板子树
@@ -292,7 +293,9 @@
   模板内容高于行高时按行高居中并裁剪（不撑行）。
 - **滚动条让位**：`MetroScrollView` 与 ListView / GridView 在滚动条可见时，把内容区右缘收到
   `轨道宽 8 + 间距 4 = 12` 的左侧；滚动条仍只画细拇指（视觉值不改）。项内容右缘因此恒在
-  拇指左侧。
+  拇指左侧。Gallery 的页面滚动器改用 `MetroScrollView::with_overlay_scrollbar(true)`：
+  页面右侧内边距 24 / 14 足够容纳拇指，通栏横幅与窄档流体卡片贴窗口右缘；GridView
+  自身的滚动条仍按本条让位。
 - **选择**：`SelectionMode::{None, Single, Multiple}`，默认 Single；点击 / 空格 / 回车选中，
   ↑↓ / Home / End / PageUp / PageDown 移动焦点，Enter / 点击发 `ListItemInvoked(index)`，
   选中变化发既有 `ListSelectionChanged(index)`。
@@ -1113,14 +1116,15 @@ else → SinglePane（PanePriority 指定单面板）
 | Item | 高 **40**、icon 16（左内边 16）、字 14；文字起于 **48**（图标 16 + 间距 16；WinUI 2 后期模板是 12 → 44，XCG 1.1.1.0 真机实测 48）。参 `docs/research/xcg_1.1.1.0/SAMPLING_2026-12-07.md` §二 |
 | 选中指示条 | **3×16** 强调色（NavigationViewSelectionIndicator 3/16），项左侧 |
 | Header Margin | `56,44,0,0`（左缘 = **pane 当前推挤宽 + 56**，上 44、Header 高 40） |
+| 内容区原点 | `with_content_origin((dx, dy))`，缺省 `(56, 84)` = Header Margin 左 56 + 上 44 + Header 行高 40，**v1 正典行为不变**；`(0, 0)` 让内容贴 pane 右缘与控件顶（XCG 1.1.1.0 外壳 / Gallery，参 `docs/elegance/reports/dg-10.md` §一）。`content_rect` 只跟这个值，Header 自绘仍按 `header_rect` |
 | 选中/悬停底 | 白 8% / 15%（SubtleFill） |
 | ItemHeader | 行高 **40**（`InnerHeaderGrid Height=40`）、文字左内边距 **10**（`NavigationViewItemInnerHeaderMargin`）、不可选；pane 收起时整项隐藏 |
 | Separator | 展开态 1 px 横线、左右缩进 **16**、上下各 10（行高 21）；收起态 1×20 竖线居中（generic.xaml L20286–20296） |
 | PaneSearch 槽 | `LayoutRole::PaneSearch`；行高 **40**，水平边距 **16,0,16,0**（320 宽 pane 里搜索框 288 宽；WinUI 模板 `NavigationViewAutoSuggestBoxMargin` 是 `10,0,16,0`，XCG 1.1.1.0 真机量到左 16 / 右 16，按真机取值）；收起时子节点零宽不可命中，改画放大镜按钮 |
-| Settings | `IsSettingsVisible` 默认 **true**，footer 末尾一项；label 取 i18n `nav-settings` |
+| Settings | `IsSettingsVisible` 默认 **true**，footer 末尾一项；label 缺省取 i18n `nav-settings`，宿主可 `with_settings_label(...)` 换成自己的语言域（Gallery 用 `gallery-settings`，dg-10 §四-1） |
 | 子项 | 只支持两级；每层缩进 **31**（`NavigationViewItemBase.h:61` `c_itemIndentation`）、行高 40；仅父项 `expanded` 且 pane 展开时占行 |
 | 展开箭头 | 字号 **12**、距右缘 **12**；收起 `ChevronDown`、展开 `ChevronUp`（rs1 L286–288；旋转动画未做，见 T83） |
-| 返回键 | **40×40**、图标 16；本实现排在汉堡键**上方**（WinUI 模板为同格叠放）；禁用取 `disabled_opacity` 且不命中 |
+| 返回键 | **40×40**、图标 16；宽 / 中档排在汉堡键**上方**（WinUI 模板为同格叠放），**窄档（LeftMinimal）与汉堡键左右并排**（pane 宽 0，不会像 48px 收起栏那样溢出；XCG 1.1.1.0 窄档 0..48 / 48..96、标题 x=104）；禁用取 `disabled_opacity` 且不命中 |
 | Symbol 图标 | `NavigationViewItem::with_symbol`：走 `symbol.rs` 取图链，16 px；取不到回退文本 `icon` |
 
 ### 行为
@@ -1618,6 +1622,9 @@ Kanesumi 移植**纯状态 + 几何**：offset 夹紧、滚动条拇指/轨道�
 
 - `ScrollMode`：Auto / Enabled / Disabled（Disabled 阻塞滚动）；
 - `ScrollBarVisibility`：Auto（可滚时显示）/ Visible / Hidden；
+- 滚动条让位：默认内容右缘让出 `轨道宽 8 + 间距 4 = 12`；
+  `with_overlay_scrollbar(true)` 改为**浮层**（内容全宽，拇指叠在右内边距上，缺省 false 不变）。
+  Gallery 的页面滚动器用它让通栏横幅 / 窄档流体卡片贴到窗口右缘（dg-10 §一 / §四-2）；
 - 滚动条拇指：大小 = `视口/内容 × 轨道长`（下限 24），位置 = `offset/max_offset × 轨道长`；
 - 平滑滚动 = sokuou `SpringAnim`（UWP 用 Composition 惯性，Kanesumi 弹簧等价）；
 - `scroll_into_view(item_pos, extent)`：已可见不动 / 上方滚到上缘 / 下方底边贴视口底。

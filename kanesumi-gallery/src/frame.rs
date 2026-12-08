@@ -97,10 +97,14 @@ impl PageFactory<PageId> for GalleryPages {
             PageId::Search => crate::pages::home::search_results(&mut page),
             PageId::Settings => crate::pages::settings::settings(&mut page),
             PageId::Category(cat) => crate::pages::home::category(&mut page, *cat),
-            PageId::Control(id) => match catalog::page_fn(id) {
-                Some(build) => build(&mut page),
-                None => page.control_placeholder(id),
-            },
+            PageId::Control(id) => {
+                match catalog::page_fn(id) {
+                    Some(build) => build(&mut page),
+                    None => page.control_placeholder(id),
+                }
+                // 宽档控件页右栏（Documentation / Related controls）；无 XCG 数据的页不建。
+                crate::rail::build(&mut page, id);
+            }
         }
         root
     }

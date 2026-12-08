@@ -10,10 +10,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use kanesumi_controls::{MetroExpander, MetroScrollView, MetroSelectableText};
+use kanesumi_controls::{GridView, MetroExpander, MetroScrollView, MetroSelectableText};
+use kanesumi_core::sizes::WidthClass;
 use kanesumi_core::{AppearanceId, FontWeight, MetroTheme, Size, TextStyle, ThemeColor};
 use kanesumi_harness::element::widgets::{AdaptiveStack, Border, Label, Stack};
-use kanesumi_harness::element::{Action, Insets, LayoutProps, Tree, Widget, WidgetId};
+use kanesumi_harness::element::{Action, Align, Insets, LayoutProps, Tree, Widget, WidgetId};
 
 /// 页动作回调。
 pub type PageAction = Box<dyn FnMut(&mut Tree, WidgetId, &Action)>;
@@ -85,15 +86,51 @@ pub struct PageShared {
     pub settings_ids: Option<SettingsIds>,
     /// 搜索结果查询（外壳导航前写入；`PageBuilder::new` 不清空）。
     pub search_query: String,
+    /// 当前宽度档（外壳在 `on_width_class` 写；建页时读它决定页头 / 卡 / 右栏形态）。
+    pub width_class: Option<WidthClass>,
+    /// 页头带（固定高 88 / 53 / 0；页标题挂在它里面）。
+    pub header_band: Option<WidgetId>,
+    /// 页标题（页头带里的 Label）。
+    pub header_title: Option<WidgetId>,
+    /// 通栏横幅页压在横幅上的大标题（宽 / 中档可见，窄档挪进页头带）。
+    pub banner_title: Option<WidgetId>,
+    /// 通栏横幅节点（窄档底部让出页边距，随档位改）。
+    pub banner: Option<WidgetId>,
+    /// 横幅拼贴（宽档顶部让出标题行 56，窄档标题在顶栏 → 拼贴顶到 0）。
+    pub banner_collage: Option<WidgetId>,
+    /// 本页是横幅页（页头带在宽 / 中档高 0，标题压在横幅上）。
+    pub banner_page: bool,
+    /// 页正文行（例列 + 右栏）。
+    pub body_row: Option<WidgetId>,
+    /// 控件页右栏（宽档可见）。
+    pub rail: Option<WidgetId>,
+    /// 本页全部目录网格（宽度档变化时改格尺寸 / 流体）。
+    pub grids: Vec<WidgetId>,
 }
 
 /// 工厂持有的共享句柄；外壳在 `new` 时留一份克隆。
 pub type SharedPage = Rc<RefCell<PageShared>>;
 
-/// 页标题字号（XCG 1.1.1.0 分类页 `TitleTextBlockStyle`：24 pt，行高 32、细体）。
+/// 页标题字号（XCG 1.1.1.0 `TitleTextBlockStyle`：24 pt，行高 32、细体）。
 pub const PAGE_TITLE_SIZE: f32 = 24.0;
 /// 页标题行高（同上）。
 pub const PAGE_TITLE_LINE: f32 = 32.0;
+/// 页头带高（宽 / 中档）：真机正文（`svPanel` / `GridView`）从 88.8 起。
+pub const PAGE_HEADER_H: f32 = 88.0;
+/// 页头带高（窄档）：真机返回 + 汉堡行高 53.6。
+pub const PAGE_HEADER_H_NARROW: f32 = 53.0;
+/// 页标题左缘（距内容区左缘）：宽 / 中档 24（真机 24）。
+pub const PAGE_TITLE_X: f32 = 24.0;
+/// 页标题顶：宽 / 中档 25（真机 UIA 盒 25.6）。
+pub const PAGE_TITLE_Y: f32 = 25.0;
+/// 窄档页标题左缘：真机在返回 + 汉堡之后（UIA 104.8）。
+pub const PAGE_TITLE_X_NARROW: f32 = 104.0;
+/// 窄档页标题顶：真机 0.8。
+pub const PAGE_TITLE_Y_NARROW: f32 = 1.0;
+/// 控件页右栏宽（宽档，真机 280）。
+pub const RAIL_W: f32 = 280.0;
+/// 右栏与例列间隔（真机 20）。
+pub const RAIL_GAP: f32 = 20.0;
 
 /// 内容区左右内边距：宽 / 中档 24、窄档 14（XCG 1.1.1.0 真机采样 2026-12-07）。
 /// 出处与取样局限见 `CANON_VS_TEMPORARY` T84。
@@ -107,15 +144,48 @@ const EXAMPLE_CONTENT_MIN_W: f32 = 420.0;
 /// 选项栏最小宽。
 const EXAMPLE_OPTIONS_MIN_W: f32 = 200.0;
 
+/// 页头带高：横幅页在宽 / 中档为 0（标题压在横幅上），窄档 53。
+pub fn header_height(narrow: bool, banner_page: bool) -> f32 {
+    if narrow {
+        PAGE_HEADER_H_NARROW
+    } else if banner_page {
+        0.0
+    } else {
+        PAGE_HEADER_H
+    }
+}
+
+/// 页标题外边距（左, 上, 右, 下）。
+fn title_margin(narrow: bool) -> Insets {
+    if narrow {
+        Insets::new(PAGE_TITLE_X_NARROW, PAGE_TITLE_Y_NARROW, PAGE_PAD_NARROW, 0.0)
+    } else {
+        Insets::new(PAGE_TITLE_X, PAGE_TITLE_Y, PAGE_PAD_WIDE, 0.0)
+    }
+}
+
+/// 页标题样式：宽 / 中档 Title 24/32 细体，窄档 Subtitle 20/28（真机窄档标题高度 27）。
+fn title_style(theme: &MetroTheme, narrow: bool) -> TextStyle {
+    if narrow {
+        theme.typography.subtitle
+    } else {
+        TextStyle::new(PAGE_TITLE_SIZE, PAGE_TITLE_LINE, FontWeight::Light)
+    }
+}
+
 /// 页构造器（目录表 `page` 字段的参数）。
 pub struct PageBuilder<'a> {
     tree: &'a mut Tree,
     theme: MetroTheme,
     shared: SharedPage,
-    /// 页的外层列（无内边距，铺满内容区）：通栏横幅挂这里。
+    /// 页头带（页标题的固定行：宽/中档 88 高、窄档 53 高）。
+    band: WidgetId,
+    /// 页的外层列（无内边距，铺满内容区）：页头带 + 通栏横幅 + 正文。
     outer: WidgetId,
-    /// 页内容列（有页边距）。**首次要放内容时才建** —— 横幅必须排在它前面，
+    /// 正文行（[例列, 右栏]）。**首次要放内容时才建** —— 横幅必须排在它前面，
     /// 而 `Tree::insert` 只能追加，不能插到已有节点之前（dg-9 通栏横幅）。
+    body: Option<WidgetId>,
+    /// 正文左列（例列 / 网格）。
     column: Option<WidgetId>,
     /// 页根（ScrollView）。
     scroll: WidgetId,
@@ -123,7 +193,7 @@ pub struct PageBuilder<'a> {
 }
 
 impl<'a> PageBuilder<'a> {
-    /// 建页根：ScrollView（Frame 的滚动恢复依赖它）→ 外层列；内容列按需再建。
+    /// 建页根：ScrollView（Frame 的滚动恢复依赖它）→ 页头带 + 外层列；正文行按需再建。
     pub fn new(tree: &'a mut Tree, host: WidgetId, theme: MetroTheme, shared: SharedPage) -> Self {
         {
             let mut s = shared.borrow_mut();
@@ -138,36 +208,100 @@ impl<'a> PageBuilder<'a> {
             s.whats_new_grid = None;
             s.search_grid = None;
             s.settings_ids = None;
+            s.header_band = None;
+            s.header_title = None;
+            s.banner_title = None;
+            s.banner = None;
+            s.banner_collage = None;
+            s.banner_page = false;
+            s.body_row = None;
+            s.rail = None;
+            s.grids.clear();
         }
-        let scroll = tree.insert(host, MetroScrollView::new(Size::new(0.0, 0.0), Size::ZERO));
+        // 浮层滚动条：页面右侧内边距（24 / 14）足够容纳 8px 拇指，通栏横幅与窄档
+        // 流体卡片因此能贴到窗口右缘（XCG 1.1.1.0 的浮层滚动条，dg-10 §一 / §四-2）。
+        let scroll = tree.insert(
+            host,
+            MetroScrollView::new(Size::new(0.0, 0.0), Size::ZERO).with_overlay_scrollbar(true),
+        );
         let outer = tree.insert(scroll, Stack::column().with_spacing(0.0));
+        let band = tree.insert_with(
+            outer,
+            Border::new(),
+            LayoutProps::default().with_height(Some(0.0)),
+        );
+        shared.borrow_mut().header_band = Some(band);
         Self {
             tree,
             theme,
             shared,
+            band,
             outer,
+            body: None,
             column: None,
             scroll,
             first_example: true,
         }
     }
 
-    /// 内容列（带页边距）。第一次调用时建页边距 Border 并登记给 `on_width_class`。
-    fn content_column(&mut self) -> WidgetId {
-        if let Some(column) = self.column {
-            return column;
+    /// 当前档位是否窄档（pane 隐藏那一档）。
+    pub fn is_narrow(&self) -> bool {
+        self.shared.borrow().width_class == Some(WidthClass::Minimal)
+    }
+
+    /// 当前档位（未定档 = 宽档，与建页缺省一致）。
+    pub fn width_class(&self) -> WidthClass {
+        self.shared
+            .borrow()
+            .width_class
+            .unwrap_or(WidthClass::Expanded)
+    }
+
+    /// 当前页边距（宽 / 中档 24、窄档 14）。
+    ///
+    /// 优先用外壳带过来的 `page_pad`（`on_width_class` 写；新页建在回调之后时不丢档），
+    /// 未带则按宽度档推。
+    pub fn page_pad(&self) -> f32 {
+        self.shared.borrow().page_pad.unwrap_or(if self.is_narrow() {
+            PAGE_PAD_NARROW
+        } else {
+            PAGE_PAD_WIDE
+        })
+    }
+
+    /// 正文行（[例列, 右栏]）；第一次调用时建页边距 Border 并登记给 `on_width_class`。
+    fn body_row(&mut self) -> WidgetId {
+        if let Some(row) = self.body {
+            return row;
         }
-        let pad = self.shared.borrow().page_pad.unwrap_or(PAGE_PAD);
+        let pad = self.page_pad();
         let margin = self.tree.insert(
             self.outer,
             Border::new()
                 .background(ThemeColor::Background)
-                .padding(Insets::all(pad)),
+                // 页头上边距归页头带（88 / 53）；正文从带底起算，左右 / 下仍按档位留。
+                .padding(Insets::new(pad, 0.0, pad, pad)),
         );
-        let column = self.tree.insert(margin, Stack::column().with_spacing(0.0));
-        self.shared.borrow_mut().margin = Some(margin);
+        // 两栏容器：左列按「正文宽 − 右栏 − 间隔」量测（`Stack::row` 会把主轴设成无穷、
+        // `Grid` 会把整行宽传给子节点，两者都会让正文按错误宽度折行）。参 body.rs 头注。
+        let row = self
+            .tree
+            .insert(margin, crate::body::PageBody::new(RAIL_W, RAIL_GAP));
+        let column = self.tree.insert(row, Stack::column().with_spacing(0.0));
+        {
+            let mut s = self.shared.borrow_mut();
+            s.margin = Some(margin);
+            s.body_row = Some(row);
+        }
+        self.body = Some(row);
         self.column = Some(column);
-        column
+        row
+    }
+
+    /// 正文左列（例列 / 网格）。
+    fn content_column(&mut self) -> WidgetId {
+        self.body_row();
+        self.column.expect("body_row 刚建出正文列")
     }
 
     /// 页根 id（Frame 的页键 / 滚动恢复用）。
@@ -203,13 +337,73 @@ impl<'a> PageBuilder<'a> {
         self.shared.borrow().search_query.clone()
     }
 
-    /// 页标题（Subheader）。
+    /// 页标题：放进**页头带**（不在正文流里）。
+    ///
+    /// 真机的页标题是页级固定行：宽 / 中档 24/32 细体在 (24, 25)，正文从 88 起；
+    /// 窄档降为 20/28，与返回 + 汉堡同一行 (104, 1)，正文从 53 起。
+    /// 参 `docs/elegance/reports/dg-10.md` §一。
     pub fn title(&mut self, title_key: &str) -> WidgetId {
-        self.label(
-            kanesumi_i18n::tr(title_key),
-            self.theme.typography.subheader,
-            ThemeColor::OnSurface,
-        )
+        self.header_title(kanesumi_i18n::tr(title_key))
+    }
+
+    /// 页标题正文（已翻译的文案）。
+    pub fn header_title(&mut self, text: String) -> WidgetId {
+        let narrow = self.is_narrow();
+        let style = title_style(&self.theme, narrow);
+        let id = self.tree.insert_with(
+            self.band,
+            Label::new(text).style(style).color(ThemeColor::OnSurface),
+            LayoutProps::default()
+                .with_margin(title_margin(narrow))
+                .with_h_align(Align::Stretch)
+                .with_v_align(Align::Start),
+        );
+        self.shared.borrow_mut().header_title = Some(id);
+        self.sync_band_height();
+        id
+    }
+
+    /// 通栏横幅页的页标题：宽 / 中档压在横幅上（页头带高 0、本标题隐藏），
+    /// 窄档挪进 53 高的页头带（真机 x ≈ 104）。
+    pub fn banner_page_title(&mut self, title_key: &str) -> WidgetId {
+        self.shared.borrow_mut().banner_page = true;
+        let id = self.header_title(kanesumi_i18n::tr(title_key));
+        let narrow = self.is_narrow();
+        self.tree.update_props(id, |p| p.visible = narrow);
+        id
+    }
+
+    /// 记下横幅节点（窄档底边让出页边距；档位变化时由 [`apply_width_class`] 改）。
+    pub fn register_banner(&mut self, id: WidgetId) {
+        self.shared.borrow_mut().banner = Some(id);
+    }
+
+    /// 记下横幅拼贴（宽档顶部让出标题行，窄档顶到 0）。
+    pub fn register_banner_collage(&mut self, id: WidgetId) {
+        self.shared.borrow_mut().banner_collage = Some(id);
+    }
+
+    /// 记下横幅上的大标题（宽 / 中档可见，窄档隐藏）。
+    pub fn register_banner_title(&mut self, id: WidgetId) {
+        self.shared.borrow_mut().banner_title = Some(id);
+    }
+
+    /// 设置节点可见性（`false` = 不量测、不绘制、不命中，XAML `Collapsed`）。
+    pub fn set_visible(&mut self, id: WidgetId, visible: bool) {
+        self.tree.update_props(id, |p| p.visible = visible);
+    }
+
+    /// 记下目录网格（档位变化时改格尺寸 / 流体）。
+    pub fn register_grid(&mut self, id: WidgetId) {
+        self.shared.borrow_mut().grids.push(id);
+    }
+
+    /// 按当前档位重设页头带高。
+    fn sync_band_height(&mut self) {
+        let narrow = self.is_narrow();
+        let banner_page = self.shared.borrow().banner_page;
+        let h = header_height(narrow, banner_page);
+        self.tree.update_props(self.band, |p| p.height = Some(h));
     }
 
     /// 一句说明（Body / 次级色）。
@@ -257,14 +451,38 @@ impl<'a> PageBuilder<'a> {
     }
 
     /// 通栏块（横幅）：挂外层列，**不吃页边距**，跨满内容区。
+    ///
+    /// 横幅排在外层列里、页头带之后；窄档时底边让出页边距（真机横幅下 14 起卡）。
     pub fn bleed<W: Widget + 'static>(&mut self, props: LayoutProps, widget: W) -> WidgetId {
-        self.tree.insert_with(self.outer, widget, props)
+        let pad = self.page_pad();
+        let id = self.tree.insert_with(
+            self.outer,
+            widget,
+            props.with_margin(Insets::new(0.0, 0.0, 0.0, pad)),
+        );
+        self.register_banner(id);
+        id
     }
 
-    /// 页标题（XCG `TitleTextBlockStyle`：24 pt / 行高 32 / 细体）。分类页用。
+    /// 页标题（`TitleTextBlockStyle`：24 pt / 行高 32 / 细体）。分类页 / 控件页 / 设置页。
     pub fn page_title(&mut self, title_key: &str) -> WidgetId {
-        let style = TextStyle::new(PAGE_TITLE_SIZE, PAGE_TITLE_LINE, FontWeight::Light);
-        self.label(kanesumi_i18n::tr(title_key), style, ThemeColor::OnSurface)
+        self.title(title_key)
+    }
+
+    /// 正文右栏（宽档可见）：宽 280，与例列间隔 20。
+    pub fn rail(&mut self, f: impl FnOnce(&mut Tree, WidgetId)) -> WidgetId {
+        let row = self.body_row();
+        let wide = self.width_class() == WidthClass::Expanded;
+        let rail = self.tree.insert_with(
+            row,
+            Stack::column().with_spacing(0.0),
+            LayoutProps::default()
+                .with_v_align(Align::Start)
+                .with_visible(wide),
+        );
+        f(self.tree, rail);
+        self.shared.borrow_mut().rail = Some(rail);
+        rail
     }
 
     /// 往内容列放一个横向容器（版本号 + 链接这类一行内容）。
@@ -276,9 +494,10 @@ impl<'a> PageBuilder<'a> {
     }
 
     /// 标题 + 说明（键走 gallery i18n）。
+    ///
+    /// 标题进页头带；说明留在正文首行，后面接 24 间隔起第一个示例。
     pub fn header(&mut self, title_key: &str, summary_key: &str) {
         self.title(title_key);
-        self.gap(8.0);
         self.summary(summary_key);
         self.gap(24.0);
     }
@@ -411,9 +630,10 @@ impl<'a> PageBuilder<'a> {
 /// 标题 `subheader`、说明 `body`，换行宽度 = 内容宽 − 2×页边距。
 pub fn prewarm_text(engine: &kanesumi_canvas::text::TextEngine, theme: &MetroTheme, content_width: f32) {
     let width = (content_width - 2.0 * PAGE_PAD).max(1.0);
+    let title = TextStyle::new(PAGE_TITLE_SIZE, PAGE_TITLE_LINE, FontWeight::Light);
     for cat in crate::catalog::Category::ALL {
         for (key, style) in [
-            (cat.title_key(), theme.typography.subheader),
+            (cat.title_key(), title),
             (cat.summary_key(), theme.typography.body),
         ] {
             let text = kanesumi_i18n::tr(key);
@@ -431,6 +651,79 @@ pub fn prewarm_text(engine: &kanesumi_canvas::text::TextEngine, theme: &MetroThe
                 style.weight,
             );
         }
+    }
+}
+
+/// 宽度档变化时把**当前页**的档位相关几何改到位（外壳 `on_width_class` 调一次）。
+///
+/// 页在建出来时已按 `PageShared::width_class` 定档；跨档 resize 时改这些节点：
+/// 页边距、页头带高、页标题位置 / 字号 / 可见性、横幅底边距与横幅大标题、
+/// 目录网格的格尺寸与流体项宽、控件页右栏显隐。正文内部相对布局不动 ——
+/// 只改这些「外壳几何」。
+pub fn apply_width_class(tree: &mut Tree, shared: &SharedPage, class: WidthClass) {
+    let narrow = class == WidthClass::Minimal;
+    let pad = if narrow { PAGE_PAD_NARROW } else { PAGE_PAD_WIDE };
+    let (margin, band, title, banner_title, banner, collage, rail, grids, banner_page) = {
+        let s = shared.borrow();
+        (
+            s.margin,
+            s.header_band,
+            s.header_title,
+            s.banner_title,
+            s.banner,
+            s.banner_collage,
+            s.rail,
+            s.grids.clone(),
+            s.banner_page,
+        )
+    };
+    if let Some(m) = margin {
+        tree.edit::<Border, _>(m, |b, ctx| {
+            b.padding = Insets::new(pad, 0.0, pad, pad);
+            ctx.invalidate_measure();
+        });
+    }
+    if let Some(b) = band {
+        let h = header_height(narrow, banner_page);
+        tree.update_props(b, |p| p.height = Some(h));
+    }
+    if let Some(t) = title {
+        tree.update_props(t, |p| {
+            p.visible = !banner_page || narrow;
+            p.margin = title_margin(narrow);
+        });
+        let style = title_style(tree.theme(), narrow);
+        tree.edit::<Label, _>(t, |l, ctx| {
+            l.style = Some(style);
+            ctx.invalidate_measure();
+        });
+    }
+    if let Some(t) = banner_title {
+        tree.update_props(t, |p| p.visible = !narrow);
+    }
+    if let Some(b) = banner {
+        tree.update_props(b, |p| p.margin = Insets::new(0.0, 0.0, 0.0, pad));
+    }
+    if let Some(c) = collage {
+        // 窄档标题在顶栏，拼贴不再给标题让出 56 的顶部空带。
+        tree.update_props(c, |p| {
+            p.margin = Insets::new(
+                0.0,
+                if narrow { 0.0 } else { crate::pages::home::BANNER_TITLE_BAND },
+                0.0,
+                0.0,
+            )
+        });
+    }
+    if let Some(r) = rail {
+        tree.update_props(r, |p| p.visible = class == WidthClass::Expanded);
+    }
+    for g in grids {
+        tree.edit::<GridView, _>(g, |v, ctx| {
+            v.set_cell_size(crate::cards::cell_for(class));
+            v.set_fluid(narrow);
+            ctx.invalidate_measure();
+        });
     }
 }
 
@@ -575,6 +868,97 @@ mod tests {
     use kanesumi_harness::element::widgets::Border;
 
     use super::*;
+
+    /// 页头带 / 正文原点照 XCG 1.1.1.0：宽 / 中档 88 高、标题 (24, 25)；
+    /// 窄档 53 高、标题 (104, 1)。参 `docs/elegance/reports/dg-10.md` §一。
+    #[test]
+    fn page_header_band_and_body_origin_follow_xcg() {
+        for (class, pad, band_h, title_x, title_y) in [
+            (WidthClass::Expanded, PAGE_PAD_WIDE, 88.0, 24.0, 25.0),
+            (WidthClass::Compact, PAGE_PAD_WIDE, 88.0, 24.0, 25.0),
+            (WidthClass::Minimal, PAGE_PAD_NARROW, 53.0, 104.0, 1.0),
+        ] {
+            kanesumi_i18n::register(crate::GALLERY);
+            let mut h = TestHarness::new(1400.0, 900.0);
+            let host = h.tree.insert(h.root(), Border::new());
+            let shared = SharedPage::default();
+            {
+                let mut s = shared.borrow_mut();
+                s.width_class = Some(class);
+                s.page_pad = Some(pad);
+            }
+            {
+                let mut page =
+                    PageBuilder::new(&mut h.tree, host, MetroTheme::ether_dark(), shared.clone());
+                page.page_title("control-button");
+                page.summary("control-button-summary");
+            }
+            h.frame();
+            let band = h.rect(shared.borrow().header_band.expect("页头带"));
+            assert!((band.origin.y).abs() < 0.5, "{class:?} 页头带贴顶");
+            assert!(
+                (band.size.height - band_h).abs() < 0.5,
+                "{class:?} 页头带高 {band_h}：{band:?}"
+            );
+            let title = h.rect(shared.borrow().header_title.expect("页标题"));
+            assert!(
+                (title.origin.x - title_x).abs() < 0.5 && (title.origin.y - title_y).abs() < 0.5,
+                "{class:?} 页标题应在 ({title_x}, {title_y})：{title:?}"
+            );
+            let body = h.rect(shared.borrow().body_row.expect("正文行"));
+            assert!(
+                (body.origin.y - band_h).abs() < 0.5,
+                "{class:?} 正文应从页头带底（{band_h}）起：{body:?}"
+            );
+        }
+    }
+
+    /// 横幅页：宽 / 中档页头带 0（标题压横幅），窄档 53（标题进顶栏、横幅降到带下）。
+    #[test]
+    fn banner_page_header_height_switches_with_class() {
+        for (class, band_h) in [
+            (WidthClass::Expanded, 0.0),
+            (WidthClass::Minimal, 53.0),
+        ] {
+            kanesumi_i18n::register(crate::GALLERY);
+            let mut h = TestHarness::new(1400.0, 900.0);
+            let host = h.tree.insert(h.root(), Border::new());
+            let shared = SharedPage::default();
+            {
+                let mut s = shared.borrow_mut();
+                s.width_class = Some(class);
+                s.page_pad = Some(if class == WidthClass::Minimal {
+                    PAGE_PAD_NARROW
+                } else {
+                    PAGE_PAD_WIDE
+                });
+            }
+            {
+                let mut page =
+                    PageBuilder::new(&mut h.tree, host, MetroTheme::ether_dark(), shared.clone());
+                let banner = page.bleed(
+                    LayoutProps::default().with_height(Some(250.0)),
+                    Border::new(),
+                );
+                let _ = banner;
+                page.banner_page_title("gallery-all-controls");
+            }
+            h.frame();
+            let band = h.rect(shared.borrow().header_band.expect("页头带"));
+            assert!((band.size.height - band_h).abs() < 0.5, "{class:?} 页头带 {band_h}：{band:?}");
+            let banner = h.rect(shared.borrow().banner.expect("横幅"));
+            assert!(
+                (banner.origin.y - band_h).abs() < 0.5,
+                "{class:?} 横幅应在页头带之下：{banner:?}"
+            );
+            let title = shared.borrow().header_title.expect("页标题");
+            assert_eq!(
+                h.tree.props(title).expect("标题 props").visible,
+                class == WidthClass::Minimal,
+                "{class:?}：横幅页标题只在窄档可见"
+            );
+        }
+    }
 
     fn build_example(width: f32) -> (TestHarness, WidgetId, WidgetId) {
         kanesumi_i18n::register(crate::GALLERY);

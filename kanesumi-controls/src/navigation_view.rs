@@ -382,6 +382,18 @@ pub struct MetroNavigationView {
     pane: MetroAnim,
     /// 头部标题（Header 区，宿主也可自绘）。
     pub header: String,
+    /// 内容区原点：相对控件左缘的 pane 推挤宽、相对控件顶的偏移 `(dx, dy)`。
+    ///
+    /// 缺省 `(56, 84)` = Header Margin 左 56 + 上 44 + Header 行高 40（v1 正典）。
+    /// XCG 1.1.1.0 的外壳让内容贴 pane 右缘与窗口顶（横幅延伸进标题栏），
+    /// Gallery 用 [`with_content_origin`](Self::with_content_origin) 传 `(0, 0)`；
+    /// 参 `docs/elegance/reports/dg-10.md` §一。
+    pub content_origin: (f32, f32),
+    /// footer 设置项文案覆盖（`None` = i18n `nav-settings`）。
+    ///
+    /// 宿主应用的界面语言可能与控件缺省文案域不同（Gallery 的界面语言来自它自己的
+    /// `gallery` 域）：设置项是应用级入口，文案应由应用给。缺省行为不变。
+    pub settings_label: Option<String>,
     pub toggle_hovered: bool,
     pub footer_selected: Option<usize>,
     /// 最近一帧算出的「路径 → 行矩形」。
@@ -416,6 +428,8 @@ impl Default for MetroNavigationView {
             pane_expanded: true,
             pane,
             header: String::new(),
+            content_origin: (NAV_HEADER_MARGIN.0, NAV_HEADER_MARGIN.1 + NAV_ITEM_H),
+            settings_label: None,
             toggle_hovered: false,
             footer_selected: None,
             last_geometry: Vec::new(),
@@ -429,6 +443,26 @@ impl MetroNavigationView {
             items,
             ..Self::default()
         }
+    }
+
+    /// 链式设置内容区原点（相对 pane 推挤右缘 / 控件顶）：`(dx, dy)`。
+    ///
+    /// 缺省 `(56, 84)` 与 v1 正典一致（Header Margin 左 56、上 44 + Header 行高 40），
+    /// 不调用本方法的宿主行为完全不变。XCG 1.1.1.0 真机的横幅与正文都从 pane 右缘、
+    /// 窗口顶起算（横幅延伸进标题栏），Gallery 传 `(0, 0)`；参
+    /// `docs/elegance/reports/dg-10.md` §一与 `docs/CONTROL_SPEC.md` §28。
+    pub fn with_content_origin(mut self, origin: (f32, f32)) -> Self {
+        self.content_origin = origin;
+        self
+    }
+
+    /// 链式设置 footer 设置项文案（缺省取 i18n `nav-settings`）。
+    ///
+    /// 应用把自己的界面语言键交给控件，避免「应用是中文、共享控件按系统语言给英文」
+    /// 的混排（Gallery dg-10 §四-1）。
+    pub fn with_settings_label(mut self, label: impl Into<String>) -> Self {
+        self.settings_label = Some(label.into());
+        self
     }
 
     /// 链式设置显示模式（`Auto` 为缺省）。
@@ -654,26 +688,33 @@ impl MetroNavigationView {
         self.pane_width().min(rect.size.width.max(0.0))
     }
 
-    /// 返回键在汉堡键**上方**占用的行高（WinUI 两者都是 40×40；本实现上下排，避免
-    /// 48 宽图标栏里左右并排溢出）。
+    /// 窄档（LeftMinimal）返回键与汉堡键**左右并排**：pane 宽 0，没有 48 宽图标栏，
+    /// 并排不会溢出；真机 XCG 1.1.1.0 窄档就是返回 0..48、汉堡 48..96、标题 104。
+    /// 宽 / 中档仍上下排（48 宽收起栏里左右并排会溢出）。
+    fn inline_back(&self) -> bool {
+        self.back_visible && self.display_mode() == NavigationPaneMode::LeftMinimal
+    }
+
+    /// 返回键在汉堡键**上方**占用的行高（Left / LeftCompact；LeftMinimal 并排时为 0）。
     fn back_row(&self) -> f32 {
-        if self.back_visible {
+        if self.back_visible && !self.inline_back() {
             NAV_TOGGLE
         } else {
             0.0
         }
     }
 
-    /// 返回键 rect（汉堡键上方 40×40；未显示时 None）。
+    /// 返回键 rect（Left / LeftCompact 在汉堡上方 40×40；LeftMinimal 在左 0、与汉堡并排；
+    /// 未显示时 None）。
     pub fn back_rect(&self, rect: Rect) -> Option<Rect> {
         self.back_visible
             .then(|| Rect::new(rect.origin.x, rect.origin.y, NAV_TOGGLE, NAV_TOGGLE))
     }
 
-    /// Toggle 按钮 rect（Left / Top；返回键显示时下移一行，仍在原点起 40×40）。
+    /// Toggle 按钮 rect（Left / Top；返回键显示时下移一行；LeftMinimal 与返回键并排右移一格）。
     pub fn toggle_rect(&self, rect: Rect) -> Rect {
         Rect::new(
-            rect.origin.x,
+            rect.origin.x + if self.inline_back() { NAV_TOGGLE } else { 0.0 },
             rect.origin.y + self.back_row(),
             NAV_TOGGLE,
             NAV_TOGGLE,
@@ -933,13 +974,18 @@ impl MetroNavigationView {
     }
 
     /// Content rect（剩余区域）。
+    ///
+    /// 原点取 `pane 推挤宽 + content_origin`（缺省 56 / 84，与 Header 之下等价）。
+    /// 夹到父矩形内：极端窄窗口下内容退化为零宽，绝不越出父矩形。
     pub fn content_rect(&self, rect: Rect) -> Rect {
-        let hr = self.header_rect(rect);
+        let x = (rect.origin.x + self.content_push(rect) + self.content_origin.0)
+            .min(rect.right());
+        let y = (rect.origin.y + self.content_origin.1).min(rect.bottom());
         Rect::new(
-            hr.origin.x,
-            hr.bottom(),
-            hr.size.width,
-            (rect.bottom() - hr.bottom()).max(0.0),
+            x,
+            y,
+            (rect.right() - x).max(0.0),
+            (rect.bottom() - y).max(0.0),
         )
     }
 
@@ -1346,7 +1392,9 @@ impl MetroNavigationView {
                 x += 16.0 + NAV_ICON_LABEL_GAP;
                 if pane_p > 0.0 {
                     scene.label(
-                        kanesumi_i18n::tr("nav-settings"),
+                        self.settings_label
+                            .clone()
+                            .unwrap_or_else(|| kanesumi_i18n::tr("nav-settings")),
                         Rect::new(x, fr.origin.y, (fr.right() - x - 12.0).max(0.0), fr.size.height),
                         colors.on_surface_variant.with_alpha(pane_p),
                         style.with_v_align(kanesumi_core::TextVAlign::Center),
@@ -2516,6 +2564,28 @@ mod tree_tests {
         assert_eq!(h.take::<NavigationBackRequested>().len(), 1);
     }
 
+    /// 窄档（LeftMinimal）：返回键与汉堡键左右并排、同一行；pane 宽 0 不会溢出。
+    /// 宽 / 中档仍上下排（见上一测试）。
+    #[test]
+    fn minimal_back_and_toggle_are_side_by_side() {
+        let mut h = TestHarness::new(400.0, 600.0);
+        let nav = insert_nav(
+            &mut h,
+            MetroNavigationView::new(vec![NavigationViewItem::new("一")])
+                .with_mode(NavigationPaneMode::LeftMinimal)
+                .with_back_button(true),
+        );
+        h.frame();
+        let v = h.tree.get::<MetroNavigationView>(nav).unwrap();
+        let nr = h.rect(nav);
+        let back = v.back_rect(nr).expect("窄档应显示返回键");
+        let toggle = v.toggle_rect(nr);
+        assert_eq!(back.origin.x, nr.origin.x, "返回键在左");
+        assert_eq!(toggle.origin.x, nr.origin.x + NAV_TOGGLE, "汉堡在返回键右侧");
+        assert_eq!(back.origin.y, toggle.origin.y, "两者同一行");
+        assert_eq!(v.back_row(), 0.0, "并排不占额外行高");
+    }
+
     /// 返回键禁用：GrayText 视觉、不命中。
     #[test]
     fn back_button_disabled_not_hit() {
@@ -2752,6 +2822,34 @@ mod tests {
         assert_eq!(cr.origin.x, NAV_PANE_EXPANDED + NAV_HEADER_MARGIN.0);
         assert_eq!(cr.size.width, r.size.width - NAV_PANE_EXPANDED - NAV_HEADER_MARGIN.0);
         assert_eq!(cr.origin.y, NAV_HEADER_MARGIN.1 + NAV_ITEM_H);
+    }
+
+    /// 内容区原点可配：Gallery 传 `(0, 0)` 让横幅/正文贴 pane 右缘与窗口顶
+    /// （XCG 1.1.1.0 真机），缺省调用方几何一位不变（v1 正典）。
+    #[test]
+    fn content_origin_is_configurable_without_changing_the_default() {
+        let r = area();
+        let default = nav();
+        assert_eq!(
+            default.content_origin,
+            (NAV_HEADER_MARGIN.0, NAV_HEADER_MARGIN.1 + NAV_ITEM_H),
+            "缺省原点仍是 Header 之下"
+        );
+        let flush = nav().with_content_origin((0.0, 0.0));
+        let cr = flush.content_rect(r);
+        assert_eq!(cr.origin.x, NAV_PANE_EXPANDED, "内容贴 pane 右缘");
+        assert_eq!(cr.origin.y, r.origin.y, "内容贴控件顶");
+        assert_eq!(cr.size.width, r.size.width - NAV_PANE_EXPANDED);
+        assert_eq!(cr.size.height, r.size.height);
+        // 收起态同样只跟推挤宽。
+        let mut flush = nav().with_content_origin((0.0, 0.0));
+        flush.set_pane_expanded(false);
+        flush.pane.jump_to(0.0);
+        assert_eq!(flush.content_rect(r).origin.x, NAV_PANE_COMPACT);
+        // 夹到父矩形：原点大于父右下缘时退化为零宽 / 零高。
+        let tiny = Rect::new(0.0, 0.0, 10.0, 10.0);
+        let cr = nav().with_content_origin((500.0, 500.0)).content_rect(tiny);
+        assert_eq!((cr.size.width, cr.size.height), (0.0, 0.0));
     }
 
     #[test]

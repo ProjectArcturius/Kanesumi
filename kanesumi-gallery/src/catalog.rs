@@ -495,9 +495,121 @@ pub fn control(id: &str) -> Option<&'static ControlInfo> {
     CONTROLS.iter().find(|c| c.id == id)
 }
 
-/// 某分类下的控件（保持目录顺序）。
+/// XCG 1.1.1.0 的英文控件名（目录 slug 对应的英文标题）。
+///
+/// 两个用途：①「全部控件 / What's New / 分类页」按它排字母序 —— 真机按英文名排，
+/// 按中文码位排（上、下、亚、信…）没有意义；②控件页右栏 `RelatedControls` 用 XCG
+/// 原名反查本仓页面（`ControlInfoData.json` 的引用是英文 `UniqueId`）。
+///
+/// 在 XCG 目录里的 38 项取 `ControlInfoData.json` 的原名（`ScrollViewer` 不写
+/// `ScrollView`、`ListBox` 不写 `List`）；本仓自有的页取同一命名风格的英文名。
+/// 逐项对照见 `docs/elegance/reports/dg-10.md` §二。
+pub fn english(id: &str) -> &'static str {
+    match id {
+        // Commanding
+        "app-bar-button" => "AppBarButton",
+        "button" => "Button",
+        "menu-flyout" => "MenuFlyout",
+        "swipe-control" => "SwipeControl",
+        "content-dialog" => "ContentDialog",
+        "menu-bar" => "MenuBar",
+        "command-bar-flyout" => "CommandBarFlyout",
+        "context-menu" => "ContextMenu",
+        "dropdown-menu" => "DropdownMenu",
+        "drop-down-button" => "DropDownButton",
+        "split-button" => "SplitButton",
+        "toggle-button" => "ToggleButton",
+        "hyperlink-button" => "HyperlinkButton",
+        "repeat-button" => "RepeatButton",
+        "toggle-split-button" => "ToggleSplitButton",
+        // Collections
+        "combo-box" => "ComboBox",
+        "grid-view" => "GridView",
+        "list" => "ListBox",
+        "list-view" => "ListView",
+        "tree-view" => "TreeView",
+        "table" => "Table",
+        "items-repeater" => "ItemsRepeater",
+        // Data Input
+        "calendar-date-picker" => "CalendarDatePicker",
+        "calendar-view" => "CalendarView",
+        "check-box" => "CheckBox",
+        "color-picker" => "ColorPicker",
+        "radio-buttons" => "RadioButton",
+        "rating-control" => "RatingControl",
+        "slider" => "Slider",
+        "toggle-switch" => "ToggleSwitch",
+        // Indicators
+        "progress-bar" => "ProgressBar",
+        "progress-ring" => "ProgressRing",
+        "info-badge" => "InfoBadge",
+        "info-bar" => "InfoBar",
+        // Layout
+        "border" => "Border",
+        "grid" => "Grid",
+        "parallax-view" => "ParallaxView",
+        "scroll-view" => "ScrollViewer",
+        "split-view" => "SplitView",
+        "two-pane-view" => "TwoPaneView",
+        "stack-panel" => "StackPanel",
+        "tooltip" => "ToolTip",
+        "variable-sized-wrap-grid" => "VariableSizedWrapGrid",
+        "teaching-tip" => "TeachingTip",
+        "pips-pager" => "PipsPager",
+        "expander" => "Expander",
+        // Rich Content
+        "image" => "Image",
+        "person-picture" => "PersonPicture",
+        // Styles
+        "acrylic" => "Acrylic",
+        "animated-icon" => "AnimatedIcon",
+        "easing" => "EasingFunction",
+        "typography" => "Typography",
+        "color" => "Color",
+        // Navigation
+        "navigation-view" => "NavigationView",
+        "pivot" => "Pivot",
+        "breadcrumb-bar" => "BreadcrumbBar",
+        "tab-view" => "TabView",
+        "pager-control" => "PagerControl",
+        "frame" => "Frame",
+        // Text controls
+        "auto-suggest-box" => "AutoSuggestBox",
+        "password-box" => "PasswordBox",
+        "rich-text-block" => "RichTextBlock",
+        "text-block" => "TextBlock",
+        "text-box" => "TextBox",
+        "number-box" => "NumberBox",
+        "text-editor" => "TextEditor",
+        "selectable-text" => "SelectableText",
+        // Kanesumi
+        "tile" => "Tile",
+        "title-bar" => "TitleBar",
+        "status-bar" => "StatusBar",
+        "surface" => "Surface",
+        "candidate-window" => "CandidateWindow",
+        "window" => "Window",
+        _ => "",
+    }
+}
+
+/// 反查：XCG 英文名 → 本仓目录项（右栏相关控件用）。
+pub fn by_english(name: &str) -> Option<&'static ControlInfo> {
+    CONTROLS.iter().find(|c| english(c.id) == name)
+}
+
+/// 按英文名（不分大小写）排字母序。
+fn sorted_by_english<'a>(
+    items: impl Iterator<Item = &'a ControlInfo>,
+) -> Vec<&'a ControlInfo> {
+    let mut items: Vec<&ControlInfo> = items.collect();
+    items.sort_by_key(|c| english(c.id).to_ascii_lowercase());
+    items
+}
+
+/// 某分类下的控件（按英文名字母序 —— 真机分类页同款）。
 pub fn in_category(cat: Category) -> impl Iterator<Item = &'static ControlInfo> {
-    CONTROLS.iter().filter(move |c| c.category == cat)
+    sorted_by_english(CONTROLS.iter().filter(move |c| c.category == cat)).into_iter()
 }
 
 /// 按 id 找分类。
@@ -505,21 +617,16 @@ pub fn category(id: &str) -> Option<Category> {
     Category::ALL.into_iter().find(|c| c.id() == id)
 }
 
-/// 「最近新增与更新」：状态非 `None` 的目录项（保持目录顺序）。
+/// 「最近新增与更新」：状态非 `None` 的目录项（按英文名字母序）。
 ///
 /// What's New 页的唯一数据源：真机 1.1.1.0 的该页不分段，只按标记过滤。
 pub fn recent_controls() -> Vec<&'static ControlInfo> {
-    CONTROLS
-        .iter()
-        .filter(|c| c.status != Status::None)
-        .collect()
+    sorted_by_english(CONTROLS.iter().filter(|c| c.status != Status::None))
 }
 
-/// 全部控件，按 i18n 后的标题排序（「全部控件」页与搜索结果共用）。
-pub fn all_by_title() -> Vec<&'static ControlInfo> {
-    let mut items: Vec<&'static ControlInfo> = CONTROLS.iter().collect();
-    items.sort_by_key(|c| kanesumi_i18n::tr(c.title_key));
-    items
+/// 全部控件，按**英文控件名**排字母序（「全部控件」页与搜索结果共用）。
+pub fn all_by_english() -> Vec<&'static ControlInfo> {
+    sorted_by_english(CONTROLS.iter())
 }
 
 #[cfg(test)]
@@ -616,21 +723,91 @@ mod tests {
         }
     }
 
-    /// What's New 的唯一过滤口径：`status != None`，且不分组。
+    /// What's New 的唯一过滤口径：`status != None`，且不分组；顺序是英文名。
     #[test]
     fn recent_controls_are_exactly_the_flagged_items() {
-        let expected: Vec<&str> = CONTROLS
+        // 精确集合 + 顺序：不是「数量 + 每项带标记」这种弱断言。
+        let mut expected: Vec<&str> = CONTROLS
             .iter()
             .filter(|c| c.status != Status::None)
             .map(|c| c.id)
             .collect();
+        expected.sort_by_key(|id| english(id).to_ascii_lowercase());
         let got: Vec<&str> = recent_controls().iter().map(|c| c.id).collect();
-        assert_eq!(got, expected);
+        assert_eq!(got, expected, "What's New = 全部带标记项，按英文名排序");
+        let mut names: Vec<&str> = got.iter().map(|id| english(id)).collect();
+        let sorted = {
+            let mut n = names.clone();
+            n.sort_by_key(|n| n.to_ascii_lowercase());
+            n
+        };
+        assert_eq!(names, sorted, "What's New 按英文控件名排序");
+        names.dedup();
         assert!(!got.is_empty(), "What's New 至少要有几项");
-        assert!(
-            got.iter().all(|id| !id.is_empty()),
-            "过滤结果不应含空 id"
-        );
+    }
+
+    /// 分类页同款：每个分类内的控件按英文名升序（不是目录原序）。
+    #[test]
+    fn category_items_are_sorted_by_english() {
+        for cat in Category::ALL {
+            let names: Vec<&str> = in_category(cat).map(|c| english(c.id)).collect();
+            let mut sorted = names.clone();
+            sorted.sort_by_key(|n| n.to_ascii_lowercase());
+            assert_eq!(names, sorted, "分类 {} 应按英文名排序", cat.id());
+            assert!(!names.is_empty(), "分类 {} 至少有一项", cat.id());
+        }
+    }
+
+    /// 每个目录项都有唯一的英文名（右栏反查与排序都依赖它）。
+    #[test]
+    fn every_control_has_a_unique_english_name() {
+        for c in CONTROLS {
+            let name = english(c.id);
+            assert!(!name.is_empty(), "{} 缺英文名", c.id);
+            assert!(
+                name.chars().next().is_some_and(|ch| ch.is_ascii_uppercase()),
+                "{} 的英文名 `{name}` 应以大写字母开头（XCG 原名风格）",
+                c.id
+            );
+            assert_eq!(
+                by_english(name).map(|c| c.id),
+                Some(c.id),
+                "{} 的英文名 `{name}` 反查不到自己",
+                c.id
+            );
+        }
+        let mut names: Vec<&str> = CONTROLS.iter().map(|c| english(c.id)).collect();
+        let before = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), before, "英文名不得重复");
+    }
+
+    /// 英文名与 XCG `ControlInfoData.json` 的原名一致（右栏 `RelatedControls` 靠它匹配）。
+    /// 只钉本仓有页的关键几个（其余逐项见 dg-10 报告 §二；dn-2 的四个按钮页一并钉住）。
+    #[test]
+    fn english_names_follow_the_xcg_store_json() {
+        for (id, name) in [
+            ("app-bar-button", "AppBarButton"),
+            ("button", "Button"),
+            ("combo-box", "ComboBox"),
+            ("list", "ListBox"),
+            ("list-view", "ListView"),
+            ("scroll-view", "ScrollViewer"),
+            ("radio-buttons", "RadioButton"),
+            ("toggle-switch", "ToggleSwitch"),
+            ("rich-text-block", "RichTextBlock"),
+            // dn-2 的四个基础按钮页：目录里有页之后，右栏 RelatedControls 才能反查到。
+            ("toggle-button", "ToggleButton"),
+            ("hyperlink-button", "HyperlinkButton"),
+            ("repeat-button", "RepeatButton"),
+            ("toggle-split-button", "ToggleSplitButton"),
+        ] {
+            assert_eq!(english(id), name);
+        }
+        // dn-2 之前 ToggleButton 在本仓没有页，曾用它钉「本仓没有的项不反查」；
+        // 现在改用 XCG 1.1.1.0 有、本仓仍未建页的 FlipView，断言语义不变。
+        assert!(by_english("FlipView").is_none(), "本仓没有的项不反查");
     }
 
     #[test]
