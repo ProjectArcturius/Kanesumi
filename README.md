@@ -15,7 +15,7 @@
 
 保留式元素树 + 标准控件库 + 设计令牌 + 平台服务层 + 无障碍桥。动画由 [Sokuou](https://github.com/GuitaristRin/Sokuou)（即応エンジン）提供，设计语言为 Kanesumi Design。
 
-- 当前版本 `0.2.0`，Apache-2.0，MSRV Rust 1.88。
+- 当前版本 `0.2.1`，Apache-2.0，MSRV Rust 1.88。
 - Kanesumi 也是 Ether 桌面的界面层，但对外发布与 Ether 解耦：普通应用不需要 Ether 会话。
 - `Metro*` 是历史代码名，文档统一称「Kanesumi 风格」。
 
@@ -38,7 +38,7 @@ kanesumi-platform = "0.2"
 | `core` | 主题令牌与基础类型 |
 | `platform` | 与窗口无关的平台服务 |
 
-`0.2.0` 为本轮发布版本；`0.1.0` 于 2026-12-03 按依赖序上传 crates.io，各 crate 的上架状态以上方徽章与[crates.io](https://crates.io/search?q=kanesumi) 为准；上传顺序、yank 与 tag 步骤见[`docs/RELEASE_0.1.0.md`](docs/RELEASE_0.1.0.md)。
+`0.2.1` 为本轮发布版本（0.2.0 的补丁版，只含两处转场修复，见[`docs/RELEASE_0.2.1.md`](docs/RELEASE_0.2.1.md)）；`0.1.0` 于 2026-12-03 按依赖序上传 crates.io，各 crate 的上架状态以上方徽章与[crates.io](https://crates.io/search?q=kanesumi) 为准；上传顺序、yank 与 tag 步骤见[`docs/RELEASE_0.1.0.md`](docs/RELEASE_0.1.0.md)。
 
 起步工程是仓内模板 [`templates/kanesumi-app/`](templates/kanesumi-app/)：两页导航、表单、列表、系统通知、单实例与 `.desktop` / `.service` 入口都齐。复制到仓外即可编译；模板用`[patch.crates-io]` 指向本地检出，方便在未发布改动上开发。
 
