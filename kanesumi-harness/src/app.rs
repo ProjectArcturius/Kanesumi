@@ -874,6 +874,20 @@ pub trait App {
         None
     }
 
+    /// 空闲轮询间隔：App 是否依赖「定期跑一次 `update`」来排干它自己轮询的通道。
+    ///
+    /// 缺省 `Some(IDLE_MAX = 50ms)`：保持所有既有消费方的行为一字不变 —— 应用在
+    /// `update` 里用 `try_recv` 轮询非 Wayland 通道（后台线程队列、套接字、系统状态）时，
+    /// 没有事件唤醒也能在 50ms 内被排干。
+    ///
+    /// 返回 `None` = **声明本应用不需要空闲轮询**：主循环可以一直阻塞到下一个 Wayland
+    /// 事件 / 定时器 / [`crate::wake::request`]。外部线程真有事要说时先入队再调
+    /// `wake::request()` 即可（全局应用菜单的点击命令已按这条走）。
+    /// 静置 CPU 从「每秒 20 次轻量 step」降到 0（参 docs/elegance/tasks/pf-7）。
+    fn idle_poll(&self) -> Option<std::time::Duration> {
+        Some(crate::idle::IDLE_MAX)
+    }
+
     /// 本帧是否有需要呈现的状态变化（「内容脏了吗」；TOPBAR_RENDER_REFACTOR §4.6 I-3）。
     ///
     /// 契约变更（2026-08-16）：语义从「恒 true / 每帧画」改为**脏标记消费前查询**：

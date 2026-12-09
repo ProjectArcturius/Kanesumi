@@ -885,6 +885,15 @@ impl TreeApp for GalleryV2 {
         self.driver.as_ref().and_then(Driver::next_wake)
     }
 
+    /// Gallery 不轮询任何非 Wayland 通道：图标解码 / 文本塑形都走控件定时器，
+    /// 全局菜单命令走 [`kanesumi_harness::wake::request`]（点击即唤醒）。
+    ///
+    /// 因此静置段直接阻塞到下一个事件 —— 12-08 真机闸门第 14 项「静置 10 s CPU」
+    /// 实测 0.128%（每秒 20 次空 step），声明之后降到 0 附近的量级（pf-7）。
+    fn idle_poll(&self) -> Option<std::time::Duration> {
+        None
+    }
+
     fn on_width_class(&mut self, tree: &mut Tree, class: WidthClass) {
         // 真机 1.1.1.0：宽 / 中档都是 24，窄档 14（SAMPLING §二「页边距」）。
         // dg-10：页头带高、标题位置 / 字号、横幅底边距、网格格尺寸 / 流体项宽、右栏显隐

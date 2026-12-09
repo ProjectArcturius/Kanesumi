@@ -69,6 +69,8 @@ impl AppMenuHandle {
 /// 返回 (句柄, 命令接收端)；命令接收端由调用方持有，每帧 try_recv 排干。
 #[cfg(target_os = "linux")]
 pub use install::install;
+/// 同 [`install`]，额外带唤醒回调（菜单点击入队后叫醒主循环）。参 [`install_with_wake`]。
+pub use install::install_with_wake;
 
 /// 安装全局应用菜单（Linux，eframe 应用：从 raw-window-handle 原始指针接入）。
 ///

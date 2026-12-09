@@ -20,13 +20,17 @@ pub const IDLE_MAX: Duration = Duration::from_millis(50);
 ///
 /// - `busy`：确有待渲染内容（脏 / 浮层脏 / 动画推进中）→ `Some(FRAME_FALLBACK)`；
 /// - 否则取「下一个定时器」与「主题检测节流点」较早者；
-/// - 一律不超过 `IDLE_MAX`。
+/// - `idle_poll`（`App::idle_poll`）：应用声明还需不需要定期醒来排干自己轮询的通道。
+///   `Some(cap)` 时结果不超过 `cap`（缺省 = `IDLE_MAX`，既有消费方行为不变）；
+///   `None` 时**不受上限约束** —— 三者皆无则返回 `None`，主循环阻塞到下一个事件
+///   （外部线程用 [`crate::wake::request`] 主动唤醒）。
 ///
 /// `next_timer` 为秒；非有限或负值视为无定时器。
 pub fn next_wake(
     busy: bool,
     next_timer: Option<f64>,
     theme_poll: Option<Duration>,
+    idle_poll: Option<Duration>,
 ) -> Option<Duration> {
     if busy {
         return Some(FRAME_FALLBACK);
@@ -35,12 +39,17 @@ pub fn next_wake(
         .filter(|s| s.is_finite() && *s >= 0.0)
         .map(Duration::from_secs_f64);
     let wake = match (timer, theme_poll) {
-        (Some(t), Some(p)) => t.min(p),
-        (Some(t), None) => t,
-        (None, Some(p)) => p,
-        (None, None) => IDLE_MAX,
+        (Some(t), Some(p)) => Some(t.min(p)),
+        (Some(t), None) => Some(t),
+        (None, Some(p)) => Some(p),
+        (None, None) => None,
     };
-    Some(wake.min(IDLE_MAX))
+    match (wake, idle_poll) {
+        (Some(w), Some(cap)) => Some(w.min(cap)),
+        (Some(w), None) => Some(w),
+        (None, Some(cap)) => Some(cap),
+        (None, None) => None,
+    }
 }
 
 #[cfg(test)]
@@ -50,7 +59,7 @@ mod tests {
     #[test]
     fn busy_keeps_frame_fallback() {
         assert_eq!(
-            next_wake(true, Some(10.0), Some(THEME_POLL)),
+            next_wake(true, Some(10.0), Some(THEME_POLL), Some(IDLE_MAX)),
             Some(FRAME_FALLBACK)
         );
     }
@@ -59,23 +68,40 @@ mod tests {
     fn idle_uses_earliest_wake_capped() {
         // 定时器 10ms 早于上限 → 取定时器。
         assert_eq!(
-            next_wake(false, Some(0.01), Some(THEME_POLL)),
+            next_wake(false, Some(0.01), Some(THEME_POLL), Some(IDLE_MAX)),
             Some(Duration::from_millis(10))
         );
         // 定时器 / 主题都晚于上限 → 上限（非 Wayland 通道的轮询延迟不超过 IDLE_MAX）。
-        assert_eq!(next_wake(false, Some(2.0), Some(THEME_POLL)), Some(IDLE_MAX));
-        assert_eq!(next_wake(false, None, Some(THEME_POLL)), Some(IDLE_MAX));
+        assert_eq!(
+            next_wake(false, Some(2.0), Some(THEME_POLL), Some(IDLE_MAX)),
+            Some(IDLE_MAX)
+        );
+        assert_eq!(
+            next_wake(false, None, Some(THEME_POLL), Some(IDLE_MAX)),
+            Some(IDLE_MAX)
+        );
+        // 声明不轮询：立刻被主题检测点约束，不受 IDLE_MAX 上限。
+        assert_eq!(
+            next_wake(false, Some(2.0), Some(THEME_POLL), None),
+            Some(THEME_POLL)
+        );
     }
 
     #[test]
     fn nothing_pending_still_wakes_at_cap() {
-        assert_eq!(next_wake(false, None, None), Some(IDLE_MAX));
+        assert_eq!(next_wake(false, None, None, Some(IDLE_MAX)), Some(IDLE_MAX));
+        // 不轮询且无定时器 / 无主题检测 → 阻塞到下一个事件。
+        assert_eq!(next_wake(false, None, None, None), None);
+        assert_eq!(next_wake(false, Some(2.0), None, None), Some(Duration::from_secs(2)));
     }
 
     #[test]
     fn invalid_timer_is_ignored() {
-        assert_eq!(next_wake(false, Some(f64::NAN), None), Some(IDLE_MAX));
-        assert_eq!(next_wake(false, Some(-1.0), None), Some(IDLE_MAX));
-        assert_eq!(next_wake(false, Some(f64::INFINITY), None), Some(IDLE_MAX));
+        assert_eq!(next_wake(false, Some(f64::NAN), None, Some(IDLE_MAX)), Some(IDLE_MAX));
+        assert_eq!(next_wake(false, Some(-1.0), None, Some(IDLE_MAX)), Some(IDLE_MAX));
+        assert_eq!(
+            next_wake(false, Some(f64::INFINITY), None, Some(IDLE_MAX)),
+            Some(IDLE_MAX)
+        );
     }
 }

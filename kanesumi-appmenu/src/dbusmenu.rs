@@ -25,6 +25,8 @@ use crate::tree::{MenuItem, MenuTree, ToggleType};
 #[non_exhaustive]
 pub struct DbMenuState {
     pub tree: MenuTree,
+    /// 点击命令入队后唤醒主循环（mpsc 自己不唤醒对端；不唤醒就得等主循环下一次轮询）。
+    pub wake: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
     /// 每次结构或属性更新递增；GetLayout 返回此值供客户端做失效比较。
     pub revision: u32,
     /// 点击命令送到主线程（App::on_menu_command）的通道。
@@ -123,7 +125,12 @@ impl DbMenuIface {
             return;
         }
         let state = self.state.lock().unwrap();
-        let _ = state.tx.send(id);
+        let sent = state.tx.send(id).is_ok();
+        if sent
+            && let Some(wake) = state.wake.as_ref()
+        {
+            wake();
+        }
     }
 
     /// 批量事件。返回未找到的 id 列表（永不失败，返回空）。

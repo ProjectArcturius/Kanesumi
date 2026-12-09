@@ -782,7 +782,14 @@ fn run_inner(app: &'static mut dyn App) -> Result<(), String> {
         // 空闲唤醒取「App 定时器」与「主题节流点」较早者；按键重复 deadline 再单独并入
         // —— busy 的 16ms 帧兜底可能晚于高 rate 的重复间隔（如 rate=100 → 10ms），
         // 故在 platform 调用处再夹到更早者，不改未授权的 idle.rs（任务 k-key-repeat 缺陷 5）。
-        let timeout = crate::idle::next_wake(busy, shell.app.next_wake_hint(), Some(theme_after));
+        // 空闲轮询上限由应用声明（`App::idle_poll`）：缺省 50ms 保持既有消费方行为，
+        // 不轮询非 Wayland 通道的应用（Gallery）返回 `None` → 静置可一直阻塞到事件。
+        let timeout = crate::idle::next_wake(
+            busy,
+            shell.app.next_wake_hint(),
+            Some(theme_after),
+            shell.app.idle_poll(),
+        );
         let timeout = shell.clamp_wake_to_repeat(timeout);
         event_loop
             .dispatch(timeout, &mut shell)
@@ -2113,7 +2120,16 @@ impl Shell {
         // 服务线程在后台跑，命令经通道回主线程每帧排干（App::on_menu_command）。
         let (appmenu, appmenu_rx) = match app.app_menu() {
             Some(tree) => {
-                let (handle, rx) = crate::appmenu::install(conn, &surface, tree, cfg.app_id);
+                // 点击命令入队后立刻唤醒主循环（空闲可能一直阻塞在事件循环上）。
+                let wake: Option<std::sync::Arc<dyn Fn() + Send + Sync>> =
+                    Some(std::sync::Arc::new(crate::wake::request));
+                let (handle, rx) = crate::appmenu::install_with_wake(
+                    conn,
+                    &surface,
+                    tree,
+                    cfg.app_id,
+                    wake,
+                );
                 // 注入句柄：App 据此运行时更新勾选 / 结构（set_check / update_tree）。
                 app.set_appmenu_handle(handle.clone());
                 (Some(handle), Some(rx))

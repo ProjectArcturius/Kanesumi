@@ -37,6 +37,19 @@ pub fn install(
     tree: MenuTree,
     app_id: &str,
 ) -> (AppMenuHandle, std::sync::mpsc::Receiver<i32>) {
+    install_with_wake(conn, surface, tree, app_id, None)
+}
+
+/// 同 [`install`]，额外给一条**唤醒回调**：菜单点击入队后立刻调用它，让主循环马上醒来
+/// 排干命令通道。主循环空闲时阻塞在事件循环上（pf-7 事件驱动空闲），mpsc 自己不会唤醒
+/// 对端 —— 没有这条回调，点击要等主循环下一次轮询（最长 `IDLE_MAX`）才生效。
+pub fn install_with_wake(
+    conn: &Connection,
+    surface: &WlSurface,
+    tree: MenuTree,
+    app_id: &str,
+    wake: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
+) -> (AppMenuHandle, std::sync::mpsc::Receiver<i32>) {
     let (command_tx, command_rx) = std::sync::mpsc::channel::<i32>();
     let (update_tx, update_rx) = std::sync::mpsc::channel::<MenuUpdate>();
 
@@ -46,7 +59,9 @@ pub fn install(
 
     thread::Builder::new()
         .name("kanesumi-appmenu".into())
-        .spawn(move || run_service(wl_conn, wl_surface, tree, app_id, command_tx, update_rx))
+        .spawn(move || {
+            run_service(wl_conn, wl_surface, tree, app_id, command_tx, update_rx, wake)
+        })
         .expect("appmenu 服务线程启动失败");
 
     (AppMenuHandle { update_tx }, command_rx)
@@ -90,12 +105,14 @@ fn run_service(
     app_id: String,
     command_tx: std::sync::mpsc::Sender<i32>,
     update_rx: std::sync::mpsc::Receiver<MenuUpdate>,
+    wake: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
 ) {
     // ── 1. zbus 阻塞连接 + /MenuBar 服务 ──────────────────────────────
     let state = Arc::new(Mutex::new(DbMenuState {
         tree,
         revision: 1,
         tx: command_tx,
+        wake,
     }));
     let iface = DbMenuIface { state: state.clone() };
 

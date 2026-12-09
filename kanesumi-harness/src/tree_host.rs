@@ -66,6 +66,12 @@ pub trait TreeApp {
     /// 每帧 tick：非控件状态（时钟、后台任务结果）在这里写回树。
     fn tick(&mut self, _tree: &mut Tree, _dt: f64) {}
 
+    /// 空闲轮询间隔（参 `App::idle_poll`）。缺省 `Some(50ms)` 保持既有行为；
+    /// 不轮询非 Wayland 通道的应用返回 `None`，静置时主循环可一直阻塞到事件。
+    fn idle_poll(&self) -> Option<std::time::Duration> {
+        Some(crate::idle::IDLE_MAX)
+    }
+
     /// 本帧布局后、绘制前同步依赖几何的视觉属性；不得重建或失效量测、执行 I/O。
     /// 参 ELEMENT_TREE §Ⅰ「当前帧布局后的视觉同步」。
     fn after_layout(&mut self, _tree: &mut Tree) {}
@@ -1976,6 +1982,11 @@ impl<A: TreeApp> App for TreeHost<A> {
             next = Some(next.map_or(t, |c| c.min(t)));
         }
         next
+    }
+
+    /// 空闲轮询：委托给应用（`TreeApp::idle_poll` 有缺省实现，既有消费方行为不变）。
+    fn idle_poll(&self) -> Option<std::time::Duration> {
+        self.app.idle_poll()
     }
 
     fn focus_move(&mut self, backward: bool) -> bool {
