@@ -722,7 +722,7 @@ fn encode_scene(
             }
             SceneCommand::Image { .. } => {
                 let Some(clip) = clips.current() else { continue };
-                self.encode_image(cmd, clip, cull, insts, own);
+                self.encode_image(cmd, clip, cull, zoom_now, insts, own);
             }
             // `SceneCommand` 是 `#[non_exhaustive]`：显式兜底，新图元上线时必须在此补编码。
             _ => {
@@ -1898,6 +1898,7 @@ impl CanvasV2 {
         cmd: &SceneCommand,
         clip: [f32; 4],
         cull: Option<[f32; 4]>,
+        zoom: Option<(f32, f32, f32)>,
         insts: &mut Vec<Inst>,
         own: &mut Vec<(u32, u32)>,
     ) {
@@ -1977,7 +1978,25 @@ impl CanvasV2 {
             if let Some(k) = own_key {
                 own.push((insts.len() as u32, k));
             }
-            insts.push(inst);
+            // 与 `push_inst` 同一套转场语义：先套缩放，再按**缩放后**的外接框判剔除。
+            // 此前图片实例直接 `insts.push`，绕过了这一步 —— 转场里图标不跟着缩放，
+            // 而裁剪框已经缩了，于是只剩一条竖缝（2026-12-09 用户报「动画和文字离开了」）。
+            let mut inst = inst;
+            if let Some((k, tx, ty)) = zoom {
+                inst.zoom = [k, tx, ty, 0.0];
+            }
+            let mapped = match zoom {
+                Some((k, tx, ty)) => [
+                    inst.rect[0] * k + tx,
+                    inst.rect[1] * k + ty,
+                    inst.rect[2] * k,
+                    inst.rect[3] * k,
+                ],
+                None => inst.rect,
+            };
+            if cull.is_none_or(|d| inst_intersects(mapped, d)) {
+                insts.push(inst);
+            }
         }
     }
 
