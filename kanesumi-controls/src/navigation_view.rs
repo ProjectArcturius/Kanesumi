@@ -1669,8 +1669,12 @@ impl kanesumi_element::Widget for MetroNavigationView {
         if !self.pane.is_steady() {
             // 统一动画入口：真实时钟推进 + 未稳态自动续帧（参 ELEMENT_TREE §帧调度）。
             ctx.animate(&mut self.pane);
-            // 动画期内容区平移 → 重排；导航栏外观随 Pane 宽度变化 → 重画。
-            ctx.invalidate_arrange();
+            // 只有 `Left`（常驻 pane 推挤内容）需要逐帧重排；图标栏 / 最小档展开时 pane
+            // **覆盖**在内容上，内容矩形不变 —— 逐帧重排整页是汉堡动画卡顿的根因
+            // （2026-12-09 用户真机反馈），这里只重画。
+            if self.display_mode() == NavigationPaneMode::Left {
+                ctx.invalidate_arrange();
+            }
             ctx.invalidate_paint();
         }
         if let Some(a) = &mut self.indicator {
