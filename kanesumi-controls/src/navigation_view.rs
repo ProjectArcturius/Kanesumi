@@ -406,6 +406,11 @@ pub struct MetroNavigationView {
     /// `gallery` 域）：设置项是应用级入口，文案应由应用给。缺省行为不变。
     pub settings_label: Option<String>,
     pub toggle_hovered: bool,
+    /// 返回键悬停（与 `toggle_hovered` 同源：先 Reveal 底光 / 边框光，高对比下退回纯色）。
+    ///
+    /// 2026-12-09 用户反馈：返回 / 汉堡两个键不跟 Reveal，与同排导航项的光效不一致，
+    /// 指针掠过像「死的」。此前只有汉堡有一个纯色 `hover_tint` 底，返回键连悬停态都没有。
+    pub back_hovered: bool,
     /// 指针悬停的顶层项（R0 §9.1：PointerOver = HighlightListLowReveal）。
     ///
     /// 旧实现不跟踪项悬停（导航项没有悬停底）；接 Reveal 后必须知道当前项才能选
@@ -441,6 +446,7 @@ struct PaintSnapshot {
     hovered: Option<usize>,
     pressed: Option<usize>,
     toggle_hovered: bool,
+    back_hovered: bool,
     selected: Option<Vec<usize>>,
     footer_selected: Option<usize>,
     back: (bool, bool),
@@ -478,6 +484,7 @@ impl Default for MetroNavigationView {
             content_origin: (NAV_HEADER_MARGIN.0, NAV_HEADER_MARGIN.1 + NAV_ITEM_H),
             settings_label: None,
             toggle_hovered: false,
+            back_hovered: false,
             hovered_item: None,
             pressed_item: None,
             footer_selected: None,
@@ -943,6 +950,7 @@ impl MetroNavigationView {
             hovered: self.hovered_item,
             pressed: self.pressed_item,
             toggle_hovered: self.toggle_hovered,
+            back_hovered: self.back_hovered,
             selected: self.selected.clone(),
             footer_selected: self.footer_selected,
             back: (self.back_visible, self.back_enabled),
@@ -1017,6 +1025,11 @@ impl MetroNavigationView {
         // 汉堡悬停 / 返回键显隐与可用态：chrome 画在 `paint_after`，报这两块。
         if prev.toggle_hovered != cur.toggle_hovered {
             add(self.toggle_rect(rect));
+        }
+        if prev.back_hovered != cur.back_hovered
+            && let Some(r) = self.back_rect(rect)
+        {
+            add(r);
         }
         if prev.back != cur.back {
             if let Some(r) = self.back_rect(rect) {
@@ -1249,6 +1262,9 @@ impl MetroNavigationView {
     /// 悬停路由。
     pub fn hover(&mut self, rect: Rect, pos: Point) {
         self.toggle_hovered = self.toggle_rect(rect).contains(pos);
+        self.back_hovered = self
+            .back_rect(rect)
+            .is_some_and(|br| br.contains(pos) && self.back_enabled);
     }
 
     /// 指针命中的顶层导航项（Header / Separator 不算）。
@@ -1271,7 +1287,40 @@ impl MetroNavigationView {
     /// 返回键与汉堡键。单独成一趟，供元素树在内容之后画（`paint_after`）。
     fn render_chrome(&self, theme: &MetroTheme, rect: Rect, scene: &mut Scene, scale: f32) {
         let colors = &theme.colors;
+        let palette = kanesumi_core::reveal::RevealPalette::for_theme(theme);
+        // 返回 / 汉堡与同排导航项同一套光：常驻一圈 `TransparentRevealBorder`（参与整窗
+        // 边框光），悬停叠 `ListLow` 底光。高对比没有 Reveal 刷（`palette.enabled == false`），
+        // 退回既有的纯色 `hover_tint` —— 与导航项 `hc::` 路径一致。
+        let chrome = |scene: &mut Scene, r: Rect, hovered: bool| {
+            if palette.enabled {
+                if hovered {
+                    crate::reveal_style::fill(
+                        scene,
+                        r,
+                        kanesumi_core::CornerRadius::Square,
+                        theme,
+                        crate::reveal_style::RevealBrush::ListLow,
+                    );
+                }
+                crate::reveal_style::border(
+                    scene,
+                    r,
+                    kanesumi_core::CornerRadius::Square,
+                    1.0,
+                    theme,
+                    crate::reveal_style::RevealBrush::Transparent,
+                );
+            } else if hovered {
+                scene.fill_rounded_rect(
+                    theme.indication.hover_tint,
+                    r,
+                    theme.tokens.corner_radius,
+                );
+            }
+        };
         if let Some(br) = self.back_rect(rect) {
+            let hot = self.back_hovered && self.back_enabled;
+            chrome(scene, br, hot);
             // 返回键图标：本库 L0 无 Back 箭头，用 ChevronLeft 代（40×40 命中、16 px 图形）。
             let fg = if self.back_enabled {
                 colors.on_surface
@@ -1287,9 +1336,7 @@ impl MetroNavigationView {
             icons::draw_scaled(scene, GlyphName::ChevronLeft, icon, fg, scale);
         }
         let tr = self.toggle_rect(rect);
-        if self.toggle_hovered {
-            scene.fill_rounded_rect(theme.indication.hover_tint, tr, theme.tokens.corner_radius);
-        }
+        chrome(scene, tr, self.toggle_hovered);
         let hamburger = Rect::new(
             tr.origin.x + (tr.size.width - ICON_32) / 2.0,
             tr.origin.y + (tr.size.height - ICON_32) / 2.0,
@@ -1842,19 +1889,26 @@ impl kanesumi_element::Widget for MetroNavigationView {
                 // 接 Reveal 后项悬停也影响绘制（PointerOver 的 ListLow 底），但只在
                 // **项索引变化**时重画；同一项内移动交给每帧 `RevealLight`，不进 Scene。
                 let before_toggle = self.toggle_hovered;
+                let before_back = self.back_hovered;
                 let before_item = self.hovered_item;
                 self.hover(rect, *pos);
                 if let Some(engine) = ctx.engine() {
                     self.hovered_item = self.item_index_at(engine, rect, *pos);
                 }
-                if self.toggle_hovered != before_toggle || self.hovered_item != before_item {
+                if self.toggle_hovered != before_toggle
+                    || self.back_hovered != before_back
+                    || self.hovered_item != before_item
+                {
                     ctx.invalidate_paint();
                 }
             }
             Event::PointerLeave => {
                 let item = self.hovered_item.take();
                 self.pressed_item = None;
-                if std::mem::take(&mut self.toggle_hovered) || item.is_some() {
+                let was_hot = std::mem::take(&mut self.toggle_hovered)
+                    | std::mem::take(&mut self.back_hovered)
+                    | item.is_some();
+                if was_hot {
                     ctx.invalidate_paint();
                 }
             }
@@ -3334,6 +3388,60 @@ mod tests {
             |c| matches!(c, SceneCommand::FillRect { color, .. } if *color == theme.colors.primary),
         );
         assert!(indicator, "选中项应有强调色指示条");
+    }
+
+    /// 返回 / 汉堡必须走 Reveal（2026-12-09 用户反馈：这两个键不跟光，与同排导航项不一致）。
+    #[test]
+    fn chrome_follows_reveal() {
+        use kanesumi_canvas::SceneCommand;
+        let Some(engine) = find_engine() else { return };
+        let theme = MetroTheme::ether_dark();
+        let mut n = nav();
+        n.back_visible = true;
+        n.back_enabled = true;
+        let area = area();
+        let toggle = n.toggle_rect(area);
+        let back = n.back_rect(area).expect("返回键矩形");
+        let has_border = |scene: &Scene, r: Rect| {
+            scene.commands.iter().any(|c| match c {
+                SceneCommand::RevealBorder { rect, .. } => *rect == r,
+                _ => false,
+            })
+        };
+        let has_fill = |scene: &Scene, r: Rect| {
+            scene.commands.iter().any(|c| match c {
+                SceneCommand::RevealFill { rect, .. } => *rect == r,
+                _ => false,
+            })
+        };
+
+        // 常态：两个键都有常驻边框光（参与整窗边框光），没有底光。
+        let mut scene = Scene::default();
+        n.render(&theme, &engine, area, &mut scene);
+        assert!(has_border(&scene, toggle), "汉堡键应有 Reveal 边框光");
+        assert!(has_border(&scene, back), "返回键应有 Reveal 边框光");
+        assert!(!has_fill(&scene, toggle), "常态不应有底光");
+        assert!(!has_fill(&scene, back), "常态不应有底光");
+
+        // 悬停：各自点亮自己的底光，另一键不跟着亮。
+        n.toggle_hovered = true;
+        let mut scene = Scene::default();
+        n.render(&theme, &engine, area, &mut scene);
+        assert!(has_fill(&scene, toggle), "汉堡键悬停应有底光");
+        assert!(!has_fill(&scene, back), "返回键不应被汉堡的悬停点亮");
+
+        n.toggle_hovered = false;
+        n.back_hovered = true;
+        let mut scene = Scene::default();
+        n.render(&theme, &engine, area, &mut scene);
+        assert!(has_fill(&scene, back), "返回键悬停应有底光");
+        assert!(!has_fill(&scene, toggle), "汉堡键不应被返回键的悬停点亮");
+
+        // 禁用态返回键不亮（视觉上仍画灰箭头）。
+        n.back_enabled = false;
+        let mut scene = Scene::default();
+        n.render(&theme, &engine, area, &mut scene);
+        assert!(!has_fill(&scene, back), "禁用返回键不亮");
     }
 
     #[test]

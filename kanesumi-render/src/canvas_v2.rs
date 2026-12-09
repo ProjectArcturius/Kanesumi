@@ -175,10 +175,46 @@ pub(crate) fn inst_intersects(rect: [f32; 4], d: [f32; 4]) -> bool {
 }
 
 /// 按损伤剔除后入队（`cull = None` 全量直入）。
-fn push_inst(insts: &mut Vec<Inst>, inst: Inst, cull: Option<[f32; 4]>) {
-    if cull.is_none_or(|d| inst_intersects(inst.rect, d)) {
+fn push_inst(
+    insts: &mut Vec<Inst>,
+    mut inst: Inst,
+    cull: Option<[f32; 4]>,
+    zoom: Option<(f32, f32, f32)>,
+) {
+    // 先套缩放再判剔除：转场里图元的**落点**是缩放后的位置，按未缩放外接框剔除会把
+    // 缩放后移进损伤区的内容丢掉（真机表现为底部一条缺字 / 缺卡）。
+    if let Some((k, tx, ty)) = zoom {
+        inst.zoom = [k, tx, ty, 0.0];
+    }
+    let mapped = match zoom {
+        Some((k, tx, ty)) => [
+            inst.rect[0] * k + tx,
+            inst.rect[1] * k + ty,
+            inst.rect[2] * k,
+            inst.rect[3] * k,
+        ],
+        None => inst.rect,
+    };
+    if cull.is_none_or(|d| inst_intersects(mapped, d)) {
         insts.push(inst);
     }
+}
+
+/// 缩放栈的复合变换 `(k, tx, ty)`（物理像素口径：`x' = k·x + tx`）；空栈 → `None`。
+fn composite_zoom(zooms: &[(f32, f32, f32)]) -> Option<(f32, f32, f32)> {
+    if zooms.is_empty() {
+        return None;
+    }
+    let mut k = 1.0_f32;
+    let mut tx = 0.0_f32;
+    let mut ty = 0.0_f32;
+    for &(zk, ox, oy) in zooms {
+        // 逐层复合：x' = o + k·(x − o)
+        tx = zk * tx + ox * (1.0 - zk);
+        ty = zk * ty + oy * (1.0 - zk);
+        k *= zk;
+    }
+    Some((k, tx, ty))
 }
 
 // ── 图集 ─────────────────────────────────────────────────────────────────
@@ -491,9 +527,21 @@ fn encode_scene(
             background_skipped = true;
             continue;
         }
-        let inst_start = insts.len();
+        // 本命令生效的复合缩放（物理像素口径）。三处共用：裁剪矩形、图元 zoom、剔除判据
+        // —— 少一处就会在转场里出现「缩放后的内容被未缩放的裁剪框切断」或「该移进来的
+        // 图元被按未缩放外接框剔除」（2026-12-09 用户报「文字卡一半在里面」）。
+        let zoom_now = composite_zoom(&zooms);
         match cmd {
-            SceneCommand::PushClip { rect } => clips.push(*rect),
+            // 裁剪矩形必须跟着缩放走：内容被缩放后，裁剪边界仍在原坐标就会把文字拦腰切断。
+            SceneCommand::PushClip { rect } => clips.push(match zoom_now {
+                Some((k, tx, ty)) => Rect::new(
+                    rect.origin.x * k + tx / s,
+                    rect.origin.y * k + ty / s,
+                    rect.size.width * k,
+                    rect.size.height * k,
+                ),
+                None => *rect,
+            }),
             SceneCommand::PopClip => clips.pop(),
             SceneCommand::PushScale { scale, origin } => {
                 let k = scale.clamp(0.01, 100.0);
@@ -524,7 +572,7 @@ fn encode_scene(
                     params: [0.0; 4],
                     lq: [0.0; 2],
             zoom: [0.0; 4],
-                }, cull);
+                }, cull, zoom_now);
             }
             SceneCommand::StrokeRect { color: c, rect, thickness, corner_radius } => {
                 let Some(clip) = clips.current() else { continue };
@@ -543,7 +591,7 @@ fn encode_scene(
                     params: [0.0; 4],
                     lq: [0.0; 2],
             zoom: [0.0; 4],
-                }, cull);
+                }, cull, zoom_now);
             }
             SceneCommand::Arc { center, radius, thickness, color: c, start_deg, end_deg } => {
                 let Some(clip) = clips.current() else { continue };
@@ -565,7 +613,7 @@ fn encode_scene(
                     params: [0.0; 4],
                     lq: [0.0; 2],
             zoom: [0.0; 4],
-                }, cull);
+                }, cull, zoom_now);
             }
             SceneCommand::Triangle { p0, p1, p2, color: c } => {
                 let Some(clip) = clips.current() else { continue };
@@ -583,7 +631,7 @@ fn encode_scene(
                     params: [0.0; 4],
                     lq: [0.0; 2],
             zoom: [0.0; 4],
-                }, cull);
+                }, cull, zoom_now);
             }
             SceneCommand::Shadow { rect, corner_radius, blur, color: c } => {
                 let Some(clip) = clips.current() else { continue };
@@ -616,7 +664,7 @@ fn encode_scene(
                     params: [0.0; 4],
                     lq: [0.0; 2],
             zoom: [0.0; 4],
-                }, cull);
+                }, cull, zoom_now);
             }
             SceneCommand::RevealBorder { rect, corner_radius, thickness, base_color, light_color } => {
                 let Some(clip) = clips.current() else { continue };
@@ -637,7 +685,7 @@ fn encode_scene(
                     params: [spot.height, spot.inner_cone_deg, spot.outer_cone_deg, spot.constant_attenuation],
                     lq: [spot.linear_attenuation, spot.quadratic_attenuation],
                     zoom: [0.0; 4],
-                }, cull);
+                }, cull, zoom_now);
             }
             SceneCommand::RevealFill { rect, corner_radius, base_color, light_color } => {
                 let Some(clip) = clips.current() else { continue };
@@ -662,15 +710,15 @@ fn encode_scene(
                     params: [spot.height, spot.inner_cone_deg, spot.outer_cone_deg, spot.constant_attenuation],
                     lq: [spot.linear_attenuation, spot.quadratic_attenuation],
                     zoom: [0.0; 4],
-                }, cull);
+                }, cull, zoom_now);
             }
             SceneCommand::Text { .. } => {
                 let Some(clip) = clips.current() else { continue };
-                self.encode_text(engine, cmd, clip, cull, insts);
+                self.encode_text(engine, cmd, clip, cull, zoom_now, insts);
             }
             SceneCommand::RichText { .. } => {
                 let Some(clip) = clips.current() else { continue };
-                self.encode_rich_text(engine, cmd, clip, cull, insts);
+                self.encode_rich_text(engine, cmd, clip, cull, zoom_now, insts);
             }
             SceneCommand::Image { .. } => {
                 let Some(clip) = clips.current() else { continue };
@@ -682,21 +730,6 @@ fn encode_scene(
                 WARNED.call_once(|| {
                     log::warn!("Kanesumi GPU 画布：遇到未实现的场景命令（画布图元新增后需补 canvas_v2）");
                 });
-            }
-        }
-        // 本命令产出的实例套上当前复合缩放（只改光栅化，不改布局）。
-        if !zooms.is_empty() && insts.len() > inst_start {
-            let mut k = 1.0_f32;
-            let mut tx = 0.0_f32;
-            let mut ty = 0.0_f32;
-            for &(zk, ox, oy) in &zooms {
-                // 逐层复合：x' = o + k·(x − o)
-                tx = zk * tx + ox * (1.0 - zk);
-                ty = zk * ty + oy * (1.0 - zk);
-                k *= zk;
-            }
-            for inst in &mut insts[inst_start..] {
-                inst.zoom = [k, tx, ty, 0.0];
             }
         }
     }
@@ -1519,6 +1552,7 @@ fn push_rule_inst(
     scale: f32,
     clip: [f32; 4],
     cull: Option<[f32; 4]>,
+    zoom: Option<(f32, f32, f32)>,
 ) {
     push_inst(
         insts,
@@ -1541,6 +1575,7 @@ fn push_rule_inst(
             zoom: [0.0; 4],
         },
         cull,
+        zoom,
     );
 }
 
@@ -1554,6 +1589,7 @@ impl CanvasV2 {
         cmd: &SceneCommand,
         clip: [f32; 4],
         cull: Option<[f32; 4]>,
+        zoom: Option<(f32, f32, f32)>,
         insts: &mut Vec<Inst>,
     ) {
         let SceneCommand::Text { content, rect, color, style, align, wrap, max_lines, overflow } =
@@ -1648,7 +1684,7 @@ impl CanvasV2 {
                 params: [0.0; 4],
                 lq: [0.0; 2],
             zoom: [0.0; 4],
-            }, cull);
+            }, cull, zoom);
         }
     }
 
@@ -1659,6 +1695,7 @@ impl CanvasV2 {
         cmd: &SceneCommand,
         clip: [f32; 4],
         cull: Option<[f32; 4]>,
+        zoom: Option<(f32, f32, f32)>,
         insts: &mut Vec<Inst>,
     ) {
         let SceneCommand::RichText {
@@ -1694,13 +1731,13 @@ impl CanvasV2 {
             );
             // 底色（高亮 / 行内代码衬底）先入队，再装饰线，再字形。
             for b in &layout.backgrounds {
-                push_rule_inst(insts, b.rect, b.color, s, clip, cull);
+                push_rule_inst(insts, b.rect, b.color, s, clip, cull, zoom);
             }
             for u in &layout.underlines {
-                push_rule_inst(insts, u.rect, u.color, s, clip, cull);
+                push_rule_inst(insts, u.rect, u.color, s, clip, cull, zoom);
             }
             for u in &layout.strikeouts {
-                push_rule_inst(insts, u.rect, u.color, s, clip, cull);
+                push_rule_inst(insts, u.rect, u.color, s, clip, cull, zoom);
             }
             for g in &layout.glyphs {
                 glyph_spans.push((
@@ -1753,6 +1790,7 @@ impl CanvasV2 {
             zoom: [0.0; 4],
                 },
                 cull,
+                zoom,
             );
         }
     }
@@ -3386,11 +3424,11 @@ mod tests {
             zoom: [0.0; 4],
         };
         // 5 个图元：第 0(x=15 相交)、第 1(x=50 不相交)、第 2(x=20 相交)、第 3(x=80 不相交)、第 4(x=22 相交)
-        push_inst(&mut list, make_inst(0, 15.0), Some(d));
-        push_inst(&mut list, make_inst(1, 50.0), Some(d));
-        push_inst(&mut list, make_inst(2, 20.0), Some(d));
-        push_inst(&mut list, make_inst(3, 80.0), Some(d));
-        push_inst(&mut list, make_inst(4, 22.0), Some(d));
+        push_inst(&mut list, make_inst(0, 15.0), Some(d), None);
+        push_inst(&mut list, make_inst(1, 50.0), Some(d), None);
+        push_inst(&mut list, make_inst(2, 20.0), Some(d), None);
+        push_inst(&mut list, make_inst(3, 80.0), Some(d), None);
+        push_inst(&mut list, make_inst(4, 22.0), Some(d), None);
 
         assert_eq!(list.len(), 3);
         assert_eq!(list[0].kind, 0);

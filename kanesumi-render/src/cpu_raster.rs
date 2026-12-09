@@ -450,10 +450,13 @@ impl CpuRenderer {
                     continue;
                 }
                 SceneCommand::PushClip { rect } => {
+                    // 裁剪框跟着转场缩放走：内容缩放后裁剪边界仍在原坐标，会把文字拦腰切断
+                    //（2026-12-09 真机：切页缩放动画里文字卡一半、卡片被切成矩形）。
+                    let clip_rect = map(*rect);
                     let effective = match clip_stack.last().copied() {
-                        Some(Some(parent)) => intersect_logical(parent, *rect),
+                        Some(Some(parent)) => intersect_logical(parent, clip_rect),
                         Some(None) => None,
-                        None => Some(*rect),
+                        None => Some(clip_rect),
                     };
                     clip_stack.push(effective);
                 }
@@ -2027,6 +2030,33 @@ mod tests {
     fn px_at(r: &CpuRenderer, x: u32, y: u32) -> [u8; 4] {
         let idx = (y * r.w + x) as usize * 4;
         [r.buf[idx], r.buf[idx + 1], r.buf[idx + 2], r.buf[idx + 3]]
+    }
+
+    /// 回归（2026-12-09 用户报「缩放动画里文字卡一半」）：`PushClip` 必须跟着
+    /// `PushScale` 一起变换。旧实现把裁剪框留在未缩放坐标，内容缩放后仍按原边界裁，
+    /// 文字被拦腰切断、卡片被切成矩形。
+    ///
+    /// 用例取**非对称**裁剪：未缩放的裁剪是「顶部 100×30」，缩放 0.5（绕 50,50）后应落在
+    /// `(25,25) 50×15` —— 红块随后铺满 y 25..40。旧实现把裁剪留在原坐标，红块只剩
+    /// y 25..30，故 y=35 这一行是判别行：修好后有、修好前没有。
+    #[test]
+    fn clip_follows_transition_scale() {
+        let mut scene = Scene::default();
+        scene.fill_rect(Color::WHITE, Rect::new(0.0, 0.0, 100.0, 100.0));
+        scene.commands.push(SceneCommand::PushScale {
+            scale: 0.5,
+            origin: kanesumi_core::Point::new(50.0, 50.0),
+        });
+        scene.push_clip(Rect::new(0.0, 0.0, 100.0, 30.0));
+        scene.fill_rect(Color::rgb(1.0, 0.0, 0.0), Rect::new(0.0, 0.0, 100.0, 100.0));
+        scene.pop_clip();
+        scene.commands.push(SceneCommand::PopScale);
+
+        let r = render_scene(&scene, 100.0, 100.0);
+        let red_at = |y: u32| px_at(&r, 50, y)[0] > 200 && px_at(&r, 50, y)[1] < 80;
+        assert!(red_at(35), "缩放后的裁剪区内应可见红块（y=35 是判别行）");
+        assert!(!red_at(20), "裁剪区之上不得有内容（y=20）");
+        assert!(!red_at(45), "裁剪区之下不得有内容（y=45）");
     }
 
     /// 回归（de-a4）：`Some(纯白)` 必须把深灰 symbolic 图标染白；旧判据把纯白当原色，
