@@ -46,9 +46,33 @@
 
 - 版本 `0.2.0`：11 个 crate 同版本，`kanesumi-gallery` 仍 `publish = false`。
 - 源码发布：`main` 提交 `46ae8ac` + 标签 `v0.2.0`，已推 `origin`（GitHub）；`origin/main` 与本地同步。
-- crates.io：本机无 token，本轮未上传；`cargo login` 后按依赖序上传，步骤同 `docs/RELEASE_0.1.0.md`。
+- crates.io：**2026-12-09 已按依赖序上传 11 个 crate（均为 0.2.0）**，源码基线是当天 `main`（见下）。
+  步骤同 `docs/RELEASE_0.1.0.md` §二；`kanesumi-gallery` / `kanesumi-cli` / `kanesumi-structure` 不进包。
+- 网络备注（2026-12-09）：本机 ISP 的 DNS 对 `crates.io` / `index.crates.io` 只返回 AAAA 且 IPv6 不通，
+  `cargo publish` 会 30 s 超时；临时用 `LD_PRELOAD` 的 `getaddrinfo` 垫片把三台主机钉到 Fastly IPv4
+  （`/tmp/dnsfix/pin.c`，一次会话用，不入仓）。`cargo` 走 libcurl 的线程解析器，垫片有效。
 - 验收状态：条目 A / B 未全绿（真实页 58 / 78、示例约 101 / 211），按「有证据的已知偏差」发布；
   Reveal（M）、KDE 转场与损伤的证据见 `STATE_KANESUMI_2026-12-08.md` 与 `reports/rl-1` / `rl-2` / `dn-1a`。
+### 2026-12-09 上传记录
+
+| # | crate | 版本 | 结果 |
+|---:|---|---|---|
+| 1 | kanesumi-core | 0.2.0 | ✅ |
+| 2 | kanesumi-i18n | 0.2.0 | ✅ |
+| 3 | kanesumi-anim | 0.2.0 | ✅ |
+| 4 | kanesumi-canvas | 0.2.0 | ✅ |
+| 5 | kanesumi-render | 0.2.0 | ✅ |
+| 6 | kanesumi-element | 0.2.0 | ✅ |
+| 7 | kanesumi-a11y | 0.2.0 | ✅ |
+| 8 | kanesumi-appmenu | 0.2.0 | ✅ |
+| 9 | kanesumi-platform | 0.2.0 | ✅ |
+| 10 | kanesumi-controls | 0.2.0 | ✅ |
+| 11 | kanesumi-harness | 0.2.0 | ✅ |
+
+- 每条都在 `cargo search` 看到 0.2.0 之后才发下一条（索引延迟实测 5–20 s）。
+- **标签与上传的提交不是同一个**：`v0.2.0` 标签指 12-08 的 `46ae8ac`，crates.io 上传的是 12-09 的
+  `main`（含性能收口、图标背板、例卡修正、What's New 重标与审计报告）。GitHub 侧的 Release 建成
+  **draft**，正文写明这处差异；要不要把标签移到 12-09 的提交，等用户裁定（调度者不自行移动已推送标签）。
 - 测试（Windows 侧）：`core` / `element` / `render` 全过；`canvas` 仅
   `rich_text::line_height_takes_max_run` 因系统字体行高差 1.92 px 失败、`controls` 仅
   `textbox_vcenter` 像素门因 Windows 字体无墨迹失败，均属环境差异非回归；
