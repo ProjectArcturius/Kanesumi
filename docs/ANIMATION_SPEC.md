@@ -215,12 +215,16 @@ C:\Program Files (x86)\Windows Kits\10\DesignTime\CommonConfiguration\
 |---|---|---|---|---|---|---|
 | `Entrance` | 300 ms | 0 | 30 ms | 40 px（下移） | UWP 开曲线 | 旁证：Arch Settings `set-m1-motion`（入场 300 / stagger 30 / 下移 40）；曲线一手 |
 | `Content` | 300 ms | 0 | — | 16 px（下移） | UWP 开曲线 | 时长旁证（同 Entrance）；位移估值 |
-| `DrillIn` | 300 ms | 0 | — | 16 px（下移） | UWP 开曲线 | 时长旁证；位移估值（图层无缩放，位移 + 透明近似） |
-| `DrillOut` | 200 ms | 0 | — | 16 px（下移） | UWP 关曲线 | 估值（离场快于入场，同弹层开合比） |
+| `DrillIn` | 300 ms | 0 | — | **缩放 0.8 → 1.0**（不位移） | UWP 开曲线 | 缩放：微软 `page-transitions` 文档的 drill 示例动画（`drill.gif`，1152×648、20 ms/帧）逐帧量到页面内容 0.79 → 1.00（2026-12-09 实测）；时长沿用入场 |
+| `DrillOut` | 200 ms | 0 | — | **缩放 1.2 → 1.0**（不位移） | UWP 关曲线 | 同一份 `drill.gif` 的返回段量到 1.20 → 1.00（2026-12-09）；时长沿用估值 |
 | `Reposition` | 150 ms | 0 | — | 由 `from` 求 | 立方缓出 | 一手：UWP `RepositionThemeAnimation` 0.15 s（参 CONTROL_SPEC §10）；曲线旁证 |
 | `PopIn` | 300 ms | 0 | — | 24 px（沿 `Edge`） | UWP 开曲线 | 一手：UWP CommandBarFlyout OpeningStoryboard 300 ms（参 `presets` `DURATION_SHEET_APPEAR`）；位移估值 |
 | `PopOut` | 150 ms | 0 | — | 24 px（沿 `Edge`） | UWP 关曲线 | 一手：同源 150 ms（参 `presets` `DURATION_SHEET_DISMISS`）；位移估值 |
 
+- **钻取 = 缩放**（2026-12-09 用户裁定）：Win10 的页面「钻取」是缩放，不是上滑；上滑只用于
+  `Entrance`（页面刷新）。缩放由客户端在主画面里做（`SceneCommand::PushScale` /
+  `PopScale`，绕页中心），合成图层路径（`ether_visual_v1`）目前只有位移 + 不透明度，
+  Ether 侧仍退化为淡入——协议补缩放是另一张卡。
 - **曲线**（一手，`UWP_PRIMARY_SOURCES.md`）：开 `[0.1, 0.9, 0.2, 1.0]`、关 `[0.7, 0.0, 1.0, 0.5]`；
   Reposition 用立方缓出 `[0.33, 1.0, 0.68, 1.0]`（近似 `Cubic EaseOut`）。
 - **容器传播**：`Entrance { stagger: true }` 对 `id` 的**直接子项**依次发，第 i 个
