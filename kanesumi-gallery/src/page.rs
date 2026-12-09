@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use kanesumi_controls::{GridView, MetroExpander, MetroScrollView, MetroSelectableText};
 use kanesumi_core::sizes::WidthClass;
-use kanesumi_core::{AppearanceId, FontWeight, MetroTheme, Size, TextStyle, ThemeColor};
+use kanesumi_core::{AppearanceId, ColorScheme, Color, FontWeight, MetroTheme, Size, TextStyle, ThemeColor};
 use kanesumi_harness::element::widgets::{AdaptiveStack, Border, Label, Stack};
 use kanesumi_harness::element::{Action, Align, Insets, LayoutProps, Tree, Widget, WidgetId};
 
@@ -529,11 +529,14 @@ impl<'a> PageBuilder<'a> {
         );
         self.gap(12.0);
         let column = self.content_column();
+        // 例卡底**同页底**（不是 `surface`）：真机是一张纸色卡 + 1 px 淡描边，选项列才是
+        // 灰底（`surface`）。2026-12-09 审计：此前整卡铺 `surface`、选项列反而没有底，
+        // 两块底互换，77 页的示例看起来都像「灰板 + 空框」。参 SAMPLING_2026-12-07 §二「控件页」。
         let card = self.tree.insert(
             column,
             Border::new()
-                .background(self.theme.colors.surface)
-                .stroke(self.theme.colors.control_stroke, 1.0),
+                .background(self.theme.colors.background)
+                .stroke(example_stroke(&self.theme), 1.0),
         );
         let card_col = self
             .tree
@@ -551,12 +554,13 @@ impl<'a> PageBuilder<'a> {
         let content_col = self
             .tree
             .insert(content_box, Stack::column().with_spacing(8.0));
-        // 选项栏：1 px divider 描边（元素树没有单边分隔线，整圈描边是最近的现有能力）。
+        // 选项栏：灰底、无描边（真机 `#F2F2F2` / `#171717` 恰好就是本库的 `surface`）。
+        // 旧实现反过来给它描边、不给底 —— 与例卡互换底的同一处缺陷。
         let options_box = self.tree.insert_with(
             row,
             Border::new()
-                .padding(Insets::all(16.0))
-                .stroke(self.theme.colors.divider, 1.0),
+                .background(self.theme.colors.surface)
+                .padding(Insets::all(16.0)),
             LayoutProps::default().with_min(Size::new(EXAMPLE_OPTIONS_MIN_W, 0.0)),
         );
         let options_col = self
@@ -744,6 +748,20 @@ pub struct ExampleBuilder<'a> {
     options_col: WidgetId,
     options_box: WidgetId,
     card_col: WidgetId,
+}
+
+/// 例卡描边：XCG 1.1.1.0 真机「1 px 描边 浅 `#E6E6E6` / 深 `#1F1F1F`」（SAMPLING §二「控件页」）。
+///
+/// 不取 `control_stroke`（控件底描边：深 `#333333` / 浅 40 % 黑）：例卡是纸色卡，描边只
+/// 用来分栏，比控件描边淡一档。高对比下退回控件描边 —— `#E6E6E6` 在纯白底上看不见。
+fn example_stroke(theme: &MetroTheme) -> Color {
+    if theme.high_contrast.is_some() {
+        return theme.colors.control_stroke;
+    }
+    match theme.scheme {
+        ColorScheme::Dark => Color::from_hex(0x1F_1F_1F),
+        ColorScheme::Light => Color::from_hex(0xE6_E6_E6),
+    }
 }
 
 impl ExampleBuilder<'_> {
