@@ -371,6 +371,8 @@ pub struct MetroNavigationView {
     pub back_visible: bool,
     /// 返回键可用态（WinUI `IsBackEnabled`）；禁用 = GrayText、不命中。
     pub back_enabled: bool,
+    /// 上一次见到的选中路径（`update` 用来识别「应用直接写了 `selected`」）。
+    last_selected: Option<Vec<usize>>,
     /// 是否有 `LayoutRole::PaneSearch` 子节点（arrange 时探测，决定是否预留搜索行）。
     has_pane_search: bool,
     /// `Auto` 是否已完成首次落位（首帧直接跳到目标档位，不从 320 动画到 48）。
@@ -431,6 +433,7 @@ impl Default for MetroNavigationView {
             settings_visible: true,
             back_visible: false,
             back_enabled: true,
+            last_selected: None,
             has_pane_search: false,
             auto_initialized: false,
             pane_expanded: true,
@@ -1073,6 +1076,7 @@ impl MetroNavigationView {
                 } else if let Some(new) = path.first().copied() {
                     self.begin_indicator(engine, rect, old, new);
                 }
+                self.last_selected = self.selected.clone();
                 NavigationAction::Select(path)
             }
             NavigationAction::Footer(i) => {
@@ -1639,11 +1643,29 @@ impl kanesumi_element::Widget for MetroNavigationView {
     }
 
     /// 插树前 / `edit` 改过 Pane 目标（未稳态）→ 请框架登记续帧（k-switch-init）。
+    /// `selected` 被外部改也要续帧：指示条动画在 `update` 里起，没有续帧就永远不起。
     fn wants_anim(&self) -> bool {
-        !self.pane.is_steady()
+        !self.pane.is_steady() || self.selected != self.last_selected
     }
 
     fn update(&mut self, ctx: &mut kanesumi_element::UpdateCtx, dt: f64) {
+        // 应用经 `edit` 直接写 `selected`（Gallery 的 `sync_nav` 就是这条路径）：补起指示条
+        // 动画并重画。之前只在 `handle_click` 里起动画，应用侧同步的选中于是**原地不动**，
+        // 要等下一次别的失效（展开汉堡 / 返回）才刷出来（2026-12-09 用户真机反馈）。
+        // 点击 / 键盘路径已自行起动画并同步 `last_selected`，这里只兜外部写字段。
+        if self.selected != self.last_selected {
+            let old = self.last_selected.as_ref().and_then(|p| p.first().copied());
+            self.last_selected = self.selected.clone();
+            let new = self
+                .selected
+                .as_ref()
+                .filter(|p| p.len() == 1)
+                .and_then(|p| p.first().copied());
+            if let (Some(engine), Some(new), true) = (ctx.engine(), new, old.is_some()) {
+                self.begin_indicator(engine, ctx.rect(), old, new);
+                ctx.invalidate_paint();
+            }
+        }
         if !self.pane.is_steady() {
             // 统一动画入口：真实时钟推进 + 未稳态自动续帧（参 ELEMENT_TREE §帧调度）。
             ctx.animate(&mut self.pane);
@@ -1724,6 +1746,11 @@ impl kanesumi_element::Widget for MetroNavigationView {
                             }
                         }
                         ctx.invalidate_paint();
+                        // 指示条动画是 `update` 里推进的：这里不登记续帧，动画会停在
+                        // 起始位置（蓝条不动，要等下一次别的事件才跳过去）——2026-12-09 真机。
+                        if self.indicator.is_some() {
+                            ctx.request_anim_frame();
+                        }
                         ctx.set_handled();
                     }
                     NavigationAction::Expand(i) => {
@@ -1827,6 +1854,7 @@ impl kanesumi_element::Widget for MetroNavigationView {
                                         child: Some(path[1]),
                                     }));
                                 }
+                                self.last_selected = self.selected.clone();
                                 ctx.invalidate_paint();
                             }
                         }

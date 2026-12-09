@@ -759,6 +759,17 @@ impl UpdateCtx<'_> {
     pub fn emit<A: Any>(&mut self, action: A) {
         self.tree.push_action(self.id, Box::new(action));
     }
+    /// 排版引擎（本帧的，与 measure / paint 同源；树尚未挂引擎时为 `None`）。
+    ///
+    /// 供「动画在 `update` 里才起」的控件（导航选中指示条：应用经 `edit` 直接写选中，
+    /// 控件要到下一帧才知道该从哪一行接到哪一行）。
+    pub fn engine(&self) -> Option<&TextEngine> {
+        self.tree.engine()
+    }
+    /// 上一帧布局矩形（本节点）。`update` 发生在 measure 之前，拿的是上一帧产物。
+    pub fn rect(&self) -> Rect {
+        self.tree.rect(self.id).unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0))
+    }
     /// 按本帧真实经过时间推进动画，未到稳态自动登记下一帧（无需再手动请求）。
     /// 返回动画当前值；调用方仍需 `invalidate_paint()` 以触发重画。
     pub fn animate<A: Animation>(&mut self, anim: &mut A) -> f64 {

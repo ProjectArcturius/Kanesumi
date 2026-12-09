@@ -260,11 +260,21 @@ impl GalleryV2 {
         // 深链直达也要占位；无栈时禁用。宽 / 中档沿用 dg-9「有栈才占位」（630 高小窗
         // 多放一行分类）。`back_enabled` 仍只跟栈。
         let narrow = self.page.borrow().width_class == Some(WidthClass::Minimal);
-        tree.edit::<MetroNavigationView, _>(nav, |v, _| {
+        let back_visible = can_back || narrow;
+        // 只有返回键显隐会改布局（多占一行）；选中 / 禁用态纯视觉。整块按「量测失效」走
+        // 会把整页重新量排一遍 —— 每次切页白付一次全页布局（2026-12-09 与指示条不动同源）。
+        let back_changed = tree
+            .get::<MetroNavigationView>(nav)
+            .is_none_or(|v| v.back_visible != back_visible);
+        tree.edit::<MetroNavigationView, _>(nav, |v, ctx| {
             v.selected = selected;
             v.footer_selected = footer;
-            v.back_visible = can_back || narrow;
+            v.back_visible = back_visible;
             v.set_back_enabled(can_back);
+            ctx.invalidate_paint();
+            if back_changed {
+                ctx.invalidate_arrange();
+            }
         });
     }
 
