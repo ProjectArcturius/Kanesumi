@@ -17,11 +17,13 @@
 
 ## 二、发布动作
 
-- 版本：12 个可发布 crate 全部 `0.2.1`（`kanesumi-gallery` / `kanesumi-cli` / `kanesumi-structure`
-  仍 `publish = false`），按依赖序上传。
+- 版本：11 个可发布 crate 全部 `0.2.1`（`kanesumi-gallery` / `kanesumi-cli` / `kanesumi-structure`
+  仍 `publish = false`），按依赖序上传，全部 ✅（core → i18n → anim → canvas → render → element →
+  a11y → appmenu → platform → controls → harness，每条等到稀疏索引可见才发下一条）。
 - 标签：`v0.2.1` 打在 `main` 当前提交上（0.2.0 那次标签停在 12-08 的旧提交，此处不再追改，
   已推送的标签不动）。
-- AUR：`kanesumi-runtime` 升 `0.2.1-1`（数据来自标签归档）；`kanesumi-gallery-bin` 仍指 0.2.0 的
+- 标签归档校验：`v0.2.1.tar.gz` 的 `sha256=32b96be7…f515`，AUR 侧 `makepkg -o` 已通过。
+- AUR：`kanesumi-runtime` 升 `0.2.1-1`（数据来自标签归档，AUR 提交 `10373c7`，SRCINFO 已重出）；`kanesumi-gallery-bin` 仍指 0.2.0 的
   预编译资产——0.2.1 没有对应的 Release 资产可指，等下一次正式 Release 一并更新，不属于本轮的
   「保证做完」项（用户 2026-12-09 明确把 Release 排除在本轮之外）。
 

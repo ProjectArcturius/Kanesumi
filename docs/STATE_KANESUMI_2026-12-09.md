@@ -56,3 +56,12 @@
    DatePicker / TimePicker / FlipView / PullToRefresh / RichEditBox；动效四页另立域。
 4. **源码条等宽字**（审计 §四-3）：`typography` 加 mono 令牌 + 字体族回落。
 5. **右栏 7 条数据**（审计 §四-2）：需要真机文档 URI，不能编。
+
+## 收尾：0.2.1 与 Android 首轮
+
+- 0.2.1 已发：11 个 crate 全部上架、标签 `v0.2.1` 已推、AUR `kanesumi-runtime` 升 `0.2.1-1`
+  （归档 `sha256=32b96be7…f515`，`makepkg -o` 验过）。记录见 `docs/RELEASE_0.2.1.md`。
+- `kanesumi-gallery-bin` 仍停 0.2.0：0.2.1 无 Release 资产可指，等下次正式 Release。
+- Android 扇区（`Kanesumi-sec-a`，`84f9c9a`）：`MetroSwitch` On 态滑块改恒白；新增 `MetroExpander`
+  与 `MetroInfoBar`（后者按 WinUI 2 `InfoBar_themeresources_v1.xaml` 的淡底取值重写，第一版满色色带
+  已废）。Pixel_8 模拟器（1080×2400@420dpi）浅 / 暗两套截图验收，`assemble apiCheck` 通过。
