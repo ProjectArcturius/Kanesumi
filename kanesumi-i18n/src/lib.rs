@@ -460,17 +460,26 @@ demo-only-source = 只有源语言
         d
     }
 
+    /// 当前 crate 的主次版本（用例基准，不写死版本号 —— 0.2.0 发布时这套用例钉着
+    /// `0.1.x`，版本一升就红，成了每次发版的假警报）。
+    fn ours() -> (u64, u64) {
+        super::major_minor(env!("CARGO_PKG_VERSION")).expect("crate 版本号可解析")
+    }
+
     #[test]
     fn 版本校验_主次版本一致不报() {
-        // crate 0.1.x：补丁号漂移不改变资源格式，不告警。
-        assert_eq!(version_diag_at(&version_root(Some("0.1.7\n"))), None);
+        // 同主次版本、补丁号漂移不改变资源格式 → 不告警。
+        let (major, minor) = ours();
+        assert_eq!(version_diag_at(&version_root(Some(&format!("{major}.{minor}.99\n")))), None);
     }
 
     #[test]
     fn 版本校验_主次版本不一致只报诊断() {
-        let msg = version_diag_at(&version_root(Some("0.2.0")))
+        let (major, minor) = ours();
+        let other = format!("{major}.{}.0", minor + 1);
+        let msg = version_diag_at(&version_root(Some(&other)))
             .expect("主次版本不一致必须给诊断");
-        assert!(msg.contains("0.2.0"));
+        assert!(msg.contains(&other));
         assert!(msg.contains(env!("CARGO_PKG_VERSION")));
         assert!(msg.contains("照常加载"));
     }
