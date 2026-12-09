@@ -161,23 +161,31 @@ macro_rules! control {
 }
 
 /// 全部目录项。清单来自 `rg "impl.*Widget for Metro" kanesumi-controls/src`；
+///
+/// `status` 只表示「XCG 1.1.1.0 的 What's New 里有它」，真源是 `xcg_1.1.1.0/ia_store.tsv`
+/// 的 flags 列（11 项：SwipeControl / PullToRefresh / TreeView / ColorPicker / RatingControl /
+/// ParallaxView / NavigationView / PersonPicture / Acrylic / Reveal / RevealFocus）。
+/// 本仓有页的 9 项打 `New`；PullToRefresh / RevealFocus 两页还没移植，等有页再打。
+/// 2026-12-09 审计前这里标了 16 项与本仓自有项（table / items-repeater / flyout / window…），
+/// 与真机集合无一重合 —— What's New 整页内容因此是错的。
 /// 内部辅助件（行按钮 / 对话框按钮 / SelectorFlyout / TableRow / TableHeader）不列。
 pub static CONTROLS: &[ControlInfo] = &[
     // ── Commanding（真机 11 项，我们有的 5 项按 json 原序；其后是基准外项）──
     // dn-1a：AppBarButton 独立成控件（旧页只有一个 MetroIconButton，已删）。
-    // AppBarToggleButton / AppBarSeparator 是基准表有、真机 1.1.1.0 没有的两页，
-    // 紧跟同族安放；侧栏 / 分类页仍按英文名排序，不依赖这里的原序。
+    // AppBarToggleButton / AppBarSeparator **真机 1.1.1.0 有这两页**（`xcg_1.1.1.0/ia_store.tsv`
+    // 的 Commanding 组明确含 `AppBarSeparator` / `AppBarToggleButton`）；旧注释写成「真机没有」，
+    // 2026-12-09 审计据 ia_store.tsv 更正。侧栏 / 分类页仍按英文名排序，不依赖这里的原序。
     ControlInfo {
         page: Some(crate::pages::app_bar_button::page),
         ..control!("app-bar-button", Commanding, More, None)
     },
     ControlInfo {
         page: Some(crate::pages::app_bar_toggle_button::page),
-        ..control!("app-bar-toggle-button", Commanding, Switch, New)
+        ..control!("app-bar-toggle-button", Commanding, Switch, None)
     },
     ControlInfo {
         page: Some(crate::pages::app_bar_separator::page),
-        ..control!("app-bar-separator", Commanding, Orientation, New)
+        ..control!("app-bar-separator", Commanding, Orientation, None)
     },
     ControlInfo {
         page: Some(crate::pages::button::page),
@@ -189,7 +197,7 @@ pub static CONTROLS: &[ControlInfo] = &[
     },
     ControlInfo {
         page: Some(crate::pages::swipe_control::page),
-        ..control!("swipe-control", Commanding, TouchPointer, None)
+        ..control!("swipe-control", Commanding, TouchPointer, New)
     },
     control!("content-dialog", Commanding, Message, None),
     // 以下 6 项真机 1.1.1.0 没有，按 0.2.0 基准（winui2_gallery.tsv）归到最近的 Commanding；
@@ -215,59 +223,59 @@ pub static CONTROLS: &[ControlInfo] = &[
     },
     ControlInfo {
         page: Some(crate::pages::toggle_button::page),
-        ..control!("toggle-button", Commanding, Switch, New)
+        ..control!("toggle-button", Commanding, Switch, None)
     },
     ControlInfo {
         page: Some(crate::pages::hyperlink_button::page),
-        ..control!("hyperlink-button", Commanding, Link, New)
+        ..control!("hyperlink-button", Commanding, Link, None)
     },
     ControlInfo {
         page: Some(crate::pages::repeat_button::page),
-        ..control!("repeat-button", Commanding, Refresh, New)
+        ..control!("repeat-button", Commanding, Refresh, None)
     },
     ControlInfo {
         page: Some(crate::pages::toggle_split_button::page),
-        ..control!("toggle-split-button", Commanding, Save, New)
+        ..control!("toggle-split-button", Commanding, Save, None)
     },
     // ── Collections（真机 8 项，我们有的 4 项 + 基准外项）──
-    control!("combo-box", Collections, Download, New),
+    control!("combo-box", Collections, Download, None),
     ControlInfo {
         page: Some(crate::pages::grid_view::page),
-        ..control!("grid-view", Collections, ViewAll, New)
+        ..control!("grid-view", Collections, ViewAll, None)
     },
     // `list` 是本仓旧 `MetroList`（对应基准的 ListBox）；ListView / GridView 是 de-a5
     //（2026-12-04）新增的元素树控件，二者不是同一件东西，各自挂页（dg-5b 补充条款）。
     control!("list", Collections, List, None),
     ControlInfo {
         page: Some(crate::pages::list_view::page),
-        ..control!("list-view", Collections, List, New)
+        ..control!("list-view", Collections, List, None)
     },
     ControlInfo {
         page: Some(crate::pages::tree_view::page),
-        ..control!("tree-view", Collections, Bullets, None)
+        ..control!("tree-view", Collections, Bullets, New)
     },
     // 表格行（table.rs，2026-11-07）是基准 DataGrid 的最近对应物：同属集合展示。
     // 首次进 Gallery，标 New。
     ControlInfo {
         page: Some(crate::pages::table::page),
-        ..control!("table", Collections, ViewAll, New)
+        ..control!("table", Collections, ViewAll, None)
     },
-    control!("items-repeater", Collections, List, New),
+    control!("items-repeater", Collections, List, None),
     // ── Data Input（真机 10 项，按 json 原序；我们 8 项，另加基准外项）──
     // CalendarView / CalendarDatePicker 2026-10-01 落地（46c2eae / 0b87025），首次进 Gallery，
     // 标 New（口径见 dg-5d 报告 §三）。
     ControlInfo {
         page: Some(crate::pages::calendar_date_picker::page),
-        ..control!("calendar-date-picker", DataInput, Calendar, New)
+        ..control!("calendar-date-picker", DataInput, Calendar, None)
     },
     ControlInfo {
         page: Some(crate::pages::calendar_view::page),
-        ..control!("calendar-view", DataInput, CalendarDay, New)
+        ..control!("calendar-view", DataInput, CalendarDay, None)
     },
     control!("check-box", DataInput, Accept, None),
     ControlInfo {
         page: Some(crate::pages::color_picker::page),
-        ..control!("color-picker", DataInput, FontColor, None)
+        ..control!("color-picker", DataInput, FontColor, New)
     },
     // RadioButtons 在基准里归 Layout，真机没有该组；按语义归 Data Input（任务书 §一-2）。
     ControlInfo {
@@ -276,7 +284,7 @@ pub static CONTROLS: &[ControlInfo] = &[
     },
     ControlInfo {
         page: Some(crate::pages::rating_control::page),
-        ..control!("rating-control", DataInput, Favorite, None)
+        ..control!("rating-control", DataInput, Favorite, New)
     },
     control!("slider", DataInput, TwoPage, None),
     control!("toggle-switch", DataInput, Switch, None),
@@ -294,7 +302,7 @@ pub static CONTROLS: &[ControlInfo] = &[
     // ── Layout controls（真机 12 项，我们 8 项按 json 原序；其后是基准外项）──
     ControlInfo {
         page: Some(crate::pages::border::page),
-        ..control!("border", Layout, View, None)
+        ..control!("border", Layout, Page2, None)
     },
     ControlInfo {
         page: Some(crate::pages::grid::page),
@@ -303,7 +311,7 @@ pub static CONTROLS: &[ControlInfo] = &[
     // ParallaxView 在基准里归 Motion；真机把它放在 Layout controls（任务书 §一-1 点例）。
     ControlInfo {
         page: Some(crate::pages::parallax_view::page),
-        ..control!("parallax-view", Layout, View, None)
+        ..control!("parallax-view", Layout, SlideShow, New)
     },
     ControlInfo {
         page: Some(crate::pages::scroll_view::page),
@@ -323,7 +331,7 @@ pub static CONTROLS: &[ControlInfo] = &[
     // 控件 2026-10-02 随元素树接入（1b4f1b2），首次进 Gallery，标 New。
     ControlInfo {
         page: Some(crate::pages::tooltip::page),
-        ..control!("tooltip", Layout, Comment, New)
+        ..control!("tooltip", Layout, Comment, None)
     },
     ControlInfo {
         page: Some(crate::pages::variable_sized_wrap_grid::page),
@@ -346,27 +354,27 @@ pub static CONTROLS: &[ControlInfo] = &[
     // （同组 TeachingTip 已在 Layout），故跟随。
     ControlInfo {
         page: Some(crate::pages::flyout::page),
-        ..control!("flyout", Layout, Message, New)
+        ..control!("flyout", Layout, Message, None)
     },
     // ── Rich Content（真机 5 项，我们 2 项按 json 原序）──
     // Image 首次进 Gallery，标 New。
     ControlInfo {
         page: Some(crate::pages::image::page),
-        ..control!("image", RichContent, Pictures, New)
+        ..control!("image", RichContent, Pictures, None)
     },
     ControlInfo {
         page: Some(crate::pages::person_picture::page),
-        ..control!("person-picture", RichContent, Contact, None)
+        ..control!("person-picture", RichContent, Contact, New)
     },
     // ── Styles（真机 3 项，我们 2 项：Acrylic / Reveal；动效五项并入本组，不新开 Motion）──
     ControlInfo {
         page: Some(crate::pages::acrylic::page),
-        ..control!("acrylic", Styles, View, None)
+        ..control!("acrylic", Styles, Filter, New)
     },
     // Reveal 在真机目录里紧跟 Acrylic（`xcg_1.1.1.0/ia_store.tsv:58`）；RevealFocus 仍 out。
     ControlInfo {
         page: Some(crate::pages::reveal::page),
-        ..control!("reveal", Styles, View, None)
+        ..control!("reveal", Styles, View, New)
     },
     // 以下 4 项真机没有：AnimatedIcon / EasingFunction 按基准归 Styles（动效五项进 Styles 是
     // 调度者裁量，任务书 §六-1）；Typography / Color 是本仓两个样式演示页，随组安放。
@@ -380,7 +388,7 @@ pub static CONTROLS: &[ControlInfo] = &[
     // ── Navigation（真机 3 项，我们 2 项 + 基准外项）──
     ControlInfo {
         page: Some(crate::pages::navigation_view::page),
-        ..control!("navigation-view", Navigation, GlobalNavigationButton, None)
+        ..control!("navigation-view", Navigation, GlobalNavigationButton, New)
     },
     control!("pivot", Navigation, TwoPage, None),
     ControlInfo {
@@ -408,10 +416,10 @@ pub static CONTROLS: &[ControlInfo] = &[
     // ── Kanesumi ──
     control!("tile", Kanesumi, ViewAll, None),
     control!("title-bar", Kanesumi, NewWindow, None),
-    control!("status-bar", Kanesumi, ThreeBars, Preview),
+    control!("status-bar", Kanesumi, ThreeBars, None),
     control!("surface", Kanesumi, Page, None),
     control!("candidate-window", Kanesumi, Keyboard, None),
-    control!("window", Kanesumi, NewWindow, Updated),
+    control!("window", Kanesumi, NewWindow, None),
 ];
 
 /// 控件 id → 建页函数（dg-2 起按控件页，未列的用占位页）。
