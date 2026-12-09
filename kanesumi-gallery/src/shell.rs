@@ -283,7 +283,8 @@ impl GalleryV2 {
             return;
         };
         self.close_search_popup(tree);
-        navigate::<PageId>(tree, frame, page, NavigationTransition::Entrance);
+        // 目录 → 控件页是「向下一层」，按 Win10 钻取语义播缩放（不是上滑）。
+        navigate::<PageId>(tree, frame, page, NavigationTransition::DrillIn);
         self.sync_nav(tree);
     }
 

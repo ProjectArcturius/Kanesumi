@@ -935,6 +935,7 @@ pub fn area(&self) -> f32 {
 pub fn ascent(&self, size: f32) -> f32 {
 pub fn backdrop(src: &Icon, width: f32, height: f32, spec: &Acrylic) -> Icon {
 pub fn backdrop_at(
+pub fn bounds(&self) -> Option<Rect> {
 pub fn bounds(&self, light: &RevealLight) -> Rect {
 pub fn bytes(kind: ImageKind, data: &[u8]) -> Self {
 pub fn cache_cap_bytes(&self) -> u64 {
@@ -962,6 +963,7 @@ pub fn cluster_segments<'a>(
 pub fn color(&self, scheme: ColorScheme) -> Color {
 pub fn column(children: Vec<LayoutNode<L>>) -> Self {
 pub fn column_with(spacing: f32, cross: CrossAlign, children: Vec<LayoutNode<L>>) -> Self {
+pub fn commands_bounds<'a>(commands: impl IntoIterator<Item = &'a SceneCommand>) -> Option<Rect> {
 pub fn constrain(self, size: Size) -> Size {
 pub fn coverage(&self, i: usize) -> Option<CoverageRanges<'_>> { [hidden]
 pub fn coverage(&self, i: usize) -> Option<CoverageRanges<'a>> { [hidden]
@@ -1070,6 +1072,7 @@ pub fn new(path: impl Into<PathBuf>, collection_tag: Option<&'static str>) -> Se
 pub fn new(text: impl Into<String>, style: TextStyle, color: Color) -> Self {
 pub fn nodes(&self) -> &[LaidNode<L>] {
 pub fn normalized(self) -> Self {
+pub fn offset_fade(&mut self, dx: f32, dy: f32, alpha: f32) {
 pub fn open(path: &std::path::Path) -> Result<Self, OpenError> { [hidden]
 pub fn optical_center(&self, style: TextStyle) -> f32 {
 pub fn optical_center_offset(&self, rect: Rect) -> f32 {
@@ -1225,7 +1228,7 @@ pub use reveal::{RevealLight, Spotlight};
 pub use rich_text::{
 pub use rustybuzz::ttf_parser;
 pub use scale::{set_surface_scale, surface_scale};
-pub use scene::{Scene, SceneCommand, TextAlign, TextRun};
+pub use scene::{Scene, SceneCommand, TextAlign, TextRun, commands_bounds};
 pub use text::{
 pub use word_wrap::wrap_words_with_width;
 
@@ -1426,9 +1429,11 @@ TransitionHandle.start: Instant [NE]
 TransitionParams.curve: [f32; 4] [NE]
 TransitionParams.delay_ms: u32 [NE]
 TransitionParams.duration_ms: u32 [NE]
+TransitionParams.from_scale: f32 [NE]
 TransitionParams.keep_layer: bool [NE]
 TransitionParams.offset: f32 [NE]
 TransitionParams.stagger_ms: u32 [NE]
+TransitionParams.to_scale: f32 [NE]
 VisualAnim.curve: [f32; 4] [NE]
 VisualAnim.delay_ms: u32 [NE]
 VisualAnim.duration_ms: u32 [NE]

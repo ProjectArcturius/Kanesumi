@@ -1811,17 +1811,18 @@ impl Tree {
     }
 
     /// 节点当前的主画面转场呈现值（偏移已对齐物理像素）；没有或已是中性值时为 `None`。
-    pub(crate) fn inline_visual(&self, id: WidgetId) -> Option<(Point, f32)> {
+    pub(crate) fn inline_visual(&self, id: WidgetId) -> Option<(Point, f32, f32)> {
         let t = self.inline_transitions.get(&id)?;
-        let (off, op) = t.visual;
+        let (off, op, scale) = t.visual;
         // 偏移对齐物理像素：文字按整像素落位，滑动中不发虚、不抖（图层路径由合成器采样，
         // 这里是客户端重画，必须自己对齐）。
         let s = kanesumi_canvas::surface_scale().max(1.0);
         let off = Point::new((off.x * s).round() / s, (off.y * s).round() / s);
-        if off.x == 0.0 && off.y == 0.0 && op >= 1.0 {
+        // 缩放中性值留 1e-4 余量：缓动尾巴上的 0.9999 不值得多一层命令。
+        if off.x == 0.0 && off.y == 0.0 && op >= 1.0 && (scale - 1.0).abs() < 1e-4 {
             return None;
         }
-        Some((off, op))
+        Some((off, op, scale))
     }
 
     /// 子树实际绘制范围（各节点 `damage_bounds` 之并；裁剪子项的节点收进自身矩形）。
@@ -1873,9 +1874,21 @@ impl Tree {
                 continue;
             }
             if let Some(ext) = self.inline_extent(id) {
+                // 缩放 ≤ 1（钻取入场 0.8→1.0）时未缩放外接框是超集，按它记损伤只会多报；
+                // 放大态（返回 1.2→1.0）按最大缩放把框向外扩，避免边缘漏画。
                 for v in [prev, next] {
-                    let (off, _) = v.unwrap_or((Point::ORIGIN, 1.0));
-                    self.add_damage(Rect::new(ext.origin.x + off.x, ext.origin.y + off.y, ext.size.width, ext.size.height));
+                    let (off, _, scale) = v.unwrap_or((Point::ORIGIN, 1.0, 1.0));
+                    let k = scale.max(1.0);
+                    let cx = ext.origin.x + ext.size.width * 0.5;
+                    let cy = ext.origin.y + ext.size.height * 0.5;
+                    let w = ext.size.width * k;
+                    let h = ext.size.height * k;
+                    self.add_damage(Rect::new(
+                        cx - w * 0.5 + off.x,
+                        cy - h * 0.5 + off.y,
+                        w,
+                        h,
+                    ));
                 }
             }
             self.mark_dirty();
@@ -2516,9 +2529,22 @@ impl Tree {
         // 主画面转场：子树照常拼，再把本段命令整体平移 + 乘透明度。子树内另有转场的
         // 已在递归里先变换过，这里再叠一层（位移相加、透明度相乘）。平移后的子树不再按
         // 原位置剔除（cull 传 None）。
-        if let Some((off, op)) = self.inline_visual(id) {
+        if let Some((off, op, scale)) = self.inline_visual(id) {
             let start = scene.commands.len();
+            // 缩放绕节点布局中心（不含转场偏移 —— 偏移随后由 `offset_fade` 统一叠加）。
+            let pivot = self.node(id).map_or(Point::ORIGIN, |n| {
+                Point::new(
+                    n.rect.origin.x + n.rect.size.width * 0.5,
+                    n.rect.origin.y + n.rect.size.height * 0.5,
+                )
+            });
+            if (scale - 1.0).abs() > 1e-4 {
+                scene.commands.push(SceneCommand::PushScale { scale, origin: pivot });
+            }
             self.compose_inner(id, scene, None, keys);
+            if (scale - 1.0).abs() > 1e-4 {
+                scene.commands.push(SceneCommand::PopScale);
+            }
             for c in &mut scene.commands[start..] {
                 c.offset_fade(off.x, off.y, op);
             }

@@ -66,14 +66,17 @@ pub(crate) struct Inst {
     params: [f32; 4],
     /// Reveal 衰减：(linear, quadratic)。
     lq: [f32; 2],
+    /// 转场缩放（只影响光栅化，不改布局）：`x = K`（0 = 无缩放），`yz = (Tx, Ty)`。
+    /// 变换：`屏幕坐标 = K × 场景坐标 + T`（CPU 侧把「绕中心缩放」压成这一条仿射）。
+    zoom: [f32; 4],
 }
 
-const _: () = assert!(std::mem::size_of::<Inst>() == 128);
+const _: () = assert!(std::mem::size_of::<Inst>() == 144);
 
 /// 实例顶点属性（offset 显式对齐 `Inst` 真实布局：repr(C)，[f32;4] 对齐 4）。
-/// kind+flags @0（8B）、rect@8、p@24、q@40、color@56、clip@72、light@88、params@104、lq@120。
+/// kind+flags @0（8B）、rect@8、p@24、q@40、color@56、clip@72、light@88、params@104、lq@120、zoom@128。
 /// 用 `offset_of!` 取值守住（`inst_布局大小与对齐` 测试）。三条实例管线共用。
-static INST_ATTRS: [wgpu::VertexAttribute; 9] = [
+static INST_ATTRS: [wgpu::VertexAttribute; 10] = [
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32x2, offset: std::mem::offset_of!(Inst, kind) as u64, shader_location: 0 },
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, rect) as u64, shader_location: 1 },
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, p) as u64, shader_location: 2 },
@@ -83,6 +86,7 @@ static INST_ATTRS: [wgpu::VertexAttribute; 9] = [
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, light) as u64, shader_location: 6 },
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, params) as u64, shader_location: 7 },
     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x2, offset: std::mem::offset_of!(Inst, lq) as u64, shader_location: 8 },
+    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: std::mem::offset_of!(Inst, zoom) as u64, shader_location: 9 },
 ];
 
 /// 实例顶点缓冲布局（实例步进）。
@@ -476,6 +480,10 @@ fn encode_scene(
     let s = self.scale;
     let mut clips = ClipStack::new(Rect::new(0.0, 0.0, self.width, self.height), s);
     let color = |c: &Color| [c.r, c.g, c.b, c.a];
+    // 转场缩放栈（物理像素口径）。命令逐条编码后，把本命令产出的实例按当前复合变换
+    // 打上 `zoom`；渲染器在顶点 / 片元两侧都还原到未缩放空间，所以 SDF、圆角、字形 UV
+    // 全部按原坐标算，只是最终位置与尺寸被缩放。
+    let mut zooms: Vec<(f32, f32, f32)> = Vec::new();
     // 背景填充已由清屏色承担（`background_fill_color`）；跳过第一条 FillRect，避免二次整面填充。
     let mut background_skipped = !skip_background;
     for cmd in &scene.commands {
@@ -483,9 +491,17 @@ fn encode_scene(
             background_skipped = true;
             continue;
         }
+        let inst_start = insts.len();
         match cmd {
             SceneCommand::PushClip { rect } => clips.push(*rect),
             SceneCommand::PopClip => clips.pop(),
+            SceneCommand::PushScale { scale, origin } => {
+                let k = scale.clamp(0.01, 100.0);
+                zooms.push((k, origin.x * s, origin.y * s));
+            }
+            SceneCommand::PopScale => {
+                zooms.pop();
+            }
             SceneCommand::FillRect { color: c, rect, corner_radius } => {
                 let Some(clip) = clips.current() else { continue };
                 if rect.is_empty() {
@@ -507,6 +523,7 @@ fn encode_scene(
                     light: [0.0; 4],
                     params: [0.0; 4],
                     lq: [0.0; 2],
+            zoom: [0.0; 4],
                 }, cull);
             }
             SceneCommand::StrokeRect { color: c, rect, thickness, corner_radius } => {
@@ -525,6 +542,7 @@ fn encode_scene(
                     light: [0.0; 4],
                     params: [0.0; 4],
                     lq: [0.0; 2],
+            zoom: [0.0; 4],
                 }, cull);
             }
             SceneCommand::Arc { center, radius, thickness, color: c, start_deg, end_deg } => {
@@ -546,6 +564,7 @@ fn encode_scene(
                     light: [0.0; 4],
                     params: [0.0; 4],
                     lq: [0.0; 2],
+            zoom: [0.0; 4],
                 }, cull);
             }
             SceneCommand::Triangle { p0, p1, p2, color: c } => {
@@ -563,6 +582,7 @@ fn encode_scene(
                     light: [0.0; 4],
                     params: [0.0; 4],
                     lq: [0.0; 2],
+            zoom: [0.0; 4],
                 }, cull);
             }
             SceneCommand::Shadow { rect, corner_radius, blur, color: c } => {
@@ -595,6 +615,7 @@ fn encode_scene(
                     light: [0.0; 4],
                     params: [0.0; 4],
                     lq: [0.0; 2],
+            zoom: [0.0; 4],
                 }, cull);
             }
             SceneCommand::RevealBorder { rect, corner_radius, thickness, base_color, light_color } => {
@@ -615,6 +636,7 @@ fn encode_scene(
                     light: color(light_color),
                     params: [spot.height, spot.inner_cone_deg, spot.outer_cone_deg, spot.constant_attenuation],
                     lq: [spot.linear_attenuation, spot.quadratic_attenuation],
+                    zoom: [0.0; 4],
                 }, cull);
             }
             SceneCommand::RevealFill { rect, corner_radius, base_color, light_color } => {
@@ -639,6 +661,7 @@ fn encode_scene(
                     light: color(light_color),
                     params: [spot.height, spot.inner_cone_deg, spot.outer_cone_deg, spot.constant_attenuation],
                     lq: [spot.linear_attenuation, spot.quadratic_attenuation],
+                    zoom: [0.0; 4],
                 }, cull);
             }
             SceneCommand::Text { .. } => {
@@ -659,6 +682,21 @@ fn encode_scene(
                 WARNED.call_once(|| {
                     log::warn!("Kanesumi GPU 画布：遇到未实现的场景命令（画布图元新增后需补 canvas_v2）");
                 });
+            }
+        }
+        // 本命令产出的实例套上当前复合缩放（只改光栅化，不改布局）。
+        if !zooms.is_empty() && insts.len() > inst_start {
+            let mut k = 1.0_f32;
+            let mut tx = 0.0_f32;
+            let mut ty = 0.0_f32;
+            for &(zk, ox, oy) in &zooms {
+                // 逐层复合：x' = o + k·(x − o)
+                tx = zk * tx + ox * (1.0 - zk);
+                ty = zk * ty + oy * (1.0 - zk);
+                k *= zk;
+            }
+            for inst in &mut insts[inst_start..] {
+                inst.zoom = [k, tx, ty, 0.0];
             }
         }
     }
@@ -1500,6 +1538,7 @@ fn push_rule_inst(
             light: [0.0; 4],
             params: [0.0; 4],
             lq: [0.0; 2],
+            zoom: [0.0; 4],
         },
         cull,
     );
@@ -1608,6 +1647,7 @@ impl CanvasV2 {
                 light: [0.0; 4],
                 params: [0.0; 4],
                 lq: [0.0; 2],
+            zoom: [0.0; 4],
             }, cull);
         }
     }
@@ -1710,6 +1750,7 @@ impl CanvasV2 {
                     light: [0.0; 4],
                     params: [0.0; 4],
                     lq: [0.0; 2],
+            zoom: [0.0; 4],
                 },
                 cull,
             );
@@ -1892,6 +1933,7 @@ impl CanvasV2 {
             light: [0.0; 4],
             params: [0.0; 4],
             lq: [0.0; 2],
+            zoom: [0.0; 4],
         };
         if cull.is_none_or(|d| inst_intersects(inst.rect, d)) {
             if let Some(k) = own_key {
@@ -2310,6 +2352,7 @@ impl CanvasV2 {
                 light: [0.0; 4],
                 params: [0.0; 4],
                 lq: [0.0; 2],
+            zoom: [0.0; 4],
             };
             self.ctx.queue.write_buffer(&self.clear_buf, 0, bytemuck::bytes_of(&clear_inst));
         }
@@ -3338,6 +3381,7 @@ mod tests {
             light: [0.0; 4],
             params: [0.0; 4],
             lq: [0.0; 2],
+            zoom: [0.0; 4],
         };
         // 5 个图元：第 0(x=15 相交)、第 1(x=50 不相交)、第 2(x=20 相交)、第 3(x=80 不相交)、第 4(x=22 相交)
         push_inst(&mut list, make_inst(0, 15.0), Some(d));

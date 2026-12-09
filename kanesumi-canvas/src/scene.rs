@@ -211,6 +211,15 @@ pub enum SceneCommand {
         base_color: Color,
         light_color: Color,
     },
+    /// 压入一层**等比缩放**（以 `origin` 为中心）。只影响光栅化，不影响布局与命中
+    /// （COMPOSITION 契约 12）。嵌套的 `PushScale` 逐层复合。
+    ///
+    /// 用途：没有合成图层的合成器（KWin / Mutter / sway）上，页面「钻取」转场在主画面里
+    /// 播缩放（2026-12-09 用户裁定：Win10 的钻取是缩放，不是上滑）。参 `docs/ANIMATION_SPEC`
+    /// §Ⅴ「DrillIn」。
+    PushScale { scale: f32, origin: Point },
+    /// 弹出一层缩放。与 `PushScale` 必须成对。
+    PopScale,
 }
 
 /// 一帧场景 —— App / 控件的渲染产物，由 harness 外壳光栅化。
@@ -254,7 +263,10 @@ impl SceneCommand {
                 let y1 = p0.y.max(p1.y).max(p2.y);
                 Rect::new(x0, y0, x1 - x0, y1 - y0)
             }
-            SceneCommand::PushClip { .. } | SceneCommand::PopClip => return None,
+            SceneCommand::PushClip { .. }
+            | SceneCommand::PopClip
+            | SceneCommand::PushScale { .. }
+            | SceneCommand::PopScale => return None,
         };
         let finite = [r.origin.x, r.origin.y, r.size.width, r.size.height].iter().all(|v| v.is_finite());
         if !finite || r.size.width <= 0.0 || r.size.height <= 0.0 {
@@ -298,7 +310,12 @@ impl SceneCommand {
                 fade(color);
             }
             SceneCommand::PushClip { rect } => mv(rect),
-            SceneCommand::PopClip => {}
+            // 嵌套在移动子树里的缩放层：中心跟着走，缩放比不变。
+            SceneCommand::PushScale { origin, .. } => {
+                origin.x += dx;
+                origin.y += dy;
+            }
+            SceneCommand::PopClip | SceneCommand::PopScale => {}
             SceneCommand::Image { rect, opacity, .. } => {
                 mv(rect);
                 *opacity *= alpha;
@@ -681,7 +698,11 @@ impl Scene {
                     p2.x += offset.x;
                     p2.y += offset.y;
                 }
-                SceneCommand::PopClip => {}
+                SceneCommand::PushScale { origin, .. } => {
+                    origin.x += offset.x;
+                    origin.y += offset.y;
+                }
+                SceneCommand::PopClip | SceneCommand::PopScale => {}
             }
         }
     }

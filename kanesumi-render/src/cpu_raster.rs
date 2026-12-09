@@ -410,9 +410,45 @@ impl CpuRenderer {
             }
         };
         let mut clip_stack: Vec<Option<Rect>> = Vec::new();
+        // 转场缩放栈（逻辑坐标，绕 `origin` 等比）：几何逐命令换算成缩放后的坐标。
+        let mut zooms: Vec<(f32, Point)> = Vec::new();
         for (index, cmd) in scene.commands.iter().enumerate() {
             if first_image_copied && index == 0 { continue; }
+            // 每条命令落地前取一次当前复合缩放：`(k, ox, oy)`，None = 恒等。
+            let z: Option<(f32, f32, f32)> = if zooms.is_empty() {
+                None
+            } else {
+                let mut k = 1.0_f32;
+                let mut tx = 0.0_f32;
+                let mut ty = 0.0_f32;
+                for &(zk, o) in &zooms {
+                    tx = zk * tx + o.x * (1.0 - zk);
+                    ty = zk * ty + o.y * (1.0 - zk);
+                    k *= zk;
+                }
+                Some((k, tx, ty))
+            };
+            let map = |r: Rect| -> Rect {
+                match z {
+                    Some((k, tx, ty)) => Rect::new(
+                        r.origin.x * k + tx,
+                        r.origin.y * k + ty,
+                        r.size.width * k,
+                        r.size.height * k,
+                    ),
+                    None => r,
+                }
+            };
+            let k = z.map_or(1.0, |(k, _, _)| k);
             match cmd {
+                SceneCommand::PushScale { scale: zs, origin } => {
+                    zooms.push((zs.clamp(0.01, 100.0), *origin));
+                    continue;
+                }
+                SceneCommand::PopScale => {
+                    zooms.pop();
+                    continue;
+                }
                 SceneCommand::PushClip { rect } => {
                     let effective = match clip_stack.last().copied() {
                         Some(Some(parent)) => intersect_logical(parent, *rect),
@@ -434,7 +470,7 @@ impl CpuRenderer {
                     let Some(clip) = resolve_clip(&clip_stack) else {
                         continue;
                     };
-                    self.fill_rect(*rect, *corner_radius, *color, clip);
+                    self.fill_rect(map(*rect), *corner_radius * k, *color, clip);
                 }
                 SceneCommand::StrokeRect {
                     color,
@@ -446,7 +482,7 @@ impl CpuRenderer {
                         continue;
                     };
                     self.fill_triangles(
-                        triangulate_stroke(*rect, *corner_radius, *thickness),
+                        triangulate_stroke(map(*rect), *corner_radius * k, *thickness * k),
                         *color,
                         clip,
                     );
@@ -463,7 +499,13 @@ impl CpuRenderer {
                         continue;
                     };
                     self.fill_triangles(
-                        triangulate_arc(*center, *radius, *thickness, *start_deg, *end_deg),
+                        triangulate_arc(
+                            map(Rect::new(center.x, center.y, 0.0, 0.0)).origin,
+                            *radius * k,
+                            *thickness * k,
+                            *start_deg,
+                            *end_deg,
+                        ),
                         *color,
                         clip,
                     );
@@ -472,7 +514,12 @@ impl CpuRenderer {
                     let Some(clip) = resolve_clip(&clip_stack) else {
                         continue;
                     };
-                    self.fill_triangles(vec![Triangle::new(*p0, *p1, *p2)], *color, clip);
+                    let tp = |q: &Point| map(Rect::new(q.x, q.y, 0.0, 0.0)).origin;
+                    self.fill_triangles(
+                        vec![Triangle::new(tp(p0), tp(p1), tp(p2))],
+                        *color,
+                        clip,
+                    );
                 }
                 SceneCommand::Shadow {
                     rect,
@@ -483,7 +530,7 @@ impl CpuRenderer {
                     let Some(clip) = resolve_clip(&clip_stack) else {
                         continue;
                     };
-                    self.fill_shadow(*rect, *corner_radius, *blur, *color, clip);
+                    self.fill_shadow(map(*rect), *corner_radius * k, *blur * k, *color, clip);
                 }
                 SceneCommand::RevealBorder {
                     rect,
@@ -496,9 +543,9 @@ impl CpuRenderer {
                         continue;
                     };
                     self.fill_reveal(
-                        *rect,
-                        *corner_radius,
-                        Some(*thickness),
+                        map(*rect),
+                        *corner_radius * k,
+                        Some(*thickness * k),
                         *base_color,
                         *light_color,
                         clip,
@@ -513,7 +560,7 @@ impl CpuRenderer {
                     let Some(clip) = resolve_clip(&clip_stack) else {
                         continue;
                     };
-                    self.fill_reveal(*rect, *corner_radius, None, *base_color, *light_color, clip);
+                    self.fill_reveal(map(*rect), *corner_radius * k, None, *base_color, *light_color, clip);
                 }
                 SceneCommand::Text {
                     content,
@@ -557,6 +604,7 @@ impl CpuRenderer {
                         *max_lines,
                         *overflow,
                         Some(text_clip),
+                        z,
                     );
                 }
                 SceneCommand::RichText {
@@ -588,6 +636,7 @@ impl CpuRenderer {
                         *max_lines,
                         *overflow,
                         Some(text_clip),
+                        z,
                     );
                 }
                 SceneCommand::Image {
@@ -601,7 +650,7 @@ impl CpuRenderer {
                     let Some(clip) = resolve_clip(&clip_stack) else {
                         continue;
                     };
-                    self.emit_image(rgba.as_ref(), *width, *height, *rect, *tint, *opacity, clip);
+                    self.emit_image(rgba.as_ref(), *width, *height, map(*rect), *tint, *opacity, clip);
                 }
                 // `SceneCommand` 是 `#[non_exhaustive]`（画布还会加图元，参 docs/CANVAS_PLAN.md）：
                 // 本后端的显式兜底。新图元上线时这里**必须**补实现，否则画面缺一块——
@@ -1189,8 +1238,16 @@ impl CpuRenderer {
         max_lines: Option<usize>,
         overflow: kanesumi_canvas::TextOverflow,
         clip: Option<Rect>,
+        zoom: Option<(f32, f32, f32)>,
     ) {
         let scale = self.scale;
+        // 转场缩放：排版仍按未缩放矩形（缓存键不变），只在落地时缩放字形目标矩形。
+        let zg = move |x: f32, y: f32, w: f32, h: f32| -> (f32, f32, f32, f32) {
+            match zoom {
+                Some((k, tx, ty)) => (x * k + tx, y * k + ty, w * k, h * k),
+                None => (x, y, w, h),
+            }
+        };
         let c = [color.r, color.g, color.b, color.a];
         // 浓度旋钮：对比度 / gamma 在此折成「覆盖率 → 覆盖率」查表（前景亮度定档）；
         // 全默认时 lut = None，覆盖率原样进混合，逐像素不变。
@@ -1209,7 +1266,8 @@ impl CpuRenderer {
             Some(e) if e.content.as_ref() == content => {
                 for g in &e.placed {
                     if let Some((_, bitmap)) = glyphs.get(&g.key) {
-                        self.blit_coverage(bitmap, g.x, g.y, g.w, g.h, c, lut.as_ref(), clip);
+                        let (x, y, w, h) = zg(g.x, g.y, g.w, g.h);
+                        self.blit_coverage(bitmap, x, y, w, h, c, lut.as_ref(), clip);
                     }
                 }
                 true
@@ -1249,7 +1307,8 @@ impl CpuRenderer {
             };
             for g in &placed {
                 if let Some((_, bitmap)) = glyphs.get(&g.key) {
-                    self.blit_coverage(bitmap, g.x, g.y, g.w, g.h, c, lut.as_ref(), clip);
+                    let (x, y, w, h) = zg(g.x, g.y, g.w, g.h);
+                    self.blit_coverage(bitmap, x, y, w, h, c, lut.as_ref(), clip);
                 }
             }
             cache.insert(
@@ -1276,8 +1335,15 @@ impl CpuRenderer {
         max_lines: Option<usize>,
         overflow: kanesumi_canvas::TextOverflow,
         clip: Option<Rect>,
+        zoom: Option<(f32, f32, f32)>,
     ) {
         let scale = self.scale;
+        let zg = move |x: f32, y: f32, w: f32, h: f32| -> (f32, f32, f32, f32) {
+            match zoom {
+                Some((k, tx, ty)) => (x * k + tx, y * k + ty, w * k, h * k),
+                None => (x, y, w, h),
+            }
+        };
         let tuning = self.text_tuning;
         let key = rich_layout_key(runs, rect, align, wrap, max_lines, overflow, scale);
         let mut cache = std::mem::take(&mut self.rich_cache);
@@ -1319,15 +1385,26 @@ impl CpuRenderer {
         let entry = &cache[&key];
         // 底色先画（高亮 / 行内代码衬底），再画装饰线，最后画字 —— 与排版结果的
         // 绘制顺序契约一致（`RichTextLayout` 文档）。
+        let zr = |r: Rect| -> Rect {
+            match zoom {
+                Some((k, tx, ty)) => Rect::new(
+                    r.origin.x * k + tx,
+                    r.origin.y * k + ty,
+                    r.size.width * k,
+                    r.size.height * k,
+                ),
+                None => r,
+            }
+        };
         for b in &entry.layout.backgrounds {
-            self.fill_rect(b.rect, 0.0, b.color, clip);
+            self.fill_rect(zr(b.rect), 0.0, b.color, clip);
         }
         // 下划线与删除线衬在字下面，与 GPU 路径同序。
         for u in &entry.layout.underlines {
-            self.fill_rect(u.rect, 0.0, u.color, clip);
+            self.fill_rect(zr(u.rect), 0.0, u.color, clip);
         }
         for s in &entry.layout.strikeouts {
-            self.fill_rect(s.rect, 0.0, s.color, clip);
+            self.fill_rect(zr(s.rect), 0.0, s.color, clip);
         }
         // 同一 run 的字形共用颜色与物理字号：LUT 只在任一变化时重算（1 MB 文本不逐字建表）。
         let mut last_bits = None;
@@ -1347,7 +1424,8 @@ impl CpuRenderer {
                     last_lut = tuning.coverage_lut(c, size_phys);
                     last_bits = Some(bits);
                 }
-                self.blit_coverage(bitmap, g.x, g.y, g.w, g.h, c, last_lut.as_ref(), clip);
+                let (x, y, w, h) = zg(g.x, g.y, g.w, g.h);
+                self.blit_coverage(bitmap, x, y, w, h, c, last_lut.as_ref(), clip);
             }
         }
         self.rich_cache = cache;

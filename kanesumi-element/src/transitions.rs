@@ -112,6 +112,10 @@ pub struct TransitionParams {
     pub curve: [f32; 4],
     /// 终值后是否保留图层。`false`（默认）= 收到 `Done` / `Cancelled` 后撤图层。
     pub keep_layer: bool,
+    /// 起始 / 终止缩放（1 = 不缩放）。只有 `DrillIn` / `DrillOut` 用非 1 值；
+    /// 布局与命中不受影响（参 COMPOSITION 契约 12）。
+    pub from_scale: f32,
+    pub to_scale: f32,
 }
 
 /// 转场句柄：本次转场的身份与起始时刻。`start` 供调用方估算当前视觉值（中断接续）。
@@ -144,6 +148,9 @@ pub(crate) struct ActiveTransition {
     pub(crate) from_opacity: f32,
     pub(crate) to_offset: Point,
     pub(crate) to_opacity: f32,
+    /// 起始 / 终止缩放（只有钻取转场非 1；合成图层路径不吃，客户端主画面路径吃）。
+    pub(crate) from_scale: f32,
+    pub(crate) to_scale: f32,
     pub(crate) keep_layer: bool,
 }
 
@@ -162,8 +169,8 @@ pub(crate) struct InlineTransition {
     /// 按帧 dt 累计而不是墙钟：起跑帧固定 t = 0，**不吃**起跑帧的 dt。12-08 的客户端滑动
     /// 就是把空闲后第一帧的 dt（≈ 400 ms）算了进去，300 ms 的滑动一帧走完，等于硬切。
     pub(crate) elapsed_ms: Option<f64>,
-    /// 本帧呈现值（偏移, 不透明度）。
-    pub(crate) visual: (Point, f32),
+    /// 本帧呈现值（偏移, 不透明度, 缩放）。
+    pub(crate) visual: (Point, f32, f32),
 }
 
 impl InlineTransition {
@@ -175,14 +182,16 @@ impl InlineTransition {
         };
         self.elapsed_ms = Some(e);
         let a = &self.anim;
-        self.visual = lerp_visual(
+        self.visual = lerp_values(
             a.curve,
             a.duration_ms,
             a.delay_ms,
             a.from_offset,
             a.from_opacity,
+            a.from_scale,
             a.to_offset,
             a.to_opacity,
+            a.to_scale,
             e,
         );
         e >= a.delay_ms + a.duration_ms
@@ -234,6 +243,8 @@ impl TransitionParams {
         offset: 40.0,
         curve: CURVE_UWP_OPEN,
         keep_layer: false,
+        from_scale: 1.0,
+        to_scale: 1.0,
     };
 
     /// Content 缺省：同 Entrance 时长，位移更小（16px）、stagger 归零。
@@ -244,26 +255,37 @@ impl TransitionParams {
         offset: 16.0,
         curve: CURVE_UWP_OPEN,
         keep_layer: false,
+        from_scale: 1.0,
+        to_scale: 1.0,
     };
 
-    /// DrillIn 缺省：300ms / 位移 16px / UWP 开曲线（图层无缩放，位移 + 透明近似）。
+    /// DrillIn 缺省：300ms / 纯缩放 0.8→1.0 / UWP 开曲线。
+    ///
+    /// 一手源：微软 `page-transitions` 文档的 drill 示例动画（`drill.gif`，1152×648 @ 20ms/帧）
+    /// 逐帧量到页面内容约 0.79 → 1.00（2026-12-09 实测 `docs/ANIMATION_SPEC.md` §Ⅴ）。
     pub const DRILL_IN: Self = Self {
         duration_ms: 300,
         delay_ms: 0,
         stagger_ms: 0,
-        offset: 16.0,
+        offset: 0.0,
         curve: CURVE_UWP_OPEN,
         keep_layer: false,
+        from_scale: 0.8,
+        to_scale: 1.0,
     };
 
-    /// DrillOut 缺省：200ms / 位移 16px / UWP 关曲线（离场快于入场）。
+    /// DrillOut 缺省：200ms / 缩放 1.2→1.0（返回时父页从放大态收回）/ UWP 关曲线。
+    ///
+    /// 一手源：同一份 `drill.gif` 的返回段量到入场页 1.20 → 1.00（2026-12-09）。
     pub const DRILL_OUT: Self = Self {
         duration_ms: 200,
         delay_ms: 0,
         stagger_ms: 0,
-        offset: 16.0,
+        offset: 0.0,
         curve: CURVE_UWP_CLOSE,
         keep_layer: false,
+        from_scale: 1.2,
+        to_scale: 1.0,
     };
 
     /// Reposition 缺省：150ms / 立方缓出。一手源：UWP `RepositionThemeAnimation` 0.15s（参 CONTROL_SPEC §10）。
@@ -274,6 +296,8 @@ impl TransitionParams {
         offset: 0.0,
         curve: CURVE_EASE_OUT_CUBIC,
         keep_layer: false,
+        from_scale: 1.0,
+        to_scale: 1.0,
     };
 
     /// PopIn 缺省：300ms / 位移 24px / UWP 开曲线。一手源：UWP CommandBarFlyout OpeningStoryboard 300ms。
@@ -284,6 +308,8 @@ impl TransitionParams {
         offset: 24.0,
         curve: CURVE_UWP_OPEN,
         keep_layer: false,
+        from_scale: 1.0,
+        to_scale: 1.0,
     };
 
     /// PopOut 缺省：150ms / 位移 24px / UWP 关曲线。一手源：同源 150ms（参 presets DURATION_SHEET_DISMISS）。
@@ -294,6 +320,8 @@ impl TransitionParams {
         offset: 24.0,
         curve: CURVE_UWP_CLOSE,
         keep_layer: false,
+        from_scale: 1.0,
+        to_scale: 1.0,
     };
 
     /// 改起始延迟（毫秒）。容器逐项入场用它叠加错位，避免逐个手写整份参数。
@@ -325,25 +353,33 @@ impl Transition {
     /// （`Reposition` 由 `from - rect_origin` 求旧位偏移）。
     fn resolve(self, p: TransitionParams, rect_origin: Point) -> Resolved {
         let d = p.offset;
+        let (from_scale, to_scale) = (p.from_scale, p.to_scale);
         match self {
             Transition::Entrance { .. } | Transition::Content => Resolved {
                 from_offset: Point::new(0.0, d),
                 from_opacity: 0.0,
                 to_offset: Point::ORIGIN,
                 to_opacity: 1.0,
+                from_scale,
+                to_scale,
             },
             // 图层 API 无缩放：用「下方偏移 + 透明」近似「略缩小放大到位」。
+            // 钻取 = 纯缩放：起始略小 / 略大，放大到原位，不位移。
             Transition::DrillIn => Resolved {
-                from_offset: Point::new(0.0, d),
+                from_offset: Point::ORIGIN,
                 from_opacity: 0.0,
                 to_offset: Point::ORIGIN,
                 to_opacity: 1.0,
+                from_scale,
+                to_scale,
             },
             Transition::DrillOut => Resolved {
                 from_offset: Point::ORIGIN,
-                from_opacity: 1.0,
-                to_offset: Point::new(0.0, d),
-                to_opacity: 0.0,
+                from_opacity: 0.0,
+                to_offset: Point::ORIGIN,
+                to_opacity: 1.0,
+                from_scale,
+                to_scale,
             },
             Transition::Reposition { from } => Resolved {
                 from_offset: Point::new(
@@ -353,6 +389,8 @@ impl Transition {
                 from_opacity: 1.0,
                 to_offset: Point::ORIGIN,
                 to_opacity: 1.0,
+                from_scale,
+                to_scale,
             },
             Transition::PopIn { edge } => {
                 let (ux, uy) = edge.unit();
@@ -361,6 +399,8 @@ impl Transition {
                     from_opacity: 0.0,
                     to_offset: Point::ORIGIN,
                     to_opacity: 1.0,
+                    from_scale,
+                    to_scale,
                 }
             }
             Transition::PopOut { edge } => {
@@ -370,6 +410,8 @@ impl Transition {
                     from_opacity: 1.0,
                     to_offset: Point::new(ux * d, uy * d),
                     to_opacity: 0.0,
+                    from_scale,
+                    to_scale,
                 }
             }
         }
@@ -383,6 +425,8 @@ struct Resolved {
     from_opacity: f32,
     to_offset: Point,
     to_opacity: f32,
+    from_scale: f32,
+    to_scale: f32,
 }
 
 /// 一次转场的**视觉量**：初值 / 终值 + 时长 / 曲线。由 [`Transition::visual`] 解析。
@@ -452,6 +496,39 @@ pub fn visual_at_ms(a: &VisualAnim, elapsed_ms: f64) -> (Point, f32) {
 }
 
 /// 视觉值插值的唯一实现（`estimate` 与 `visual_at_ms` 共用，防止两处缓动分叉）。
+///
+/// 带缩放的三元组版本：主画面转场（无合成图层）需要「偏移 + 不透明度 + 缩放」。
+#[allow(clippy::too_many_arguments)]
+fn lerp_values(
+    curve: [f32; 4],
+    duration_ms: f64,
+    delay_ms: f64,
+    from_offset: Point,
+    from_opacity: f32,
+    from_scale: f32,
+    to_offset: Point,
+    to_opacity: f32,
+    to_scale: f32,
+    elapsed_ms: f64,
+) -> (Point, f32, f32) {
+    let e = elapsed_ms - delay_ms;
+    if e <= 0.0 {
+        return (from_offset, from_opacity, from_scale);
+    }
+    let t = (e / duration_ms.max(1.0)).clamp(0.0, 1.0) as f32;
+    let k = bezier_y(curve, t);
+    let lerp = |from: f32, to: f32| from + (to - from) * k;
+    (
+        Point::new(
+            lerp(from_offset.x, to_offset.x),
+            lerp(from_offset.y, to_offset.y),
+        ),
+        lerp(from_opacity, to_opacity),
+        lerp(from_scale, to_scale),
+    )
+}
+
+/// 只有偏移 / 不透明度的调用方（弹层、图层路径）用这一版。
 #[allow(clippy::too_many_arguments)]
 fn lerp_visual(
     curve: [f32; 4],
@@ -463,20 +540,11 @@ fn lerp_visual(
     to_opacity: f32,
     elapsed_ms: f64,
 ) -> (Point, f32) {
-    let e = elapsed_ms - delay_ms;
-    if e <= 0.0 {
-        return (from_offset, from_opacity);
-    }
-    let t = (e / duration_ms.max(1.0)).clamp(0.0, 1.0) as f32;
-    let k = bezier_y(curve, t);
-    let lerp = |from: f32, to: f32| from + (to - from) * k;
-    (
-        Point::new(
-            lerp(from_offset.x, to_offset.x),
-            lerp(from_offset.y, to_offset.y),
-        ),
-        lerp(from_opacity, to_opacity),
-    )
+    let (o, op, _) = lerp_values(
+        curve, duration_ms, delay_ms, from_offset, from_opacity, 1.0, to_offset, to_opacity, 1.0,
+        elapsed_ms,
+    );
+    (o, op)
 }
 
 impl Tree {
@@ -581,6 +649,7 @@ impl Tree {
             if let Some(cur) = self.inline_transitions.get(&id) {
                 r.from_offset = cur.visual.0;
                 r.from_opacity = cur.visual.1;
+                r.from_scale = cur.visual.2;
             }
             let anim = ActiveTransition {
                 serial: 0,
@@ -592,6 +661,8 @@ impl Tree {
                 from_opacity: r.from_opacity,
                 to_offset: r.to_offset,
                 to_opacity: r.to_opacity,
+                from_scale: r.from_scale,
+                to_scale: r.to_scale,
                 keep_layer: p.keep_layer,
             };
             self.inline_transitions.insert(
@@ -599,7 +670,7 @@ impl Tree {
                 InlineTransition {
                     anim,
                     elapsed_ms: None,
-                    visual: (r.from_offset, r.from_opacity),
+                    visual: (r.from_offset, r.from_opacity, r.from_scale),
                 },
             );
             self.request_inline_frame();
@@ -642,6 +713,8 @@ impl Tree {
             from_opacity: r.from_opacity,
             to_offset: r.to_offset,
             to_opacity: r.to_opacity,
+            from_scale: r.from_scale,
+            to_scale: r.to_scale,
             keep_layer: p.keep_layer,
         };
         let pending = PendingStart {
@@ -694,7 +767,7 @@ impl Tree {
             None => self
                 .inline_transitions
                 .get(&id)
-                .map_or((Point::ORIGIN, 1.0), |t| t.visual),
+                .map_or((Point::ORIGIN, 1.0), |t| (t.visual.0, t.visual.1)),
         }
     }
 
@@ -1368,10 +1441,16 @@ mod tests {
         assert_eq!((r.to_offset.x, r.to_offset.y), (24.0, 0.0));
         assert_eq!(r.to_opacity, 0.0);
 
+        // 钻取 = 纯缩放（2026-12-09 用户裁定，一手源 `drill.gif` 逐帧量值）。
+        let r = Transition::DrillIn.resolve(TransitionParams::DRILL_IN, Point::ORIGIN);
+        assert_eq!((r.from_scale, r.to_scale), (0.8, 1.0), "入场从略小放大到原位");
+        assert_eq!((r.from_offset.x, r.from_offset.y), (0.0, 0.0), "钻取不位移");
+        assert_eq!((r.from_opacity, r.to_opacity), (0.0, 1.0));
+
         let r = Transition::DrillOut.resolve(TransitionParams::DRILL_OUT, Point::ORIGIN);
-        assert_eq!(r.from_opacity, 1.0);
-        assert_eq!(r.to_opacity, 0.0);
-        assert_eq!((r.to_offset.x, r.to_offset.y), (0.0, 16.0));
+        assert_eq!((r.from_scale, r.to_scale), (1.2, 1.0), "返回从放大态收回");
+        assert_eq!((r.from_offset.x, r.from_offset.y), (0.0, 0.0), "钻出不位移");
+        assert_eq!((r.from_opacity, r.to_opacity), (0.0, 1.0));
     }
 
     #[test]

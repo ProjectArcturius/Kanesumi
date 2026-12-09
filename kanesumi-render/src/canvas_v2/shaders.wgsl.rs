@@ -118,6 +118,7 @@ struct VsOut {
     @location(6) light: vec4<f32>,
     @location(7) lp: vec4<f32>,
     @location(8) lq: vec2<f32>,
+    @location(9) zoom: vec4<f32>,
 };
 // 绑定组：整帧只绑一次。字形图集（R8）+ 图片图集（RGBA8 sRGB）+ 采样器 +
 // uniform (W, H, contrast, gamma)。独立纹理图片复用同布局的另一个绑定组
@@ -148,6 +149,7 @@ fn vs(
     @location(6) light: vec4<f32>,
     @location(7) lp: vec4<f32>,
     @location(8) lq: vec2<f32>,
+    @location(9) zoom: vec4<f32>,
 ) -> VsOut {
     // 六顶点展开（与旧 push_quad 同序：00,10,11 / 00,11,01）。naga 不允许
     // 局部数组运行时索引，用算术展开：t = 三角形序，i = 三角形内顶点序。
@@ -162,8 +164,13 @@ fn vs(
     let y0 = rect.y - 1.0;
     let x1 = rect.x + rect.z + 1.0;
     let y1 = rect.y + rect.w + 1.0;
-    let px = mix(x0, x1, c.x);
-    let py = mix(y0, y1, c.y);
+    var px = mix(x0, x1, c.x);
+    var py = mix(y0, y1, c.y);
+    // 转场缩放：屏幕坐标 = K × 场景坐标 + T（`zoom.x == 0` = 恒等）。
+    if (zoom.x > 0.0) {
+        px = zoom.x * px + zoom.y;
+        py = zoom.x * py + zoom.z;
+    }
     var out: VsOut;
     out.pos = vec4<f32>((px / u.x) * 2.0 - 1.0, 1.0 - (py / u.y) * 2.0, 0.0, 1.0);
     out.kf = kf;
@@ -175,6 +182,7 @@ fn vs(
     out.light = light;
     out.lp = lp;
     out.lq = lq;
+    out.zoom = zoom;
     return out;
 }
 
@@ -189,14 +197,19 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         discard;
     }
     let kind = in.kf.x;
+    // 未缩放坐标：SDF / 圆角 / 字形 UV 一律在场景坐标里算，缩放只改最终落点与尺寸。
+    var up = in.pos.xy;
+    if (in.zoom.x > 0.0) {
+        up = (in.pos.xy - in.zoom.yz) / in.zoom.x;
+    }
     var cov = 0.0;
     if (kind == 4u) {
         // 字形：图集 R8 覆盖率 + 浓度补偿（与 TEXT_SHADER 同公式，contrast / gamma 来自 u.zw）。
         // uv 按未外扩 rect 归一化：1:1 时像素中心精确落在 texel 中心；rect 外扩环带
         // 落在图集 1 px 空隙（覆盖率 0），正是字形位图外的自然过渡。
         var uv = in.q.xy + (in.q.zw - in.q.xy) * vec2<f32>(
-            (in.pos.x - in.rect.x) / in.rect.z,
-            (in.pos.y - in.rect.y) / in.rect.w,
+            (up.x - in.rect.x) / in.rect.z,
+            (up.y - in.rect.y) / in.rect.w,
         );
         cov = textureSampleLevel(glyph_tex, samp, uv, 0.0).r;
         let luma = clamp(
@@ -231,8 +244,8 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
     } else if (kind == 5u) {
         // 图片：RGBA 图集 / 独立纹理，tint 与 opacity 规则与 IMAGE_SHADER 逐字一致。
         var uv = in.q.xy + (in.q.zw - in.q.xy) * vec2<f32>(
-            (in.pos.x - in.rect.x) / in.rect.z,
-            (in.pos.y - in.rect.y) / in.rect.w,
+            (up.x - in.rect.x) / in.rect.z,
+            (up.y - in.rect.y) / in.rect.w,
         );
         let src = textureSampleLevel(img_tex, samp, uv, 0.0);
         let is_tint = in.color.r >= 0.0;
@@ -247,15 +260,15 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         // 填充圆角矩形。
         let half = vec2<f32>(in.rect.z, in.rect.w) * 0.5;
         let ctr = in.rect.xy + half;
-        cov = clamp(0.5 - sd_rrect(in.pos.xy - ctr, half, in.p.x), 0.0, 1.0);
+        cov = clamp(0.5 - sd_rrect(up - ctr, half, in.p.x), 0.0, 1.0);
     } else if (kind == 1u) {
         // 向内描边圆角矩形。
         let half = vec2<f32>(in.rect.z, in.rect.w) * 0.5;
         let ctr = in.rect.xy + half;
-        cov = clamp(0.5 - sd_stroke(in.pos.xy - ctr, half, in.p.x, in.p.y), 0.0, 1.0);
+        cov = clamp(0.5 - sd_stroke(up - ctr, half, in.p.x, in.p.y), 0.0, 1.0);
     } else if (kind == 2u) {
         // 圆弧环（中心在 p.xy、中心线半径 p.z、厚 p.w；起止角 q.xy 弧度）。
-        cov = clamp(0.5 - sd_arc(in.pos.xy - in.p.xy, in.q.x, in.q.y, in.p.z, in.p.w), 0.0, 1.0);
+        cov = clamp(0.5 - sd_arc(up - in.p.xy, in.q.x, in.q.y, in.p.z, in.p.w), 0.0, 1.0);
     } else if (kind == 6u) {
         // C1.5 增量清除实例：覆盖损伤矩形 D，写入实例色（背景色；无背景时为透明）。
         // 该 kind 走 `pipeline_replace`（blend: None）——直接写入而不与旧值混合，
@@ -271,7 +284,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         let half = vec2<f32>(in.p.z, in.p.w) * 0.5;
         let ctr = in.rect.xy + in.rect.zw * 0.5;
         let soft = max(in.p.y * 0.5, 0.5);
-        let d = sd_rrect(in.pos.xy - ctr, half, in.p.x);
+        let d = sd_rrect(up - ctr, half, in.p.x);
         cov = 1.0 - smoothstep(-soft, soft, d);
     } else if (kind == 8u || kind == 9u) {
         // Reveal 光（与 CPU `fill_reveal` 同公式）：SDF 覆盖率 × 聚光强度，
@@ -280,7 +293,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         let s = max(reveal.b.y, 0.0001);
         let half = vec2<f32>(in.rect.z, in.rect.w) * 0.5;
         let ctr = in.rect.xy + half;
-        var d = sd_rrect(in.pos.xy - ctr, half, in.p.x);
+        var d = sd_rrect(up - ctr, half, in.p.x);
         if (kind == 8u) {
             d = max(d, -(d + in.p.y));
         }
@@ -288,7 +301,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         if (cov <= 0.0) {
             discard;
         }
-        let logical = in.pos.xy / s;
+        let logical = up / s;
         let h = max(in.lp.x, 1e-6);
         let inner = in.lp.y;
         // 悬停光的外锥随 OuterAngleScale 放大；边框光不吃缩放。
@@ -342,7 +355,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         let p0 = vec2<f32>(in.p.x, in.p.y);
         let p1 = vec2<f32>(in.p.z, in.p.w);
         let p2 = vec2<f32>(in.q.x, in.q.y);
-        cov = clamp(0.5 - sd_triangle(in.pos.xy, p0, p1, p2), 0.0, 1.0);
+        cov = clamp(0.5 - sd_triangle(up, p0, p1, p2), 0.0, 1.0);
     }
     return vec4<f32>(out_rgb(in.color.rgb) * in.color.a * cov, in.color.a * cov);
 }

@@ -155,11 +155,12 @@ fn forward_transition(t: NavigationTransition) -> Option<Transition> {
     }
 }
 
-/// 返回转场 → 元素树转场词汇（`DrillIn` 返回用 `Content`，Slide 方向取反）。
+/// 返回转场 → 元素树转场词汇（`DrillIn` 返回用 `DrillOut`，Slide 方向取反）。
 fn back_transition(t: NavigationTransition) -> Option<Transition> {
     match t {
         NavigationTransition::Entrance => Some(Transition::Entrance { stagger: false }),
-        NavigationTransition::DrillIn => Some(Transition::Content),
+        // 返回 = 钻出：入场页从放大态收回（`drill.gif` 返回段量到 1.20 → 1.00）。
+        NavigationTransition::DrillIn => Some(Transition::DrillOut),
         NavigationTransition::Suppress => None,
         NavigationTransition::SlideFromRight => Some(Transition::PopIn { edge: Edge::Left }),
         NavigationTransition::SlideFromLeft => Some(Transition::PopIn { edge: Edge::Right }),
@@ -236,6 +237,12 @@ pub fn go_back<K: Clone + PartialEq + 'static>(tree: &mut Tree, frame: WidgetId)
     else {
         return;
     };
+    // 返回动画取**当前页**进来时用的转场（钻取进来 → 钻出回去），而不是被弹出那条
+    // 记录里的转场：后者是目标页当初进来的方式，首帧应用常是 `Suppress`，会让第一次
+    // 返回硬切（2026-12-09 真机观察）。
+    let entered_with = tree
+        .get::<MetroFrame<K>>(frame)
+        .map_or(NavigationTransition::Entrance, |f| f.current_transition);
     let entry = tree.edit::<MetroFrame<K>, _>(frame, |f, _| f.back.pop()).flatten();
     let Some((key, transition, scroll)) = entry else {
         // 栈空：工厂原样放回。
@@ -261,7 +268,7 @@ pub fn go_back<K: Clone + PartialEq + 'static>(tree: &mut Tree, frame: WidgetId)
         f.current_transition = transition;
         f.title = title;
     });
-    play(tree, frame, transition, true);
+    play(tree, frame, entered_with, true);
     tree.emit_action(frame, Box::new(FrameNavigated { key_index: depth, back: true }));
 }
 
@@ -318,6 +325,75 @@ mod tests {
     fn scroll_of(tree: &Tree, frame: WidgetId) -> WidgetId {
         let page = tree.children(frame)[0];
         page_scroll(tree, page).expect("页里有滚动器")
+    }
+
+    /// 钻取转场：没有合成图层时，页面在主画面里做**缩放**（不是上滑）。
+    ///
+    /// 一手源：微软 `page-transitions` 的 drill 示例动画逐帧量到 0.8 → 1.0（2026-12-09）。
+    #[test]
+    fn drill_in_scales_the_page_in_the_main_scene() {
+        use kanesumi_element::testing::TestHarness;
+        let mut h = TestHarness::new(400.0, 300.0);
+        h.tree.set_layers_supported(false);
+        let frame = h.tree.insert(h.root(), MetroFrame::new(Factory { built: Vec::new() }));
+        h.frame();
+        navigate(&mut h.tree, frame, K::B, NavigationTransition::DrillIn);
+        h.frame();
+        let start = h
+            .last
+            .scene
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                kanesumi_canvas::SceneCommand::PushScale { scale, origin } => {
+                    Some((*scale, *origin))
+                }
+                _ => None,
+            })
+            .expect("起跑帧应有缩放层");
+        assert!((start.0 - 0.8).abs() < 1e-3, "钻取入场从 0.8 起：{start:?}");
+        let r = h.rect(frame);
+        assert!((start.1.x - (r.origin.x + r.size.width * 0.5)).abs() < 0.5, "绕页中心：{start:?}");
+        assert!((start.1.y - (r.origin.y + r.size.height * 0.5)).abs() < 0.5, "绕页中心：{start:?}");
+
+        // 走完 300 ms：缩放层消失，页面回到 1.0。
+        for _ in 0..24 {
+            h.frame();
+        }
+        assert!(
+            !h.last
+                .scene
+                .commands
+                .iter()
+                .any(|c| matches!(c, kanesumi_canvas::SceneCommand::PushScale { .. })),
+            "稳态不该再有缩放层"
+        );
+    }
+
+    /// 返回走钻出：入场页从放大态收回（1.2 → 1.0）。
+    #[test]
+    fn drill_out_starts_scaled_up() {
+        use kanesumi_element::testing::TestHarness;
+        let mut h = TestHarness::new(400.0, 300.0);
+        h.tree.set_layers_supported(false);
+        let frame = h.tree.insert(h.root(), MetroFrame::new(Factory { built: Vec::new() }));
+        h.frame();
+        navigate(&mut h.tree, frame, K::A, NavigationTransition::Suppress);
+        navigate(&mut h.tree, frame, K::B, NavigationTransition::DrillIn);
+        h.settle();
+        go_back::<K>(&mut h.tree, frame);
+        h.frame();
+        let scale = h
+            .last
+            .scene
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                kanesumi_canvas::SceneCommand::PushScale { scale, .. } => Some(*scale),
+                _ => None,
+            })
+            .expect("钻出也该有缩放层");
+        assert!((scale - 1.2).abs() < 1e-3, "钻出从 1.2 收回：{scale}");
     }
 
     /// 连续导航 10 次后，frame 下始终只有一棵页子树（不缓存旧页）。
