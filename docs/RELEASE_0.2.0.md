@@ -70,6 +70,16 @@
 | 11 | kanesumi-harness | 0.2.0 | ✅ |
 
 - 每条都在 `cargo search` 看到 0.2.0 之后才发下一条（索引延迟实测 5–20 s）。
+- **资产（2026-12-09 已上传，Release 已转正式）**：
+  | 文件 | 说明 |
+  |---|---|
+  | `kanesumi-gallery-0.2.0-x86_64-unknown-linux-gnu.tar.gz` | 预编译二进制 + 桌面条目 + 图标 + 运行时数据 + LICENSE（5.1 MiB，`sha256=84278f72…6038`） |
+  | `SHA256SUMS` | 上面那个包的校验和 |
+  | `kanesumi-gallery-bin.PKGBUILD` / `.SRCINFO` | AUR 预编译包配方（源码取自上面的资产） |
+  | `kanesumi-runtime.PKGBUILD` / `.SRCINFO` | AUR 数据包配方（源码取自 `v0.2.0` 标签归档） |
+- **AUR（2026-12-09）**：`kanesumi-runtime` 升到 `0.2.0-1`；新增 `kanesumi-gallery-bin` `0.2.0-1`
+  （`provides`/`conflicts` = `kanesumi-gallery`，依赖 `kanesumi-runtime` 与 wayland / mesa / 字体）。
+  两个包都用 `ssh aur@aur.archlinux.org` 推送（本机 DNS 对 Arch 域名只返 AAAA，用 IPv4 钉住）。
 - **标签与上传的提交不是同一个**：`v0.2.0` 标签指 12-08 的 `46ae8ac`，crates.io 上传的是 12-09 的
   `main`（含性能收口、图标背板、例卡修正、What's New 重标与审计报告）。GitHub 侧的 Release 建成
   **draft**，正文写明这处差异；要不要把标签移到 12-09 的提交，等用户裁定（调度者不自行移动已推送标签）。

@@ -68,6 +68,14 @@
   修正目录里「AppBarToggleButton / AppBarSeparator 真机没有」的错误注释。
 - 审计：`docs/elegance/reports/audit-2026-12-09.md`（几何逐项对数、5 项已修、8 项遗留）。
 
+### 2026-12-09 补记 · 发布后热修
+
+- 转场缩放的裁剪框跟着缩放走：钻取动画里文字不再被拦腰切断、卡片不再被切成矩形
+  （`PushScale` 此前只改图元顶点，裁剪框留在未缩放坐标）。
+- 侧栏返回键与汉堡键接 Reveal：常驻边框光 + 悬停 `ListLow` 底光，高对比退回纯色。
+- 发布物：crates.io 11 个 crate 0.2.0、GitHub Release `v0.2.0` 含预编译包与 AUR 配方、
+  AUR `kanesumi-runtime` 0.2.0-1 与新增 `kanesumi-gallery-bin` 0.2.0-1。
+
 ### 发布工程
 
 - 11 个 crate 同版本 0.2.0；`kanesumi-gallery` 仍为演示程序（`publish = false`）。
