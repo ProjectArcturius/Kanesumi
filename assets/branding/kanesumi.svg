@@ -1,5 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
   <title>Kanesumi</title>
+  <!-- 白色纯色背板（用户 2026-12-09 要求，T95）：标识本体是 #1A1A1A 的近黑「矩隅」，
+       放在暗色面板 / 深色任务栏 / 深色 README 上几乎看不见。背板固定白，标识与它
+       同处一个 64×64 画布，主题无关 —— 图标文件本身不带主题，不能指望背景一定是浅色。 -->
+  <rect x="0" y="0" width="64" height="64" fill="#FFFFFF"/>
   <path fill="#1A1A1A" fill-rule="evenodd" d="M20 8H52L56 12V24H52V42H56V44L44 56H8V20Z M17 24H24L33 33L24 42H17L26 33Z"/>
   <rect x="38" y="24" width="14" height="18" fill="#E57812"/>
 </svg>
