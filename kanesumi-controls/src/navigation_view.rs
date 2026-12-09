@@ -298,6 +298,15 @@ fn indicator_rect(r: Rect) -> Rect {
     )
 }
 
+/// 两个矩形的并集外接框（只用于损伤，不参与布局）。
+fn union_rect(a: Rect, b: Rect) -> Rect {
+    let x = a.origin.x.min(b.origin.x);
+    let y = a.origin.y.min(b.origin.y);
+    let r = a.right().max(b.right());
+    let bt = a.bottom().max(b.bottom());
+    Rect::new(x, y, (r - x).max(0.0), (bt - y).max(0.0))
+}
+
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
@@ -412,6 +421,33 @@ pub struct MetroNavigationView {
     /// （需要 `TextEngine`），而 `access_items` 只拿得到主题。绘制期刚好有引擎，
     /// 顺手把几何存下来，无障碍快照直接用 —— 快照本来就发生在出帧之后。
     last_geometry: Vec<(Vec<usize>, Rect)>,
+    /// 上一帧绘制时的窄化损伤快照（见 [`DeclaredDamage`]）。`None` = 尚未画过。
+    last_paint: Option<PaintSnapshot>,
+}
+
+/// 侧栏自绘时的状态快照：用来把「这一帧到底哪几块变了」算成声明损伤。
+///
+/// 为什么需要它（2026-12-09 性能）：侧栏是一整块自绘区，元素树默认按命令外接框计损伤，
+/// 于是行内悬停 = 整块 324×939（整窗 20.56%），切页期间叠加指示条动画直接把整窗撑成
+/// 100%。这里逐项比对，只声明真正变了的那几行 / 指示条；档位、栅格、pane 进度这类
+/// 一旦变化就是整块重画的，整块报。
+#[derive(Debug, Clone, PartialEq)]
+struct PaintSnapshot {
+    rect: Rect,
+    mode: NavigationPaneMode,
+    pane_expanded: bool,
+    pane_progress: f32,
+    has_pane_search: bool,
+    hovered: Option<usize>,
+    pressed: Option<usize>,
+    toggle_hovered: bool,
+    selected: Option<Vec<usize>>,
+    footer_selected: Option<usize>,
+    back: (bool, bool),
+    /// 指示条当前呈现矩形（动画中每帧不同）。
+    indicator: Option<Rect>,
+    /// 路径 → 行矩形（本帧布局）。
+    rows: Vec<(Vec<usize>, Rect)>,
 }
 
 impl Default for MetroNavigationView {
@@ -446,6 +482,7 @@ impl Default for MetroNavigationView {
             pressed_item: None,
             footer_selected: None,
             last_geometry: Vec::new(),
+            last_paint: None,
         }
     }
 }
@@ -891,6 +928,106 @@ impl MetroNavigationView {
     /// 算「路径 → 行矩形」（顶层项 + 展开时的子项），供 `access_items` 使用。
     ///
     /// 与 `render` 的排布同源：Left 族逐行往下推；Top 模式按量测宽横排，子项不在本模式展示。
+    /// 本帧状态快照（与上一帧比对用）。
+    fn snapshot(&self, engine: &TextEngine, rect: Rect) -> PaintSnapshot {
+        let rows = self.item_geometry(engine, rect);
+        let indicator = self
+            .indicator
+            .and_then(|a| a.current(&self.top_item_rects(engine, rect)));
+        PaintSnapshot {
+            rect,
+            mode: self.display_mode(),
+            pane_expanded: self.pane_expanded,
+            pane_progress: self.pane_progress(),
+            has_pane_search: self.has_pane_search,
+            hovered: self.hovered_item,
+            pressed: self.pressed_item,
+            toggle_hovered: self.toggle_hovered,
+            selected: self.selected.clone(),
+            footer_selected: self.footer_selected,
+            back: (self.back_visible, self.back_enabled),
+            indicator,
+            rows,
+        }
+    }
+
+    /// 从路径取行矩形（取不到 → `None`）。
+    fn row_of(rows: &[(Vec<usize>, Rect)], path: &[usize]) -> Option<Rect> {
+        rows.iter()
+            .find(|(p, _)| p.as_slice() == path)
+            .map(|(_, r)| *r)
+    }
+
+    /// 声明式损伤：返回本帧实际重画的范围；`None` = 不声明（退回归元素树按命令外接框算）。
+    ///
+    /// 整块重画的判据（档位 / pane 进度 / 栅格 / 控件矩形 / 搜索行有无）一旦成立就返回
+    /// `None` —— 宁可让元素树整块报，也不拿窄口径去赌。
+    fn narrow_damage(&self, engine: &TextEngine, rect: Rect) -> Option<Rect> {
+        let prev = self.last_paint.as_ref()?;
+        let cur = self.snapshot(engine, rect);
+        let mut d: Option<Rect> = None;
+        let mut add = |r: Rect| {
+            d = Some(match d {
+                Some(p) => union_rect(p, r),
+                None => r,
+            });
+        };
+        // 结构性变化：整块。
+        if prev.rect != cur.rect
+            || prev.mode != cur.mode
+            || prev.pane_expanded != cur.pane_expanded
+            || prev.pane_progress != cur.pane_progress
+            || prev.has_pane_search != cur.has_pane_search
+            || prev.rows != cur.rows
+        {
+            return None;
+        }
+        // 行内悬停 / 按下：旧行 ∪ 新行。
+        for (a, b) in [(prev.hovered, cur.hovered), (prev.pressed, cur.pressed)] {
+            if a != b {
+                if let Some(i) = a
+                    && let Some(r) = Self::row_of(&prev.rows, &[i])
+                {
+                    add(r);
+                }
+                if let Some(i) = b
+                    && let Some(r) = Self::row_of(&cur.rows, &[i])
+                {
+                    add(r);
+                }
+            }
+        }
+        // 选中项底 + 指示条：旧 / 新两处都要重画，动画期间每帧都在变。
+        if prev.selected != cur.selected || prev.indicator != cur.indicator {
+            for (rows, sel) in [(&prev.rows, &prev.selected), (&cur.rows, &cur.selected)] {
+                if let Some(path) = sel
+                    && let Some(r) = Self::row_of(rows, path)
+                {
+                    add(r);
+                }
+            }
+            for r in [prev.indicator, cur.indicator].into_iter().flatten() {
+                add(r);
+            }
+        }
+        // 页脚选中 / 悬停：页脚在项列表之外，整块报（切页时才有，不值当细分）。
+        if prev.footer_selected != cur.footer_selected {
+            return None;
+        }
+        // 汉堡悬停 / 返回键显隐与可用态：chrome 画在 `paint_after`，报这两块。
+        if prev.toggle_hovered != cur.toggle_hovered {
+            add(self.toggle_rect(rect));
+        }
+        if prev.back != cur.back {
+            if let Some(r) = self.back_rect(rect) {
+                add(r);
+            }
+            add(self.toggle_rect(rect));
+        }
+        // 什么都没变：这一帧多半是父级（主题 / 强制重画）驱动的，整块报。
+        d
+    }
+
     fn item_geometry(&self, engine: &TextEngine, rect: Rect) -> Vec<(Vec<usize>, Rect)> {
         let area = self.item_area(rect);
         if matches!(self.display_mode(), NavigationPaneMode::Top) {
@@ -1592,6 +1729,11 @@ impl kanesumi_element::Widget for MetroNavigationView {
         let rect = ctx.rect();
         // 顺手把「路径 → 行矩形」存下来给无障碍快照用（Top 模式量文字需要引擎，见字段注释）。
         self.last_geometry = self.item_geometry(ctx.engine(), rect);
+        // 声明本帧重画范围：只报真正变了的那几行 / 指示条，整块才报整块。
+        if let Some(d) = self.narrow_damage(ctx.engine(), rect) {
+            ctx.damage(d);
+        }
+        self.last_paint = Some(self.snapshot(ctx.engine(), rect));
         // 正文（项列表 / 页脚）在内容之下，返回 / 汉堡在 `paint_after` 画到内容之上。
         self.render_body(
             ctx.theme(),

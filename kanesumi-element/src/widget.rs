@@ -500,6 +500,23 @@ impl PaintCtx<'_> {
     pub fn child_props(&self, child: WidgetId) -> LayoutProps {
         self.tree.props(child).unwrap_or_default()
     }
+    /// 声明本帧实际重画的范围（逻辑坐标）。
+    ///
+    /// 缺省损伤 = 本节点这一帧画出的全部命令的外接框。对「一个节点画很多行」的控件
+    /// （侧栏导航项、列表行）这不成立：行内悬停只改一行，却把整块算成损伤 —— 真机实测
+    /// 侧栏一块 = 整窗 20.56%，切页期间更是把整窗撑成 100%。声明之后按「上一帧声明 ∪
+    /// 本帧声明」计损伤，局部重绘只碰声明区。
+    ///
+    /// 契约：声明必须**覆盖本帧所有变化**，且声明区在重绘时会先被清成背景色再重画 ——
+    /// 声明比实际变化小会留下残影，故宁可多报。拿不准就整块声明（与不声明同义）。
+    /// 未调用本方法的控件行为一字不变。
+    pub fn damage(&mut self, rect: Rect) {
+        self.tree.own_paint_damage = Some(match self.tree.own_paint_damage {
+            Some(p) => crate::tree::union(p, rect),
+            None => rect,
+        });
+    }
+
     /// 请求下一帧 `update`（视觉状态过渡 / 动画未到稳态）。
     pub fn request_anim_frame(&mut self) {
         self.tree.request_anim(self.id);

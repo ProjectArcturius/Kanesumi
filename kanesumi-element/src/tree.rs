@@ -490,6 +490,12 @@ struct Node {
     /// 与 `painted_bounds` 分开：宿主型控件（NavigationView 整窗大、只在侧栏画项）若按
     /// 节点矩形记损伤，悬停一次就整窗重画（2026-12-08 KWin 真机悬停 dmg 90~100%）。
     damage_bounds: Option<Rect>,
+    /// 控件在上一帧通过 `PaintCtx::damage` 声明的重画范围（未声明 = `None`）。
+    ///
+    /// 与 `damage_bounds`（命令外接框）分开记：声明了的节点按「上一帧声明 ∪ 本帧声明」
+    /// 计损伤，没声明的仍按绘制范围。侧栏 / 列表这类一节点画多行的控件靠它把
+    /// 行内悬停的损伤从「整块」收到「那一行」。
+    paint_damage: Option<Rect>,
     state: ControlStates,
     /// 挂在本节点上的工具提示文字（`Tree::set_tooltip`）。空 / `None` = 无提示。
     tooltip: Option<String>,
@@ -522,6 +528,7 @@ impl Node {
             paint_after: Vec::new(),
             painted_bounds: None,
             damage_bounds: None,
+            paint_damage: None,
             state: ControlStates::default(),
             tooltip: None,
             focus_group: None,
@@ -609,6 +616,8 @@ pub struct Tree {
     /// 因不可见而暂停的动画节点：不 tick、不占帧；重新可见时恢复。
     parked: Vec<WidgetId>,
     damage: Option<Rect>,
+    /// 正在绘制的节点通过 `PaintCtx::damage` 声明的本帧重画范围（绘制前清空）。
+    pub(crate) own_paint_damage: Option<Rect>,
     full_repaint: bool,
     dirty: bool,
     /// 本帧的真实经过时间（秒，**未限幅**）—— `animate` 用它推进动画，故掉帧不会拉长总时长。
@@ -773,6 +782,7 @@ impl Tree {
             timers: Vec::new(),
             parked: Vec::new(),
             damage: None,
+            own_paint_damage: None,
             damage_cull: false,
             layers_supported: true,
             layers: std::collections::BTreeMap::new(),
@@ -2405,6 +2415,9 @@ impl Tree {
         // 内容入场计时：只量登记过的弹层根（面板自绘行），不含布局 / 表面提交。
         let content_rows = self.content_motion_nodes.get(&id).copied();
         let paint_t0 = Instant::now();
+        // 上一帧的声明与绘制范围先取出来：绘制期 `ctx` 独占 `Tree`，出帧后才能再读。
+        let declared_prev = self.node(id).and_then(|n| n.paint_damage);
+        self.own_paint_damage = None;
         let mut scene = Scene::default();
         let mut ctx = PaintCtx {
             tree: self,
@@ -2468,13 +2481,29 @@ impl Tree {
             (Some(a), Some(b)) => Some(union(a, b)),
             (a, b) => a.or(b),
         };
-        if !in_layer_subtree && !(own_empty && prev_empty) {
+        // 控件声明的本帧重画范围（`PaintCtx::damage`）。声明过就按「上一帧声明 ∪ 本帧
+        // 声明」计损伤：一个节点画多行的控件（侧栏 / 列表）靠它把行内悬停的损伤从整块
+        // 收到那一行。从声明退回未声明的帧按整块绘制范围算，宁可多报也不漏。
+        let declared = self.own_paint_damage.take();
+        if !(in_layer_subtree || (own_empty && prev_empty)) {
             let old = self.node(id).and_then(|n| n.damage_bounds);
-            if let Some(o) = old {
-                self.add_damage(o);
-            }
-            if let Some(d) = drawn {
-                self.add_damage(d);
+            if declared_prev.is_some() || declared.is_some() {
+                if let Some(r) = declared_prev {
+                    self.add_damage(r);
+                }
+                if let Some(r) = declared {
+                    self.add_damage(r);
+                } else if let Some(d) = drawn {
+                    // 本帧不再声明：按整块绘制范围重画，避免上一帧声明漏掉的变化留在屏上。
+                    self.add_damage(d);
+                }
+            } else {
+                if let Some(o) = old {
+                    self.add_damage(o);
+                }
+                if let Some(d) = drawn {
+                    self.add_damage(d);
+                }
             }
         }
         // 非空绘制 = 本帧有内容进入提交缓冲。交给外壳提交后经 `report_content_committed` 汇报。
@@ -2487,6 +2516,7 @@ impl Tree {
             n.paint_after = after.commands;
             n.painted_bounds = Some(bounds);
             n.damage_bounds = drawn;
+            n.paint_damage = declared;
             // 不在此清 needs_paint / paint_queued —— 绘制期新产生的失效已在上面入队。
         }
         if let Some(rows) = content_rows

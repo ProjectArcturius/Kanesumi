@@ -1571,6 +1571,7 @@ pub fn content_row_visual(index: usize, elapsed_ms: f64) -> (Point, f32) {
 pub fn context_target(&self) -> Option<WidgetId> {
 pub fn continue_from(mut self, offset: Point, opacity: f32) -> Self {
 pub fn current_layer_visual(&self, id: WidgetId, now: Instant) -> (Point, f32) {
+pub fn damage(&mut self, rect: Rect) {
 pub fn deflate(self, rect: Rect) -> Rect {
 pub fn delete_surrounding(&mut self, before_bytes: u32, after_bytes: u32) -> bool {
 pub fn deliver_scroller_offset(&mut self, id: WidgetId, x: f32, y: f32, present_ns: u64) {

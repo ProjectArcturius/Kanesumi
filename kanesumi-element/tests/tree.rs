@@ -263,6 +263,68 @@ fn hover_repaints_only_the_hovered_control() {
     assert!(!h.tree.needs_frame(), "稳态后不再请求帧");
 }
 
+/// 声明式损伤（`PaintCtx::damage`）：一个节点画一大块、只改中间一小块时，
+/// 损伤必须按声明收窄 —— 否则侧栏 / 列表这类「一节点多行」的控件行内悬停就整块重画。
+#[test]
+fn declared_damage_narrows_repaint_to_the_declared_rect() {
+    /// 画满整块，但声明只损伤 40×40 的小方块（模拟「行内悬停」）。
+    struct RowPainter {
+        narrow: Rc<Cell<bool>>,
+    }
+    impl Widget for RowPainter {
+        fn measure(&mut self, _ctx: &mut MeasureCtx, _available: Size) -> Size {
+            Size::new(300.0, 300.0)
+        }
+        fn paint(&mut self, ctx: &mut PaintCtx, scene: &mut Scene) {
+            let rect = ctx.rect();
+            scene.fill_rect(Color::rgb(0.2, 0.2, 0.2), rect);
+            let hot = Rect::new(rect.origin.x, rect.origin.y + 40.0, 40.0, 40.0);
+            scene.fill_rect(Color::rgb(0.8, 0.2, 0.2), hot);
+            if self.narrow.get() {
+                ctx.damage(hot);
+            }
+        }
+    }
+
+    let mut h = TestHarness::new(400.0, 400.0);
+    let narrow = Rc::new(Cell::new(false));
+    let row = h.tree.insert(
+        h.root(),
+        RowPainter {
+            narrow: narrow.clone(),
+        },
+    );
+    h.frame();
+    // 先在「不声明」的帧上拿到整块口径的基线。
+    h.tree.invalidate_paint(row);
+    let wide = h.frame().damage.expect("应产出损伤");
+    assert!(
+        wide.size.width >= 300.0 && wide.size.height >= 300.0,
+        "未声明时按绘制范围整块报：{wide:?}"
+    );
+    // 声明之后：只损伤声明区（上一帧声明 ∪ 本帧声明）。
+    narrow.set(true);
+    h.tree.invalidate_paint(row);
+    let out = h.frame().clone();
+    let d = out.damage.expect("声明帧仍应有损伤");
+    assert!(
+        d.size.width <= 40.5 && d.size.height <= 40.5,
+        "声明后损伤应收窄到 40×40，实际 {d:?}"
+    );
+    assert!(
+        (d.origin.x - 0.0).abs() < 0.5 && (d.origin.y - 40.0).abs() < 0.5,
+        "声明区应对准行内小方块，实际 {d:?}"
+    );
+    // 从声明退回未声明：按整块重画，避免声明漏掉的变化留在屏上。
+    narrow.set(false);
+    h.tree.invalidate_paint(row);
+    let back = h.frame().damage.expect("退回帧应有损伤");
+    assert!(
+        back.size.width >= 300.0 && back.size.height >= 300.0,
+        "不再声明时退回整块：{back:?}"
+    );
+}
+
 // ── 焦点 ──────────────────────────────────────────────────────────────────────
 
 #[test]
