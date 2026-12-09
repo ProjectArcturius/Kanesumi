@@ -3287,10 +3287,10 @@ mod tests {
         assert!(e[0] + e[2] >= r[0] + r[2] && e[1] + e[3] >= r[1] + r[3]);
     }
 
-    /// `Inst` 布局与对齐：96 字节（WGSL 侧 vec4 对齐），字段偏移与 attributes 一致。
+    /// `Inst` 布局与对齐：144 字节（WGSL 侧 vec4 对齐），字段偏移与 attributes 一致。
     #[test]
     fn inst_布局大小与对齐() {
-        assert_eq!(std::mem::size_of::<Inst>(), 128);
+        assert_eq!(std::mem::size_of::<Inst>(), 144);
         assert_eq!(std::mem::offset_of!(Inst, rect), 8);
         assert_eq!(std::mem::offset_of!(Inst, p), 24);
         assert_eq!(std::mem::offset_of!(Inst, q), 40);
@@ -3300,6 +3300,8 @@ mod tests {
         assert_eq!(std::mem::offset_of!(Inst, light), 88);
         assert_eq!(std::mem::offset_of!(Inst, params), 104);
         assert_eq!(std::mem::offset_of!(Inst, lq), 120);
+        // 转场缩放：`[K, Tx, Ty, _]`，顶点 / 片元两侧共用。
+        assert_eq!(std::mem::offset_of!(Inst, zoom), 128);
     }
 
     /// 排版缓存键对内容与样式敏感（防错字渲染）。
