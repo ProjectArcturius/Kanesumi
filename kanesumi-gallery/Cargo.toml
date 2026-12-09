@@ -1,7 +1,7 @@
 [package]
 name = "kanesumi-gallery"
 description = "Kanesumi（矩隅）· Gallery 应用 —— 三层测试阶梯的 daily driver（参 Ether-main PLAN.md §4.4）"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
@@ -9,18 +9,18 @@ authors = ["Project Arcturius"]
 publish = false
 
 [dependencies]
-kanesumi-core = { path = "../kanesumi-core", version = "0.2.0" }
-kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.2.0" }
-kanesumi-anim = { path = "../kanesumi-anim", version = "0.2.0" }
-kanesumi-structure = { path = "../kanesumi-structure", version = "0.2.0" }
-kanesumi-controls = { path = "../kanesumi-controls", version = "0.2.0", features = ["theme-icons"] }
+kanesumi-core = { path = "../kanesumi-core", version = "0.2.1" }
+kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.2.1" }
+kanesumi-anim = { path = "../kanesumi-anim", version = "0.2.1" }
+kanesumi-structure = { path = "../kanesumi-structure", version = "0.2.1" }
+kanesumi-controls = { path = "../kanesumi-controls", version = "0.2.1", features = ["theme-icons"] }
 # Gallery V2 的目录文案（dg-1）：本仓 crate，不引新的外部依赖树。
-kanesumi-i18n = { path = "../kanesumi-i18n", version = "0.2.0" }
+kanesumi-i18n = { path = "../kanesumi-i18n", version = "0.2.1" }
 
 # daily driver 接 harness 外壳（Linux 上 platform::run）。Phase 3 续（HANDOVER §1）。
-kanesumi-harness = { path = "../kanesumi-harness", version = "0.2.0" }
+kanesumi-harness = { path = "../kanesumi-harness", version = "0.2.1" }
 # 应用设置持久化（tp-b8 演示：记住窗口宽高与主题选择）。
-kanesumi-platform = { path = "../kanesumi-platform", version = "0.2.0" }
+kanesumi-platform = { path = "../kanesumi-platform", version = "0.2.1" }
 # 示例读写 PNG（acrylic_preview）；与 kanesumi-canvas 同版本，不引入新依赖树。
 resvg = "0.44"
 log = "0.4"

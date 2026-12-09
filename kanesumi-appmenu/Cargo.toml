@@ -1,7 +1,7 @@
 [package]
 name = "kanesumi-appmenu"
 description = "Kanesumi（矩隅）· 全局应用菜单：com.canonical.dbusmenu 服务 + org_kde_kwin_appmenu 绑定 + Registrar 兜底"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]

@@ -1,7 +1,7 @@
 [package]
 name = "kanesumi-structure"
 description = "Kanesumi（矩隅）· 页面结构：MetroShell / AppBar / Scaffold"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
@@ -16,8 +16,8 @@ include = ["src/**", "Cargo.toml", "README.md"]
 publish = false
 
 [dependencies]
-kanesumi-core = { path = "../kanesumi-core", version = "0.2.0" }
-kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.2.0" }
+kanesumi-core = { path = "../kanesumi-core", version = "0.2.1" }
+kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.2.1" }
 # 二维网格求解器已并入 element（tp-d5 / B3-a）：本 crate 的 `grid` 从 element 重导出，
 # 方向是 structure → element，不会成环；本 crate 仍不发布。
-kanesumi-element = { path = "../kanesumi-element", version = "0.2.0" }
+kanesumi-element = { path = "../kanesumi-element", version = "0.2.1" }

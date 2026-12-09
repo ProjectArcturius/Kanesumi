@@ -3,6 +3,20 @@
 本文件只记对外版本的用户可见变化。开发期的逐日记录在 git log 与 `docs/STATE_*`；
 公共面规则在 `docs/API_STABILITY.md`。
 
+## 0.2.1 — 2026-12-09
+
+> 0.2.0 发布后的两处转场缺陷修复，代码面只动 `kanesumi-render` 与 `kanesumi-controls` 的转场路径；
+> 版本号升到 0.2.1 是为了让 crates.io 上的包与 `main` 一致（0.2.0 上传于 12-09，不含这两修）。
+
+### 修复
+
+- **转场缩放时裁剪框不缩放**：`PushClip` 记录的矩形此前不参与转场缩放映射，页面钻取动画期间
+  文字被裁掉一截（`KANESUMI_CANVAS_VERIFY` 下可见半截行）。GPU 与 CPU 两条光栅路径同步修正，
+  判据见 `kanesumi-render` 的 `clip_follows_transition_scale`。
+- **转场缩放时图片实例不缩放**：`encode_image` 绕过统一的实例旁路直接落 `Inst`，转场时图标留在
+  原坐标、被已收窄的裁剪框切掉，表现为「文字和图标离开」。现与形状 / 文字同一语义，剔除判据也改用
+  缩放后的外接框。
+
 ## 0.2.0 — 2026-12-08
 
 > 本轮把 Gallery 对齐 WinUI 2 Gallery 作为验收标尺（`docs/RELEASE_0.2.0.md`），同时按 12-08 裁定把桌面观感

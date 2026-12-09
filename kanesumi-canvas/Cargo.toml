@@ -1,7 +1,7 @@
 [package]
 name = "kanesumi-canvas"
 description = "Kanesumi（矩隅）· 2D 图形：Scene 渲染命令 + TextEngine 排版（对应 Win2D）"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
@@ -16,7 +16,7 @@ rust-version = "1.88"
 include = ["src/**", "assets/glyphs/**", "Cargo.toml", "README.md"]
 
 [dependencies]
-kanesumi-core = { path = "../kanesumi-core", version = "0.2.0" }
+kanesumi-core = { path = "../kanesumi-core", version = "0.2.1" }
 # 字形光栅化（覆盖率累加，零依赖；轮廓取自 rustybuzz 自带的 ttf-parser，按需解码）。
 # 取代 fontdue：后者加载时预解析全部字形，CJK 字体每进程常驻 ~330 MiB（KANESUMI_RUNTIME.md R1）。
 ab_glyph_rasterizer = "0.1"

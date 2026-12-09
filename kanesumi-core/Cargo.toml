@@ -1,7 +1,7 @@
 [package]
 name = "kanesumi-core"
 description = "Kanesumi（矩隅）· Ether 扇区核心：设计 tokens / 主题 / 排版 / 几何（Scene 迁出至 kanesumi-canvas）"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]

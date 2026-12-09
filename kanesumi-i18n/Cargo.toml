@@ -1,7 +1,7 @@
 [package]
 name = "kanesumi-i18n"
 description = "Kanesumi（矩隅）· 文案层：界面语言判定 / Fluent 资源加载 / 回落链（对标 WinRT ResourceLoader）"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]

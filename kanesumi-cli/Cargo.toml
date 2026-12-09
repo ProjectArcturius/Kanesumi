@@ -1,6 +1,6 @@
 [package]
 name = "kanesumi-cli"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 authors = ["Takahashi Rinta <1586182829@qq.com>"]
@@ -17,4 +17,4 @@ path = "src/main.rs"
 # 依赖树里已有（resvg 的 PNG 用同一份 miniz_oxide），不引入新的传递依赖。
 flate2 = "1"
 # toml_lite 解析器真源（tp-b8 上移；项目文件与应用设置共用同一份）。
-kanesumi-platform = { path = "../kanesumi-platform", version = "0.2.0" }
+kanesumi-platform = { path = "../kanesumi-platform", version = "0.2.1" }

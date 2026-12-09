@@ -1,7 +1,7 @@
 [package]
 name = "kanesumi-element"
 description = "Kanesumi（矩隅）· 元素树：框架持有的保留树 —— 布局失效 / 路由事件 / 焦点 / 覆盖层 / 损伤"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Project Arcturius"]
@@ -13,7 +13,7 @@ rust-version = "1.88"
 include = ["src/**", "Cargo.toml", "README.md"]
 
 [dependencies]
-kanesumi-core = { path = "../kanesumi-core", version = "0.2.0" }
-kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.2.0" }
-kanesumi-anim = { path = "../kanesumi-anim", version = "0.2.0" }
+kanesumi-core = { path = "../kanesumi-core", version = "0.2.1" }
+kanesumi-canvas = { path = "../kanesumi-canvas", version = "0.2.1" }
+kanesumi-anim = { path = "../kanesumi-anim", version = "0.2.1" }
 log = "0.4"
